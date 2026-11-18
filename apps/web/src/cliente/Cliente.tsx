@@ -12,7 +12,7 @@ export function Cliente({publicTagId}:{publicTagId:string}){
  const [ready,setReady]=useState(false);const [closed,setClosed]=useState(false);
  const [online,setOnline]=useState(navigator.onLine);
  async function load(){
-  try{const result=await api<{requests:MyRequest[]}>('/public/requests');setRequests(result.requests);setError('');}
+  try{const result=await api<{requests:MyRequest[]}>(`/public/tags/${encodeURIComponent(publicTagId)}/requests`);setRequests(result.requests);setError('');}
   catch(e){if((e as {status?:number}).status===410){setClosed(true);setReady(false);setError('Atendimento encerrado. Aproxime novamente o celular da tag NFC para iniciar uma nova visita.');}else setError(humanError(e));}
  }
  useEffect(()=>{
@@ -48,7 +48,7 @@ export function Cliente({publicTagId}:{publicTagId:string}){
  async function request(type:'BILL'|'WAITER'){
   setBusy(type);setError('');
   try{
-    await post('/public/requests',{type},{'Idempotency-Key':makeIdempotency()});
+    await post(`/public/tags/${encodeURIComponent(publicTagId)}/requests`,{type},{'Idempotency-Key':makeIdempotency()});
     await load();
   }catch(e){setError(humanError(e));}finally{setBusy(null);}
  }

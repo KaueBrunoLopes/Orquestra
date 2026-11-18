@@ -19,7 +19,7 @@ const exec=async(db:Database,sql:string,...args:unknown[])=>db.prepare(sql).bind
 const changes=(r:{meta?:{changes?:number}})=>r.meta?.changes??0;
 const today=()=>Date.now();
 const cookies=(r:Request)=>Object.fromEntries((r.headers.get('cookie')||'').split(';').map(x=>x.trim()).filter(Boolean).map(x=>{const at=x.indexOf('=');return [x.slice(0,at),x.slice(at+1)];}));
-const cookie=(env:Env,name:string,value:string,maxAge:number)=>`${name}=${value}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${maxAge}${env.ENVIRONMENT==='production'?'; Secure':''}`;
+const cookie=(env:Env,name:string,value:string,maxAge:number)=>`${name}=${value}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${maxAge}${env.ENVIRONMENT!=='development'?'; Secure':''}`;
 const noCookie=(env:Env,name:string)=>cookie(env,name,'',0);
 const withCookie=(response:Response,value:string)=>{response.headers.append('Set-Cookie',value);return response;};
 const checkOrigin=(r:Request,env:Env)=>{
@@ -35,7 +35,7 @@ async function throttle(db:Database,scope:string,identifier:string,limit:number,
  const row=await one(db,'SELECT attempts FROM security_rate_limits WHERE scope=? AND key_digest=?',scope,key);
  if(Number(row?.attempts)>limit)fail(429,'RATE_LIMITED');
 }
-async function clientAuth(req:Request,db:Database){
+async function clientAuth(req:Request,db:Database,publicTagId?:string){
  const token=cookies(req).tooru_client;if(!token)fail(401,'CLIENT_SESSION_REQUIRED');
  const row=await one(db,`SELECT cs.*,cs.access_epoch AS session_epoch,ts.table_id,ts.opened_at,ts.closed_at,t.access_epoch AS table_epoch,t.status AS table_status,
  r.status AS restaurant_status,r.timezone FROM client_sessions cs
@@ -44,6 +44,11 @@ async function clientAuth(req:Request,db:Database){
  JOIN restaurants r ON r.id=cs.restaurant_id WHERE cs.token_digest=?`,await digest(token));
  if(!row||row.revoked_at||row.closed_at)fail(410,'CLIENT_SESSION_REVOKED');
  if(row.session_epoch!==row.table_epoch||row.table_status!=='ACTIVE'||row.restaurant_status!=='ACTIVE')fail(410,'CLIENT_SESSION_REVOKED');
+ // Cookies são compartilhados entre abas: a tag aberta precisa pertencer à mesa desta sessão.
+ if(publicTagId){
+  const tag=await one(db,`SELECT n.id FROM nfc_tags n WHERE n.public_tag_id=? AND n.table_id=? AND n.restaurant_id=? AND n.status='ACTIVE'`,publicTagId,row.table_id,row.restaurant_id);
+  if(!tag)fail(409,'CLIENT_TABLE_MISMATCH');
+ }
  return row;
 }
 async function restaurantAuth(req:Request,db:Database){
@@ -146,15 +151,16 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
   }
   return withCookie(json({session:'ACTIVE',tableId:tag.table_id}),cookie(env,'tooru_client',token,60*60*12));
  }
- if(m==='GET'&&p==='/api/v1/public/requests'){
-  const client=await clientAuth(req,db);
+ const scopedRequests=p.match(/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})\/requests$/);
+ if(m==='GET'&&scopedRequests){
+  const client=await clientAuth(req,db,scopedRequests[1]);
   const rows=await all(db,`SELECT r.id,r.type,r.status,r.created_at,r.completed_at,r.closed_at FROM service_requests r
    JOIN request_participants p ON p.request_id=r.id AND p.restaurant_id=r.restaurant_id
    WHERE p.client_session_id=? AND r.restaurant_id=? ORDER BY r.created_at DESC LIMIT 50`,client.id,client.restaurant_id);
   return json({requests:rows});
  }
- if(m==='POST'&&p==='/api/v1/public/requests'){
-  const client=await clientAuth(req,db),body=await readBody(req),type=body.type;
+ if(m==='POST'&&scopedRequests){
+  const client=await clientAuth(req,db,scopedRequests[1]),body=await readBody(req),type=body.type;
   if(type!=='WAITER'&&type!=='BILL')fail(422,'INVALID_REQUEST_TYPE');
   await throttle(db,'client-requests',`${client.id}`,12,60_000);
   const key=req.headers.get('idempotency-key');if(!key||key.length<12||key.length>128)fail(400,'IDEMPOTENCY_KEY_REQUIRED');
