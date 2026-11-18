@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {digest,hashPassword,verifyPassword,randomToken,verifyTotp} from '../src/crypto.ts';
+import {digest,hashPassword,verifyPassword,randomToken,verifyTotp,normalizeRecoveryCode,createRecoveryCodes} from '../src/crypto.ts';
 
 test('tokens são não triviais, variáveis e têm digests determinísticos',async()=>{
  const a=randomToken(),b=randomToken();assert.notEqual(a,b);assert.ok(a.length>=40);assert.equal(await digest(a),await digest(a));
@@ -15,4 +15,19 @@ test('TOTP RFC6238 SHA1 verifica código conhecido no passo esperado',async()=>{
  const step=await verifyTotp('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ','287082',59_000);
  assert.equal(step,1);
  assert.equal(await verifyTotp('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ','111111',59_000),null);
+});
+
+test('códigos MFA de recuperação têm entropia alta, hashes distintos e formatação estável',async()=>{
+ const first=await createRecoveryCodes(),second=await createRecoveryCodes();
+ assert.equal(first.codes.length,10);
+ assert.equal(new Set([...first.digests,...second.digests]).size,20);
+ for(let i=0;i<first.codes.length;i++){
+  const normalized=normalizeRecoveryCode(first.codes[i]);
+  assert.match(normalized!,/^[A-F0-9]{24}$/);
+  assert.equal(await digest(normalized!),first.digests[i]);
+  assert.equal(normalizeRecoveryCode(first.codes[i].toLowerCase()),normalized);
+ }
+ assert.equal(normalizeRecoveryCode('ORQ-1234'),null);
+ assert.equal(normalizeRecoveryCode('287082'),null);
+ await assert.rejects(()=>createRecoveryCodes(0));
 });

@@ -23,10 +23,18 @@ if(!email||!/^\S+@\S+\.\S+$/.test(email)||!password||password.length<14||!key||B
  const cipher=await webcrypto.subtle.encrypt({name:'AES-GCM',iv},cryptoKey,enc.encode(secret));
  const encrypted=`${b64(iv)}.${b64(Buffer.from(cipher))}`;
  const id=`adm_${randomUUID()}`;
- const sql=`-- ARQUIVO PRIVADO: apague depois do provisionamento\nINSERT INTO admin_accounts(id,email_normalized,password_hash,status,totp_secret_enc,created_at) VALUES(${[id,email,pwdHash,'ACTIVE',encrypted,new Date().toISOString()].map(quote).join(',')});\n`;
+ const codes=Array.from({length:10},()=>randomBytes(12).toString('hex').toUpperCase());
+ const recoveryLines=[];
+ for(const code of codes){
+   const digest=Buffer.from(await webcrypto.subtle.digest('SHA-256',enc.encode(code))).toString('hex');
+   recoveryLines.push(`INSERT INTO admin_recovery_codes(admin_id,code_digest) VALUES(${quote(id)},${quote(digest)});`);
+ }
+ const sql=`-- ARQUIVO PRIVADO: apague depois do provisionamento\nINSERT INTO admin_accounts(id,email_normalized,password_hash,status,totp_secret_enc,created_at) VALUES(${[id,email,pwdHash,'ACTIVE',encrypted,new Date().toISOString()].map(quote).join(',')});\n`+recoveryLines.join('\n')+'\n';
  writeFileSync('bootstrap-admin.local.sql',sql,{mode:0o600,flag:'wx'});
  console.log('SQL confidencial criado: bootstrap-admin.local.sql (NÃO versionar).');
  console.log('Configure o autenticador TOTP usando este segredo uma única vez e guarde-o fora do repositório:');
  console.log(secret);
+ console.log('Códigos de recuperação de uso único (guarde offline e NÃO compartilhe):');
+ for(const code of codes)console.log('ORQ-'+code.match(/.{1,6}/g).join('-'));
  console.log('A chave TOORU_ADMIN_ENCRYPTION_KEY deve ser salva como segredo do Worker.');
 }

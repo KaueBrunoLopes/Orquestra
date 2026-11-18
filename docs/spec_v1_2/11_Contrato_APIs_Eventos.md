@@ -28,9 +28,9 @@
 | `GET /public/tags/{publicTagId}` | Identificador NFC permanente na URL; não é segredo. Apenas consulta. | `restaurantName`, `logoUrl`, `tableLabel`, `menuUrl`, `tableAvailability` pública mínima | 404 identificador desconhecido, 403 bloqueada (mensagem segura) |
 | `POST /public/tags/{publicTagId}/open` | Navegação real, anti-CSRF/Origin, rate limit, idempotência; tag habilitada, mesa desbloqueada | `tableLabel`, `occupancyId`, `occupancyVersion`, `sessionStatus=ACTIVE` + cookie anônimo; 201 nova ocupação ou 200 reutilizada | 403 bloqueado, 409 mudança de geração/epoch, 429 abuso, 503 indisponível |
 | `GET /public/sessions/current` | Cookie anônimo válido e ocupação ativa | `tableLabel`, `sessionStatus`, lista resumida de chamados **participados** ou link para listagem própria | 401 expirada, 410 ocupação encerrada |
-| `POST /public/requests` | Cookie ativo, `type=WAITER` ou `BILL`, `Idempotency-Key` | `requestId`, `type`, `status=PENDING`, `createdAt`, `sharedOperationalRequest:boolean` **sem identidade de terceiros** | 401/410 sessão inválida, 409 conflito de idempotência/estado, 429 |
+| `POST /public/tags/{publicTagId}/requests` | Cookie ativo, `type=WAITER` ou `BILL`, `Idempotency-Key` | `requestId`, `type`, `status=PENDING`, `createdAt`, `sharedOperationalRequest:boolean` **sem identidade de terceiros** | 401/410 sessão inválida, 409 conflito de idempotência/estado, 429 |
 | `GET /public/requests/{id}` | Cookie do participante; vínculo direto em `request_participants` | `requestId`, `type`, `status` (`PENDING`,`ATTENDED`,`CLOSED`), sem cronômetro | 404 não pertence ao cliente, 410 sessão encerrada |
-| `GET /public/requests` **[PR]** | Cookie válido, paginação; somente participantes | Página de chamados próprios | 401/410, 429 |
+| `GET /public/tags/{publicTagId}/requests` **[Sprint 02]** | Cookie válido, paginação; somente participantes | Página de chamados próprios | 401/410, 429 |
 
 **Nota sobre POST `/open`:** pré-carregadores que apenas fazem `GET` não ocupam mesa. `POST` deve ocorrer automaticamente após inicialização real, sem pedir confirmação ao cliente [A]. O `publicTagId`/URL **não muda** e não autentica presença física. Isso reduz pré-visualizações, mas não impede abuso por automação JS ou por cópia da URL.
 

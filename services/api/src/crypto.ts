@@ -52,3 +52,19 @@ export async function hashPassword(password:string,iterations=310000) {
  const bits=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt,iterations},key,256));
  return `pbkdf2-sha256:${iterations}:${base64Url(salt)}:${base64Url(bits)}`;
 }
+
+/** Recovery codes: 96 bits de aleatoriedade. O hash SHA-256 é adequado para códigos aleatórios de alta entropia. */
+export function normalizeRecoveryCode(value:string):string|null {
+  const cleaned=value.trim().toUpperCase().replace(/[\s-]/g,'').replace(/^ORQ/,'');
+  return /^[0-9A-F]{24}$/.test(cleaned)?cleaned:null;
+}
+export async function createRecoveryCodes(count=10):Promise<{codes:string[];digests:string[]}>{
+  if(!Number.isInteger(count)||count<1||count>20)throw new Error('Invalid recovery code count');
+  const codes:string[]=[],digests:string[]=[];
+  for(let i=0;i<count;i++){
+    const raw=Array.from(crypto.getRandomValues(new Uint8Array(12)),b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();
+    codes.push(`ORQ-${raw.match(/.{1,6}/g)!.join('-')}`);
+    digests.push(await digest(raw));
+  }
+  return {codes,digests};
+}
