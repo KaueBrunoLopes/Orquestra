@@ -17,4 +17,5 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: python services/api/test/schema_test.py
+      - run: python services/api/test/queries_test.py
       - run: npm run build -w apps/web
