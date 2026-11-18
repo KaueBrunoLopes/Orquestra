@@ -1,5 +1,80 @@
-# Orquestra — TOORU
+# TOORU — Atendimento NFC para Restaurantes
 
-Projeto de atendimento a restaurantes por tags NFC. Repositório do produto, separado do site institucional TOORU.
+**Implementação inicial (`sprint-01`, código-fonte).** Baseada no pacote de especificação TOORU v1.2, decisões DEC-001–DEC-046. Não é uma implantação pronta para clientes reais.
 
-> Desenvolvimento inicial. Não está homologado nem publicado em produção.
+## Arquitetura
+
+- **Interface cliente**: `/t/{publicTagId}` — NFC com URL física PERMANENTE por tag; GET de pré-visualização não abre ocupação. Após renderização visível, o aplicativo executa POST de abertura, sem confirmação extra.
+- **Painel restaurante**: `/restaurante` — login compartilhado, máximo 3 sessões, 24 h; grade de mesas, pedidos de conta primeiro, som configurável, liberação manual, histórico/CSV.
+- **Administração TOORU**: `/admin` — senha individual seguida de TOTP; restaurantes, mesas, tags, bloqueio e redefinição de sessões sem mudar URLs.
+- **Serviços**: Worker TypeScript, Cloudflare D1 (migrações SQLite), Durable Objects com WebSocket Hibernation, outbox, expurgo por Cron.
+- **Frontend**: React + TypeScript + Vite, três interfaces independentes sob o mesmo domínio para evitar problemas de cookies entre origens. Identity: bordô `#8B0F14` e creme `#F4EDE4`, com símbolo TOORU fornecido.
+
+## Estrutura
+
+```text
+apps/web/src/{cliente,restaurante,admin}  Interfaces
+services/api/src                       Worker, hub, regras, criptografia
+services/api/test                      Testes TypeScript + SQLite
+services/api/wrangler.toml             Configuração de desenvolvimento (IDs de exemplo)
+database/migrations                    Schema D1
+scripts/provision-admin.mjs            Bootstrap seguro de administrador
+.github/workflows/ci.yml              Pipeline proposto (não publicado)
+docs                                   Registro técnico e verificações
+```
+
+## Como iniciar localmente (após instalar as dependências)
+
+Requisitos: Node.js 22+, npm, conta Cloudflare apenas para futura implantação. Não é necessário conectar uma conta para rodar em modo local.
+
+```bash
+npm install
+npm run build -w apps/web
+npm run db:migrate:local
+npm run dev
+```
+
+A aplicação deverá abrir na URL local exposta por Wrangler (padrão `http://localhost:8787`). Para editar o frontend com hot reload, em outro terminal rode `npm run dev:web` e acesse `http://localhost:5173`.
+
+Os valores `database_id` e `PUBLIC_TAG_ORIGIN` no `wrangler.toml` **não são valores de produção**. A criação de tags físicas é bloqueada enquanto não existir um domínio canônico HTTPS real configurado. **Não escreva URLs localhost ou domínios provisórios em tags NFC reais.**
+
+## Provisionar o primeiro administrador
+
+1. Crie uma chave aleatória de 32 bytes e armazene o valor em base64url como `TOORU_ADMIN_ENCRYPTION_KEY` apenas no ambiente seguro.
+2. Defina `TOORU_ADMIN_EMAIL` e `TOORU_ADMIN_PASSWORD` (mínimo 14 caracteres) em variáveis de ambiente locais, sem gravá-las no código.
+3. Execute `node scripts/provision-admin.mjs`; o script gera `bootstrap-admin.local.sql` e mostra o segredo TOTP para configurar um aplicativo autenticador.
+4. Importe o arquivo SQL no D1 **local** com Wrangler; na produção, utilize procedimento administrativo revisado, sem expor o SQL ou a senha no histórico de comandos.
+5. Configure `ADMIN_ENCRYPTION_KEY` no segredo do Worker com o mesmo valor da variável do provisionamento.
+6. Elimine o arquivo confidencial após importar e guarde os códigos/segredo de recuperação fora do repositório.
+
+**Recuperação MFA:** o esquema possui tabela de códigos de recuperação, mas o fluxo de emissão/consumo ainda precisa ser implementado. Não considerar MFA pronto para produção até essa conclusão.
+
+## Comandos de validação
+
+```bash
+npm run typecheck
+npm test
+python services/api/test/schema_test.py
+npm run build -w apps/web
+```
+
+## Política de retenção
+
+- Histórico de chamados por **mês da criação no fuso IANA do restaurante**.
+- Disponível até o dia **4 do mês seguinte**. A partir do **dia 5, às 03h locais**, as requisições FINALIZADAS do mês anterior são elegíveis a exclusão. Chamados PENDING são preservados.
+- Expurgo é executado em lotes pequenos por Cron (a cada hora, via agendamento UTC); execução idempotente. Logs de auditoria têm retenção de 30 dias corridos separadamente.
+- Backup diário e ensaio de recuperação mensal serão implantados na etapa de operação, não neste sprint.
+
+## Limitações e bloqueios antes do piloto real
+
+- `npm install` e implantação Cloudflare não foram realizados neste ambiente sem acesso ao registro npm. A sintaxe TS da API, regras puras e migrações SQLite foram verificadas localmente; a build Vite e o runtime real do Worker ainda não foram executados.
+- Testes de concorrência e ponta a ponta (Worker + D1 + WebSocket) ainda pendentes.
+- Precisamos de domínio NFC definitivo e ensaio de tags reais com iOS/Android.
+- Implementar/verificar proteção adicional antiabuso distribuída, recuperação MFA, política de backups, operações agendadas e restauração.
+- Validar modelos de autorização e consistência com revisão de segurança; não há garantias de produção ainda.
+- Configurar ambientes homologação/produção isolados, bindings reais, CI/CD e monitoramento apenas após revisão técnica.
+- Não confundir reconfiguração lógica do acesso com proteção contra clonagem da URL permanente.
+
+## GitHub
+
+O código local está separado do repositório institucional `TOORU_LP` para não misturar site corporativo com a nova aplicação. **Nenhum repositório foi criado ou alterado no GitHub por esta entrega.** O pacote ZIP contém tudo que deverá compor um futuro repositório privado exclusivo do produto.

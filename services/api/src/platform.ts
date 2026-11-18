@@ -1,0 +1,24 @@
+export interface Prepared {
+  bind(...values:unknown[]):Prepared;
+  first<T=Record<string,unknown>>():Promise<T|null>;
+  all<T=Record<string,unknown>>():Promise<{results:T[]}>;
+  run():Promise<{meta?:{changes?:number}}>
+}
+export interface Database {
+ prepare(query:string):Prepared;
+ batch(queries:Prepared[]):Promise<Array<{meta?:{changes?:number}}>>;
+}
+export interface RoomStub {fetch(input:string|Request, init?:RequestInit):Promise<Response>}
+export interface RoomsNamespace {idFromName(name:string):unknown;get(id:unknown):RoomStub}
+export interface Env {
+ DB:Database;
+ ROOMS:RoomsNamespace;
+ APP_ORIGIN:string;
+ ENVIRONMENT:string;
+ ADMIN_ENCRYPTION_KEY?:string;
+ PUBLIC_TAG_ORIGIN?:string;
+}
+export interface HubState {
+ acceptWebSocket(socket:WebSocket):void;
+ getWebSockets():WebSocket[];
+}

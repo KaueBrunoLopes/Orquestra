@@ -1,0 +1,54 @@
+export function randomId(prefix='') {return prefix+crypto.randomUUID();}
+export function randomToken() {
+  const v=crypto.getRandomValues(new Uint8Array(32));
+  return base64Url(v);
+}
+function base64Url(bytes:Uint8Array) {return btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
+export async function digest(value:string) {
+  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value)))).map(x=>x.toString(16).padStart(2,'0')).join('');
+}
+export async function verifyPassword(password:string,stored:string) {
+  const [alg,iterations,salt,expected]=stored.split(':');
+  if(alg!=='pbkdf2-sha256'||!Number.isInteger(+iterations)||+iterations<200000||+iterations>1000000||!salt||!expected) return false;
+  const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveBits']);
+  const bits=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:decodeBase64Url(salt),iterations:+iterations},key,256));
+  const actual=base64Url(bits);
+  if(actual.length!==expected.length) return false;
+  let difference=0;for(let i=0;i<actual.length;i++)difference|=actual.charCodeAt(i)^expected.charCodeAt(i);
+  return difference===0;
+}
+export function decodeBase64Url(value:string) {
+  const str=value.replace(/-/g,'+').replace(/_/g,'/');
+  return Uint8Array.from(atob(str+'='.repeat((4-str.length%4)%4)),c=>c.charCodeAt(0));
+}
+export async function decryptTotp(encrypted:string,base64Key:string) {
+  const [iv,content]=encrypted.split('.');
+  const key=await crypto.subtle.importKey('raw',decodeBase64Url(base64Key),'AES-GCM',false,['decrypt']);
+  const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:decodeBase64Url(iv)},key,decodeBase64Url(content));
+  return new TextDecoder().decode(plain);
+}
+function base32Decode(value:string) {
+  const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';let bits=0,buffer=0;const bytes:number[]=[];
+  for(const char of value.toUpperCase().replace(/=|\s/g,'')) {const n=alphabet.indexOf(char);if(n<0)throw new Error('Invalid base32');buffer=(buffer<<5)|n;bits+=5;if(bits>=8){bits-=8;bytes.push((buffer>>bits)&255);}}
+  return new Uint8Array(bytes);
+}
+export async function verifyTotp(secret:string,code:string,now=Date.now()):Promise<number|null> {
+  if(!/^\d{6}$/.test(code)) return null;
+  const key=await crypto.subtle.importKey('raw',base32Decode(secret),{name:'HMAC',hash:'SHA-1'},false,['sign']);
+  const counter=Math.floor(now/30000);
+  for(let step=counter-1;step<=counter+1;step++){
+    const buf=new Uint8Array(8);let n=BigInt(step);for(let i=7;i>=0;i--){buf[i]=Number(n&255n);n>>=8n;}
+    const mac=new Uint8Array(await crypto.subtle.sign('HMAC',key,buf));const off=mac[19]&15;
+    const value=(((mac[off]&127)<<24)|((mac[off+1]&255)<<16)|((mac[off+2]&255)<<8)|(mac[off+3]&255))%1000000;
+    if(String(value).padStart(6,'0')===code) return step;
+  }
+  return null;
+}
+
+export async function hashPassword(password:string,iterations=310000) {
+ if(password.length<12)throw Error('Password too short');
+ const salt=crypto.getRandomValues(new Uint8Array(16));
+ const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveBits']);
+ const bits=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt,iterations},key,256));
+ return `pbkdf2-sha256:${iterations}:${base64Url(salt)}:${base64Url(bits)}`;
+}

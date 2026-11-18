@@ -1,0 +1,82 @@
+import {useCallback,useEffect,useRef,useState} from 'react';
+import {Bell,Check,Clock3,LogOut,RefreshCcw,Settings2,Volume2,VolumeX,Wifi,WifiOff,Download,LockKeyhole,Monitor,DoorOpen} from 'lucide-react';
+import {api,post,patch,humanError,localized,ApiError} from '../shared/api';
+
+type Table={id:string;label:string;status:string;occupancy_id:string|null;opened_at:string|null;pending_count:number};
+type Pending={id:string;table_id:string;table_label:string;type:'BILL'|'WAITER';created_at:string};
+type Dashboard={restaurant:string;tables:Table[];pendingRequests:Pending[];serverTime:string;snapshotVersion:number;expiresAt:string};
+type Settings={soundEnabled:boolean;soundId:string;sounds:string[]};
+
+function playTone(id:string){
+ try{
+  const Ctor=window.AudioContext||((window as any).webkitAudioContext as typeof AudioContext);
+  if(!Ctor)return;
+  const ctx=new Ctor();const osc=ctx.createOscillator();const gain=ctx.createGain();
+  osc.type=id==='discreet'?'sine':id==='classic'?'triangle':'sine';osc.frequency.value=id==='classic'?830:id==='discreet'?440:620;
+  gain.gain.setValueAtTime(0.0001,ctx.currentTime);gain.gain.exponentialRampToValueAtTime(0.07,ctx.currentTime+0.015);gain.gain.exponentialRampToValueAtTime(0.0001,ctx.currentTime+0.25);
+  osc.connect(gain).connect(ctx.destination);osc.start();osc.stop(ctx.currentTime+0.28);osc.onended=()=>void ctx.close();
+ }catch{/* Áudio bloqueado pelo navegador: alerta visual continua */}
+}
+export function Restaurante(){
+ const [auth,setAuth]=useState<boolean|null>(null),[slug,setSlug]=useState(''),[password,setPassword]=useState('');
+ const [data,setData]=useState<Dashboard|null>(null),[settings,setSettings]=useState<Settings>({soundEnabled:true,soundId:'soft',sounds:['soft','classic','discreet']});
+ const [tab,setTab]=useState<'dashboard'|'history'|'settings'|'devices'>('dashboard'),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ const [connected,setConnected]=useState(false),[audioUnlocked,setAudioUnlocked]=useState(false),[month,setMonth]=useState(new Date().toISOString().slice(0,7));
+ const [history,setHistory]=useState<any[]>([]),[sessions,setSessions]=useState<any[]>([]),[currentSession,setCurrentSession]=useState('');
+ const [minutes,setMinutes]=useState(0);const lastVersion=useRef(0),ws=useRef<WebSocket|null>(null),seen=useRef(new Set<string>());
+ const refresh=useCallback(async()=>{
+  try{const dashboard=await api<Dashboard>('/restaurant/dashboard');lastVersion.current=dashboard.snapshotVersion;setData(dashboard);setAuth(true);setError('');}
+  catch(e){if(e instanceof ApiError&&e.status===401){setAuth(false);setData(null);}else setError(humanError(e));}
+ },[]);
+ useEffect(()=>{void refresh();},[refresh]);
+ useEffect(()=>{if(!auth)return;void api<Settings>('/restaurant/settings').then(setSettings).catch(()=>{});},[auth]);
+ useEffect(()=>{
+  if(!auth)return;
+  const socketUrl=`${location.protocol==='https:'?'wss:':'ws:'}//${location.host}/api/v1/restaurant/stream`;
+  let active=true,retry=0;let reconnect:ReturnType<typeof setTimeout>|undefined;
+  const connect=()=>{
+   if(!active)return;
+   const socket=new WebSocket(socketUrl);ws.current=socket;
+   socket.onopen=()=>{setConnected(true);retry=0;void refresh();};
+   socket.onmessage=e=>{
+    if(e.data==='pong')return;
+    try{const event=JSON.parse(e.data);
+     if(seen.current.has(event.eventId))return;seen.current.add(event.eventId);
+     if(seen.current.size>500)seen.current.clear();
+     if(event.version>lastVersion.current+1)void refresh();
+     lastVersion.current=Math.max(event.version,lastVersion.current);
+     if(event.type==='request.created'&&audioUnlocked&&settings.soundEnabled)playTone(settings.soundId);
+     void refresh();
+    }catch{void refresh();}
+   };
+   socket.onclose=()=>{setConnected(false);if(active)reconnect=setTimeout(connect,Math.min(12000,1000*2**Math.min(retry++,4)));};
+   socket.onerror=()=>{setConnected(false);socket.close();};
+  };
+  connect();const interval=setInterval(()=>{void refresh();},15000);
+  return()=>{active=false;clearInterval(interval);clearTimeout(reconnect);ws.current?.close();setConnected(false);};
+ },[auth,refresh,audioUnlocked,settings.soundEnabled,settings.soundId]);
+ useEffect(()=>{if(!data)return;const update=()=>setMinutes(Math.max(0,Math.ceil((new Date(data.expiresAt).getTime()-Date.now())/60000)));update();const id=setInterval(update,15000);return()=>clearInterval(id);},[data?.expiresAt]);
+ async function login(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');try{await post('/auth/login',{restaurantSlug:slug,password});setPassword('');setAuth(true);await refresh();}catch(e){setError(humanError(e));}finally{setBusy(false);}}
+ async function logout(){try{await post('/auth/logout',{});}finally{setAuth(false);setData(null);}}
+ async function complete(id:string){setBusy(true);try{await post(`/restaurant/requests/${id}/complete`,{});await refresh();}catch(e){setError(humanError(e));}finally{setBusy(false);}}
+ async function release(table:Table){const reason=window.prompt(`Motivo da liberação manual da mesa ${table.label}:`,'Atendimento encerrado pela equipe');if(!reason)return;if(!confirm('Liberar a mesa e encerrar TODOS os chamados pendentes?'))return;setBusy(true);try{await post(`/restaurant/tables/${table.id}/release`,{reason});await refresh();}catch(e){setError(humanError(e));}finally{setBusy(false);}}
+ async function loadHistory(){try{const r=await api<{requests:any[]}>(`/restaurant/history?month=${month}`);setHistory(r.requests);setError('');}catch(e){setHistory([]);setError(humanError(e));}}
+ async function loadSessions(){try{const r=await api<{sessions:any[];currentSessionId:string}>('/restaurant/sessions');setSessions(r.sessions);setCurrentSession(r.currentSessionId);}catch(e){setError(humanError(e));}}
+ async function revokeSession(id:string){if(!confirm('Encerrar esta sessão?'))return;try{await api(`/restaurant/sessions/${id}`,{method:'DELETE'});await loadSessions();if(id===currentSession)setAuth(false);}catch(e){setError(humanError(e));}}
+ async function saveSettings(next:Settings){try{await patch('/restaurant/settings',next);setSettings(next);setError('');}catch(e){setError(humanError(e));}}
+ if(auth===null)return <div className="loading-app">Carregando painel…</div>;
+ if(!auth)return <div className="auth-screen"><div className="auth-card"><div className="brand"><img src="/tooru-mark.svg" alt=""/> TOORU</div><p className="eyebrow">PAINEL DO RESTAURANTE</p><h1>Bem-vindo de volta.</h1><p>Acesse o atendimento da sua equipe em tempo real.</p><form onSubmit={login}><label>Identificador do restaurante<input autoComplete="username" value={slug} onChange={e=>setSlug(e.target.value)} placeholder="ex.: restaurante-centro" required/></label><label>Senha<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required/></label><button className="btn" disabled={busy}>Entrar no painel</button></form>{error&&<div className="notice error">{error}</div>}</div></div>;
+ return <div className="portal"><aside className="sidebar"><div className="brand"><img src="/tooru-mark.svg" alt=""/> TOORU</div><div className="sidebar-caption">ATENDIMENTO</div><nav className="nav">{([['dashboard','Visão geral',Monitor],['history','Histórico',Clock3],['settings','Configurações',Settings2],['devices','Dispositivos',LockKeyhole]] as const).map(([key,label,Icon])=><button key={key} className={tab===key?'active':''} onClick={()=>{setTab(key);if(key==='history')void loadHistory();if(key==='devices')void loadSessions();}}><Icon size={19}/>{label}</button>)}</nav><button className="logout" onClick={()=>void logout()}><LogOut size={18}/> Sair</button></aside>
+  <main className="portal-main"><div className="portal-top"><div><div className="eyebrow">PAINEL OPERACIONAL</div><h1>{data?.restaurant||'Restaurante'}</h1></div><div className="top-actions"><span className={`connection ${connected?'on':'off'}`}>{connected?<Wifi size={16}/>:<WifiOff size={16}/>} {connected?'Tempo real conectado':'Sincronização de segurança'}</span><button className="icon-button" title="Atualizar" onClick={()=>void refresh()}><RefreshCcw size={19}/></button></div></div>
+  {minutes>0&&minutes<=15&&<div className="notice warning"><Clock3 size={18}/> Sua sessão expira em aproximadamente {minutes} minutos. Será necessário entrar novamente.</div>}
+  {error&&<div className="notice error" role="alert">{error}</div>}
+  {tab==='dashboard'&&<><div className="stats"><div className="stat"><span>MESAS CADASTRADAS</span><strong>{data?.tables.length||0}</strong></div><div className="stat"><span>OCUPADAS</span><strong>{data?.tables.filter(t=>t.occupancy_id).length||0}</strong></div><div className="stat important"><span>CHAMADOS PENDENTES</span><strong>{data?.pendingRequests.length||0}</strong></div></div>
+   <div className="section-heading"><div><div className="eyebrow">ATENDIMENTO AGORA</div><h2>Fila de solicitações</h2></div><button className="text-button" onClick={()=>{setAudioUnlocked(true);playTone(settings.soundId);}}>{audioUnlocked?<Volume2 size={18}/>:<VolumeX size={18}/>} {audioUnlocked?'Som liberado':'Ativar som neste dispositivo'}</button></div>
+   <section className="queue">{data?.pendingRequests.length?data.pendingRequests.map(r=><div className={`queue-item ${r.type==='BILL'?'urgent':''}`} key={r.id}><div className="queue-symbol">{r.type==='BILL'?<span>R$</span>:<Bell size={20}/>}</div><div><strong>Mesa {r.table_label}</strong><p>{r.type==='BILL'?'Pedido de conta':'Chamando garçom'} · {localized(r.created_at)}</p></div><button className="btn small" disabled={busy} onClick={()=>void complete(r.id)}><Check size={16}/> Atendido</button></div>):<div className="empty">Tudo tranquilo! Não há chamados pendentes.</div>}</section>
+   <div className="section-heading"><div><div className="eyebrow">SALÃO</div><h2>Mesas</h2></div><span className="legend"> <i className="dot green"/> Livre <i className="dot blue"/> Ocupada <i className="dot red"/> Chamado</span></div>
+   <section className="table-grid">{data?.tables.map(t=><div className={`table-card ${t.pending_count?'has-request':t.occupancy_id?'occupied':'available'}`} key={t.id}><div className="table-top"><span>MESA</span><span className="table-state">{t.status==='BLOCKED'?'Bloqueada':t.pending_count?'Chamado pendente':t.occupancy_id?'Ocupada':'Livre'}</span></div><strong>{t.label}</strong><div className="table-actions">{t.occupancy_id?<button disabled={busy} onClick={()=>void release(t)}><DoorOpen size={16}/> Liberar</button>:<span>Aguardando cliente</span>}</div></div>)}</section></>}
+  {tab==='history'&&<section className="panel"><div className="eyebrow">CONSULTA MENSAL</div><h2>Histórico de chamados</h2><p>Os chamados encerrados de um mês ficam disponíveis até o dia 4 do mês seguinte. O expurgo começa no dia 5.</p><div className="inline-controls"><input type="month" value={month} onChange={e=>setMonth(e.target.value)}/><button className="btn small" onClick={()=>void loadHistory()}>Consultar</button><a className="btn secondary small" href={`/api/v1/restaurant/history/export.csv?month=${month}`}><Download size={16}/> Exportar CSV</a></div><div className="history-list">{history.map(r=><div className="history-row" key={r.id_chamado}><span>Mesa {r.mesa}</span><span>{r.tipo==='BILL'?'Conta':'Garçom'}</span><span>{r.status==='ATTENDED'?'Atendido':'Encerrado'}</span><span>{localized(r.criado_em)}</span></div>)}{!history.length&&<p className="hint">Nenhum registro nesta consulta.</p>}</div></section>}
+  {tab==='settings'&&<section className="panel"><div className="eyebrow">PREFERÊNCIAS</div><h2>Alertas sonoros</h2><p>O alerta visual estará sempre ativo. O navegador poderá exigir que o som seja liberado em cada dispositivo.</p><label className="toggle"><input type="checkbox" checked={settings.soundEnabled} onChange={e=>void saveSettings({...settings,soundEnabled:e.target.checked})}/> Ativar alertas sonoros</label><label>Som do alerta<select value={settings.soundId} onChange={e=>{void saveSettings({...settings,soundId:e.target.value});playTone(e.target.value);}}><option value="soft">Suave</option><option value="classic">Clássico</option><option value="discreet">Discreto</option></select></label><button className="btn secondary small" onClick={()=>{setAudioUnlocked(true);playTone(settings.soundId);}}>Testar som</button></section>}
+  {tab==='devices'&&<section className="panel"><div className="eyebrow">SEGURANÇA OPERACIONAL</div><h2>Dispositivos conectados</h2><p>Máximo de três sessões simultâneas. Cada sessão expira após 24 horas.</p><button className="btn secondary small" onClick={()=>void loadSessions()}>Atualizar lista</button>{sessions.map(s=><div className="device-row" key={s.id}><div><strong>{s.id===currentSession?'Este dispositivo':'Dispositivo autorizado'}</strong><p>Válido até {new Date(s.expires_at).toLocaleString('pt-BR')}</p></div><button className="text-button danger-text" onClick={()=>void revokeSession(s.id)}>Encerrar</button></div>)}</section>}
+  </main></div>;
+}

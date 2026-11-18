@@ -1,0 +1,25 @@
+export class ApiError extends Error {
+  constructor(public status:number,public code:string,message:string){super(message);}
+}
+export async function api<T>(path:string,init:RequestInit={}):Promise<T> {
+  let response:Response;
+  try{response=await fetch(`/api/v1${path}`,{credentials:'same-origin',headers:{...(init.body?{'content-type':'application/json'}:{}),...(init.headers||{})},cache:'no-store',...init});}
+  catch{throw new ApiError(0,'CONNECTION_UNAVAILABLE','Sem conexão com o servidor.');}
+  if(!response.ok){
+    const value=await response.json().catch(()=>null);
+    throw new ApiError(response.status,value?.error?.code||'UNEXPECTED_ERROR',value?.error?.message||'Não foi possível concluir a operação.');
+  }
+  if(response.status===204)return undefined as T;
+  return response.json() as Promise<T>;
+}
+export const post=<T,>(path:string,body:unknown,extraHeaders:Record<string,string>={})=>api<T>(path,{method:'POST',headers:extraHeaders,body:JSON.stringify(body)});
+export const patch=<T,>(path:string,body:unknown)=>api<T>(path,{method:'PATCH',body:JSON.stringify(body)});
+export const localized=(time:string)=>new Date(time).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+export const humanError=(e:unknown)=>{
+  if(e instanceof ApiError){
+    const texts:Record<string,string>={TABLE_BLOCKED:'Esta mesa está temporariamente indisponível.',TAG_INVALID:'Tag NFC não reconhecida.',CLIENT_SESSION_REVOKED:'Seu acesso anterior foi encerrado. Aproxime novamente o celular da tag.',DEVICE_LIMIT_REACHED:'O limite de três dispositivos foi atingido. Encerre uma sessão existente.',AUTH_EXPIRED:'Sua sessão expirou. Entre novamente.',INVALID_CREDENTIALS:'Credenciais inválidas.',MFA_REQUIRED:'Digite seu código de autenticação.',HISTORY_EXPIRED:'Esse mês já saiu do período disponível.',RATE_LIMITED:'Muitas tentativas. Tente novamente mais tarde.',CANONICAL_DOMAIN_NOT_CONFIGURED:'Antes de emitir tags, configure um domínio público HTTPS permanente.'};
+    return texts[e.code]||e.message;
+  }
+  return 'Ocorreu um erro inesperado.';
+};
+export const makeIdempotency=()=>crypto.randomUUID();

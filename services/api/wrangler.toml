@@ -1,0 +1,34 @@
+name = "tooru-restaurantes-api"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+# IMPORTANTE: IDs reais nunca ficam neste pacote.
+# Crie os bancos após aprovação de contas, domínios e ambiente.
+[[d1_databases]]
+binding = "DB"
+database_name = "tooru-restaurantes-local"
+database_id = "00000000-0000-4000-8000-000000000001"
+migrations_dir = "../../database/migrations"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "RestaurantHub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RestaurantHub"]
+
+[triggers]
+crons = ["0 * * * *"]
+
+[vars]
+APP_ORIGIN = "http://localhost:8787"
+ENVIRONMENT = "development"
+
+# Frontend e API no MESMO domínio: necessário para cookies seguros e URL NFC fixa.
+[assets]
+directory = "../../apps/web/dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]

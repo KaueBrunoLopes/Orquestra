@@ -1,0 +1,462 @@
+import {RestaurantHub} from './hub';
+import {canPurge, csvRows, immutableTagUrl, monthKey, purgeCutoff, safeMonth} from './domain';
+import {decryptTotp,digest,hashPassword,randomId,randomToken,verifyPassword,verifyTotp} from './crypto';
+import type {Database,Env,Prepared} from './platform';
+
+export {RestaurantHub};
+
+type Row=Record<string,any>;
+type ExecutionContextLike={waitUntil(promise:Promise<unknown>):void};
+const now=()=>new Date().toISOString();
+const isValidUrl=(value:unknown)=>{try{const u=new URL(String(value));return u.protocol==='https:';}catch{return false;}};
+class HttpError extends Error{constructor(public status:number,public code:string,message?:string){super(message??code);}}
+function fail(status:number,code:string,message?:string):never{throw new HttpError(status,code,message);}
+const json=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer'}});
+const readBody=async(r:Request)=>{if(Number(r.headers.get('content-length')||0)>8192)fail(413,'PAYLOAD_TOO_LARGE');try{return await r.json() as Record<string,unknown>;}catch{return fail(400,'INVALID_JSON');}};
+const one=async(db:Database,sql:string,...args:unknown[]):Promise<Row|null>=>db.prepare(sql).bind(...args).first<Row>();
+const all=async(db:Database,sql:string,...args:unknown[]):Promise<Row[]>=> (await db.prepare(sql).bind(...args).all<Row>()).results;
+const exec=async(db:Database,sql:string,...args:unknown[])=>db.prepare(sql).bind(...args).run();
+const changes=(r:{meta?:{changes?:number}})=>r.meta?.changes??0;
+const today=()=>Date.now();
+const cookies=(r:Request)=>Object.fromEntries((r.headers.get('cookie')||'').split(';').map(x=>x.trim()).filter(Boolean).map(x=>{const at=x.indexOf('=');return [x.slice(0,at),x.slice(at+1)];}));
+const cookie=(env:Env,name:string,value:string,maxAge:number)=>`${name}=${value}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${maxAge}${env.ENVIRONMENT==='production'?'; Secure':''}`;
+const noCookie=(env:Env,name:string)=>cookie(env,name,'',0);
+const withCookie=(response:Response,value:string)=>{response.headers.append('Set-Cookie',value);return response;};
+const checkOrigin=(r:Request,env:Env)=>{
+ if(!['POST','PATCH','PUT','DELETE'].includes(r.method))return;
+ const origin=r.headers.get('origin');
+ const allowed=[env.APP_ORIGIN,...(env.ENVIRONMENT==='development'?['http://localhost:5173','http://127.0.0.1:5173','http://127.0.0.1:8787']:[])];
+ if(!origin||!allowed.includes(origin))fail(403,'ORIGIN_REJECTED');
+};
+async function throttle(db:Database,scope:string,identifier:string,limit:number,windowMs:number){
+ const key=await digest(identifier);const window=new Date(Math.floor(today()/windowMs)*windowMs).toISOString();
+ await exec(db,`INSERT INTO security_rate_limits(scope,key_digest,window_start,attempts) VALUES(?,?,?,1)
+ ON CONFLICT(scope,key_digest) DO UPDATE SET attempts=CASE WHEN window_start=excluded.window_start THEN attempts+1 ELSE 1 END,window_start=excluded.window_start`,scope,key,window);
+ const row=await one(db,'SELECT attempts FROM security_rate_limits WHERE scope=? AND key_digest=?',scope,key);
+ if(Number(row?.attempts)>limit)fail(429,'RATE_LIMITED');
+}
+async function clientAuth(req:Request,db:Database){
+ const token=cookies(req).tooru_client;if(!token)fail(401,'CLIENT_SESSION_REQUIRED');
+ const row=await one(db,`SELECT cs.*,cs.access_epoch AS session_epoch,ts.table_id,ts.opened_at,ts.closed_at,t.access_epoch AS table_epoch,t.status AS table_status,
+ r.status AS restaurant_status,r.timezone FROM client_sessions cs
+ JOIN table_sessions ts ON ts.id=cs.table_session_id AND ts.restaurant_id=cs.restaurant_id
+ JOIN tables t ON t.id=ts.table_id AND t.restaurant_id=cs.restaurant_id
+ JOIN restaurants r ON r.id=cs.restaurant_id WHERE cs.token_digest=?`,await digest(token));
+ if(!row||row.revoked_at||row.closed_at)fail(410,'CLIENT_SESSION_REVOKED');
+ if(row.session_epoch!==row.table_epoch||row.table_status!=='ACTIVE'||row.restaurant_status!=='ACTIVE')fail(410,'CLIENT_SESSION_REVOKED');
+ return row;
+}
+async function restaurantAuth(req:Request,db:Database){
+ const token=cookies(req).tooru_rest;if(!token)fail(401,'AUTH_REQUIRED');
+ const row=await one(db,`SELECT s.id,s.restaurant_id,s.account_id,s.expires_at,s.revoked_at,r.status,r.timezone,r.name
+ FROM auth_sessions s JOIN restaurants r ON r.id=s.restaurant_id WHERE s.token_digest=?`,await digest(token));
+ if(!row||row.revoked_at||row.expires_at<=now()||row.status!=='ACTIVE')fail(401,'AUTH_EXPIRED');
+ return row;
+}
+async function adminAuth(req:Request,db:Database,requireMfa=true){
+ const token=cookies(req).tooru_admin;if(!token)fail(401,'AUTH_REQUIRED');
+ const row=await one(db,`SELECT s.id,s.admin_id,s.mfa_verified,s.expires_at,s.revoked_at,a.status
+ FROM admin_sessions s JOIN admin_accounts a ON a.id=s.admin_id WHERE s.token_digest=?`,await digest(token));
+ if(!row||row.revoked_at||row.expires_at<=now()||row.status!=='ACTIVE')fail(401,'AUTH_EXPIRED');
+ if(requireMfa&&!row.mfa_verified)fail(403,'MFA_REQUIRED');
+ return row;
+}
+function newEvent(db:Database,restaurantId:string,type:string,payload:unknown,at:string,predicate='1=1',params:unknown[]=[]):Prepared[]{
+ const id=randomId('evt_');
+ return [
+  db.prepare(`INSERT INTO restaurant_event_counters(restaurant_id,last_version)
+    SELECT ?,1 WHERE (${predicate}) ON CONFLICT(restaurant_id) DO UPDATE SET last_version=last_version+1`).bind(restaurantId,...params),
+  db.prepare(`INSERT INTO event_outbox(id,restaurant_id,event_type,event_version,payload,created_at)
+    SELECT ?,?, ?, last_version, ?,? FROM restaurant_event_counters WHERE restaurant_id=? AND (${predicate})`).bind(id,restaurantId,type,JSON.stringify({eventId:id,restaurantId,type,occurredAt:at,payload}),at,restaurantId,...params)
+ ];
+}
+
+async function drainEvents(env:Env,restaurantId?:string){
+ const entries=restaurantId
+   ?await all(env.DB,'SELECT * FROM event_outbox WHERE delivered_at IS NULL AND restaurant_id=? ORDER BY created_at,event_version LIMIT 40',restaurantId)
+   :await all(env.DB,'SELECT * FROM event_outbox WHERE delivered_at IS NULL ORDER BY created_at,event_version LIMIT 40');
+ for(const e of entries){
+   try{
+     const hub=env.ROOMS.get(env.ROOMS.idFromName(e.restaurant_id));
+     const parsed=JSON.parse(e.payload);parsed.version=e.event_version;
+     const sent=await hub.fetch('https://internal/broadcast',{method:'POST',body:JSON.stringify(parsed)});
+     if(!sent.ok)throw Error('websocket unavailable');
+     await exec(env.DB,'UPDATE event_outbox SET delivered_at=?,attempts=attempts+1 WHERE id=? AND delivered_at IS NULL',now(),e.id);
+   }catch{await exec(env.DB,'UPDATE event_outbox SET attempts=attempts+1 WHERE id=?',e.id);}
+ }
+}
+function closeTableStatements(db:Database,restaurantId:string,tableId:string,reason:string,actor:string,at:string){
+ return [
+ db.prepare(`UPDATE table_sessions SET closed_at=?,close_reason=? WHERE restaurant_id=? AND table_id=? AND closed_at IS NULL`).bind(at,reason,restaurantId,tableId),
+ db.prepare(`UPDATE service_requests SET status='CLOSED',closed_at=?,close_reason=? WHERE restaurant_id=? AND status='PENDING'
+ AND table_session_id IN(SELECT id FROM table_sessions WHERE restaurant_id=? AND table_id=? AND closed_at=? AND close_reason=?)`).bind(at,reason,restaurantId,restaurantId,tableId,at,reason),
+ db.prepare(`INSERT INTO request_events(id,restaurant_id,request_id,action,occurred_at,actor_type,actor_ref)
+ SELECT 'rev_'||lower(hex(randomblob(16))),restaurant_id,id,'CLOSED',?,'SYSTEM',? FROM service_requests
+ WHERE restaurant_id=? AND status='CLOSED' AND closed_at=? AND close_reason=? AND table_session_id IN
+ (SELECT id FROM table_sessions WHERE restaurant_id=? AND table_id=?)`).bind(at,reason,restaurantId,at,reason,restaurantId,tableId),
+ db.prepare(`UPDATE client_sessions SET revoked_at=? WHERE revoked_at IS NULL AND restaurant_id=? AND table_session_id IN
+ (SELECT id FROM table_sessions WHERE restaurant_id=? AND table_id=? AND closed_at=? AND close_reason=?)`).bind(at,restaurantId,restaurantId,tableId,at,reason),
+ db.prepare(`INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at)
+ SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM table_sessions WHERE restaurant_id=? AND table_id=? AND closed_at=? AND close_reason=?)`)
+ .bind(randomId('aud_'),restaurantId,actor.startsWith('admin_')?'ADMIN':'RESTAURANT',actor,reason,'TABLE',tableId,at,restaurantId,tableId,at,reason),
+ ...newEvent(db,restaurantId,'sync.required',{tableId,reason},at,
+   'EXISTS(SELECT 1 FROM table_sessions WHERE restaurant_id=? AND table_id=? AND closed_at=? AND close_reason=?)',[restaurantId,tableId,at,reason])
+ ];
+}
+async function route(req:Request,env:Env,ctx:ExecutionContextLike){
+ const url=new URL(req.url),p=url.pathname,m=req.method,db=env.DB;
+ checkOrigin(req,env);
+ const ip=req.headers.get('cf-connecting-ip')||req.headers.get('x-forwarded-for')||'unknown';
+ if(m==='GET'&&p==='/api/v1/health')return json({ok:true,version:'0.1.0',mode:env.ENVIRONMENT});
+
+ let matched=p.match(/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})$/);
+ if(m==='GET'&&matched){
+  const tag=await one(db,`SELECT n.public_tag_id,n.status AS tag_status,t.id AS table_id,t.label,t.status AS table_status,r.name,r.logo_url,r.menu_url,r.status AS restaurant_status
+   FROM nfc_tags n JOIN tables t ON t.id=n.table_id AND t.restaurant_id=n.restaurant_id JOIN restaurants r ON r.id=n.restaurant_id
+   WHERE n.public_tag_id=?`,matched[1]);
+  if(!tag)fail(404,'TAG_INVALID');
+  if(tag.tag_status!=='ACTIVE'||tag.table_status!=='ACTIVE'||tag.restaurant_status!=='ACTIVE')fail(403,'TABLE_BLOCKED');
+  return json({restaurant:tag.name,logoUrl:tag.logo_url,menuUrl:tag.menu_url,table:tag.label});
+ }
+ matched=p.match(/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})\/open$/);
+ if(m==='POST'&&matched){
+  await throttle(db,'tag-open',`${ip}:${matched[1]}`,24,60_000);
+  const tag=await one(db,`SELECT n.restaurant_id,n.table_id,r.timezone,t.access_epoch,t.status AS table_status,
+  n.status AS tag_status,r.status AS restaurant_status FROM nfc_tags n JOIN tables t ON t.id=n.table_id AND t.restaurant_id=n.restaurant_id
+  JOIN restaurants r ON r.id=n.restaurant_id WHERE n.public_tag_id=?`,matched[1]);
+  if(!tag)fail(404,'TAG_INVALID');
+  if(tag.tag_status!=='ACTIVE'||tag.table_status!=='ACTIVE'||tag.restaurant_status!=='ACTIVE')fail(403,'TABLE_BLOCKED');
+  const prev=cookies(req).tooru_client;
+  if(prev){try{const current=await clientAuth(req,db);if(current.table_id===tag.table_id)return json({session:'ACTIVE',tableId:tag.table_id});}catch{/* sessão antiga pode ser substituída */}}
+  const at=now(),occupancyId=randomId('occ_'),clientId=randomId('cli_'),token=randomToken();
+  const results=await db.batch([
+    db.prepare(`INSERT OR IGNORE INTO table_sessions(id,restaurant_id,table_id,opened_at)
+      SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM nfc_tags n JOIN tables t ON t.id=n.table_id AND t.restaurant_id=n.restaurant_id
+      JOIN restaurants r ON r.id=n.restaurant_id WHERE n.public_tag_id=? AND n.status='ACTIVE' AND t.status='ACTIVE' AND r.status='ACTIVE')`).bind(occupancyId,tag.restaurant_id,tag.table_id,at,matched[1]),
+    db.prepare(`INSERT INTO client_sessions(id,restaurant_id,table_session_id,token_digest,access_epoch,created_at)
+      SELECT ?,ts.restaurant_id,ts.id,?,t.access_epoch,? FROM table_sessions ts
+      JOIN tables t ON t.id=ts.table_id AND t.restaurant_id=ts.restaurant_id
+      JOIN nfc_tags n ON n.table_id=t.id AND n.restaurant_id=t.restaurant_id
+      WHERE ts.table_id=? AND ts.closed_at IS NULL AND t.status='ACTIVE' AND n.status='ACTIVE' AND n.public_tag_id=? LIMIT 1`).bind(clientId,await digest(token),at,tag.table_id,matched[1]),
+    ...newEvent(db,tag.restaurant_id,'table.occupied',{tableId:tag.table_id},at,'EXISTS(SELECT 1 FROM table_sessions WHERE id=? AND opened_at=?)',[occupancyId,at])
+  ]);
+  if(!changes(results[1]))fail(409,'TABLE_SESSION_CLOSED');
+  if(changes(results[0])){
+    ctx.waitUntil(drainEvents(env,tag.restaurant_id));
+  }
+  return withCookie(json({session:'ACTIVE',tableId:tag.table_id}),cookie(env,'tooru_client',token,60*60*12));
+ }
+ if(m==='GET'&&p==='/api/v1/public/requests'){
+  const client=await clientAuth(req,db);
+  const rows=await all(db,`SELECT r.id,r.type,r.status,r.created_at,r.completed_at,r.closed_at FROM service_requests r
+   JOIN request_participants p ON p.request_id=r.id AND p.restaurant_id=r.restaurant_id
+   WHERE p.client_session_id=? AND r.restaurant_id=? ORDER BY r.created_at DESC LIMIT 50`,client.id,client.restaurant_id);
+  return json({requests:rows});
+ }
+ if(m==='POST'&&p==='/api/v1/public/requests'){
+  const client=await clientAuth(req,db),body=await readBody(req),type=body.type;
+  if(type!=='WAITER'&&type!=='BILL')fail(422,'INVALID_REQUEST_TYPE');
+  await throttle(db,'client-requests',`${client.id}`,12,60_000);
+  const key=req.headers.get('idempotency-key');if(!key||key.length<12||key.length>128)fail(400,'IDEMPOTENCY_KEY_REQUIRED');
+  const keyDigest=await digest(key),bodyDigest=await digest(JSON.stringify({type})),scope=`client:${client.id}:create`;
+  const existing=await one(db,'SELECT * FROM idempotency_records WHERE scope=? AND key_digest=?',scope,keyDigest);
+  if(existing){if(existing.body_digest!==bodyDigest)fail(409,'IDEMPOTENCY_CONFLICT');const previous=await one(db,'SELECT id,type,status FROM service_requests WHERE id=? AND restaurant_id=?',existing.request_id,client.restaurant_id);if(previous)return json({requestId:previous.id,type:previous.type,status:previous.status,replayed:true});fail(410,'REQUEST_EXPIRED');}
+  const at=now(),id=randomId('req_'),eventId=randomId('rev_');
+  const results=await db.batch([
+   db.prepare(`INSERT OR IGNORE INTO service_requests(id,restaurant_id,table_session_id,type,status,retention_month,created_at)
+   SELECT ?,cs.restaurant_id,cs.table_session_id,?,'PENDING',?,? FROM client_sessions cs
+   JOIN table_sessions ts ON ts.id=cs.table_session_id AND ts.restaurant_id=cs.restaurant_id
+   JOIN tables t ON t.id=ts.table_id AND t.restaurant_id=ts.restaurant_id
+   WHERE cs.id=? AND cs.revoked_at IS NULL AND cs.access_epoch=t.access_epoch AND ts.closed_at IS NULL AND t.status='ACTIVE'`).bind(id,type,monthKey(new Date(at),client.timezone),at,client.id),
+   db.prepare(`INSERT OR IGNORE INTO request_participants(restaurant_id,request_id,client_session_id,joined_at)
+   SELECT r.restaurant_id,r.id,cs.id,? FROM service_requests r JOIN client_sessions cs
+   ON cs.table_session_id=r.table_session_id AND cs.restaurant_id=r.restaurant_id
+   JOIN table_sessions ts ON ts.id=r.table_session_id
+   WHERE r.table_session_id=? AND r.type=? AND r.status='PENDING' AND cs.id=? AND cs.revoked_at IS NULL
+   AND ts.closed_at IS NULL LIMIT 1`).bind(at,client.table_session_id,type,client.id),
+   db.prepare(`INSERT OR IGNORE INTO idempotency_records(scope,key_digest,body_digest,request_id,created_at,expires_at)
+   SELECT ?,?,?,r.id,?,? FROM service_requests r JOIN request_participants p ON p.request_id=r.id
+   WHERE r.table_session_id=? AND r.type=? AND r.status='PENDING' AND p.client_session_id=? LIMIT 1`).bind(scope,keyDigest,bodyDigest,at,new Date(today()+35*86400000).toISOString(),client.table_session_id,type,client.id),
+   db.prepare(`INSERT INTO request_events(id,restaurant_id,request_id,action,occurred_at,actor_type,actor_ref)
+   SELECT ?,restaurant_id,id,'CREATED',?,'CLIENT',? FROM service_requests WHERE id=?`).bind(eventId,at,client.id,id),
+   ...newEvent(db,client.restaurant_id,'request.created',{requestId:id,type},at,'EXISTS(SELECT 1 FROM service_requests WHERE id=?)',[id])
+  ]);
+  const record=await one(db,'SELECT * FROM idempotency_records WHERE scope=? AND key_digest=?',scope,keyDigest);
+  if(!record)fail(409,'REQUEST_STATE_CONFLICT');
+  if(record.body_digest!==bodyDigest)fail(409,'IDEMPOTENCY_CONFLICT');
+  const selected=await one(db,'SELECT id,type,status FROM service_requests WHERE id=?',record.request_id);
+  if(!selected)fail(409,'REQUEST_STATE_CONFLICT');
+  if(changes(results[0])){
+    ctx.waitUntil(drainEvents(env,client.restaurant_id));
+  }
+  return json({requestId:selected.id,type,status:selected.status,sharedOperationalRequest:selected.id!==id},changes(results[0])?201:200);
+ }
+
+ // Restaurante: login e revogação de sessões
+ if(m==='POST'&&p==='/api/v1/auth/login'){
+  const body=await readBody(req),slug=String(body.restaurantSlug||'').toLowerCase(),password=String(body.password||'');
+  await throttle(db,'restaurant-login',`${ip}:${slug}`,8,15*60000);
+  const account=await one(db,`SELECT a.*,r.status FROM restaurant_accounts a JOIN restaurants r ON r.id=a.restaurant_id WHERE r.slug=?`,slug);
+  if(!account||account.status!=='ACTIVE'||!(await verifyPassword(password,account.password_hash)))fail(401,'INVALID_CREDENTIALS');
+  const token=randomToken(),at=now(),expires=new Date(today()+24*3600000).toISOString(),sid=randomId('rs_');
+  const result=await exec(db,`INSERT INTO auth_sessions(id,restaurant_id,account_id,token_digest,created_at,expires_at,last_seen_at)
+    SELECT ?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM auth_sessions WHERE restaurant_id=? AND revoked_at IS NULL AND expires_at>?)<3`,sid,account.restaurant_id,account.id,await digest(token),at,expires,at,account.restaurant_id,at);
+  if(!changes(result))fail(409,'DEVICE_LIMIT_REACHED');
+  return withCookie(json({expiresAt:expires}),cookie(env,'tooru_rest',token,24*3600));
+ }
+ if(m==='POST'&&p==='/api/v1/auth/logout'){
+  const auth=await restaurantAuth(req,db);await exec(db,'UPDATE auth_sessions SET revoked_at=? WHERE id=?',now(),auth.id);
+  return withCookie(new Response(null,{status:204}),noCookie(env,'tooru_rest'));
+ }
+ if(m==='GET'&&p==='/api/v1/restaurant/sessions'){
+  const auth=await restaurantAuth(req,db);
+  return json({currentSessionId:auth.id,sessions:await all(db,'SELECT id,created_at,last_seen_at,expires_at FROM auth_sessions WHERE restaurant_id=? AND revoked_at IS NULL AND expires_at>? ORDER BY created_at',auth.restaurant_id,now())});
+ }
+ matched=p.match(/^\/api\/v1\/restaurant\/sessions\/(rs_[a-f0-9-]+)$/);
+ if(m==='DELETE'&&matched){const auth=await restaurantAuth(req,db);await exec(db,'UPDATE auth_sessions SET revoked_at=? WHERE id=? AND restaurant_id=?',now(),matched[1],auth.restaurant_id);return new Response(null,{status:204});}
+ if(m==='GET'&&p==='/api/v1/restaurant/dashboard'){
+  const auth=await restaurantAuth(req,db);
+  const tables=await all(db,`SELECT t.id,t.label,t.status,ts.id AS occupancy_id,ts.opened_at,
+     (SELECT COUNT(*) FROM service_requests r WHERE r.table_session_id=ts.id AND r.status='PENDING') AS pending_count
+     FROM tables t LEFT JOIN table_sessions ts ON ts.table_id=t.id AND ts.closed_at IS NULL
+     WHERE t.restaurant_id=? ORDER BY t.label`,auth.restaurant_id);
+  const requests=await all(db,`SELECT r.id,r.table_session_id,r.type,r.created_at,t.id AS table_id,t.label AS table_label FROM service_requests r
+    JOIN table_sessions ts ON ts.id=r.table_session_id JOIN tables t ON t.id=ts.table_id
+    WHERE r.restaurant_id=? AND r.status='PENDING'
+    ORDER BY CASE WHEN r.type='BILL' THEN 0 ELSE 1 END,r.created_at LIMIT 250`,auth.restaurant_id);
+  const version=await one(db,'SELECT last_version FROM restaurant_event_counters WHERE restaurant_id=?',auth.restaurant_id);
+  return json({restaurant:auth.name,tables,pendingRequests:requests,serverTime:now(),snapshotVersion:version?.last_version??0,expiresAt:auth.expires_at});
+ }
+ matched=p.match(/^\/api\/v1\/restaurant\/requests\/(req_[a-f0-9-]+)\/complete$/);
+ if(m==='POST'&&matched){
+  const auth=await restaurantAuth(req,db);
+  const request=await one(db,`SELECT r.*,ts.table_id FROM service_requests r JOIN table_sessions ts ON ts.id=r.table_session_id
+   WHERE r.id=? AND r.restaurant_id=?`,matched[1],auth.restaurant_id);
+  if(!request)fail(404,'REQUEST_NOT_FOUND');
+  if(request.status!=='PENDING')fail(409,'REQUEST_STATE_CONFLICT');
+  const at=now(),bill=request.type==='BILL';
+  const operations:Prepared[]=[db.prepare(`UPDATE service_requests SET status='ATTENDED',completed_at=?,completed_by_session_id=?
+    WHERE id=? AND restaurant_id=? AND status='PENDING'`).bind(at,auth.id,request.id,auth.restaurant_id)];
+  if(bill){
+    operations.push(db.prepare(`UPDATE service_requests SET status='CLOSED',closed_at=?,close_reason='BILL_COMPLETED'
+     WHERE table_session_id=? AND restaurant_id=? AND id<>? AND status='PENDING' AND EXISTS
+     (SELECT 1 FROM service_requests WHERE id=? AND status='ATTENDED' AND completed_by_session_id=? AND completed_at=?)`)
+     .bind(at,request.table_session_id,auth.restaurant_id,request.id,request.id,auth.id,at));
+    operations.push(db.prepare(`UPDATE table_sessions SET closed_at=?,close_reason='BILL_COMPLETED' WHERE id=? AND restaurant_id=? AND closed_at IS NULL
+      AND EXISTS(SELECT 1 FROM service_requests WHERE id=? AND status='ATTENDED' AND completed_by_session_id=? AND completed_at=?)`)
+      .bind(at,request.table_session_id,auth.restaurant_id,request.id,auth.id,at));
+    operations.push(db.prepare(`UPDATE client_sessions SET revoked_at=? WHERE table_session_id=? AND restaurant_id=? AND revoked_at IS NULL
+      AND EXISTS(SELECT 1 FROM table_sessions WHERE id=? AND closed_at=? AND close_reason='BILL_COMPLETED')`)
+      .bind(at,request.table_session_id,auth.restaurant_id,request.table_session_id,at));
+  }
+  operations.push(db.prepare(`INSERT INTO request_events(id,restaurant_id,request_id,action,occurred_at,actor_type,actor_ref)
+    SELECT ?,restaurant_id,id,'ATTENDED',?,'RESTAURANT',? FROM service_requests WHERE id=? AND completed_at=? AND completed_by_session_id=?`)
+    .bind(randomId('rev_'),at,auth.id,request.id,at,auth.id));
+  operations.push(...newEvent(db,auth.restaurant_id,'sync.required',{requestId:request.id,tableId:request.table_id},at,
+   'EXISTS(SELECT 1 FROM service_requests WHERE id=? AND completed_at=? AND completed_by_session_id=?)',[request.id,at,auth.id]));
+  const results=await db.batch(operations);if(!changes(results[0]))fail(409,'REQUEST_STATE_CONFLICT');
+  ctx.waitUntil(drainEvents(env,auth.restaurant_id));
+  return json({status:'ATTENDED',tableReleased:bill});
+ }
+ matched=p.match(/^\/api\/v1\/restaurant\/tables\/(tbl_[a-f0-9-]+)\/release$/);
+ if(m==='POST'&&matched){
+  const auth=await restaurantAuth(req,db),body=await readBody(req);
+  const reason=String(body.reason||'').trim();if(reason.length<5||reason.length>200)fail(422,'RELEASE_REASON_REQUIRED');
+  const at=now();const row=await one(db,'SELECT id FROM tables WHERE id=? AND restaurant_id=?',matched[1],auth.restaurant_id);if(!row)fail(404,'TABLE_NOT_FOUND');
+  const operations=closeTableStatements(db,auth.restaurant_id,matched[1],'TABLE_MANUALLY_RELEASED',auth.id,at);
+  // A motivação detalhada fica em log restrito, não vai para os clientes.
+  operations.push(db.prepare(`INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at,metadata)
+    SELECT ?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM table_sessions WHERE restaurant_id=? AND table_id=? AND closed_at=? AND close_reason='TABLE_MANUALLY_RELEASED')`)
+    .bind(randomId('aud_'),auth.restaurant_id,'RESTAURANT',auth.id,'MANUAL_RELEASE_REASON','TABLE',matched[1],at,JSON.stringify({reason}),auth.restaurant_id,matched[1],at));
+  const results=await db.batch(operations);if(!changes(results[0]))fail(409,'TABLE_NOT_OCCUPIED');
+  ctx.waitUntil(drainEvents(env,auth.restaurant_id));return json({tableReleased:true});
+ }
+ if(m==='GET'&&p==='/api/v1/restaurant/settings'){
+   const auth=await restaurantAuth(req,db);const settings=await one(db,'SELECT sound_enabled,sound_id FROM restaurant_settings WHERE restaurant_id=?',auth.restaurant_id);
+   return json({soundEnabled:!!settings?.sound_enabled,soundId:settings?.sound_id||'soft',sounds:['soft','classic','discreet']});
+ }
+ if(m==='PATCH'&&p==='/api/v1/restaurant/settings'){
+   const auth=await restaurantAuth(req,db),body=await readBody(req);
+   if(typeof body.soundEnabled!=='boolean'||!['soft','classic','discreet'].includes(String(body.soundId)))fail(422,'INVALID_SETTINGS');
+   await exec(db,'INSERT INTO restaurant_settings(restaurant_id,sound_enabled,sound_id,updated_at) VALUES(?,?,?,?) ON CONFLICT(restaurant_id) DO UPDATE SET sound_enabled=excluded.sound_enabled,sound_id=excluded.sound_id,updated_at=excluded.updated_at',auth.restaurant_id,body.soundEnabled?1:0,body.soundId,now());return json({saved:true});
+ }
+ if(m==='GET'&&(p==='/api/v1/restaurant/history'||p==='/api/v1/restaurant/history/export.csv')){
+   const auth=await restaurantAuth(req,db),month=url.searchParams.get('month')||'';
+   if(!safeMonth(month))fail(422,'INVALID_MONTH');
+   const cutoff=purgeCutoff(new Date(),auth.timezone);
+   if(month<cutoff)fail(410,'HISTORY_EXPIRED');
+   const rows=await all(db,`SELECT r.id AS id_chamado,t.label AS mesa,r.type AS tipo,r.created_at AS criado_em,r.status AS status,
+   COALESCE(r.completed_at,r.closed_at) AS encerrado_em,r.close_reason AS motivo_encerramento
+   FROM service_requests r JOIN table_sessions ts ON ts.id=r.table_session_id JOIN tables t ON t.id=ts.table_id
+   WHERE r.restaurant_id=? AND r.retention_month=? AND r.status<>'PENDING' ORDER BY r.created_at DESC LIMIT 10001`,auth.restaurant_id,month);
+   if(rows.length>10000)fail(413,'EXPORT_TOO_LARGE');
+   if(p.endsWith('.csv')){
+    const mapped=rows.map(row=>({...row,duracao_segundos:Math.max(0,Math.floor((Date.parse(row.encerrado_em)-Date.parse(row.criado_em))/1000))}));
+    return new Response(csvRows(mapped,['mesa','tipo','criado_em','status','encerrado_em','duracao_segundos','motivo_encerramento','id_chamado']),{headers:{'content-type':'text/csv; charset=utf-8','content-disposition':`attachment; filename="chamados-${month}.csv"`,'cache-control':'no-store','x-content-type-options':'nosniff'}});
+   }
+   const nextMonth=new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5)),4));
+   return json({month,requests:rows,availableUntil:`04/${String(nextMonth.getUTCMonth()+1).padStart(2,'0')}/${nextMonth.getUTCFullYear()}`});
+ }
+ if(m==='GET'&&p==='/api/v1/restaurant/stream'){
+  const auth=await restaurantAuth(req,db);
+  if(req.headers.get('upgrade')?.toLowerCase()!=='websocket')fail(426,'WEBSOCKET_REQUIRED');
+  const origin=req.headers.get('origin');if(!origin||![env.APP_ORIGIN,...(env.ENVIRONMENT==='development'?['http://localhost:5173','http://127.0.0.1:5173']:[])].includes(origin))fail(403,'ORIGIN_REJECTED');
+  const hub=env.ROOMS.get(env.ROOMS.idFromName(auth.restaurant_id));
+  return hub.fetch('https://internal/connect',{headers:{upgrade:'websocket','x-session-id':auth.id,'x-restaurant-id':auth.restaurant_id}});
+ }
+
+ // Administração TOORU. MFA é exigido para TODAS as rotas de gestão.
+ if(m==='POST'&&p==='/api/v1/admin/auth/login'){
+  const body=await readBody(req),email=String(body.email||'').trim().toLowerCase(),password=String(body.password||'');
+  await throttle(db,'admin-login',`${ip}:${email}`,6,15*60000);
+  const admin=await one(db,'SELECT * FROM admin_accounts WHERE email_normalized=? AND status=\'ACTIVE\'',email);
+  if(!admin||!(await verifyPassword(password,admin.password_hash)))fail(401,'INVALID_CREDENTIALS');
+  const token=randomToken(),at=now(),expires=new Date(today()+10*60000).toISOString();
+  await exec(db,'INSERT INTO admin_sessions(id,admin_id,token_digest,expires_at,mfa_verified) VALUES(?,?,?,?,0)',randomId('as_'),admin.id,await digest(token),expires);
+  return withCookie(json({mfaRequired:true}),cookie(env,'tooru_admin',token,600));
+ }
+ if(m==='POST'&&p==='/api/v1/admin/auth/mfa/verify'){
+  const session=await adminAuth(req,db,false);if(session.mfa_verified)fail(409,'MFA_ALREADY_VERIFIED');
+  const body=await readBody(req),code=String(body.code||'');await throttle(db,'mfa',`${session.admin_id}`,8,15*60000);
+  const admin=await one(db,'SELECT * FROM admin_accounts WHERE id=?',session.admin_id);
+  if(!env.ADMIN_ENCRYPTION_KEY)fail(503,'MFA_NOT_CONFIGURED');
+  const secret=await decryptTotp(admin!.totp_secret_enc,env.ADMIN_ENCRYPTION_KEY);
+  const step=await verifyTotp(secret,code);
+  if(step===null)fail(401,'INVALID_MFA_CODE');
+  const extended=new Date(today()+8*3600000).toISOString();
+  const result=await db.batch([
+    db.prepare('UPDATE admin_sessions SET mfa_verified=1,expires_at=? WHERE id=? AND admin_id=? AND mfa_verified=0 AND EXISTS(SELECT 1 FROM admin_accounts WHERE id=? AND totp_last_step<?)').bind(extended,session.id,admin!.id,admin!.id,step),
+    db.prepare('UPDATE admin_accounts SET totp_last_step=? WHERE id=? AND totp_last_step<?').bind(step,admin!.id,step)
+  ]);
+  if(!changes(result[0])||!changes(result[1]))fail(409,'MFA_REPLAYED');
+  return withCookie(json({authenticated:true}),cookie(env,'tooru_admin',cookies(req).tooru_admin,8*3600));
+ }
+ if(m==='POST'&&p==='/api/v1/admin/auth/logout'){
+   const admin=await adminAuth(req,db,false);await exec(db,'UPDATE admin_sessions SET revoked_at=? WHERE id=?',now(),admin.id);
+   return withCookie(new Response(null,{status:204}),noCookie(env,'tooru_admin'));
+ }
+ if(p.startsWith('/api/v1/admin/')){
+   const admin=await adminAuth(req,db);
+   if(m==='GET'&&p==='/api/v1/admin/restaurants'){
+     return json({restaurants:await all(db,'SELECT id,slug,name,status,timezone,menu_url,logo_url FROM restaurants ORDER BY name LIMIT 200')});
+   }
+   if(m==='POST'&&p==='/api/v1/admin/restaurants'){
+     const body=await readBody(req),name=String(body.name||'').trim(),slug=String(body.slug||'').toLowerCase(),tz=String(body.timezone||'America/Sao_Paulo');
+     if(name.length<2||name.length>120||!/^[-a-z0-9]{3,50}$/.test(slug))fail(422,'INVALID_RESTAURANT');
+     try{new Intl.DateTimeFormat('en-US',{timeZone:tz});}catch{fail(422,'INVALID_TIMEZONE');}
+     const id=randomId('rst_'),at=now();await db.batch([
+      db.prepare('INSERT INTO restaurants(id,slug,name,status,timezone,created_at) VALUES(?,?,?,?,?,?)').bind(id,slug,name,'ACTIVE',tz,at),
+      db.prepare('INSERT INTO restaurant_settings(restaurant_id,sound_enabled,sound_id,updated_at) VALUES(?,1,\'soft\',?)').bind(id,at),
+      db.prepare('INSERT INTO restaurant_event_counters(restaurant_id,last_version) VALUES(?,0)').bind(id)
+     ]);return json({id,slug,name},201);
+   }
+   matched=p.match(/^\/api\/v1\/admin\/restaurants\/(rst_[a-f0-9-]+)$/);
+   if(m==='PATCH'&&matched){
+     const body=await readBody(req),id=matched[1];
+     const r=await one(db,'SELECT * FROM restaurants WHERE id=?',id);if(!r)fail(404,'RESTAURANT_NOT_FOUND');
+     const name=body.name===undefined?r.name:String(body.name).trim();const status=body.status===undefined?r.status:String(body.status);
+     const menu=body.menuUrl===undefined?r.menu_url:body.menuUrl;
+     const logo=body.logoUrl===undefined?r.logo_url:body.logoUrl;
+     if(name.length<2||name.length>120||!['ACTIVE','SUSPENDED'].includes(status)||menu!==null&&!isValidUrl(menu)||logo!==null&&!isValidUrl(logo))fail(422,'INVALID_RESTAURANT');
+     const at=now();await db.batch([
+       db.prepare('UPDATE restaurants SET name=?,status=?,menu_url=?,logo_url=? WHERE id=?').bind(name,status,menu,logo,id),
+       db.prepare('INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at) VALUES(?,?,?,?,?,?,?,?)').bind(randomId('aud_'),id,'ADMIN',admin.admin_id,'RESTAURANT_UPDATED','RESTAURANT',id,at)
+     ]);
+     return json({saved:true});
+   }
+   matched=p.match(/^\/api\/v1\/admin\/restaurants\/(rst_[a-f0-9-]+)\/credentials\/reset$/);
+   if(m==='POST'&&matched){
+     const target=await one(db,'SELECT id FROM restaurants WHERE id=?',matched[1]);if(!target)fail(404,'RESTAURANT_NOT_FOUND');
+     const tempPassword=randomToken().slice(0,24);const passwordHash=await hashPassword(tempPassword),at=now();
+     const old=await one(db,'SELECT id FROM restaurant_accounts WHERE restaurant_id=?',matched[1]);
+     await db.batch([
+       db.prepare(`INSERT INTO restaurant_accounts(id,restaurant_id,password_hash) VALUES(?,?,?)
+       ON CONFLICT(restaurant_id) DO UPDATE SET password_hash=excluded.password_hash,credentials_version=credentials_version+1`).bind(old?.id||randomId('ra_'),matched[1],passwordHash),
+       db.prepare('UPDATE auth_sessions SET revoked_at=? WHERE restaurant_id=? AND revoked_at IS NULL').bind(at,matched[1]),
+       db.prepare('INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at) VALUES(?,?,?,?,?,?,?,?)').bind(randomId('aud_'),matched[1],'ADMIN',admin.admin_id,'CREDENTIALS_RESET','RESTAURANT',matched[1],at)
+     ]);
+     return json({temporaryPassword:tempPassword,displayOnce:true});
+   }
+   matched=p.match(/^\/api\/v1\/admin\/restaurants\/(rst_[a-f0-9-]+)\/tables$/);
+   if(m==='GET'&&matched){
+     const target=await one(db,'SELECT id FROM restaurants WHERE id=?',matched[1]);if(!target)fail(404,'RESTAURANT_NOT_FOUND');
+     const tables=await all(db,'SELECT id,label,status,access_epoch FROM tables WHERE restaurant_id=? ORDER BY label',matched[1]);
+     const tags=await all(db,'SELECT id,table_id,public_tag_id,status FROM nfc_tags WHERE restaurant_id=? ORDER BY created_at',matched[1]);
+     return json({tables,tags:tags.map((t:Row)=>({...t,url:env.PUBLIC_TAG_ORIGIN?immutableTagUrl(env.PUBLIC_TAG_ORIGIN,t.public_tag_id):null}))});
+   }
+   matched=p.match(/^\/api\/v1\/admin\/restaurants\/(rst_[a-f0-9-]+)\/tables$/);
+   if(m==='POST'&&matched){
+     const body=await readBody(req),label=String(body.label||'').trim(),id=randomId('tbl_'),at=now();
+     if(label.length<1||label.length>30)fail(422,'INVALID_TABLE_LABEL');
+     const rest=await one(db,'SELECT id FROM restaurants WHERE id=?',matched[1]);if(!rest)fail(404,'RESTAURANT_NOT_FOUND');
+     await exec(db,'INSERT INTO tables(id,restaurant_id,label,created_at) VALUES(?,?,?,?)',id,matched[1],label,at);
+     return json({id,label},201);
+   }
+   matched=p.match(/^\/api\/v1\/admin\/tables\/(tbl_[a-f0-9-]+)\/tags$/);
+   if(m==='POST'&&matched){
+     if(!env.PUBLIC_TAG_ORIGIN||!isValidUrl(env.PUBLIC_TAG_ORIGIN)||new URL(env.PUBLIC_TAG_ORIGIN).hostname.endsWith('.invalid'))fail(503,'CANONICAL_DOMAIN_NOT_CONFIGURED');
+     const table=await one(db,'SELECT * FROM tables WHERE id=?',matched[1]);if(!table)fail(404,'TABLE_NOT_FOUND');
+     const at=now(),id=randomId('nfc_'),publicTagId=randomToken();
+     await db.batch([
+       db.prepare('INSERT INTO nfc_tags(id,restaurant_id,table_id,public_tag_id,created_at) VALUES(?,?,?,?,?)').bind(id,table.restaurant_id,table.id,publicTagId,at),
+       db.prepare('INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at) VALUES(?,?,?,?,?,?,?,?)').bind(randomId('aud_'),table.restaurant_id,'ADMIN',admin.admin_id,'TAG_CREATED','NFC_TAG',id,at)
+     ]);
+     return json({id,tableId:table.id,url:immutableTagUrl(env.PUBLIC_TAG_ORIGIN,publicTagId)},201);
+   }
+   matched=p.match(/^\/api\/v1\/admin\/tags\/(nfc_[a-f0-9-]+)\/(reset-access|block|unblock)$/);
+   if(m==='POST'&&matched){
+     const tag=await one(db,'SELECT * FROM nfc_tags WHERE id=?',matched[1]);if(!tag)fail(404,'TAG_NOT_FOUND');
+     const action=matched[2];const at=now();
+     if(action==='unblock'){
+       await db.batch([
+         db.prepare('UPDATE tables SET status=\'ACTIVE\' WHERE id=? AND restaurant_id=?').bind(tag.table_id,tag.restaurant_id),
+         db.prepare('UPDATE nfc_tags SET status=\'ACTIVE\',disabled_at=NULL WHERE table_id=? AND restaurant_id=?').bind(tag.table_id,tag.restaurant_id),
+         db.prepare('INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at) VALUES(?,?,?,?,?,?,?,?)').bind(randomId('aud_'),tag.restaurant_id,'ADMIN',admin.admin_id,'TAG_UNBLOCKED','NFC_TAG',tag.id,at)
+       ]);return json({tagUnblocked:true,urlChanged:false});
+     }
+     const reason=action==='block'?'TABLE_BLOCKED':'ACCESS_RESET';
+     const operations:Prepared[]=[...closeTableStatements(db,tag.restaurant_id,tag.table_id,reason,'admin_'+admin.admin_id,at),
+       db.prepare('UPDATE tables SET access_epoch=access_epoch+1 WHERE id=? AND restaurant_id=?').bind(tag.table_id,tag.restaurant_id)];
+     if(action==='block')operations.push(
+       db.prepare('UPDATE tables SET status=\'BLOCKED\' WHERE id=? AND restaurant_id=?').bind(tag.table_id,tag.restaurant_id),
+       db.prepare('UPDATE nfc_tags SET status=\'BLOCKED\',disabled_at=? WHERE table_id=? AND restaurant_id=?').bind(at,tag.table_id,tag.restaurant_id)
+     );
+     operations.push(...newEvent(db,tag.restaurant_id,'sync.required',{tableId:tag.table_id,reason},at));
+     operations.push(db.prepare('INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at) VALUES(?,?,?,?,?,?,?,?)')
+      .bind(randomId('aud_'),tag.restaurant_id,'ADMIN',admin.admin_id,action==='block'?'TAG_BLOCKED':'TAG_ACCESS_RESET','NFC_TAG',tag.id,at));
+     await db.batch(operations);ctx.waitUntil(drainEvents(env,tag.restaurant_id));
+     return json({accessReset:true,tagBlocked:action==='block',urlChanged:false});
+   }
+   if(m==='GET'&&p==='/api/v1/admin/audit-logs'){
+     const restaurantId=url.searchParams.get('restaurantId');return json({logs:restaurantId?await all(db,'SELECT * FROM audit_logs WHERE restaurant_id=? ORDER BY occurred_at DESC LIMIT 100',restaurantId):await all(db,'SELECT * FROM audit_logs ORDER BY occurred_at DESC LIMIT 100')});
+   }
+ }
+ fail(404,'ROUTE_NOT_FOUND');
+}
+
+async function purge(env:Env){
+ const db=env.DB;const restaurants=await all(db,'SELECT id,timezone FROM restaurants');
+ for(const restaurant of restaurants){
+   const cutoff=purgeCutoff(new Date(),restaurant.timezone);
+   const candidates=await all(db,`SELECT id,retention_month,status FROM service_requests WHERE restaurant_id=? AND retention_month<? AND status<>'PENDING' LIMIT 100`,restaurant.id,cutoff);
+   const ids=candidates.filter(r=>canPurge(r.retention_month,r.status,cutoff)).map(r=>r.id);
+   if(ids.length)await db.batch(ids.map((id:string)=>db.prepare(`DELETE FROM service_requests WHERE id=? AND restaurant_id=? AND status<>'PENDING' AND retention_month<?`).bind(id,restaurant.id,cutoff)));
+ }
+ const auditCutoff=new Date(today()-30*86400000).toISOString();
+ await exec(db,'DELETE FROM audit_logs WHERE occurred_at<?',auditCutoff);
+ await exec(db,'DELETE FROM security_rate_limits WHERE window_start<?',new Date(today()-2*86400000).toISOString());
+ await exec(db,'DELETE FROM idempotency_records WHERE expires_at<?',now());
+ await exec(db,'DELETE FROM event_outbox WHERE delivered_at IS NOT NULL AND delivered_at<?',new Date(today()-2*86400000).toISOString());
+ await drainEvents(env);
+}
+
+export default {
+ async fetch(req:Request,env:Env,ctx:ExecutionContextLike):Promise<Response>{
+   try{return await route(req,env,ctx);}catch(err){
+     if(err instanceof HttpError)return json({error:{code:err.code,message:err.message}},err.status);
+     console.error('API failure',err instanceof Error?err.name:'Unknown');
+     return json({error:{code:'SERVICE_UNAVAILABLE',message:'Não foi possível concluir a operação.'}},503);
+   }
+ },
+ async scheduled(_event:unknown,env:Env,ctx:ExecutionContextLike){ctx.waitUntil(purge(env));}
+};

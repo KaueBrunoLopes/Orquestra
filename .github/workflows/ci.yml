@@ -1,0 +1,20 @@
+name: Validacao
+on:
+  push:
+  pull_request:
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm install --no-audit
+      - run: npm run typecheck
+      - run: npm test
+      - run: python services/api/test/schema_test.py
+      - run: npm run build -w apps/web
