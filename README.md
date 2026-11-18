@@ -1,6 +1,6 @@
 # TOORU — Atendimento NFC para Restaurantes
 
-**Implementação inicial (`sprint-01`, código-fonte).** Baseada no pacote de especificação TOORU v1.2, decisões DEC-001–DEC-046. Não é uma implantação pronta para clientes reais.
+**Implementação inicial (Sprint 02 + Orquestra Efficiency, código-fonte).** Baseada no pacote de especificação TOORU v1.2, decisões DEC-001–DEC-046. Não é uma implantação pronta para clientes reais.
 
 ## Arquitetura
 
@@ -47,7 +47,7 @@ Os valores `database_id` e `PUBLIC_TAG_ORIGIN` no `wrangler.toml` **não são va
 5. Configure `ADMIN_ENCRYPTION_KEY` no segredo do Worker com o mesmo valor da variável do provisionamento.
 6. Elimine o arquivo confidencial após importar e guarde os códigos/segredo de recuperação fora do repositório.
 
-**Recuperação MFA:** o esquema possui tabela de códigos de recuperação, mas o fluxo de emissão/consumo ainda precisa ser implementado. Não considerar MFA pronto para produção até essa conclusão.
+**Recuperação MFA:** fluxo de códigos de uso único e rotação com TOTP implementado em código; ainda deve ser homologado em ambiente real antes de produção.
 
 ## Comandos de validação
 
@@ -57,6 +57,14 @@ npm test
 python services/api/test/schema_test.py
 npm run build -w apps/web
 ```
+
+## Eficiência e custos
+
+- Painel baseado em eventos WebSocket incrementais para ocupação e chamados; outras alterações e lacunas de versão acionam snapshot D1.
+- Atualização de segurança: a cada 5 minutos com conexão saudável; a cada 60 segundos se desconectado e aba visível, com sincronização imediata ao reconectar.
+- Um único SELECT de autorização D1 por lote de transmissão WebSocket, sem cache de permissões revogadas.
+- Bindings nativos aproximados de rate limit para chamadas públicas, com fallback persistente no D1.
+- Consulte `docs/EFICIENCIA.md` para estimativas e pontos ainda pendentes de homologação.
 
 ## Política de retenção
 
@@ -70,11 +78,11 @@ npm run build -w apps/web
 - `npm install` e implantação Cloudflare não foram realizados neste ambiente sem acesso ao registro npm. A sintaxe TS da API, regras puras e migrações SQLite foram verificadas localmente; a build Vite e o runtime real do Worker ainda não foram executados.
 - Testes de concorrência e ponta a ponta (Worker + D1 + WebSocket) ainda pendentes.
 - Precisamos de domínio NFC definitivo e ensaio de tags reais com iOS/Android.
-- Implementar/verificar proteção adicional antiabuso distribuída, recuperação MFA, política de backups, operações agendadas e restauração.
+- Validar proteção adicional antiabuso distribuída, recuperação MFA em runtime real, política de backups, operações agendadas e restauração.
 - Validar modelos de autorização e consistência com revisão de segurança; não há garantias de produção ainda.
 - Configurar ambientes homologação/produção isolados, bindings reais, CI/CD e monitoramento apenas após revisão técnica.
 - Não confundir reconfiguração lógica do acesso com proteção contra clonagem da URL permanente.
 
 ## GitHub
 
-O código local está separado do repositório institucional `TOORU_LP` para não misturar site corporativo com a nova aplicação. **Código importado para o repositório privado `KaueBrunoLopes/Orquestra`.** O site institucional `TOORU_LP` não foi alterado. A importação não equivale à homologação nem à publicação na Cloudflare.
+O código local está separado do repositório institucional `TOORU_LP` para não misturar site corporativo com a nova aplicação. **Nenhum repositório foi criado ou alterado no GitHub por esta entrega.** O pacote ZIP contém tudo que deverá compor um futuro repositório privado exclusivo do produto.

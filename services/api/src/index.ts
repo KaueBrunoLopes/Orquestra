@@ -1,6 +1,6 @@
 import {RestaurantHub} from './hub';
 import {canPurge, csvRows, immutableTagUrl, monthKey, purgeCutoff, safeMonth} from './domain';
-import {decryptTotp,digest,hashPassword,randomId,randomToken,verifyPassword,verifyTotp} from './crypto';
+import {createRecoveryCodes,decryptTotp,digest,hashPassword,normalizeRecoveryCode,randomId,randomToken,verifyPassword,verifyTotp} from './crypto';
 import type {Database,Env,Prepared} from './platform';
 
 export {RestaurantHub};
@@ -35,16 +35,30 @@ async function throttle(db:Database,scope:string,identifier:string,limit:number,
  const row=await one(db,'SELECT attempts FROM security_rate_limits WHERE scope=? AND key_digest=?',scope,key);
  if(Number(row?.attempts)>limit)fail(429,'RATE_LIMITED');
 }
+/** Limitação aproximada na borda evita escrita D1 por tentativa pública.
+ * Se não houver binding ou ele falhar, usa a proteção persistente no D1.
+ * Operações críticas de login/MFA continuam com controle persistente. */
+async function throttlePublic(env:Env,db:Database,scope:'tag-open'|'client-requests',identifier:string,limit:number,windowMs:number){
+ const limiter=scope==='tag-open'?env.TAG_OPEN_LIMIT:env.CLIENT_REQUEST_LIMIT;
+ if(limiter){
+  try{
+   const result=await limiter.limit({key:await digest(`${scope}:${identifier}`)});
+   if(!result.success)fail(429,'RATE_LIMITED');
+   return;
+  }catch(e){if(e instanceof HttpError)throw e; /* degrada com segurança para D1 */}
+ }
+ await throttle(db,scope,identifier,limit,windowMs);
+}
 async function clientAuth(req:Request,db:Database,publicTagId?:string){
  const token=cookies(req).tooru_client;if(!token)fail(401,'CLIENT_SESSION_REQUIRED');
- const row=await one(db,`SELECT cs.*,cs.access_epoch AS session_epoch,ts.table_id,ts.opened_at,ts.closed_at,t.access_epoch AS table_epoch,t.status AS table_status,
+ const row=await one(db,`SELECT cs.*,cs.access_epoch AS session_epoch,ts.table_id,ts.opened_at,ts.closed_at,t.access_epoch AS table_epoch,t.label AS table_label,t.status AS table_status,
  r.status AS restaurant_status,r.timezone FROM client_sessions cs
  JOIN table_sessions ts ON ts.id=cs.table_session_id AND ts.restaurant_id=cs.restaurant_id
  JOIN tables t ON t.id=ts.table_id AND t.restaurant_id=cs.restaurant_id
  JOIN restaurants r ON r.id=cs.restaurant_id WHERE cs.token_digest=?`,await digest(token));
  if(!row||row.revoked_at||row.closed_at)fail(410,'CLIENT_SESSION_REVOKED');
  if(row.session_epoch!==row.table_epoch||row.table_status!=='ACTIVE'||row.restaurant_status!=='ACTIVE')fail(410,'CLIENT_SESSION_REVOKED');
- // Cookies são compartilhados entre abas: a tag aberta precisa pertencer à mesa desta sessão.
+ // Cookies são compartilhados entre abas: jamais permitir que uma aba da Mesa A envie pedidos para a Mesa B.
  if(publicTagId){
   const tag=await one(db,`SELECT n.id FROM nfc_tags n WHERE n.public_tag_id=? AND n.table_id=? AND n.restaurant_id=? AND n.status='ACTIVE'`,publicTagId,row.table_id,row.restaurant_id);
   if(!tag)fail(409,'CLIENT_TABLE_MISMATCH');
@@ -125,7 +139,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
  }
  matched=p.match(/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})\/open$/);
  if(m==='POST'&&matched){
-  await throttle(db,'tag-open',`${ip}:${matched[1]}`,24,60_000);
+  await throttlePublic(env,db,'tag-open',`${ip}:${matched[1]}`,24,60_000);
   const tag=await one(db,`SELECT n.restaurant_id,n.table_id,r.timezone,t.access_epoch,t.status AS table_status,
   n.status AS tag_status,r.status AS restaurant_status FROM nfc_tags n JOIN tables t ON t.id=n.table_id AND t.restaurant_id=n.restaurant_id
   JOIN restaurants r ON r.id=n.restaurant_id WHERE n.public_tag_id=?`,matched[1]);
@@ -143,7 +157,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
       JOIN tables t ON t.id=ts.table_id AND t.restaurant_id=ts.restaurant_id
       JOIN nfc_tags n ON n.table_id=t.id AND n.restaurant_id=t.restaurant_id
       WHERE ts.table_id=? AND ts.closed_at IS NULL AND t.status='ACTIVE' AND n.status='ACTIVE' AND n.public_tag_id=? LIMIT 1`).bind(clientId,await digest(token),at,tag.table_id,matched[1]),
-    ...newEvent(db,tag.restaurant_id,'table.occupied',{tableId:tag.table_id},at,'EXISTS(SELECT 1 FROM table_sessions WHERE id=? AND opened_at=?)',[occupancyId,at])
+    ...newEvent(db,tag.restaurant_id,'table.occupied',{tableId:tag.table_id,occupancyId,openedAt:at},at,'EXISTS(SELECT 1 FROM table_sessions WHERE id=? AND opened_at=?)',[occupancyId,at])
   ]);
   if(!changes(results[1]))fail(409,'TABLE_SESSION_CLOSED');
   if(changes(results[0])){
@@ -162,7 +176,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
  if(m==='POST'&&scopedRequests){
   const client=await clientAuth(req,db,scopedRequests[1]),body=await readBody(req),type=body.type;
   if(type!=='WAITER'&&type!=='BILL')fail(422,'INVALID_REQUEST_TYPE');
-  await throttle(db,'client-requests',`${client.id}`,12,60_000);
+  await throttlePublic(env,db,'client-requests',`${client.id}`,12,60_000);
   const key=req.headers.get('idempotency-key');if(!key||key.length<12||key.length>128)fail(400,'IDEMPOTENCY_KEY_REQUIRED');
   const keyDigest=await digest(key),bodyDigest=await digest(JSON.stringify({type})),scope=`client:${client.id}:create`;
   const existing=await one(db,'SELECT * FROM idempotency_records WHERE scope=? AND key_digest=?',scope,keyDigest);
@@ -185,7 +199,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    WHERE r.table_session_id=? AND r.type=? AND r.status='PENDING' AND p.client_session_id=? LIMIT 1`).bind(scope,keyDigest,bodyDigest,at,new Date(today()+35*86400000).toISOString(),client.table_session_id,type,client.id),
    db.prepare(`INSERT INTO request_events(id,restaurant_id,request_id,action,occurred_at,actor_type,actor_ref)
    SELECT ?,restaurant_id,id,'CREATED',?,'CLIENT',? FROM service_requests WHERE id=?`).bind(eventId,at,client.id,id),
-   ...newEvent(db,client.restaurant_id,'request.created',{requestId:id,type},at,'EXISTS(SELECT 1 FROM service_requests WHERE id=?)',[id])
+   ...newEvent(db,client.restaurant_id,'request.created',{requestId:id,type,tableId:client.table_id,tableLabel:client.table_label,createdAt:at},at,'EXISTS(SELECT 1 FROM service_requests WHERE id=?)',[id])
   ]);
   const record=await one(db,'SELECT * FROM idempotency_records WHERE scope=? AND key_digest=?',scope,keyDigest);
   if(!record)fail(409,'REQUEST_STATE_CONFLICT');
@@ -326,15 +340,29 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
   const body=await readBody(req),code=String(body.code||'');await throttle(db,'mfa',`${session.admin_id}`,8,15*60000);
   const admin=await one(db,'SELECT * FROM admin_accounts WHERE id=?',session.admin_id);
   if(!env.ADMIN_ENCRYPTION_KEY)fail(503,'MFA_NOT_CONFIGURED');
-  const secret=await decryptTotp(admin!.totp_secret_enc,env.ADMIN_ENCRYPTION_KEY);
-  const step=await verifyTotp(secret,code);
-  if(step===null)fail(401,'INVALID_MFA_CODE');
   const extended=new Date(today()+8*3600000).toISOString();
-  const result=await db.batch([
-    db.prepare('UPDATE admin_sessions SET mfa_verified=1,expires_at=? WHERE id=? AND admin_id=? AND mfa_verified=0 AND EXISTS(SELECT 1 FROM admin_accounts WHERE id=? AND totp_last_step<?)').bind(extended,session.id,admin!.id,admin!.id,step),
-    db.prepare('UPDATE admin_accounts SET totp_last_step=? WHERE id=? AND totp_last_step<?').bind(step,admin!.id,step)
-  ]);
-  if(!changes(result[0])||!changes(result[1]))fail(409,'MFA_REPLAYED');
+  const recovery=normalizeRecoveryCode(code);
+  if(recovery){
+    const codeDigest=await digest(recovery);
+    // Consumir o código e liberar APENAS a sessão que efetivamente o consumiu, na mesma transação.
+    const result=await db.batch([
+      db.prepare('UPDATE admin_recovery_codes SET used_at=?,used_by_session_id=? WHERE admin_id=? AND code_digest=? AND used_at IS NULL')
+        .bind(now(),session.id,session.admin_id,codeDigest),
+      db.prepare(`UPDATE admin_sessions SET mfa_verified=1,expires_at=? WHERE id=? AND admin_id=? AND mfa_verified=0
+       AND EXISTS(SELECT 1 FROM admin_recovery_codes WHERE admin_id=? AND code_digest=? AND used_by_session_id=?)`)
+        .bind(extended,session.id,session.admin_id,session.admin_id,codeDigest,session.id)
+    ]);
+    if(!changes(result[0])||!changes(result[1]))fail(401,'INVALID_MFA_CODE');
+  }else{
+    const secret=await decryptTotp(admin!.totp_secret_enc,env.ADMIN_ENCRYPTION_KEY);
+    const step=await verifyTotp(secret,code);
+    if(step===null)fail(401,'INVALID_MFA_CODE');
+    const result=await db.batch([
+      db.prepare('UPDATE admin_sessions SET mfa_verified=1,expires_at=? WHERE id=? AND admin_id=? AND mfa_verified=0 AND EXISTS(SELECT 1 FROM admin_accounts WHERE id=? AND totp_last_step<?)').bind(extended,session.id,admin!.id,admin!.id,step),
+      db.prepare('UPDATE admin_accounts SET totp_last_step=? WHERE id=? AND totp_last_step<?').bind(step,admin!.id,step)
+    ]);
+    if(!changes(result[0])||!changes(result[1]))fail(409,'MFA_REPLAYED');
+  }
   return withCookie(json({authenticated:true}),cookie(env,'tooru_admin',cookies(req).tooru_admin,8*3600));
  }
  if(m==='POST'&&p==='/api/v1/admin/auth/logout'){
@@ -343,6 +371,25 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
  }
  if(p.startsWith('/api/v1/admin/')){
    const admin=await adminAuth(req,db);
+   if(m==='POST'&&p==='/api/v1/admin/auth/recovery-codes'){
+     const body=await readBody(req),code=String(body.totpCode||'');
+     await throttle(db,'recovery-rotation',admin.admin_id,5,15*60000);
+     if(!env.ADMIN_ENCRYPTION_KEY)fail(503,'MFA_NOT_CONFIGURED');
+     const account=await one(db,"SELECT totp_secret_enc FROM admin_accounts WHERE id=? AND status='ACTIVE'",admin.admin_id);
+     if(!account)fail(401,'AUTH_EXPIRED');
+     const secret=await decryptTotp(account.totp_secret_enc,env.ADMIN_ENCRYPTION_KEY);
+     const step=await verifyTotp(secret,code);
+     if(step===null)fail(401,'INVALID_MFA_CODE');
+     const used=await exec(db,'UPDATE admin_accounts SET totp_last_step=? WHERE id=? AND totp_last_step<?',step,admin.admin_id,step);
+     if(!changes(used))fail(409,'MFA_REPLAYED');
+     const at=now(),recovery=await createRecoveryCodes();
+     const statements:Prepared[]=[db.prepare('DELETE FROM admin_recovery_codes WHERE admin_id=?').bind(admin.admin_id)];
+     for(const codeDigest of recovery.digests)statements.push(db.prepare('INSERT INTO admin_recovery_codes(admin_id,code_digest) VALUES(?,?)').bind(admin.admin_id,codeDigest));
+     statements.push(db.prepare('INSERT INTO audit_logs(id,actor_type,actor_ref,action,target_type,target_id,occurred_at) VALUES(?,?,?,?,?,?,?)')
+       .bind(randomId('aud_'),'ADMIN',admin.admin_id,'RECOVERY_CODES_ROTATED','ADMIN',admin.admin_id,at));
+     await db.batch(statements);
+     return json({codes:recovery.codes,displayOnce:true});
+   }
    if(m==='GET'&&p==='/api/v1/admin/restaurants'){
      return json({restaurants:await all(db,'SELECT id,slug,name,status,timezone,menu_url,logo_url FROM restaurants ORDER BY name LIMIT 200')});
    }

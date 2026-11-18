@@ -10,9 +10,12 @@ export interface Database {
 }
 export interface RoomStub {fetch(input:string|Request, init?:RequestInit):Promise<Response>}
 export interface RoomsNamespace {idFromName(name:string):unknown;get(id:unknown):RoomStub}
+export interface RateLimiter {limit(input:{key:string}):Promise<{success:boolean}>}
 export interface Env {
  DB:Database;
  ROOMS:RoomsNamespace;
+ TAG_OPEN_LIMIT?:RateLimiter;
+ CLIENT_REQUEST_LIMIT?:RateLimiter;
  APP_ORIGIN:string;
  ENVIRONMENT:string;
  ADMIN_ENCRYPTION_KEY?:string;

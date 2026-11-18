@@ -32,3 +32,19 @@ directory = "../../apps/web/dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
 run_worker_first = ["/api/*"]
+
+# Limites aproximados por localização Cloudflare (API nativa, sem gravação D1 por tentativa).
+# Em homologação use namespace_id distintos dos de produção; limites críticos continuam no D1.
+[[ratelimits]]
+name = "TAG_OPEN_LIMIT"
+namespace_id = "26111801"
+[ratelimits.simple]
+limit = 24
+period = 60
+
+[[ratelimits]]
+name = "CLIENT_REQUEST_LIMIT"
+namespace_id = "26111802"
+[ratelimits.simple]
+limit = 12
+period = 60

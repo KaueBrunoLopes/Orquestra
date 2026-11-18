@@ -35,3 +35,12 @@ Data inicial: 2026-11-17.
 
 - DEC-045: links por tag NFC não mudam por reset, bloqueio ou liberação.
 - DEC-046: mês calendário local de criação, expurgo a partir do dia 5 do mês seguinte; não excluir PENDING; auditoria 30 dias.
+
+## Sprint 02 — Orquestra Efficiency (em revisão)
+
+- Painel: eventos incrementais de mesa/chamados, redução do polling de 15 segundos para 5 min conectado/60 s desconectado, com snapshots obrigatórios após lacunas e reconexões.
+- Durable Object: autorização de todos os sockets por lote em uma consulta D1, sem cache de acesso.
+- Limites nativos aproximados da Cloudflare nas rotas públicas, com fallback D1; login/MFA mantêm limite persistente.
+- Integração MFA: rotas administrativas de recuperação adicionadas à API e alinhadas com interface e migrações.
+- Evidências locais: testes unitários, de reducer em tempo real, WebSockets com mocks, transações SQLite e verificação TypeScript da API. Verificar CI após push.
+- Sem deploy Cloudflare, sem merge; testes E2E reais e medições continuam pendentes.

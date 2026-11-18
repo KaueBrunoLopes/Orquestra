@@ -1,10 +1,7 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {Bell,Check,Clock3,LogOut,RefreshCcw,Settings2,Volume2,VolumeX,Wifi,WifiOff,Download,LockKeyhole,Monitor,DoorOpen} from 'lucide-react';
 import {api,post,patch,humanError,localized,ApiError} from '../shared/api';
-
-type Table={id:string;label:string;status:string;occupancy_id:string|null;opened_at:string|null;pending_count:number};
-type Pending={id:string;table_id:string;table_label:string;type:'BILL'|'WAITER';created_at:string};
-type Dashboard={restaurant:string;tables:Table[];pendingRequests:Pending[];serverTime:string;snapshotVersion:number;expiresAt:string};
+import {applyRestaurantEvent,parseStreamEvent,shouldRefreshSnapshot,type Dashboard,type Table} from './live';
 type Settings={soundEnabled:boolean;soundId:string;sounds:string[]};
 
 function playTone(id:string){
@@ -23,11 +20,35 @@ export function Restaurante(){
  const [tab,setTab]=useState<'dashboard'|'history'|'settings'|'devices'>('dashboard'),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const [connected,setConnected]=useState(false),[audioUnlocked,setAudioUnlocked]=useState(false),[month,setMonth]=useState(new Date().toISOString().slice(0,7));
  const [history,setHistory]=useState<any[]>([]),[sessions,setSessions]=useState<any[]>([]),[currentSession,setCurrentSession]=useState('');
- const [minutes,setMinutes]=useState(0);const lastVersion=useRef(0),ws=useRef<WebSocket|null>(null),seen=useRef(new Set<string>());
- const refresh=useCallback(async()=>{
-  try{const dashboard=await api<Dashboard>('/restaurant/dashboard');lastVersion.current=dashboard.snapshotVersion;setData(dashboard);setAuth(true);setError('');}
-  catch(e){if(e instanceof ApiError&&e.status===401){setAuth(false);setData(null);}else setError(humanError(e));}
+ const [minutes,setMinutes]=useState(0);
+ const ws=useRef<WebSocket|null>(null),snapshot=useRef<Dashboard|null>(null),lastSnapshotAt=useRef(0);
+ const inFlight=useRef<Promise<void>|null>(null),queuedRefresh=useRef(false),syncTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
+ const audioPrefs=useRef({unlocked:audioUnlocked,enabled:settings.soundEnabled,soundId:settings.soundId});
+ useEffect(()=>{audioPrefs.current={unlocked:audioUnlocked,enabled:settings.soundEnabled,soundId:settings.soundId};},[audioUnlocked,settings.soundEnabled,settings.soundId]);
+ // Coalescer de snapshots: nunca sobrescrever uma versão mais recente recebida via socket.
+ const refresh=useCallback(():Promise<void>=>{
+  if(inFlight.current){queuedRefresh.current=true;return inFlight.current;}
+  const task=(async()=>{
+   try{
+    const dashboard=await api<Dashboard>('/restaurant/dashboard');
+    if(!snapshot.current||dashboard.snapshotVersion>=snapshot.current.snapshotVersion){snapshot.current=dashboard;setData(dashboard);}
+    lastSnapshotAt.current=Date.now();setAuth(true);setError('');
+   }catch(e){
+    if(e instanceof ApiError&&e.status===401){snapshot.current=null;setAuth(false);setData(null);}
+    else setError(humanError(e));
+   }
+  })();
+  const finish=task.finally(()=>{
+   inFlight.current=null;
+   if(queuedRefresh.current){queuedRefresh.current=false;void refresh();}
+  });
+  inFlight.current=finish;
+  return finish;
  },[]);
+ const scheduleSync=useCallback(()=>{
+  if(syncTimer.current)return;
+  syncTimer.current=setTimeout(()=>{syncTimer.current=null;void refresh();},180);
+ },[refresh]);
  useEffect(()=>{void refresh();},[refresh]);
  useEffect(()=>{if(!auth)return;void api<Settings>('/restaurant/settings').then(setSettings).catch(()=>{});},[auth]);
  useEffect(()=>{
@@ -37,27 +58,54 @@ export function Restaurante(){
   const connect=()=>{
    if(!active)return;
    const socket=new WebSocket(socketUrl);ws.current=socket;
-   socket.onopen=()=>{setConnected(true);retry=0;void refresh();};
+   socket.onopen=()=>{if(!active)return;setConnected(true);retry=0;void refresh();};
    socket.onmessage=e=>{
-    if(e.data==='pong')return;
-    try{const event=JSON.parse(e.data);
-     if(seen.current.has(event.eventId))return;seen.current.add(event.eventId);
-     if(seen.current.size>500)seen.current.clear();
-     if(event.version>lastVersion.current+1)void refresh();
-     lastVersion.current=Math.max(event.version,lastVersion.current);
-     if(event.type==='request.created'&&audioUnlocked&&settings.soundEnabled)playTone(settings.soundId);
-     void refresh();
-    }catch{void refresh();}
+    if(!active||e.data==='pong')return;
+    try{
+     const event=parseStreamEvent(JSON.parse(e.data));
+     if(!event){scheduleSync();return;}
+     const result=applyRestaurantEvent(snapshot.current,event);
+     if(result.kind==='ignored')return;
+     if(result.kind==='sync'){scheduleSync();return;}
+     snapshot.current=result.snapshot!;setData(result.snapshot!);
+     if(result.newRequest&&audioPrefs.current.unlocked&&audioPrefs.current.enabled)playTone(audioPrefs.current.soundId);
+    }catch{scheduleSync();}
    };
-   socket.onclose=()=>{setConnected(false);if(active)reconnect=setTimeout(connect,Math.min(12000,1000*2**Math.min(retry++,4)));};
-   socket.onerror=()=>{setConnected(false);socket.close();};
+   socket.onclose=()=>{if(!active)return;setConnected(false);scheduleSync();reconnect=setTimeout(connect,Math.min(12000,1000*2**Math.min(retry++,4)));};
+   socket.onerror=()=>{socket.close();};
   };
-  connect();const interval=setInterval(()=>{void refresh();},15000);
-  return()=>{active=false;clearInterval(interval);clearTimeout(reconnect);ws.current?.close();setConnected(false);};
- },[auth,refresh,audioUnlocked,settings.soundEnabled,settings.soundId]);
- useEffect(()=>{if(!data)return;const update=()=>setMinutes(Math.max(0,Math.ceil((new Date(data.expiresAt).getTime()-Date.now())/60000)));update();const id=setInterval(update,15000);return()=>clearInterval(id);},[data?.expiresAt]);
+  connect();
+  const keepFresh=()=>{
+   if(shouldRefreshSnapshot(ws.current?.readyState===WebSocket.OPEN,document.visibilityState==='visible',Date.now()-lastSnapshotAt.current))void refresh();
+  };
+  const onVisibility=()=>{if(document.visibilityState==='visible')void refresh();};
+  const onOnline=()=>void refresh();
+  const onPageShow=()=>void refresh();
+  // 60s apenas para verificar; rede usada a cada 5 min conectado ou 60s desconectado.
+  const interval=setInterval(keepFresh,60_000);
+  document.addEventListener('visibilitychange',onVisibility);
+  window.addEventListener('online',onOnline);
+  window.addEventListener('pageshow',onPageShow);
+  return()=>{
+   active=false;clearInterval(interval);clearTimeout(reconnect);
+   document.removeEventListener('visibilitychange',onVisibility);
+   window.removeEventListener('online',onOnline);
+   window.removeEventListener('pageshow',onPageShow);
+   ws.current?.close();ws.current=null;setConnected(false);
+   if(syncTimer.current){clearTimeout(syncTimer.current);syncTimer.current=null;}
+  };
+ },[auth,refresh,scheduleSync]);
+ useEffect(()=>{
+  if(!data)return;
+  const update=()=>{
+   const remaining=new Date(data.expiresAt).getTime()-Date.now();
+   setMinutes(Math.max(0,Math.ceil(remaining/60_000)));
+   if(remaining<=0){snapshot.current=null;setData(null);setAuth(false);}
+  };
+  update();const id=setInterval(update,15_000);return()=>clearInterval(id);
+ },[data?.expiresAt]);
  async function login(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');try{await post('/auth/login',{restaurantSlug:slug,password});setPassword('');setAuth(true);await refresh();}catch(e){setError(humanError(e));}finally{setBusy(false);}}
- async function logout(){try{await post('/auth/logout',{});}finally{setAuth(false);setData(null);}}
+ async function logout(){try{await post('/auth/logout',{});}finally{snapshot.current=null;setAuth(false);setData(null);}}
  async function complete(id:string){setBusy(true);try{await post(`/restaurant/requests/${id}/complete`,{});await refresh();}catch(e){setError(humanError(e));}finally{setBusy(false);}}
  async function release(table:Table){const reason=window.prompt(`Motivo da liberação manual da mesa ${table.label}:`,'Atendimento encerrado pela equipe');if(!reason)return;if(!confirm('Liberar a mesa e encerrar TODOS os chamados pendentes?'))return;setBusy(true);try{await post(`/restaurant/tables/${table.id}/release`,{reason});await refresh();}catch(e){setError(humanError(e));}finally{setBusy(false);}}
  async function loadHistory(){try{const r=await api<{requests:any[]}>(`/restaurant/history?month=${month}`);setHistory(r.requests);setError('');}catch(e){setHistory([]);setError(humanError(e));}}
