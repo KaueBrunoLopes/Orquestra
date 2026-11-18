@@ -77,4 +77,4 @@ npm run build -w apps/web
 
 ## GitHub
 
-O código local está separado do repositório institucional `TOORU_LP` para não misturar site corporativo com a nova aplicação. **Nenhum repositório foi criado ou alterado no GitHub por esta entrega.** O pacote ZIP contém tudo que deverá compor um futuro repositório privado exclusivo do produto.
+O código local está separado do repositório institucional `TOORU_LP` para não misturar site corporativo com a nova aplicação. **Código importado para o repositório privado `KaueBrunoLopes/Orquestra`.** O site institucional `TOORU_LP` não foi alterado. A importação não equivale à homologação nem à publicação na Cloudflare.
