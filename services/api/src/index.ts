@@ -1,5 +1,6 @@
 import {RestaurantHub} from './hub';
 import {canPurge, csvRows, immutableTagUrl, monthKey, purgeCutoff, safeMonth} from './domain';
+import {DEFAULT_BRAND,normalizedColor,validBrandColors,validBrandUrl,validWelcomeMessage,validTimezone} from './branding';
 import {createRecoveryCodes,decryptTotp,digest,hashPassword,normalizeRecoveryCode,randomId,randomToken,verifyPassword,verifyTotp} from './crypto';
 import type {Database,Env,Prepared} from './platform';
 
@@ -130,12 +131,12 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
 
  let matched=p.match(/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})$/);
  if(m==='GET'&&matched){
-  const tag=await one(db,`SELECT n.public_tag_id,n.status AS tag_status,t.id AS table_id,t.label,t.status AS table_status,r.name,r.logo_url,r.menu_url,r.status AS restaurant_status
+  const tag=await one(db,`SELECT n.public_tag_id,n.status AS tag_status,t.id AS table_id,t.label,t.status AS table_status,r.name,r.logo_url,r.cover_url,r.menu_url,r.primary_color,r.accent_color,r.welcome_message,r.status AS restaurant_status
    FROM nfc_tags n JOIN tables t ON t.id=n.table_id AND t.restaurant_id=n.restaurant_id JOIN restaurants r ON r.id=n.restaurant_id
    WHERE n.public_tag_id=?`,matched[1]);
   if(!tag)fail(404,'TAG_INVALID');
   if(tag.tag_status!=='ACTIVE'||tag.table_status!=='ACTIVE'||tag.restaurant_status!=='ACTIVE')fail(403,'TABLE_BLOCKED');
-  return json({restaurant:tag.name,logoUrl:tag.logo_url,menuUrl:tag.menu_url,table:tag.label});
+  return json({restaurant:tag.name,logoUrl:tag.logo_url,coverUrl:tag.cover_url,menuUrl:tag.menu_url,primaryColor:tag.primary_color,accentColor:tag.accent_color,welcomeMessage:tag.welcome_message,table:tag.label});
  }
  matched=p.match(/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})\/open$/);
  if(m==='POST'&&matched){
@@ -391,14 +392,15 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
      return json({codes:recovery.codes,displayOnce:true});
    }
    if(m==='GET'&&p==='/api/v1/admin/restaurants'){
-     return json({restaurants:await all(db,'SELECT id,slug,name,status,timezone,menu_url,logo_url FROM restaurants ORDER BY name LIMIT 200')});
+     return json({restaurants:await all(db,'SELECT id,slug,name,status,timezone,menu_url,logo_url,cover_url,primary_color,accent_color,welcome_message FROM restaurants ORDER BY name LIMIT 200')});
    }
    if(m==='POST'&&p==='/api/v1/admin/restaurants'){
      const body=await readBody(req),name=String(body.name||'').trim(),slug=String(body.slug||'').toLowerCase(),tz=String(body.timezone||'America/Sao_Paulo');
      if(name.length<2||name.length>120||!/^[-a-z0-9]{3,50}$/.test(slug))fail(422,'INVALID_RESTAURANT');
-     try{new Intl.DateTimeFormat('en-US',{timeZone:tz});}catch{fail(422,'INVALID_TIMEZONE');}
+     if(!validTimezone(tz))fail(422,'INVALID_TIMEZONE');
+     // Suspenso até marca, acesso, mesas e NFC serem configurados.
      const id=randomId('rst_'),at=now();await db.batch([
-      db.prepare('INSERT INTO restaurants(id,slug,name,status,timezone,created_at) VALUES(?,?,?,?,?,?)').bind(id,slug,name,'ACTIVE',tz,at),
+      db.prepare('INSERT INTO restaurants(id,slug,name,status,timezone,created_at) VALUES(?,?,?,?,?,?)').bind(id,slug,name,'SUSPENDED',tz,at),
       db.prepare('INSERT INTO restaurant_settings(restaurant_id,sound_enabled,sound_id,updated_at) VALUES(?,1,\'soft\',?)').bind(id,at),
       db.prepare('INSERT INTO restaurant_event_counters(restaurant_id,last_version) VALUES(?,0)').bind(id)
      ]);return json({id,slug,name},201);
@@ -408,11 +410,30 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
      const body=await readBody(req),id=matched[1];
      const r=await one(db,'SELECT * FROM restaurants WHERE id=?',id);if(!r)fail(404,'RESTAURANT_NOT_FOUND');
      const name=body.name===undefined?r.name:String(body.name).trim();const status=body.status===undefined?r.status:String(body.status);
+     const tz=body.timezone===undefined?r.timezone:body.timezone;
      const menu=body.menuUrl===undefined?r.menu_url:body.menuUrl;
      const logo=body.logoUrl===undefined?r.logo_url:body.logoUrl;
-     if(name.length<2||name.length>120||!['ACTIVE','SUSPENDED'].includes(status)||menu!==null&&!isValidUrl(menu)||logo!==null&&!isValidUrl(logo))fail(422,'INVALID_RESTAURANT');
+     const cover=body.coverUrl===undefined?r.cover_url:body.coverUrl;
+     const primary=normalizedColor(body.primaryColor===undefined?r.primary_color:body.primaryColor);
+     const accent=normalizedColor(body.accentColor===undefined?r.accent_color:body.accentColor);
+     const welcome=body.welcomeMessage===undefined?r.welcome_message:body.welcomeMessage;
+     if(name.length<2||name.length>120||!['ACTIVE','SUSPENDED'].includes(status)||!validTimezone(tz)
+       ||![menu,logo,cover].every(validBrandUrl)||!primary||!accent||!validBrandColors(primary,accent)
+       ||!validWelcomeMessage(welcome))fail(422,'INVALID_RESTAURANT_BRANDING');
+     if(tz!==r.timezone){
+       const historical=await one(db,'SELECT id FROM service_requests WHERE restaurant_id=? LIMIT 1',id);
+       if(historical)fail(409,'TIMEZONE_LOCKED');
+     }
+     if(status==='ACTIVE'&&r.status!=='ACTIVE'){
+       const readiness=await one(db,`SELECT
+        (SELECT COUNT(*) FROM tables WHERE restaurant_id=? AND status='ACTIVE') AS tables_count,
+        (SELECT COUNT(*) FROM restaurant_accounts WHERE restaurant_id=?) AS account_count,
+        (SELECT COUNT(*) FROM nfc_tags WHERE restaurant_id=? AND status='ACTIVE') AS tags_count`,id,id,id);
+       if(!Number(readiness?.tables_count)||!Number(readiness?.account_count)||!Number(readiness?.tags_count))fail(409,'RESTAURANT_SETUP_INCOMPLETE');
+     }
      const at=now();await db.batch([
-       db.prepare('UPDATE restaurants SET name=?,status=?,menu_url=?,logo_url=? WHERE id=?').bind(name,status,menu,logo,id),
+       db.prepare('UPDATE restaurants SET name=?,status=?,timezone=?,menu_url=?,logo_url=?,cover_url=?,primary_color=?,accent_color=?,welcome_message=? WHERE id=?')
+        .bind(name,status,tz,menu,logo,cover,primary,accent,welcome.trim(),id),
        db.prepare('INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at) VALUES(?,?,?,?,?,?,?,?)').bind(randomId('aud_'),id,'ADMIN',admin.admin_id,'RESTAURANT_UPDATED','RESTAURANT',id,at)
      ]);
      return json({saved:true});
@@ -433,9 +454,10 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    matched=p.match(/^\/api\/v1\/admin\/restaurants\/(rst_[a-f0-9-]+)\/tables$/);
    if(m==='GET'&&matched){
      const target=await one(db,'SELECT id FROM restaurants WHERE id=?',matched[1]);if(!target)fail(404,'RESTAURANT_NOT_FOUND');
+     const account=await one(db,'SELECT id FROM restaurant_accounts WHERE restaurant_id=?',matched[1]);
      const tables=await all(db,'SELECT id,label,status,access_epoch FROM tables WHERE restaurant_id=? ORDER BY label',matched[1]);
      const tags=await all(db,'SELECT id,table_id,public_tag_id,status FROM nfc_tags WHERE restaurant_id=? ORDER BY created_at',matched[1]);
-     return json({tables,tags:tags.map((t:Row)=>({...t,url:env.PUBLIC_TAG_ORIGIN?immutableTagUrl(env.PUBLIC_TAG_ORIGIN,t.public_tag_id):null}))});
+     return json({tables,hasOperationalAccount:!!account,tags:tags.map((t:Row)=>({...t,url:env.PUBLIC_TAG_ORIGIN?immutableTagUrl(env.PUBLIC_TAG_ORIGIN,t.public_tag_id):null}))});
    }
    matched=p.match(/^\/api\/v1\/admin\/restaurants\/(rst_[a-f0-9-]+)\/tables$/);
    if(m==='POST'&&matched){

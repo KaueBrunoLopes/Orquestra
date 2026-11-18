@@ -1,8 +1,8 @@
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useRef,useState,type CSSProperties} from 'react';
 import {BellRing,CheckCircle2,Receipt,UtensilsCrossed,ExternalLink,WifiOff,RefreshCw} from 'lucide-react';
 import {api,post,humanError,makeIdempotency} from '../shared/api';
 
-type PublicInfo={restaurant:string;logoUrl:string|null;menuUrl:string|null;table:string};
+type PublicInfo={restaurant:string;logoUrl:string|null;coverUrl:string|null;menuUrl:string|null;table:string;primaryColor:string;accentColor:string;welcomeMessage:string};
 type MyRequest={id:string;type:'BILL'|'WAITER';status:'PENDING'|'ATTENDED'|'CLOSED'};
 export function Cliente({publicTagId}:{publicTagId:string}){
  const started=useRef(false);const opening=useRef(false);
@@ -53,9 +53,11 @@ export function Cliente({publicTagId}:{publicTagId:string}){
   }catch(e){setError(humanError(e));}finally{setBusy(null);}
  }
  const hasPending=(type:'BILL'|'WAITER')=>requests.some(r=>r.type===type&&r.status==='PENDING');
- return <div className="client-app"><header className="client-header"><div className="brand"><img src={restaurant?.logoUrl||'/tooru-mark.svg'} alt=""/> <span>{restaurant?.restaurant||'TOORU'}</span></div><span className="header-caption">ATENDIMENTO DIGITAL</span></header>
+ const theme={'--restaurant-primary':restaurant?.primaryColor||'#8B0F14','--restaurant-accent':restaurant?.accentColor||'#F4EDE4'} as CSSProperties;
+ return <div className="client-app" style={theme}><header className="client-header"><div className="brand"><img src={restaurant?.logoUrl||'/tooru-mark.svg'} alt=""/> <span>{restaurant?.restaurant||'TOORU'}</span></div><span className="header-caption">ATENDIMENTO DIGITAL</span></header>
+  {restaurant?.coverUrl&&<div className="client-cover" role="img" aria-label="Imagem de capa do restaurante" style={{backgroundImage:`linear-gradient(0deg,rgba(0,0,0,.12),rgba(0,0,0,.12)),url(${JSON.stringify(restaurant.coverUrl)})`}}/>}
   <main className="client-main"><div className="table-label">SUA MESA</div><div className="table-number">{restaurant?.table||'—'}</div>
-   <h1>Como podemos ajudar?</h1><p className="lead">Escolha uma opção abaixo. Nossa equipe receberá seu pedido diretamente.</p>
+   <h1>{restaurant?.welcomeMessage||'Como podemos ajudar?'}</h1><p className="lead">Escolha uma opção abaixo. Nossa equipe receberá seu pedido diretamente.</p>
    {!online&&<div className="notice warning"><WifiOff size={18}/> Sem internet. Aguarde a reconexão antes de solicitar.</div>}
    {error&&<div className="notice error" role="alert">{error}</div>}
    {closed?<div className="card centered"><CheckCircle2 size={36}/><h2>Atendimento encerrado</h2><p>Para uma nova visita, aproxime o celular da tag NFC.</p></div>:

@@ -86,3 +86,13 @@ npm run build -w apps/web
 ## GitHub
 
 O código local está separado do repositório institucional `TOORU_LP` para não misturar site corporativo com a nova aplicação. **Nenhum repositório foi criado ou alterado no GitHub por esta entrega.** O pacote ZIP contém tudo que deverá compor um futuro repositório privado exclusivo do produto.
+
+## Identidade por restaurante (branch feature/personalizacao-essencial-capa)
+
+O cadastro de restaurantes passa a criar o estabelecimento **SUSPENDED** (em preparação). O admin TOORU define nome, fuso horário, logotipo HTTPS, capa HTTPS, link do cardápio, duas cores HEX acessíveis e mensagem de boas-vindas. Depois configura acesso operacional, mesa e ao menos uma tag NFC ativa antes de ativar o restaurante. Existe pré-visualização não interativa com as cores e textos ainda não salvos.
+
+Os campos de logo e capa são **URLs HTTPS externas**, não upload de arquivos. Para produção, hospedar imagens em CDN controlada com autorização do estabelecimento. Recomenda-se WebP para reduzir custo de tráfego e carregamento. Nenhum componente adicional de armazenamento é exigido nesta versão.
+
+**Migração**: `0004_branding.sql` deve ser aplicada em D1 depois das migrations anteriores. Preserva restaurantes existentes, cores padrão e endereços de tags NFC imutáveis.
+
+**Notas de segurança**: URLs devem ser HTTPS e sem credenciais; cores devem atingir contraste mínimo de 4,5:1. O fuso não pode ser alterado após haver chamados, para preservar o histórico mensal. Ativação exige credencial operacional, mesa ativa e tag ativa. A prévia não chama a API de atendimento.
