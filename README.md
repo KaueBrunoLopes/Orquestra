@@ -96,3 +96,8 @@ Os campos de logo e capa são **URLs HTTPS externas**, não upload de arquivos. 
 **Migração**: `0004_branding.sql` deve ser aplicada em D1 depois das migrations anteriores. Preserva restaurantes existentes, cores padrão e endereços de tags NFC imutáveis.
 
 **Notas de segurança**: URLs devem ser HTTPS e sem credenciais; cores devem atingir contraste mínimo de 4,5:1. O fuso não pode ser alterado após haver chamados, para preservar o histórico mensal. Ativação exige credencial operacional, mesa ativa e tag ativa. A prévia não chama a API de atendimento.
+
+
+## Homologacao isolada na Cloudflare
+
+Para configurar o D1 de testes `orquestra-homolog-db`, sem publicar nem alterar a TOORU institucional, utilizar exclusivamente `services/api/wrangler.homolog.toml`. **Antes do deploy, proteger o Worker com Cloudflare Access e confirmar o dominio workers.dev.** Roteiro completo: [docs/HOMOLOGACAO_CLOUDFLARE.md](docs/HOMOLOGACAO_CLOUDFLARE.md).

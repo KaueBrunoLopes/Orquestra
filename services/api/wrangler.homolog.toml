@@ -1,0 +1,51 @@
+# ORQUESTRA - APENAS HOMOLOGACAO. Nao usar em producao nem em tags NFC fisicas.
+# O acesso deve ser protegido por Cloudflare Access ANTES do primeiro deploy.
+# Criado a partir do DB de testes fornecido pelo proprietario em 18/11/2026.
+name = "orquestra-homolog"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "orquestra-homolog-db"
+database_id = "eb3fafcf-c853-40a1-8acb-38b5e9210284"
+migrations_dir = "../../database/migrations"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "RestaurantHub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RestaurantHub"]
+
+[triggers]
+crons = ["0 * * * *"]
+
+[vars]
+APP_ORIGIN = "https://orquestra-homolog.kauenegeko.workers.dev"
+PUBLIC_TAG_ORIGIN = "https://orquestra-homolog.kauenegeko.workers.dev"
+ENVIRONMENT = "homologation"
+
+# API e frontend devem compartilhar o mesmo hostname por causa de cookies SameSite.
+[assets]
+directory = "../../apps/web/dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
+
+# Contadores de homologacao distintos do arquivo de desenvolvimento.
+[[ratelimits]]
+name = "TAG_OPEN_LIMIT"
+namespace_id = "26111803"
+[ratelimits.simple]
+limit = 24
+period = 60
+
+[[ratelimits]]
+name = "CLIENT_REQUEST_LIMIT"
+namespace_id = "26111804"
+[ratelimits.simple]
+limit = 12
+period = 60

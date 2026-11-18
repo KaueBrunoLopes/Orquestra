@@ -3,7 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "workspaces": ["apps/web", "services/api"],
+  "workspaces": [
+    "apps/web",
+    "services/api"
+  ],
   "scripts": {
     "dev": "wrangler dev --config services/api/wrangler.toml --local",
     "dev:web": "npm run dev -w apps/web",
@@ -11,7 +14,9 @@
     "typecheck": "npm run typecheck -w services/api && npm run typecheck -w apps/web",
     "test": "node --experimental-strip-types --test services/api/test/*.test.ts",
     "db:migrate:local": "wrangler d1 migrations apply DB --local --config services/api/wrangler.toml",
-    "db:migrate:remote": "wrangler d1 migrations apply DB --remote --config services/api/wrangler.toml"
+    "db:migrate:remote": "wrangler d1 migrations apply DB --remote --config services/api/wrangler.toml",
+    "db:migrate:homolog": "wrangler d1 migrations apply DB --remote --config services/api/wrangler.homolog.toml",
+    "deploy:homolog": "npm run build -w apps/web && wrangler deploy --config services/api/wrangler.homolog.toml"
   },
   "devDependencies": {
     "typescript": "^5.9.0",
