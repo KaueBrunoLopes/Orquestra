@@ -40,14 +40,14 @@ export async function decryptTotp(encrypted:string,base64Key:string) {
   // Um CR/LF de colagem ou espaco acidental nao deve inutilizar uma chave correta.
   const normalizedKey=String(base64Key??'').trim();
   if(!/^[A-Za-z0-9_-]{43}$/.test(normalizedKey))throw new MfaKeyFormatError();
-  let keyBytes:Uint8Array;
+  let keyBytes:ReturnType<typeof decodeBase64Url>;
   try{keyBytes=decodeBase64Url(normalizedKey);}catch{throw new MfaKeyFormatError();}
   if(keyBytes.length!==32)throw new MfaKeyFormatError();
 
   const parts=String(encrypted??'').split('.');
   if(parts.length!==2||!/^[A-Za-z0-9_-]{16}$/.test(parts[0])||!/^[A-Za-z0-9_-]{64}$/.test(parts[1]))
     throw new MfaCiphertextFormatError();
-  let iv:Uint8Array,content:Uint8Array;
+  let iv:ReturnType<typeof decodeBase64Url>,content:ReturnType<typeof decodeBase64Url>;
   try{
     iv=decodeBase64Url(parts[0]);content=decodeBase64Url(parts[1]);
   }catch{throw new MfaCiphertextFormatError();}
