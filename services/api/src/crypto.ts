@@ -9,7 +9,9 @@ export async function digest(value:string) {
 }
 export async function verifyPassword(password:string,stored:string) {
   const [alg,iterations,salt,expected]=stored.split(':');
-  if(alg!=='pbkdf2-sha256'||!Number.isInteger(+iterations)||+iterations<200000||+iterations>1000000||!salt||!expected) return false;
+  // O runtime Cloudflare Workers rejeita PBKDF2 com mais de 100.000 iteracoes.
+  // Rejeitar hashes legados incompatíveis sem provocar NotSupportedError no login.
+  if(alg!=='pbkdf2-sha256'||Number(iterations)!==100000||!salt||!expected) return false;
   const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveBits']);
   const bits=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:decodeBase64Url(salt),iterations:+iterations},key,256));
   const actual=base64Url(bits);
@@ -45,8 +47,9 @@ export async function verifyTotp(secret:string,code:string,now=Date.now()):Promi
   return null;
 }
 
-export async function hashPassword(password:string,iterations=310000) {
- if(password.length<12)throw Error('Password too short');
+export async function hashPassword(password:string,iterations=100000) {
+ if(password.length<14)throw Error('Password too short');
+ if(iterations!==100000)throw Error('PBKDF2_WORKERS_ITERATION_LIMIT');
  const salt=crypto.getRandomValues(new Uint8Array(16));
  const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveBits']);
  const bits=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt,iterations},key,256));

@@ -14,7 +14,8 @@ if(!email||!/^\S+@\S+\.\S+$/.test(email)||!password||password.length<14||!key||B
  console.error('Defina TOORU_ADMIN_EMAIL, TOORU_ADMIN_PASSWORD (>=14 caracteres) e TOORU_ADMIN_ENCRYPTION_KEY (base64url de 32 bytes).');
  process.exitCode=1;
 }else{
- const salt=randomBytes(16),iterations=310000;
+ // Workers limita PBKDF2 a 100 mil iteracoes. Nao usar 310 mil em contas provisionadas para Workers.
+ const salt=randomBytes(16),iterations=100000;
  const passwordKey=await webcrypto.subtle.importKey('raw',enc.encode(password),'PBKDF2',false,['deriveBits']);
  const pwdBits=new Uint8Array(await webcrypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt,iterations},passwordKey,256));
  const pwdHash=`pbkdf2-sha256:${iterations}:${b64(salt)}:${b64(pwdBits)}`;

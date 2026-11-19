@@ -6,7 +6,7 @@ test('tokens são não triviais, variáveis e têm digests determinísticos',asy
  const a=randomToken(),b=randomToken();assert.notEqual(a,b);assert.ok(a.length>=40);assert.equal(await digest(a),await digest(a));
 });
 test('senha forte pode ser verificada e senha errada é rejeitada',async()=>{
- const hash=await hashPassword('senha-forte-testes-2026',200000);
+ const hash=await hashPassword('senha-forte-testes-2026');
  assert.equal(await verifyPassword('senha-forte-testes-2026',hash),true);
  assert.equal(await verifyPassword('senha-invalida-testes',hash),false);
 });
@@ -30,4 +30,16 @@ test('códigos MFA de recuperação têm entropia alta, hashes distintos e forma
  assert.equal(normalizeRecoveryCode('ORQ-1234'),null);
  assert.equal(normalizeRecoveryCode('287082'),null);
  await assert.rejects(()=>createRecoveryCodes(0));
+});
+
+test('hash gerado obedece ao teto PBKDF2 do Cloudflare Workers',async()=>{
+ const hash=await hashPassword('outra-senha-forte-de-teste-2026');
+ assert.match(hash,/^pbkdf2-sha256:100000:/);
+ assert.equal(await verifyPassword('outra-senha-forte-de-teste-2026',hash),true);
+ await assert.rejects(()=>hashPassword('senha-forte-de-teste-2026',310000),/PBKDF2_WORKERS_ITERATION_LIMIT/);
+ await assert.rejects(()=>hashPassword('curta'),/Password too short/);
+});
+test('hash legado 310k falha fechado sem chamar derivacao nao suportada',async()=>{
+ const hash='pbkdf2-sha256:310000:AAAAAAAAAAAAAAAAAAAAAA:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+ assert.equal(await verifyPassword('senha-forte-de-teste-2026',hash),false);
 });

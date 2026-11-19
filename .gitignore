@@ -11,3 +11,4 @@ coverage/
 bootstrap-admin.local.sql
 *.sqlite
 *.sqlite3
+rotate-admin-password.homolog.local.sql
