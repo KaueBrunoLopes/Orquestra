@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {digest,hashPassword,verifyPassword,randomToken,verifyTotp,normalizeRecoveryCode,createRecoveryCodes} from '../src/crypto.ts';
+import {digest,hashPassword,verifyPassword,decryptTotp,randomToken,verifyTotp,normalizeRecoveryCode,createRecoveryCodes} from '../src/crypto.ts';
 
 test('tokens são não triviais, variáveis e têm digests determinísticos',async()=>{
  const a=randomToken(),b=randomToken();assert.notEqual(a,b);assert.ok(a.length>=40);assert.equal(await digest(a),await digest(a));
@@ -42,4 +42,20 @@ test('hash gerado obedece ao teto PBKDF2 do Cloudflare Workers',async()=>{
 test('hash legado 310k falha fechado sem chamar derivacao nao suportada',async()=>{
  const hash='pbkdf2-sha256:310000:AAAAAAAAAAAAAAAAAAAAAA:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
  assert.equal(await verifyPassword('senha-forte-de-teste-2026',hash),false);
+});
+
+test('descriptografia MFA valida formato sem expor segredos e tolera whitespace periférico',async()=>{
+ const originalKey=crypto.getRandomValues(new Uint8Array(32));
+ const keyString=Buffer.from(originalKey).toString('base64url');
+ const iv=crypto.getRandomValues(new Uint8Array(12));
+ const key=await crypto.subtle.importKey('raw',originalKey,'AES-GCM',false,['encrypt']);
+ const totpSecret='A'.repeat(32);
+ const cipher=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(totpSecret)));
+ const encrypted=Buffer.from(iv).toString('base64url')+'.'+Buffer.from(cipher).toString('base64url');
+ assert.equal(encrypted.length,81);
+ assert.equal(await decryptTotp(encrypted,keyString+'\r\n'),totpSecret);
+ await assert.rejects(decryptTotp(encrypted,keyString+'!'),{name:'MfaKeyFormatError'});
+ const wrongKey=Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
+ await assert.rejects(decryptTotp(encrypted,wrongKey),{name:'MfaKeyMismatchError'});
+ await assert.rejects(decryptTotp(encrypted.replace('.', '.*'),keyString),{name:'MfaCiphertextFormatError'});
 });

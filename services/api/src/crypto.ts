@@ -23,11 +23,43 @@ export function decodeBase64Url(value:string) {
   const str=value.replace(/-/g,'+').replace(/_/g,'/');
   return Uint8Array.from(atob(str+'='.repeat((4-str.length%4)%4)),c=>c.charCodeAt(0));
 }
+/**
+ * Classes de erro distintas para diagnostico seguro no log do Worker.
+ * Nenhuma classe inclui o segredo, a chave, o ciphertext ou o codigo MFA.
+ */
+class MfaKeyFormatError extends Error {
+  constructor(){super('MFA_CONFIGURATION_INVALID');this.name='MfaKeyFormatError';}
+}
+class MfaCiphertextFormatError extends Error {
+  constructor(){super('MFA_CONFIGURATION_INVALID');this.name='MfaCiphertextFormatError';}
+}
+class MfaKeyMismatchError extends Error {
+  constructor(){super('MFA_CONFIGURATION_INVALID');this.name='MfaKeyMismatchError';}
+}
 export async function decryptTotp(encrypted:string,base64Key:string) {
-  const [iv,content]=encrypted.split('.');
-  const key=await crypto.subtle.importKey('raw',decodeBase64Url(base64Key),'AES-GCM',false,['decrypt']);
-  const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:decodeBase64Url(iv)},key,decodeBase64Url(content));
-  return new TextDecoder().decode(plain);
+  // Um CR/LF de colagem ou espaco acidental nao deve inutilizar uma chave correta.
+  const normalizedKey=String(base64Key??'').trim();
+  if(!/^[A-Za-z0-9_-]{43}$/.test(normalizedKey))throw new MfaKeyFormatError();
+  let keyBytes:Uint8Array;
+  try{keyBytes=decodeBase64Url(normalizedKey);}catch{throw new MfaKeyFormatError();}
+  if(keyBytes.length!==32)throw new MfaKeyFormatError();
+
+  const parts=String(encrypted??'').split('.');
+  if(parts.length!==2||!/^[A-Za-z0-9_-]{16}$/.test(parts[0])||!/^[A-Za-z0-9_-]{64}$/.test(parts[1]))
+    throw new MfaCiphertextFormatError();
+  let iv:Uint8Array,content:Uint8Array;
+  try{
+    iv=decodeBase64Url(parts[0]);content=decodeBase64Url(parts[1]);
+  }catch{throw new MfaCiphertextFormatError();}
+  if(iv.length!==12||content.length!==48)throw new MfaCiphertextFormatError();
+  const key=await crypto.subtle.importKey('raw',keyBytes,'AES-GCM',false,['decrypt']);
+  try{
+    const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv},key,content);
+    return new TextDecoder().decode(plain);
+  }catch{
+    // A mensagem e o tipo sao fixos: sem revelar chave, segredo ou dados do usuario.
+    throw new MfaKeyMismatchError();
+  }
 }
 function base32Decode(value:string) {
   const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';let bits=0,buffer=0;const bytes:number[]=[];
