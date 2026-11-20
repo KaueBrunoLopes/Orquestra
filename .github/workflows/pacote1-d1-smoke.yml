@@ -1,0 +1,82 @@
+# Prova UNICA do Pacote 1, somente banco novo e descartavel.
+# Nao acessa Worker nem orquestra-homolog-db; sem deploy.
+name: Pacote 1 - smoke schema D1 isolado
+on:
+  push:
+    branches:
+      - feature/pacote1-mesas-nfc
+    paths:
+      - scripts/verify_p1_d1_once.trigger
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_TEST_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      WRANGLER_SEND_METRICS: "false"
+      CI: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Preparar CLI
+        run: npm install --no-audit
+      - name: Migrar e testar D1 temporario, com limpeza garantida
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" && test -n "$CLOUDFLARE_ACCOUNT_ID"
+          name="orquestra-p1-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-smoke"
+          [[ "$name" =~ ^orquestra-p1-[0-9]+-[0-9]+-smoke$ ]]
+          created=0
+          cleanup() {
+            code=$?
+            trap - EXIT
+            set +e
+            if [[ "$created" == "1" ]]; then
+              npx wrangler d1 delete "$name" --skip-confirmation >/dev/null || code=1
+            fi
+            rm -f "$RUNNER_TEMP/orquestra-p1-seed.sql" "$RUNNER_TEMP/orquestra-p1-check.json" "$RUNNER_TEMP/orquestra-p1-before.json"
+            if [[ "$code" == "0" ]]; then echo "PACOTE1 D1: PASSOU / banco descartavel removido"; else echo "PACOTE1 D1: FALHOU / verificar limpeza"; fi
+            exit "$code"
+          }
+          trap cleanup EXIT
+          npx wrangler d1 list --json > "$RUNNER_TEMP/orquestra-p1-before.json"
+          jq -e --arg n "$name" 'map(select(.name == $n)) | length == 0' "$RUNNER_TEMP/orquestra-p1-before.json" >/dev/null
+          echo "PACOTE1 D1: criar base exclusiva de teste"
+          npx wrangler d1 create "$name" >/dev/null
+          created=1
+          for f in 0001_initial.sql 0002_security.sql 0003_mfa_recovery.sql 0004_branding.sql 0005_table_tag_management.sql; do
+            npx wrangler d1 execute "$name" --remote --yes --file="database/migrations/$f" >/dev/null
+          done
+          echo "PACOTE1 D1: migrações 0001 a 0005 aprovadas"
+          npx wrangler d1 execute "$name" --remote --json --command "PRAGMA table_info('nfc_tags')" > "$RUNNER_TEMP/orquestra-p1-check.json"
+          jq -e '[.[0].results[].name] as $c | (["retired_at","replaced_by_tag_id","access_epoch"] | all(. as $x | $c | index($x) != null))' "$RUNNER_TEMP/orquestra-p1-check.json" >/dev/null
+          npx wrangler d1 execute "$name" --remote --json --command "PRAGMA table_info('client_sessions')" | jq -e '[.[0].results[].name] as $c | (["nfc_tag_id","tag_access_epoch"] | all(. as $x | $c | index($x) != null))' >/dev/null
+          npx wrangler d1 execute "$name" --remote --json --command "PRAGMA table_info('table_sessions')" | jq -e '[.[0].results[].name] | index("table_label_snapshot") != null' >/dev/null
+          npx wrangler d1 execute "$name" --remote --json --command "PRAGMA table_info('tables')" | jq -e '[.[0].results[].name] | index("disabled_at") != null' >/dev/null
+          cat > "$RUNNER_TEMP/orquestra-p1-seed.sql" <<'SQL'
+          INSERT INTO restaurants(id,slug,name,status,created_at) VALUES('rst_a','rest-a','Rest A ficticio','ACTIVE','2026-11-20T12:00:00Z'),('rst_b','rest-b','Rest B ficticio','ACTIVE','2026-11-20T12:00:00Z');
+          INSERT INTO tables(id,restaurant_id,label,created_at) VALUES('tbl_a','rst_a','A01','2026-11-20T12:00:00Z'),('tbl_b','rst_b','B01','2026-11-20T12:00:00Z');
+          INSERT INTO nfc_tags(id,restaurant_id,table_id,public_tag_id,created_at) VALUES('nfc_a1','rst_a','tbl_a','tag-aaaaaaaaaaaaaaaaaaaaaaaa','2026-11-20T12:00:00Z'),('nfc_a2','rst_a','tbl_a','tag-bbbbbbbbbbbbbbbbbbbbbbbb','2026-11-20T12:00:00Z'),('nfc_b','rst_b','tbl_b','tag-cccccccccccccccccccccccc','2026-11-20T12:00:00Z');
+          INSERT INTO table_sessions(id,restaurant_id,table_id,opened_at,table_label_snapshot) VALUES('occ_a','rst_a','tbl_a','2026-11-20T12:00:00Z','A01');
+          INSERT INTO client_sessions(id,restaurant_id,table_session_id,token_digest,access_epoch,created_at,nfc_tag_id,tag_access_epoch) VALUES('cli_a1','rst_a','occ_a','digest-a1',1,'2026-11-20T12:00:00Z','nfc_a1',1),('cli_a2','rst_a','occ_a','digest-a2',1,'2026-11-20T12:00:00Z','nfc_a2',1);
+          UPDATE tables SET label='A10' WHERE id='tbl_a' AND restaurant_id='rst_a';
+          UPDATE nfc_tags SET status='BLOCKED',disabled_at='2026-11-20T12:00:00Z',access_epoch=access_epoch+1 WHERE id='nfc_a1' AND restaurant_id='rst_a';
+          UPDATE nfc_tags SET status='ACTIVE',disabled_at=NULL WHERE id='nfc_a1' AND restaurant_id='rst_a';
+          UPDATE nfc_tags SET status='BLOCKED',disabled_at='2026-11-20T12:00:00Z',retired_at='2026-11-20T12:00:00Z',replaced_by_tag_id='nfc_a3',access_epoch=access_epoch+1 WHERE id='nfc_a1' AND restaurant_id='rst_a';
+          INSERT INTO nfc_tags(id,restaurant_id,table_id,public_tag_id,created_at) SELECT 'nfc_a3',restaurant_id,table_id,'tag-dddddddddddddddddddddddd','2026-11-20T12:00:00Z' FROM nfc_tags WHERE id='nfc_a1' AND replaced_by_tag_id='nfc_a3';
+          UPDATE tables SET status='BLOCKED',access_epoch=access_epoch+1 WHERE id='tbl_a' AND restaurant_id='rst_a';
+          UPDATE tables SET disabled_at='2026-11-20T12:00:00Z' WHERE id='tbl_a';
+          UPDATE tables SET status='ACTIVE',disabled_at=NULL WHERE id='tbl_a';
+          UPDATE restaurants SET status='SUSPENDED' WHERE id='rst_b';
+          SQL
+          npx wrangler d1 execute "$name" --remote --yes --file="$RUNNER_TEMP/orquestra-p1-seed.sql" >/dev/null
+          check="SELECT (SELECT count(*) FROM restaurants) AS restaurants,(SELECT count(*) FROM tables) AS tables,(SELECT count(*) FROM nfc_tags) AS tags,(SELECT count(*) FROM nfc_tags WHERE retired_at IS NOT NULL) AS retired,(SELECT count(*) FROM nfc_tags WHERE status='ACTIVE' AND restaurant_id='rst_a') AS active_tags_a,(SELECT table_label_snapshot FROM table_sessions WHERE id='occ_a') AS old_name,(SELECT label FROM tables WHERE id='tbl_a') AS new_name,(SELECT count(*) FROM client_sessions WHERE nfc_tag_id='nfc_a1' AND tag_access_epoch != (SELECT access_epoch FROM nfc_tags WHERE id='nfc_a1')) AS invalid_old_session,(SELECT status FROM restaurants WHERE id='rst_b') AS b_status,(SELECT status FROM restaurants WHERE id='rst_a') AS a_status,(SELECT status FROM nfc_tags WHERE id='nfc_a2') AS other_tag_status"
+          npx wrangler d1 execute "$name" --remote --json --command "$check" | jq -e '.[0].results[0] | .restaurants==2 and .tables==2 and .tags==4 and .retired==1 and .active_tags_a==2 and .old_name=="A01" and .new_name=="A10" and .invalid_old_session==1 and .b_status=="SUSPENDED" and .a_status=="ACTIVE" and .other_tag_status=="ACTIVE"' >/dev/null
+          npx wrangler d1 execute "$name" --remote --json --command 'PRAGMA foreign_key_check' | jq -e '.[0].success == true and (.[0].results|length) == 0' >/dev/null
+          echo "PACOTE1 D1: isolamento, tags, epochs, snapshot, migracoes, FK validados"
