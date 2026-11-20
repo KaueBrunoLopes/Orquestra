@@ -270,6 +270,19 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
   const response=new Response(null,{status:204});
   return target===auth.id?withCookie(response,noCookie(env,'tooru_rest')):response;
  }
+ if(m==='POST'&&p==='/api/v1/restaurant/sessions/revoke-others'){
+  const auth=await restaurantAuth(req,db),at=now();
+  const results=await db.batch([
+   db.prepare('UPDATE auth_sessions SET revoked_at=? WHERE restaurant_id=? AND id<>? AND revoked_at IS NULL AND expires_at>?')
+     .bind(at,auth.restaurant_id,auth.id,at),
+   db.prepare("INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at) SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM auth_sessions WHERE restaurant_id=? AND id<>? AND revoked_at=?)")
+     .bind(randomId('aud_'),auth.restaurant_id,'RESTAURANT',auth.id,'OTHER_SESSIONS_REVOKED','RESTAURANT',auth.restaurant_id,at,auth.restaurant_id,auth.id,at),
+   ...newEvent(db,auth.restaurant_id,'sync.required',{reason:'OTHER_SESSIONS_REVOKED'},at,
+     'EXISTS(SELECT 1 FROM auth_sessions WHERE restaurant_id=? AND id<>? AND revoked_at=?)',[auth.restaurant_id,auth.id,at])
+  ]);
+  if(changes(results[0]))ctx.waitUntil(drainEvents(env,auth.restaurant_id));
+  return json({revoked:changes(results[0]),currentSessionPreserved:true});
+ }
  if(m==='POST'&&p==='/api/v1/restaurant/password'){
   const auth=await restaurantAuth(req,db),body=await readBody(req);
   const current=typeof body.currentPassword==='string'?body.currentPassword:'';
