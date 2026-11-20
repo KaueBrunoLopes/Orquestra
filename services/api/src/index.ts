@@ -1,5 +1,5 @@
 import {RestaurantHub} from './hub';
-import {canPurge, csvRows, immutableTagUrl, monthKey, purgeCutoff, safeMonth} from './domain';
+import {canPurge, clientSessionRevocationCode, csvRows, immutableTagUrl, monthKey, purgeCutoff, safeMonth} from './domain';
 import {DEFAULT_BRAND,normalizedColor,validBrandColors,validBrandUrl,validWelcomeMessage,validTimezone} from './branding';
 import {createRecoveryCodes,decryptTotp,digest,hashPassword,normalizeRecoveryCode,randomId,randomToken,verifyPassword,verifyTotp} from './crypto';
 import type {Database,Env,Prepared} from './platform';
@@ -52,13 +52,14 @@ async function throttlePublic(env:Env,db:Database,scope:'tag-open'|'client-reque
 }
 async function clientAuth(req:Request,db:Database,publicTagId?:string){
  const token=cookies(req).tooru_client;if(!token)fail(401,'CLIENT_SESSION_REQUIRED');
- const row=await one(db,`SELECT cs.*,cs.access_epoch AS session_epoch,ts.table_id,ts.opened_at,ts.closed_at,t.access_epoch AS table_epoch,t.label AS table_label,t.status AS table_status,
+ const row=await one(db,`SELECT cs.*,cs.access_epoch AS session_epoch,ts.table_id,ts.opened_at,ts.closed_at,ts.close_reason AS table_close_reason,t.access_epoch AS table_epoch,t.label AS table_label,t.status AS table_status,
  r.status AS restaurant_status,r.timezone FROM client_sessions cs
  JOIN table_sessions ts ON ts.id=cs.table_session_id AND ts.restaurant_id=cs.restaurant_id
  JOIN tables t ON t.id=ts.table_id AND t.restaurant_id=cs.restaurant_id
  JOIN restaurants r ON r.id=cs.restaurant_id WHERE cs.token_digest=?`,await digest(token));
- if(!row||row.revoked_at||row.closed_at)fail(410,'CLIENT_SESSION_REVOKED');
- if(row.session_epoch!==row.table_epoch||row.table_status!=='ACTIVE'||row.restaurant_status!=='ACTIVE')fail(410,'CLIENT_SESSION_REVOKED');
+ if(!row)fail(410,'CLIENT_SESSION_REVOKED');
+ if(row.revoked_at||row.closed_at||row.session_epoch!==row.table_epoch||row.table_status!=='ACTIVE'||row.restaurant_status!=='ACTIVE')
+  fail(410,clientSessionRevocationCode(row.table_close_reason));
  // Cookies são compartilhados entre abas: jamais permitir que uma aba da Mesa A envie pedidos para a Mesa B.
  if(publicTagId){
   const tag=await one(db,`SELECT n.id FROM nfc_tags n WHERE n.public_tag_id=? AND n.table_id=? AND n.restaurant_id=? AND n.status='ACTIVE'`,publicTagId,row.table_id,row.restaurant_id);

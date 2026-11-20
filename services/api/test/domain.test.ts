@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {canPurge,monthKey,purgeCutoff,sortPending,csvRows,immutableTagUrl,safeMonth} from '../src/domain.ts';
+import {canPurge,clientSessionRevocationCode,monthKey,purgeCutoff,sortPending,csvRows,immutableTagUrl,safeMonth} from '../src/domain.ts';
 
 test('NFC mantém exatamente a mesma URL pública para o mesmo identificador',()=>{
  const id='XyZo1324567890_token_2026';
@@ -35,4 +35,12 @@ test('CSV protege fórmulas, aspas e linhas suspeitas',()=>{
 });
 test('formato de mês é estrito',()=>{
  assert.equal(safeMonth('2027-02'),true);assert.equal(safeMonth('2027-13'),false);assert.equal(safeMonth('2027-2'),false);
+});
+
+test('bloqueio temporário da tag permite reabrir sessão; liberação manual exige novo NFC',()=>{
+ assert.equal(clientSessionRevocationCode('TABLE_BLOCKED'),'CLIENT_SESSION_TAG_BLOCKED');
+ assert.equal(clientSessionRevocationCode('TABLE_MANUALLY_RELEASED'),'CLIENT_SESSION_REVOKED');
+ assert.equal(clientSessionRevocationCode('BILL_COMPLETED'),'CLIENT_SESSION_REVOKED');
+ assert.equal(clientSessionRevocationCode('ACCESS_RESET'),'CLIENT_SESSION_REVOKED');
+ assert.equal(clientSessionRevocationCode(null),'CLIENT_SESSION_REVOKED');
 });
