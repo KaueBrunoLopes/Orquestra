@@ -27,5 +27,6 @@ jobs:
       - run: python services/api/test/mesa_pending_shared_test.py
       - run: python services/api/test/pacote2_seguranca_test.py
       - run: python services/api/test/pacote3_fluxo_test.py
+      - run: python services/api/test/pacote35_bulk_release_test.py
       - run: python services/api/test/branding_schema_test.py
       - run: npm run build -w apps/web
