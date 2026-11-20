@@ -1,6 +1,6 @@
 # Homologacao Cloudflare — Orquestra
 
-**Status:** configuracao preparada no GitHub; **nao implantada**. O banco de testes foi criado pelo proprietario, mas nao recebeu tabelas nem migrações nesta etapa.
+**Status:** ambiente de homologação já utilizado em testes funcionais. A automação GitHub → Cloudflare foi preparada separadamente e permanece **desabilitada até a configuração das credenciais e da variável de autorização**. Consulte [DEPLOY_AUTOMATICO_HOMOLOG.md](DEPLOY_AUTOMATICO_HOMOLOG.md).
 
 ## Isolamento comprovavel
 
@@ -89,8 +89,7 @@ Somente apos o Access estar confirmado e o banco migrado:
 npm run deploy:homolog
 ```
 
-Nao habilitar deploy automatico de branches GitHub. O comando publica um Worker novo;
-nao altera `tooru` e nao mexe em `TOORU_LP` se os nomes e bindings forem mantidos.
+O deploy automatizado é restrito a `chore/homolog-cloudflare`, com validação e trava `ORQUESTRA_HOMOLOG_DEPLOY_ENABLED=true`; não há deploy automático da `main`. O comando publica o Worker exclusivo `orquestra-homolog`, sem alterar o Worker institucional `tooru` ou o repositório `TOORU_LP`. Consulte [DEPLOY_AUTOMATICO_HOMOLOG.md](DEPLOY_AUTOMATICO_HOMOLOG.md).
 
 ## URLs temporarias e teste NFC
 
