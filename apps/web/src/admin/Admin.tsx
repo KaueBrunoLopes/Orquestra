@@ -27,14 +27,14 @@ export function Admin(){
  const current=restaurants.find(r=>r.id===selected);
  async function refresh(){
   try{const r=await api<{restaurants:Restaurant[]}>('/admin/restaurants');setRestaurants(r.restaurants);setLogged('ready');setError('');}
-  catch(e){if((e as {code?:string}).code==='MFA_REQUIRED')setLogged('mfa');else setLogged('password');}
+  catch(e){auditRequest.current++;setAuditRows([]);setAuditLoaded(false);setAuditMore(false);if((e as {code?:string}).code==='MFA_REQUIRED')setLogged('mfa');else setLogged('password');}
  }
  useEffect(()=>{void refresh();},[]);
  useEffect(()=>{if(selected){void fetchTables(selected);const rest=restaurants.find(r=>r.id===selected);setEditName(rest?.name||'');setEditTimezone(rest?.timezone||'America/Sao_Paulo');setEditMenu(rest?.menu_url||'');setEditLogo(rest?.logo_url||'');setEditCover(rest?.cover_url||'');setEditPrimary(rest?.primary_color||'#8B0F14');setEditAccent(rest?.accent_color||'#F4EDE4');setEditWelcome(rest?.welcome_message||'Como podemos ajudar?');}},[selected]);
  async function fetchTables(id:string){try{const r=await api<{tables:Table[];tags:Tag[];hasOperationalAccount:boolean}>(`/admin/restaurants/${id}/tables`);setTables(r.tables);setTags(r.tags);setHasOperationalAccount(r.hasOperationalAccount);}catch(e){setError(humanError(e));}}
  async function enterPassword(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');try{await post('/admin/auth/login',{email,password});setPassword('');setLogged('mfa');}catch(e){setError(humanError(e));}finally{setBusy(false);}}
  async function enterMfa(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');try{await post('/admin/auth/mfa/verify',{code});setCode('');await refresh();}catch(e){setError(humanError(e));}finally{setBusy(false);}}
- async function logout(){try{await post('/admin/auth/logout',{});}finally{setLogged('password');setRestaurants([]);setRecoveryCodes([]);}}
+ async function logout(){try{await post('/admin/auth/logout',{});}finally{auditRequest.current++;setAuditRows([]);setAuditLoaded(false);setAuditMore(false);setLogged('password');setRestaurants([]);setRecoveryCodes([]);}}
  async function rotateRecoveryCodes(e:React.FormEvent){
   e.preventDefault();if(!confirm('Invalidar TODOS os códigos de recuperação anteriores e gerar novos?'))return;
   setBusy(true);setError('');setRecoveryCodes([]);
