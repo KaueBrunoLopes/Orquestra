@@ -15,7 +15,9 @@ test('3.6-A1: estrutura acessível do Admin com tela inicial, estabelecimento e 
  assert.match(admin,/Gestão da Plataforma de Atendimento/);
  assert.match(admin,/className="admin-content"/);
  assert.match(admin,/className=\{!selected\?'active':''\}/);
- assert.match(admin,/setSelected\(''\);setError\(''\);setMessage\(''\);setCredential\(''\)/);
+ assert.match(admin,/onClick=\{\(\)=>\{selectRestaurant\(''\);\}\}/);
+ assert.match(admin,/function selectRestaurant\(id:string\)/);
+ assert.match(admin,/setSelected\(id\);setRestaurantTab\('brand'\)/);
  assert.match(admin,/restaurants\.map\(r=><button/);
  assert.match(admin,/aria-current=\{selected===r\.id\?'page':undefined\}/);
  assert.match(admin,/<a href="\/restaurante" target="_blank" rel="noopener noreferrer"/);
