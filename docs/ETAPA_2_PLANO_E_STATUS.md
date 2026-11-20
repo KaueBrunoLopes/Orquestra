@@ -98,3 +98,18 @@ Estados permitidos: **PASSOU**, **FALHOU**, **BLOQUEADO**, **NÃO EXECUTADO**.
 3. Registrar apenas **PASSOU / FALHOU / PARCIAL / NÃO EXECUTADO / BLOQUEADO**, acompanhado da prova. Nunca classificar teste de SQLite como teste real de concorrência Cloudflare.
 4. Não publicar em produção, mexer em dados reais nem alterar `main`. Uma correção no GitHub deve ser isolada, revisável e ligada a falha real.
 5. Após CR-01, CR-02 e CR-03, consolidar **um único parecer final**; outros testes só em caso de risco novo relevante.
+
+### Atualização de execução — 20/11/2026 (substitui os estados parciais acima)
+
+| Teste | Evidência automatizada | Evidência de deploy | Parecer |
+|---|---|---|---|
+| CR-01 isolamento multi-tenant | `services/api/test/tenant_isolation_test.py` — consulta SQL real extraída de `index.ts`, dois tenants, negando leitura e mutações cruzadas; CI `44670926259` verde | Commit `a53198cb85edb1635df0e98ec0123a7ad59a0dfe`; workflow `44671068951` sucesso | **PASSOU (SQLite/migrations reais)**; teste HTTP E2E com dois tenants na Cloudflare não realizado |
+| CR-02 concorrência | `services/api/test/concurrency_critical_test.py` — 2 aberturas NFC, 3 pedidos WAITER, 2 conclusões e 4 logins simultâneos com SQL real e conexões SQLite independentes; CI `44671284712` verde | Commit `43590f85c93c0d2a99e906b0ce6a047cbd3b33f7`; workflow `44671419215` sucesso | **PASSOU (SQLite local concorrente)**; teste direto no runtime D1 não realizado |
+| CR-03 backup/restore | Não há teste de restauração de backup D1 real no repo; confirmar Time Travel da conta e criar prova com **banco de destino isolado** | Não aplicável | **BLOQUEADO para aceite do piloto**, sem prova de restauração |
+
+**Decisão de escopo:** os quatro logins simultâneos foram cobertos automaticamente no CR-02, sem solicitar repetição do teste manual dispensado. CI não equivale a prova contra carga concorrente no D1 real.
+
+**Cloudflare D1 (documentação verificada em 20/11/2026):** Time Travel é automático em bancos do subsistema atual, com janela de 7 dias no Free ou 30 dias no Paid. Isto é informação geral, não comprovação da conta do Orquestra.
+Documentação: https://developers.cloudflare.com/d1/reference/time-travel/ e https://developers.cloudflare.com/d1/platform/limits/.
+
+**Regra crítica:** nunca executar `wrangler d1 time-travel restore` no `orquestra-homolog-db` existente para teste: esse comando alteraria o banco. Preparar exportação, banco descartável independente e importação/restauração segura, com revisão de credenciais e expurgo antes de qualquer retomada de serviço.
