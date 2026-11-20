@@ -23,7 +23,8 @@ test('Cadastro original e ação de acesso continuam funcionais',()=>{
  for(const field of ['value={name}','value={slug}','value={creationTz}','Criar em preparação']){
   assert.ok(admin.includes(field),field);
  }
- assert.match(catalog,/href="#admin-create-restaurant"/);
+ assert.doesNotMatch(catalog,/href="#admin-create-restaurant"|className="admin-catalog-create"/);
+ assert.match(admin,/id="admin-create-restaurant"/);
  assert.match(admin,/onSelect=\{\(restaurant:CatalogRestaurant\)=>\{/);
  assert.match(admin,/selectRestaurant\(restaurant.id\)/);
 });
