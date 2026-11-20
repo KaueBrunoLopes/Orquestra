@@ -39,3 +39,6 @@
 .admin-quick-nav{margin-bottom:16px}.admin-quick-nav a{display:flex;align-items:center;gap:12px;white-space:nowrap}.admin-quick-nav :focus-visible{outline:2px solid #8b0f14;outline-offset:2px}
 @media(max-width:860px){.admin-quick-nav{min-width:0;flex:1;gap:6px;margin:0}.admin-quick-nav button,.admin-quick-nav a{font-size:11px;padding:9px 10px;white-space:nowrap}.admin-sidebar-content{display:block;flex-basis:100%;max-height:148px;overflow-y:auto}.admin-sidebar-content .eyebrow{margin-bottom:5px}.admin-sidebar-content .restaurant-nav{display:inline-flex;width:auto;margin:0 5px 5px 0}}
 @media(max-width:550px){.admin-quick-nav{display:flex;flex-wrap:wrap;overflow:visible}.admin-sidebar-content{display:block;max-height:148px;overflow-y:auto}.admin-sidebar-content .restaurant-nav{font-size:11px}}
+
+/* P3.5: ação destrutiva de lote distinta dos controles regulares. */
+.btn.secondary.danger-action{color:#a1192c;border-color:#e1b7bc}.btn.secondary.danger-action:hover:not(:disabled){background:#fff1f1;border-color:#b03c4b}
