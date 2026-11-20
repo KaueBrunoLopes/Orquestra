@@ -16,7 +16,16 @@ export function Cliente({publicTagId}:{publicTagId:string}){
  async function load(){
   try{const result=await api<{requests:MyRequest[]}>(`/public/tags/${encodeURIComponent(publicTagId)}/requests`);setRequests(result.requests);setError('');}
   catch(e){
-   if(e instanceof ApiError&&e.status===410){closedRef.current=true;setClosed(true);setReady(false);setError('Atendimento encerrado. Aproxime novamente o celular da tag NFC para iniciar uma nova visita.');}
+   if(e instanceof ApiError&&e.code==='CLIENT_SESSION_TAG_BLOCKED'){
+    // Bloqueio temporário não pode ser confundido com liberação definitiva da mesa.
+    blockedRef.current=true;closedRef.current=false;opening.current=false;
+    setClosed(false);setUnavailable(true);setReady(false);setRequests([]);
+    setError('Esta mesa está temporariamente indisponível.');
+   }
+   else if(e instanceof ApiError&&e.status===410){
+    closedRef.current=true;setClosed(true);setReady(false);
+    setError('Atendimento encerrado. Aproxime novamente o celular da tag NFC para iniciar uma nova visita.');
+   }
    else if(e instanceof ApiError&&e.code==='TABLE_BLOCKED'){blockedRef.current=true;opening.current=false;setUnavailable(true);setReady(false);setError('Esta mesa está temporariamente indisponível.');}
    else setError(humanError(e));
   }
@@ -65,20 +74,23 @@ export function Cliente({publicTagId}:{publicTagId:string}){
     const info=await api<PublicInfo>(`/public/tags/${encodeURIComponent(publicTagId)}`);
     if(!active)return;
     setRestaurant(info);
-    if(blockedRef.current){
-     blockedRef.current=false;
-     setUnavailable(false);
-     // O bloqueio revoga a sessão: abrir uma nova somente após a tag voltar a ficar ativa.
-     if(!opening.current){
-      opening.current=true;
-      try{
-       await post(`/public/tags/${encodeURIComponent(publicTagId)}/open`,{});
-       if(active){setReady(true);setError('');await load();}
-      }catch(e){
-       opening.current=false;
-       if(active)setError(humanError(e));
+    if(blockedRef.current&&!closedRef.current&&!opening.current){
+     // O bloqueio revogou a sessão anterior. Somente após confirmar a reativação
+     // iniciamos outra sessão; nunca fazemos isso após a liberação normal da mesa.
+     opening.current=true;
+     try{
+      await post(`/public/tags/${encodeURIComponent(publicTagId)}/open`,{});
+      if(active){
+       blockedRef.current=false;
+       setUnavailable(false);setClosed(false);setRequests([]);setReady(true);setError('');
+       await load();
       }
-     }
+     }catch(e){
+      if(active){
+       if(e instanceof ApiError&&e.code==='TABLE_BLOCKED'){blockedRef.current=true;setUnavailable(true);setReady(false);}
+       setError(humanError(e));
+      }
+     }finally{opening.current=false;}
     }
    }catch(e){
     if(!active)return;
