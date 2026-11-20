@@ -73,3 +73,28 @@ Estados permitidos: **PASSOU**, **FALHOU**, **BLOQUEADO**, **NÃO EXECUTADO**.
 ## Ordem proposta
 **Agora:** 2.1 (API, navegador e pipeline) → 2.2 → 2.3 → 2.4 → 2.5 → 2.6.  
 **Prioridades observadas no diagnóstico inicial:** testar isolamento; provar backup/restore; introduzir E2E; reforçar cabeçalhos da interface; avaliar menor privilégio do token de deploy.
+
+
+## Plano de execução enxuto — decisão posterior do proprietário (20/11/2026)
+
+**Este bloco prevalece sobre a ordem extensa acima para execução manual.** O planejamento detalhado continua como referência técnica, não como lista obrigatória de retestes.
+
+### Não repetir
+- Etapa 1: testes 32, 46, 53, 65, 67 — aprovados pelo proprietário em homologação.
+- Etapa 2: 2.1.1 (as três interfaces abrem), 2.1.2 (logout revoga sessão), 2.1.3 (MFA bloqueia), 2.1.4 (Cloudflare Access exige autenticação) — aprovados pelo proprietário.
+- Teste 2.1.5 (quarto dispositivo) — **não executado a pedido**. Existe prova SQLite sequencial para o limite de 3, mas isso **não comprova corrida simultânea**.
+- Typecheck, testes Node e Python e build — aprovados no GitHub Actions `44669070875` do commit `877487e256042215435fb1ca40cb2144cb605453`. **Não apresentar CI como E2E do ambiente Cloudflare**.
+
+### Somente três testes essenciais ainda abertos
+| ID | Risco real | Prova mínima | Status |
+|---|---|---|---|
+| CR-01 | Vazamento ou alteração de dados de outro restaurante | Dois tenants fictícios A/B; tentativas de ler/alterar IDs válidos de B a partir de A; cliente não acessa chamados de outro participante; verificar restaurante, API e stream | **Parcial**: testes de FK/SQL e socket existentes; falta prova adversarial ponta a ponta |
+| CR-02 | Duplicar/perder chamado em operações concorrentes | Executar concorrência controlada no banco/runtime de teste: abertura da mesma mesa, dois chamados do mesmo tipo, atendimento/liberação simultâneos e limite de sessões sob corrida. Confirmar invariantes e outbox | **Parcial**: SQL de deduplicação, fechamento e 3 sessões sequenciais aprovado; falta prova de concorrência real |
+| CR-03 | Perda de dados ou restauro inseguro | Verificar disponibilidade de backup/Time Travel na conta, restaurar **somente em D1 descartável**, validar integridade, sessões revogadas e expurgo por mês | **Pendente/bloqueador**: restauração não evidenciada |
+
+### Regra de esforço mínimo
+1. Reaproveitar evidências já aprovadas; **não repetir testes manuais** sem regressão observável.
+2. Priorizar testes automatizados determinísticos; solicitar ação humana apenas para credencial externa, aparelho físico ou aceite do piloto.
+3. Registrar apenas **PASSOU / FALHOU / PARCIAL / NÃO EXECUTADO / BLOQUEADO**, acompanhado da prova. Nunca classificar teste de SQLite como teste real de concorrência Cloudflare.
+4. Não publicar em produção, mexer em dados reais nem alterar `main`. Uma correção no GitHub deve ser isolada, revisável e ligada a falha real.
+5. Após CR-01, CR-02 e CR-03, consolidar **um único parecer final**; outros testes só em caso de risco novo relevante.
