@@ -24,7 +24,8 @@ export function Restaurante(){
  const [history,setHistory]=useState<any[]>([]),[sessions,setSessions]=useState<any[]>([]),[currentSession,setCurrentSession]=useState('');
  const [minutes,setMinutes]=useState(0),[clockMs,setClockMs]=useState(Date.now());
  const [currentPassword,setCurrentPassword]=useState(''),[newPassword,setNewPassword]=useState(''),[confirmPassword,setConfirmPassword]=useState('');
- const [passwordFormOpen,setPasswordFormOpen]=useState(false),[currentPasswordUnlocked,setCurrentPasswordUnlocked]=useState(false);
+ const [passwordFormOpen,setPasswordFormOpen]=useState(false);
+ const [currentPasswordUnlocked,setCurrentPasswordUnlocked]=useState(false);
  function clearPasswordFields(){
   setCurrentPassword('');setNewPassword('');setConfirmPassword('');
   setCurrentPasswordUnlocked(false);setPasswordFormOpen(false);
