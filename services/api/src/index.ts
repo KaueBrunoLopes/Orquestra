@@ -61,8 +61,9 @@ async function clientAuth(req:Request,db:Database,publicTagId?:string){
  if(row.session_epoch!==row.table_epoch||row.table_status!=='ACTIVE'||row.restaurant_status!=='ACTIVE')fail(410,'CLIENT_SESSION_REVOKED');
  // Cookies são compartilhados entre abas: jamais permitir que uma aba da Mesa A envie pedidos para a Mesa B.
  if(publicTagId){
-  const tag=await one(db,`SELECT n.id FROM nfc_tags n WHERE n.public_tag_id=? AND n.table_id=? AND n.restaurant_id=? AND n.status='ACTIVE'`,publicTagId,row.table_id,row.restaurant_id);
+  const tag=await one(db,`SELECT n.status FROM nfc_tags n WHERE n.public_tag_id=? AND n.table_id=? AND n.restaurant_id=?`,publicTagId,row.table_id,row.restaurant_id);
   if(!tag)fail(409,'CLIENT_TABLE_MISMATCH');
+  if(tag.status!=='ACTIVE')fail(403,'TABLE_BLOCKED');
  }
  return row;
 }
