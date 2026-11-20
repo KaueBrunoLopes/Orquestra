@@ -176,12 +176,18 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
   const rows=await all(db,`SELECT r.id,r.type,r.status,r.created_at,r.completed_at,r.closed_at FROM service_requests r
    JOIN request_participants p ON p.request_id=r.id AND p.restaurant_id=r.restaurant_id
    WHERE p.client_session_id=? AND r.restaurant_id=? ORDER BY r.created_at DESC LIMIT 50`,client.id,client.restaurant_id);
-  // Apenas um sinal agregado da ocupação atual: não expor IDs, dados ou
-  // participantes de outros celulares. O isolamento já foi validado em clientAuth.
-  const waiter=await one(db,`SELECT 1 AS pending FROM service_requests
-   WHERE restaurant_id=? AND table_session_id=? AND type='WAITER' AND status='PENDING' LIMIT 1`,
+  // Estado agregado POR TIPO na ocupacao autenticada: nao expor IDs, dados,
+  // horario ou participantes de outros celulares; a fonte da verdade e o D1.
+  // Uma so consulta atende as duas funcoes sem alterar a deduplicacao do POST.
+  const pending=await all(db,`SELECT type FROM service_requests
+   WHERE restaurant_id=? AND table_session_id=? AND status='PENDING' AND type IN ('WAITER','BILL')`,
    client.restaurant_id,client.table_session_id);
-  return json({requests:rows,tableWaiterPending:!!waiter});
+  const tablePending={
+   WAITER:pending.some(item=>item.type==='WAITER'),
+   BILL:pending.some(item=>item.type==='BILL')
+  };
+  // Alias conservado para compatibilidade com paginas ja abertas em outra versao.
+  return json({requests:rows,tablePending,tableWaiterPending:tablePending.WAITER});
  }
  if(m==='POST'&&scopedRequests){
   const client=await clientAuth(req,db,scopedRequests[1]),body=await readBody(req),type=body.type;

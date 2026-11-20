@@ -1,18 +1,20 @@
 import {useEffect,useRef,useState,type CSSProperties} from 'react';
 import {BellRing,CheckCircle2,Receipt,UtensilsCrossed,ExternalLink,WifiOff,RefreshCw} from 'lucide-react';
 import {api,post,humanError,makeIdempotency,ApiError} from '../shared/api';
-import {waiterStatusMessage} from './waiterFeedback';
+import {serviceStatusMessage,type ServiceType} from './waiterFeedback';
 
 type PublicInfo={restaurant:string;logoUrl:string|null;coverUrl:string|null;menuUrl:string|null;table:string;primaryColor:string;accentColor:string;welcomeMessage:string};
-type MyRequest={id:string;type:'BILL'|'WAITER';status:'PENDING'|'ATTENDED'|'CLOSED'};
+type MyRequest={id:string;type:ServiceType;status:'PENDING'|'ATTENDED'|'CLOSED'};
+type TablePending=Record<ServiceType,boolean>;
 export function Cliente({publicTagId}:{publicTagId:string}){
  const started=useRef(false);const opening=useRef(false);
  const blockedRef=useRef(false),closedRef=useRef(false),metadataSync=useRef(false);
  const loadVersion=useRef(0),sessionGeneration=useRef(0);
  const [restaurant,setRestaurant]=useState<PublicInfo|null>(null);
  const [requests,setRequests]=useState<MyRequest[]>([]);
- const [tableWaiterPending,setTableWaiterPending]=useState(false);
- const [waiterFeedback,setWaiterFeedback]=useState('');
+ const [tablePending,setTablePending]=useState<TablePending>({WAITER:false,BILL:false});
+ const [feedback,setFeedback]=useState<Partial<Record<ServiceType,string>>>({});
+ const [statusKnown,setStatusKnown]=useState(false);
  const [error,setError]=useState('');const [busy,setBusy]=useState<string|null>(null);
  const [ready,setReady]=useState(false);const [closed,setClosed]=useState(false);
  const [unavailable,setUnavailable]=useState(false);
@@ -20,25 +22,32 @@ export function Cliente({publicTagId}:{publicTagId:string}){
  async function load(){
   const version=++loadVersion.current,generation=sessionGeneration.current;
   try{
-   const result=await api<{requests:MyRequest[];tableWaiterPending:boolean}>(`/public/tags/${encodeURIComponent(publicTagId)}/requests`);
+   const result=await api<{requests:MyRequest[];tablePending:TablePending}>(`/public/tags/${encodeURIComponent(publicTagId)}/requests`);
    if(version!==loadVersion.current||generation!==sessionGeneration.current)return;
-   setRequests(result.requests);setTableWaiterPending(result.tableWaiterPending);
-   if(!result.tableWaiterPending)setWaiterFeedback('');
+   if(!result.tablePending||typeof result.tablePending.WAITER!=='boolean'||typeof result.tablePending.BILL!=='boolean'){
+    setStatusKnown(false);setError('Não foi possível consultar as solicitações desta mesa.');return;
+   }
+   setRequests(result.requests);setTablePending(result.tablePending);setStatusKnown(true);
+   setFeedback(previous=>({
+    WAITER:result.tablePending.WAITER?previous.WAITER:undefined,
+    BILL:result.tablePending.BILL?previous.BILL:undefined
+   }));
    setError('');
   }
   catch(e){
    if(version!==loadVersion.current||generation!==sessionGeneration.current)return;
+   setStatusKnown(false);
    if(e instanceof ApiError&&e.code==='CLIENT_SESSION_TAG_BLOCKED'){
     // Bloqueio temporário não pode ser confundido com liberação definitiva da mesa.
     blockedRef.current=true;closedRef.current=false;opening.current=false;
-    setClosed(false);setUnavailable(true);setReady(false);setRequests([]);setTableWaiterPending(false);setWaiterFeedback('');
+    setClosed(false);setUnavailable(true);setReady(false);setRequests([]);setTablePending({WAITER:false,BILL:false});setFeedback({});setStatusKnown(false);
     setError('Esta mesa está temporariamente indisponível.');
    }
    else if(e instanceof ApiError&&e.status===410){
-    closedRef.current=true;setClosed(true);setReady(false);setTableWaiterPending(false);setWaiterFeedback('');
+    closedRef.current=true;setClosed(true);setReady(false);setTablePending({WAITER:false,BILL:false});setFeedback({});setStatusKnown(false);
     setError('Atendimento encerrado. Aproxime novamente o celular da tag NFC para iniciar uma nova visita.');
    }
-   else if(e instanceof ApiError&&e.code==='TABLE_BLOCKED'){blockedRef.current=true;closedRef.current=false;opening.current=false;setUnavailable(true);setReady(false);setTableWaiterPending(false);setWaiterFeedback('');setError('Esta mesa está temporariamente indisponível.');}
+   else if(e instanceof ApiError&&e.code==='TABLE_BLOCKED'){blockedRef.current=true;closedRef.current=false;opening.current=false;setUnavailable(true);setReady(false);setTablePending({WAITER:false,BILL:false});setFeedback({});setStatusKnown(false);setError('Esta mesa está temporariamente indisponível.');}
    else setError(humanError(e));
   }
  }
@@ -52,7 +61,7 @@ export function Cliente({publicTagId}:{publicTagId:string}){
       await post(`/public/tags/${encodeURIComponent(publicTagId)}/open`,{});
       if(mounted){
        initialOpened=true;blockedRef.current=false;closedRef.current=false;sessionGeneration.current++;
-       setUnavailable(false);setClosed(false);setReady(true);setError('');
+       setUnavailable(false);setClosed(false);setReady(true);setStatusKnown(false);setError('');
        await load();
       }
     }catch(e){
@@ -100,7 +109,7 @@ export function Cliente({publicTagId}:{publicTagId:string}){
       await post(`/public/tags/${encodeURIComponent(publicTagId)}/open`,{});
       if(active){
        blockedRef.current=false;closedRef.current=false;sessionGeneration.current++;
-       setUnavailable(false);setClosed(false);setRequests([]);setTableWaiterPending(false);setWaiterFeedback('');
+       setUnavailable(false);setClosed(false);setRequests([]);setTablePending({WAITER:false,BILL:false});setFeedback({});setStatusKnown(false);
        setReady(true);setError('');
        await load();
       }
@@ -135,17 +144,17 @@ export function Cliente({publicTagId}:{publicTagId:string}){
   const interval=setInterval(refresh,10_000);
   return()=>{clearInterval(interval);window.removeEventListener('online',connection);window.removeEventListener('offline',connection);document.removeEventListener('visibilitychange',refresh);};
  },[ready]);
- async function request(type:'BILL'|'WAITER'){
+ async function request(type:ServiceType){
+  // UI bloqueia preventivamente; D1 continua deduplicando cliques concorrentes.
+  if(!ready||!online||busy||!statusKnown||tablePending[type])return;
   setBusy(type);setError('');
   try{
     const result=await post<{sharedOperationalRequest:boolean}>(`/public/tags/${encodeURIComponent(publicTagId)}/requests`,{type},{'Idempotency-Key':makeIdempotency()});
     await load();
-    if(type==='WAITER')setWaiterFeedback(result.sharedOperationalRequest
-     ?'Esta mesa já chamou o garçom. Nossa equipe foi avisada e logo irá até vocês.'
-     :'Garçom solicitado! Nossa equipe já foi avisada e logo irá até a mesa.');
+    setFeedback(previous=>({...previous,[type]:serviceStatusMessage(type,true,!result.sharedOperationalRequest)}));
   }catch(e){setError(humanError(e));}finally{setBusy(null);}
  }
- const hasPending=(type:'BILL'|'WAITER')=>requests.some(r=>r.type===type&&r.status==='PENDING');
+ const hasPending=(type:ServiceType)=>requests.some(r=>r.type===type&&r.status==='PENDING');
  const theme={'--restaurant-primary':restaurant?.primaryColor||'#8B0F14','--restaurant-accent':restaurant?.accentColor||'#F4EDE4'} as CSSProperties;
  return <div className="client-app" style={theme}><header className="client-header"><div className="brand"><img src={restaurant?.logoUrl||'/tooru-mark.svg'} alt=""/> <span>{restaurant?.restaurant||'TOORU'}</span></div><span className="header-caption">ATENDIMENTO DIGITAL</span></header>
   {restaurant?.coverUrl&&<div className="client-cover" role="img" aria-label="Imagem de capa do restaurante" style={{backgroundImage:`linear-gradient(0deg,rgba(0,0,0,.12),rgba(0,0,0,.12)),url(${JSON.stringify(restaurant.coverUrl)})`}}/>}
@@ -156,10 +165,13 @@ export function Cliente({publicTagId}:{publicTagId:string}){
    {unavailable?<div className="card centered"><WifiOff size={36}/><h2>Mesa indisponível</h2><p>Assim que o restaurante reativar a tag, esta página será atualizada automaticamente.</p></div>:
    closed?<div className="card centered"><CheckCircle2 size={36}/><h2>Atendimento encerrado</h2><p>Para uma nova visita, aproxime o celular da tag NFC.</p></div>:
    <>
-   {ready&&tableWaiterPending&&<div className="notice success" role="status">{waiterStatusMessage(tableWaiterPending,hasPending('WAITER'),waiterFeedback)}</div>}
+   {ready&&statusKnown&&(['WAITER','BILL'] as const).filter(type=>tablePending[type]).map(type=>
+    <div className="notice success" role="status" key={type}>
+     {serviceStatusMessage(type,tablePending[type],hasPending(type),feedback[type])}
+    </div>)}
    <div className="client-options">
-    <button className="service-tile" disabled={!ready||!online||!!busy||hasPending('WAITER')} onClick={()=>request('WAITER')}><span className="service-icon"><BellRing size={30}/></span><strong>Chamar garçom</strong><span>{hasPending('WAITER')?'Solicitação enviada':tableWaiterPending?'Garçom já solicitado por esta mesa':'Precisando de ajuda? Estamos aqui.'}</span></button>
-    <button className="service-tile" disabled={!ready||!online||!!busy||hasPending('BILL')} onClick={()=>request('BILL')}><span className="service-icon"><Receipt size={30}/></span><strong>Pedir a conta</strong><span>{hasPending('BILL')?'Solicitação enviada':'Avise a equipe quando desejar fechar.'}</span></button>
+    <button className="service-tile" disabled={!ready||!online||!!busy||!statusKnown||tablePending.WAITER||hasPending('WAITER')} onClick={()=>request('WAITER')}><span className="service-icon"><BellRing size={30}/></span><strong>Chamar garçom</strong><span>{hasPending('WAITER')?'Solicitação enviada':tablePending.WAITER?'Garçom já solicitado por esta mesa':!statusKnown?'Consultando solicitações…':'Precisando de ajuda? Estamos aqui.'}</span></button>
+    <button className="service-tile" disabled={!ready||!online||!!busy||!statusKnown||tablePending.BILL||hasPending('BILL')} onClick={()=>request('BILL')}><span className="service-icon"><Receipt size={30}/></span><strong>Pedir a conta</strong><span>{hasPending('BILL')?'Solicitação enviada':tablePending.BILL?'Conta já solicitada por esta mesa':!statusKnown?'Consultando solicitações…':'Avise a equipe quando desejar fechar.'}</span></button>
    </div></>}
    {!unavailable&&!closed&&restaurant?.menuUrl&&<a className="menu-link" href={restaurant.menuUrl} target="_blank" rel="noopener noreferrer"><UtensilsCrossed size={19}/> Ver cardápio <ExternalLink size={15}/></a>}
    {requests.length>0&&!closed&&<section className="client-status"><div className="section-heading"><h2>Suas solicitações</h2><button className="text-button" onClick={()=>void load()}><RefreshCw size={16}/> Atualizar</button></div>{requests.map(r=><div className="status-line" key={r.id}><span>{r.type==='BILL'?'Conta':'Garçom'}</span><span className={`status-chip ${r.status.toLowerCase()}`}>{r.status==='PENDING'?'Aguardando':r.status==='ATTENDED'?'Atendido':'Encerrado'}</span></div>)}</section>}
