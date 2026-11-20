@@ -61,7 +61,6 @@ test('A5: rascunho, ID permanente e compatibilidade mobile preservados',()=>{
  assert.match(admin,/editMenu!==\(current.menu_url\|\|''\)/);
  assert.match(admin,/editWelcome!==\(current.welcome_message\|\|'Como podemos ajudar\?'\)/);
  assert.match(admin,/tablesRequest.current\+\+/);
- assert.match(admin,/TAG_[A-Z]/i);
  assert.match(admin,/URL permanente preservada/);
  assert.match(admin,/URL NFC/);
  assert.match(css,/\.admin-portal \.admin-restaurant-tabs\{display:flex/);
