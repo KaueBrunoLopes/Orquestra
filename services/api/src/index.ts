@@ -652,7 +652,31 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
      return json({tagStatus:action==='block'?'BLOCKED':action==='unblock'?'ACTIVE':tag.status,urlChanged:false,otherTagsUnchanged:true});
    }
    if(m==='GET'&&p==='/api/v1/admin/audit-logs'){
-     const restaurantId=url.searchParams.get('restaurantId');return json({logs:restaurantId?await all(db,'SELECT * FROM audit_logs WHERE restaurant_id=? ORDER BY occurred_at DESC LIMIT 100',restaurantId):await all(db,'SELECT * FROM audit_logs ORDER BY occurred_at DESC LIMIT 100')});
+     const restaurantId=url.searchParams.get('restaurantId')||'';
+     const action=url.searchParams.get('action')||'',actorType=url.searchParams.get('actorType')||'';
+     const from=url.searchParams.get('from')||'',to=url.searchParams.get('to')||'';
+     const pageRaw=url.searchParams.get('page')||'0',page=Number(pageRaw),pageSize=50;
+     if(!/^(0|[1-9]\d*)$/.test(pageRaw)||!Number.isSafeInteger(page)||page>100)fail(422,'INVALID_AUDIT_FILTER');
+     if(restaurantId&&!/^rst_[a-f0-9-]+$/.test(restaurantId))fail(422,'INVALID_AUDIT_FILTER');
+     if(action&&!/^[A-Z][A-Z0-9_]{2,79}$/.test(action))fail(422,'INVALID_AUDIT_FILTER');
+     if(actorType&&!['ADMIN','RESTAURANT','SYSTEM'].includes(actorType))fail(422,'INVALID_AUDIT_FILTER');
+     if((from&&!/^\d{4}-\d{2}-\d{2}$/.test(from))||(to&&!/^\d{4}-\d{2}-\d{2}$/.test(to))||(from&&to&&from>to))fail(422,'INVALID_AUDIT_FILTER');
+     const fromTime=from?Date.parse(from+'T00:00:00.000Z'):null,toTime=to?Date.parse(to+'T00:00:00.000Z'):null;
+     if((from&&(!Number.isFinite(fromTime)||new Date(fromTime!).toISOString().slice(0,10)!==from))||
+        (to&&(!Number.isFinite(toTime)||new Date(toTime!).toISOString().slice(0,10)!==to)))fail(422,'INVALID_AUDIT_FILTER');
+     const conditions:string[]=[],params:unknown[]=[];
+     if(restaurantId){conditions.push('l.restaurant_id=?');params.push(restaurantId);}
+     if(action){conditions.push('l.action=?');params.push(action);}
+     if(actorType){conditions.push('l.actor_type=?');params.push(actorType);}
+     if(from){conditions.push('l.occurred_at>=?');params.push(from+'T00:00:00.000Z');}
+     if(to){conditions.push('l.occurred_at<?');params.push(new Date(toTime!+86400000).toISOString());}
+     const where=conditions.length?'WHERE '+conditions.join(' AND '):'';
+     // Nao devolver metadata bruta ou segredos; rota protegida por MFA.
+     const rows=await all(db,`SELECT l.id,l.restaurant_id,r.name AS restaurant_name,l.actor_type,l.actor_ref,l.action,
+      l.target_type,l.target_id,l.occurred_at FROM audit_logs l
+      LEFT JOIN restaurants r ON r.id=l.restaurant_id ${where}
+      ORDER BY l.occurred_at DESC,l.id DESC LIMIT ? OFFSET ?`,...params,pageSize+1,page*pageSize);
+     return json({logs:rows.slice(0,pageSize),page,hasMore:rows.length>pageSize});
    }
  }
  fail(404,'ROUTE_NOT_FOUND');
