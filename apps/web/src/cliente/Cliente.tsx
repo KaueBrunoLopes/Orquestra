@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState,type CSSProperties} from 'react';
-import {BellRing,CheckCircle2,ChevronRight,Receipt,UtensilsCrossed,ExternalLink,WifiOff,RefreshCw} from 'lucide-react';
+import {BellRing,CheckCircle2,ChevronRight,Receipt,BookOpen,ExternalLink,WifiOff,RefreshCw} from 'lucide-react';
 import {api,post,humanError,makeIdempotency,ApiError} from '../shared/api';
 import {serviceStatusMessage,type ServiceType} from './waiterFeedback';
 
@@ -192,7 +192,7 @@ export function Cliente({publicTagId}:{publicTagId:string}){
        {restaurant?.menuUrl&&<a className="menu-link client-action client-action-light" href={restaurant.menuUrl}
         target="_blank" rel="noopener noreferrer"
         onClick={()=>{if(ready&&online)void post(`/public/tags/${encodeURIComponent(publicTagId)}/menu-view`,{}).catch(()=>{/* cardápio continua disponível mesmo se o registro de atividade falhar */});}}>
-        <span className="client-action-icon"><UtensilsCrossed size={28} aria-hidden="true"/></span>
+        <span className="client-action-icon"><BookOpen size={28} aria-hidden="true"/></span>
         <span className="client-action-copy"><strong>Ver Cardápio</strong><small>Conheça nossos pratos, bebidas e sobremesas.</small></span>
         <ExternalLink size={18} className="client-action-chevron" aria-hidden="true"/>
        </a>}
