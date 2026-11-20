@@ -312,14 +312,31 @@ export function Admin(){
      <button className="btn small" disabled={busy} onClick={()=>void saveRestaurant()}>Salvar personalização</button></section>
      <section className="panel"><div className="eyebrow"><Eye size={14} style={{verticalAlign:'middle'}}/> PRÉ-VISUALIZAÇÃO</div><h2>Como o cliente verá a mesa</h2>
       <p>Prévia das alterações ainda não salvas; botões ilustrativos, sem gerar chamados ou ocupar mesas.</p>
-      <div className="client-app brand-preview" style={previewTheme}>
-       <header className="client-header"><div className="brand"><img src={editLogo||'/tooru-mark.svg'} alt=""/><span>{editName||'Restaurante'}</span></div><span className="header-caption">ATENDIMENTO DIGITAL</span></header>
-       {editCover&&<div className="client-cover" role="img" aria-label="Prévia da imagem de capa" style={{backgroundImage:`linear-gradient(0deg,rgba(0,0,0,.12),rgba(0,0,0,.12)),url(${JSON.stringify(editCover)})`}}/>}
-       <main className="client-main"><div className="table-label">SUA MESA</div><div className="table-number">{tables[0]?.label||'01'}</div><h1>{editWelcome||'Como podemos ajudar?'}</h1><p className="lead">Escolha uma opção abaixo. Nossa equipe receberá seu pedido diretamente.</p>
-        <div className="client-options"><button type="button" className="service-tile" disabled><BellRing size={25}/><strong>Chamar garçom</strong></button><button type="button" className="service-tile" disabled><Receipt size={25}/><strong>Pedir a conta</strong></button></div>
-        {editMenu&&<div className="menu-link"><UtensilsCrossed size={17}/> Ver cardápio</div>}
-        <div className="client-footer">Uma experiência simples, criada pela <strong>TOORU</strong>.</div>
-       </main></div></section>
+      <div className="client-app client-experience brand-preview" style={previewTheme}>
+       <div className="client-experience-backdrop" aria-hidden="true" style={editCover?{backgroundImage:`url(${JSON.stringify(editCover)})`}:undefined}/>
+       <div className="client-experience-overlay" aria-hidden="true"/>
+       <div className="client-experience-surface">
+        <header className="client-experience-header">
+         <div className="client-experience-brand">
+          {editLogo?<img src={editLogo} alt={editName||'Restaurante'} referrerPolicy="no-referrer"/>:<span className="client-experience-wordmark">{editName||'Restaurante'}</span>}
+         </div>
+         <span className="client-experience-caption">ATENDIMENTO DIGITAL</span>
+        </header>
+        <main className="client-experience-main">
+         <div className="client-experience-intro">
+          <span className="client-table-chip">MESA {tables[0]?.label||'01'}</span>
+          <h1>{editWelcome||'Como podemos ajudar?'}</h1>
+          <p className="client-experience-lead">Acesse nosso cardápio, chame o garçom ou peça a conta com facilidade.</p>
+         </div>
+         <div className="client-experience-actions">
+          {editMenu&&<div className="menu-link client-action client-action-light" aria-label="Prévia ilustrativa do cartão Ver Cardápio"><span className="client-action-icon"><UtensilsCrossed size={24}/></span><span className="client-action-copy"><strong>Ver Cardápio</strong><small>Conheça nossos pratos, bebidas e sobremesas.</small></span></div>}
+          <button type="button" className="service-tile client-action client-action-primary" disabled><span className="client-action-icon"><BellRing size={24}/></span><span className="client-action-copy"><strong>Chamar Garçom</strong><small>Solicite atendimento na sua mesa.</small></span></button>
+          <button type="button" className="service-tile client-action client-action-light" disabled><span className="client-action-icon"><Receipt size={24}/></span><span className="client-action-copy"><strong>Pedir a Conta</strong><small>Solicite o fechamento da sua conta.</small></span></button>
+         </div>
+        </main>
+        <footer className="client-footer client-experience-footer">Uma experiência simples, criada pela <strong>TOORU</strong>.</footer>
+       </div>
+      </div></section>
     </div>
    </div>
    <div className="admin-restaurant-pane" role="tabpanel" id="admin-restaurant-panel-tables" aria-labelledby="admin-restaurant-tab-tables" tabIndex={0} hidden={restaurantTab!=='tables'}>
