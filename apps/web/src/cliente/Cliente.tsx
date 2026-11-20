@@ -153,11 +153,12 @@ export function Cliente({publicTagId}:{publicTagId:string}){
    {error&&<div className="notice error" role="alert">{error}</div>}
    {unavailable?<div className="card centered"><WifiOff size={36}/><h2>Mesa indisponível</h2><p>Assim que o restaurante reativar a tag, esta página será atualizada automaticamente.</p></div>:
    closed?<div className="card centered"><CheckCircle2 size={36}/><h2>Atendimento encerrado</h2><p>Para uma nova visita, aproxime o celular da tag NFC.</p></div>:
+   <>
    {ready&&tableWaiterPending&&<div className="notice success" role="status">{waiterStatusMessage(tableWaiterPending,hasPending('WAITER'),waiterFeedback)}</div>}
    <div className="client-options">
     <button className="service-tile" disabled={!ready||!online||!!busy||hasPending('WAITER')} onClick={()=>request('WAITER')}><span className="service-icon"><BellRing size={30}/></span><strong>Chamar garçom</strong><span>{hasPending('WAITER')?'Solicitação enviada':tableWaiterPending?'Garçom já solicitado por esta mesa':'Precisando de ajuda? Estamos aqui.'}</span></button>
     <button className="service-tile" disabled={!ready||!online||!!busy||hasPending('BILL')} onClick={()=>request('BILL')}><span className="service-icon"><Receipt size={30}/></span><strong>Pedir a conta</strong><span>{hasPending('BILL')?'Solicitação enviada':'Avise a equipe quando desejar fechar.'}</span></button>
-   </div>}
+   </div></>}
    {!unavailable&&!closed&&restaurant?.menuUrl&&<a className="menu-link" href={restaurant.menuUrl} target="_blank" rel="noopener noreferrer"><UtensilsCrossed size={19}/> Ver cardápio <ExternalLink size={15}/></a>}
    {requests.length>0&&!closed&&<section className="client-status"><div className="section-heading"><h2>Suas solicitações</h2><button className="text-button" onClick={()=>void load()}><RefreshCw size={16}/> Atualizar</button></div>{requests.map(r=><div className="status-line" key={r.id}><span>{r.type==='BILL'?'Conta':'Garçom'}</span><span className={`status-chip ${r.status.toLowerCase()}`}>{r.status==='PENDING'?'Aguardando':r.status==='ATTENDED'?'Atendido':'Encerrado'}</span></div>)}</section>}
    <div className="client-footer">Uma experiência simples, criada pela <strong>TOORU</strong>.</div>
