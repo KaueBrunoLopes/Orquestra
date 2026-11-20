@@ -41,6 +41,24 @@ test('regressão: senha com 12/13 caracteres deve falhar com erro de validação
  assert.equal(await verifyPassword('senha-incorreta',hashed),false);
 });
  
+test('segredos da alteração de senha são limpos em todos os caminhos, sem persistência no navegador',()=>{
+ const app=readFileSync(new URL('../../../apps/web/src/restaurante/Restaurante.tsx',import.meta.url),'utf8');
+ const clear=app.match(/function clearPasswordFields\(\)\{([^}]+)\}/)?.[1]||'';
+ assert.match(clear,/setCurrentPassword\(''\)/);
+ assert.match(clear,/setNewPassword\(''\)/);
+ assert.match(clear,/setConfirmPassword\(''\)/);
+ const handler=app.slice(app.indexOf('async function changePassword(e:React.FormEvent)'),app.indexOf('async function saveSettings('));
+ assert.match(handler,/if\(newPassword!==confirmPassword\)\{\s*clearPasswordFields\(\);/);
+ assert.match(handler,/if\(!confirm\([^\n]+\)\)\{\s*clearPasswordFields\(\);return;/);
+ assert.match(handler,/finally\{\s*[\s\S]*?clearPasswordFields\(\);setBusy\(false\);/);
+ assert.match(app,/if\(key!=='settings'\)clearPasswordFields\(\)/);
+ assert.match(app,/async function logout\(\)\{[\s\S]*?finally\{clearPasswordFields\(\)/);
+ assert.match(app,/useEffect\(\(\)=>\{if\(auth===false\)clearPasswordFields\(\);\},\[auth\]\)/);
+ assert.match(app,/<form autoComplete="off" onSubmit=\{e=>void changePassword\(e\)\}>/);
+ assert.match(app,/<label>Senha atual<input type="password" autoComplete="off" value=\{currentPassword\}/);
+ assert.doesNotMatch(app,/(?:localStorage|sessionStorage|indexedDB)\.setItem\([^)]*Password/);
+});
+
 test('contadores dos cards consideram somente chamadas pendentes da mesa correta por tipo',()=>{
  const start='2026-11-20T12:00:00.000Z',now=Date.parse(start)+81_000;
  const requests=[
