@@ -339,9 +339,11 @@ export function Restaurante(){
     <div className="restaurant-title-row">
      <button type="button" className="restaurant-menu-trigger" onClick={()=>setSidebarCollapsed(v=>!v)} aria-controls="restaurant-navigation" aria-expanded={!sidebarCollapsed} aria-label={sidebarCollapsed?'Abrir menu':'Recolher menu'}>{sidebarCollapsed?<PanelLeftOpen size={21}/>:<PanelLeftClose size={21}/>}</button>
      <div className="restaurant-page-heading">
-      <div className="restaurant-eyebrow">CENTRAL OPERACIONAL <span aria-hidden="true">/</span> {data?.restaurant||'Restaurante'}</div>
-      <h1>{tab==='dashboard'?'Gestão de mesas':tab==='history'?'Histórico de atendimentos':tab==='settings'?'Configurações':'Dispositivos autorizados'}</h1>
-      <p>{tab==='dashboard'?'Acompanhe mesas e chamados em tempo real.':'Gerencie sua operação com segurança.'}</p>
+      <div className="restaurant-heading-inline">
+       <h1>{tab==='dashboard'?'Gestão de mesas':tab==='history'?'Histórico de atendimentos':tab==='settings'?'Configurações':'Dispositivos autorizados'}</h1>
+       <span className="restaurant-heading-context">CENTRAL OPERACIONAL <span aria-hidden="true">/</span> {data?.restaurant||'Restaurante'}</span>
+       <p>{tab==='dashboard'?'Acompanhe mesas e chamados em tempo real.':'Gerencie sua operação com segurança.'}</p>
+      </div>
      </div>
     </div>
     <div className="restaurant-toolbar">
@@ -363,8 +365,11 @@ export function Restaurante(){
     </section>
     <div className="restaurant-ops-grid">
      <section className="restaurant-rooms-glass" aria-labelledby="restaurant-tables-title">
-      <div className="restaurant-section-header">
-       <div><div className="restaurant-eyebrow">MAPA DO SALÃO</div><h2 id="restaurant-tables-title">Mesas</h2><p>Selecione uma mesa para ver detalhes ou atender chamados.</p></div>
+      <div className="restaurant-section-header restaurant-map-header">
+       <div className="restaurant-map-intro">
+        <h2 id="restaurant-tables-title">Mapa do salão</h2>
+        <p>Selecione uma mesa para ver detalhes ou atender chamados.</p>
+       </div>
        <button type="button" className="btn secondary small danger-action" disabled={busy||!data} onClick={()=>void releaseAllTables()}><DoorOpen size={16}/> Liberar todas as mesas</button>
       </div>
       <div className="restaurant-map-legend" aria-label="Legenda das mesas">
