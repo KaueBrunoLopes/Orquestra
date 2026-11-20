@@ -8,7 +8,7 @@
 - Uma só atividade por **ocupação de mesa**, atualizada pelo clique em qualquer tag NFC ativa **daquela mesa**. Não cria chamados `WAITER` nem `BILL`, não aciona som nem exige marcar **Atendido**.
 - O card do restaurante exibe **Visualizando cardápio** durante **120 segundos** após o último clique válido; o indicador desaparece automaticamente no relógio da UI, sem escrita de expiração no D1.
 - Ordem visual: **Bloqueada** > **Chamado pendente** > **Visualizando cardápio** > **Ocupada** > **Livre**. O destaque de chamados reais não é perdido.
-- O evento `menu.viewed` atualiza o snapshot via WebSocket somente quando versão/evento/ocupação são coerentes; em inconsistência, sincroniza com D1. Não há polling novo.
+- O evento `menu.viewed` atualiza o snapshot via WebSocket somente quando versão/evento/ocupação são coerentes; em inconsistência, sincroniza com D1 e consulta a outbox recente. Não há polling novo.
 - O endpoint `POST /api/v1/public/tags/:publicTagId/menu-view` só autoriza sessão NFC ativa da tag solicitada, ocupação ainda aberta, mesma unidade, mesa e restaurante ativos, tag não bloqueada/substituída e cardápio configurado; limitador independente (**8 cliques/minuto por sessão**) para não consumir o rate limit dos chamados.
 - Não grava dados pessoais, URLs externas, identificadores de pessoas ou rastreamento contínuo. Trata-se de **interação recente**, não prova de que alguém permaneça lendo o cardápio.
 
@@ -19,23 +19,25 @@
 - Atender a conta: nova confirmação operacional explicita o impacto. Se confirmado, transação D1 marca a conta **ATTENDED**, encerra outras solicitações pendentes **CLOSED**, registra um evento `CLOSED` por chamado encerrado, libera a ocupação e revoga sessões NFC dessa ocupação.
 - Exibe mensagem de sucesso ao operador: mesa liberada e demais pendências encerradas.
 - **Liberação manual** mantém confirmação e motivo obrigatório, encerra pendências e revoga sessões NFC, com mensagem visual de sucesso.
-- Página NFC antiga de ocupação encerrada permanece inválida; nova visita precisa reabrir outra ocupação pela tag. O timestamp de cardápio da nova ocupação é **NULL**.
+- Página NFC antiga de ocupação encerrada permanece inválida; nova visita precisa reabrir outra ocupação pela tag. A nova ocupação não herda os eventos de cardápio da ocupação anterior (ID distinto).
 - Bloquear uma tag impede aquele acesso, sem bloquear as outras tags da mesma mesa; bloquear a mesa impede todas.
 - Nenhuma alteração no fluxo de troca de senha, MFA, auditoria/admin ou limite de três dispositivos operacionais.
 
 ## Banco e deploy
 
-- Migration aditiva: `database/migrations/0006_menu_activity.sql`, `ALTER TABLE table_sessions ADD COLUMN menu_viewed_at TEXT`. Não exclui nem reescreve registros anteriores.
-- Workflow `.github/workflows/deploy-homolog.yml` executa `wrangler d1 migrations apply DB --remote --config services/api/wrangler.homolog.toml` **depois da validação de alvo/credenciais e antes do deploy do Worker**.
-- Nunca executar essa migration com `wrangler.toml` de produção; nenhuma migration foi incluída em produção por este pacote.
-- A migration do D1 é aditiva; se o Worker for revertido na homologação, a coluna adicionada permanece e não impede o código anterior de funcionar. **Não** tentar `DROP COLUMN` em banco ativo.
+- **Sem migração de schema:** o indicador utiliza os eventos `menu.viewed` na `event_outbox` já existente, associados ao identificador da ocupação (`occupancyId`). Nenhuma coluna, tabela ou índice novo é necessário.
+- Um único SELECT por snapshot do dashboard agrega por ocupação os eventos dos **últimos 120 s** do restaurante autenticado; a resposta projeta `menu_viewed_at` por mesa, mas **não** persiste um campo novo em `table_sessions`. Não há polling adicional.
+- A outbox possui expurgo dos eventos entregues após 2 dias; o indicador é temporário na UI e não requer limpeza adicional. Nenhuma identidade do cliente entra no payload.
+- **Motivo da escolha:** a tentativa inicial de migração no workflow falhou com Cloudflare `7403` (token de deploy sem acesso D1 administrativo). O workflow não publicou o Worker nessa tentativa. A revisão posterior removeu a migração, preservando o token e os direitos atuais.
+- **Custo residual:** o SELECT adicional lê eventos recentes da outbox em D1; avaliar contagem de linhas/latência quando houver volume real antes de criar índices, caches ou novas permissões.
+- O deploy segue as proteções existentes para `orquestra-homolog`, sem tocar `main` ou D1 de produção.
 
 ## Provas automatizadas
 
 - `npm run typecheck`, `npm test`, testes Python/SQLite existentes e `npm run build -w apps/web`.
 - `services/api/test/pacote3_atendimento.test.ts`: janela 0–119.999 ms, expiração em 120 s, prioridade do chamado, evento por ocupação, conflito de versão, clique no link, confirmação de conta.
-- `services/api/test/pacote3_fluxo_test.py`: schema D1 **real** aplicado localmente, SQL de menu real contra duas unidades, várias tags em uma mesa, bloqueios de tag/mesa e cardápio ausente, fechamento de conta que marca outros chamados CLOSED com eventos, revoga clientes e deixa nova visita sem atividade herdada.
-- Limite: SQLite local + CI não provam navegador autenticado, latência real ou resultado do D1 remoto.
+- `services/api/test/pacote3_fluxo_test.py`: schema D1 **real** aplicado localmente, SQL real de outbox contra duas unidades, várias tags em uma mesa, bloqueios de tag/mesa e cardápio ausente, fechamento de conta que marca outros chamados CLOSED com eventos, revoga clientes e deixa nova visita sem atividade herdada.
+- Limite: SQLite local + CI não provam navegador autenticado ou latência real do Worker/D1.
 
 ## Aceite manual — 4 jornadas principais
 
@@ -44,6 +46,6 @@
 3. **Conta e sessões:** clique Atendido na conta, confirme o aviso. Todos os pendentes da ocupação encerram, mesa fica livre, histórico registra conta atendida e demais encerrados, sessões NFC antigas não podem enviar novos chamados. Aproximar a tag para nova visita gera ocupação limpa.
 4. **Múltiplas tags e bloqueio:** uma mesa com duas tags, use uma para cardápio e confira status compartilhado. Bloqueie somente essa tag no admin: ela não pode registrar atividade/chamado, mas a segunda continua ativa. Verifique isolamento em outra mesa/restaurante sem falsos indicadores.
 
-**Aceite de implantação:** PR aprovado + CI completo + aplicação confirmada da migration **na D1 de homologação** + deploy Worker de homologação comprovado. Não marcar jornadas manuais como aprovadas sem execução no navegador.
+**Aceite de implantação:** PR de correção aprovado + CI completo + deploy Worker de homologação comprovado, **sem novas migrações**. Não marcar jornadas manuais como aprovadas sem execução no navegador.
 
 **Dependências de produção ainda pendentes:** backup/restore, Cloudflare Access/WAF, carga/observabilidade e validação real NFC iOS/Android na [issue #27](https://github.com/KaueBrunoLopes/Orquestra/issues/27).
