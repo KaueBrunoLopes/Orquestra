@@ -172,6 +172,34 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
   }
   return withCookie(json({session:'ACTIVE',tableId:tag.table_id}),cookie(env,'tooru_client',token,60*60*12));
  }
+
+ // P3.1: ação explícita do cliente, sem criar chamado e sem presumir presença contínua.
+ matched=p.match(/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})\/menu-view$/);
+ if(m==='POST'&&matched){
+  const client=await clientAuth(req,db,matched[1]);
+  await throttle(db,'menu-view',client.id,8,60_000);
+  const at=now();
+  const results=await db.batch([
+   db.prepare(`UPDATE table_sessions SET menu_viewed_at=?
+     WHERE id=? AND restaurant_id=? AND closed_at IS NULL AND EXISTS(
+      SELECT 1 FROM client_sessions cs
+      JOIN tables t ON t.id=table_sessions.table_id AND t.restaurant_id=table_sessions.restaurant_id
+      JOIN nfc_tags n ON n.id=cs.nfc_tag_id AND n.table_id=t.id AND n.restaurant_id=t.restaurant_id
+      JOIN restaurants r ON r.id=table_sessions.restaurant_id
+      WHERE cs.id=? AND cs.table_session_id=table_sessions.id AND cs.restaurant_id=table_sessions.restaurant_id
+       AND cs.revoked_at IS NULL AND cs.access_epoch=t.access_epoch
+       AND cs.tag_access_epoch=n.access_epoch AND n.status='ACTIVE' AND n.retired_at IS NULL
+       AND t.status='ACTIVE' AND r.status='ACTIVE' AND r.menu_url IS NOT NULL AND length(trim(r.menu_url))>0
+     )`).bind(at,client.table_session_id,client.restaurant_id,client.id),
+   ...newEvent(db,client.restaurant_id,'menu.viewed',
+     {tableId:client.table_id,occupancyId:client.table_session_id,viewedAt:at},at,
+     'EXISTS(SELECT 1 FROM table_sessions WHERE id=? AND restaurant_id=? AND closed_at IS NULL AND menu_viewed_at=?)',
+     [client.table_session_id,client.restaurant_id,at])
+  ]);
+  if(!changes(results[0]))fail(409,'MENU_VIEW_UNAVAILABLE');
+  ctx.waitUntil(drainEvents(env,client.restaurant_id));
+  return json({recorded:true,validForSeconds:120});
+ }
  const scopedRequests=p.match(/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})\/requests$/);
  if(m==='GET'&&scopedRequests){
   const client=await clientAuth(req,db,scopedRequests[1]);
@@ -313,7 +341,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
  }
  if(m==='GET'&&p==='/api/v1/restaurant/dashboard'){
   const auth=await restaurantAuth(req,db);
-  const tables=await all(db,`SELECT t.id,t.label,t.status,ts.id AS occupancy_id,ts.opened_at,
+  const tables=await all(db,`SELECT t.id,t.label,t.status,ts.id AS occupancy_id,ts.opened_at,ts.menu_viewed_at,
      (SELECT COUNT(*) FROM service_requests r WHERE r.table_session_id=ts.id AND r.status='PENDING') AS pending_count
      FROM tables t LEFT JOIN table_sessions ts ON ts.table_id=t.id AND ts.closed_at IS NULL
      WHERE t.restaurant_id=? ORDER BY t.label`,auth.restaurant_id);
@@ -339,6 +367,11 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
      WHERE table_session_id=? AND restaurant_id=? AND id<>? AND status='PENDING' AND EXISTS
      (SELECT 1 FROM service_requests WHERE id=? AND status='ATTENDED' AND completed_by_session_id=? AND completed_at=?)`)
      .bind(at,request.table_session_id,auth.restaurant_id,request.id,request.id,auth.id,at));
+    operations.push(db.prepare(`INSERT INTO request_events(id,restaurant_id,request_id,action,occurred_at,actor_type,actor_ref)
+      SELECT 'rev_'||lower(hex(randomblob(16))),restaurant_id,id,'CLOSED',?,'SYSTEM',? FROM service_requests
+      WHERE table_session_id=? AND restaurant_id=? AND id<>? AND status='CLOSED'
+       AND closed_at=? AND close_reason='BILL_COMPLETED'`)
+      .bind(at,'BILL_COMPLETED',request.table_session_id,auth.restaurant_id,request.id,at));
     operations.push(db.prepare(`UPDATE table_sessions SET closed_at=?,close_reason='BILL_COMPLETED' WHERE id=? AND restaurant_id=? AND closed_at IS NULL
       AND EXISTS(SELECT 1 FROM service_requests WHERE id=? AND status='ATTENDED' AND completed_by_session_id=? AND completed_at=?)`)
       .bind(at,request.table_session_id,auth.restaurant_id,request.id,auth.id,at));
