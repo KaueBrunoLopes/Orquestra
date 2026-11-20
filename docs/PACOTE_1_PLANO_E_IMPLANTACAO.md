@@ -58,3 +58,15 @@ Todas as ações administrativas exigem **sessão administrativa TOORU com MFA**
 - Evidência de migração aditiva antes do deploy Worker.
 - Registrar **PASSOU / FALHOU / BLOQUEADO / NÃO EXECUTADO** com ID, resultado, commit, Actions e evidência sanitizada.
 - **Sem merge automático** até que a dependência do esquema tenha sido executada com segurança.
+
+
+---
+
+## Execução comprovada na Cloudflare — 20/11/2026
+
+- **CI com testes do Pacote 1:** GitHub Actions aprovado na branch `feature/pacote1-mesas-nfc` (inclusive TypeScript e build), após correções dos testes de concorrência existentes.
+- **D1 descartável:** [workflow 44681523674](https://github.com/KaueBrunoLopes/Orquestra/actions/runs/44681523674) — migrações 0001–0005, tag individual, substituição, snapshot, FKs e isolamento; **PASSOU**, banco temporário excluído.
+- **D1 de homologação identificado pelo UUID:** [workflow 44681948696](https://github.com/KaueBrunoLopes/Orquestra/actions/runs/44681948696) — conferência de esquema prévia, exportação de snapshot temporário no runner, aplicação exclusivamente da migração **0005**, comparação de contagens, conferência de histórico e FK; **PASSOU**. O snapshot foi removido ao final do job, não constituindo backup permanente.
+- **Limpeza de infraestrutura de testes:** os dois workflows de uso único e seus arquivos gatilho foram removidos da branch após as evidências terem sido registradas. O CI normal permanece.
+- **Worker de homologação:** aplicar deploy apenas após CI verde e merge da PR; o deploy é disparado por push em `chore/homolog-cloudflare` e exige `ORQUESTRA_HOMOLOG_DEPLOY_ENABLED`.
+- **Ainda não comprovado:** E2E HTTP real com administrador MFA e clientes físicos (precisa de credenciais e aparelhos); nenhum teste do painel em navegador autentica automaticamente pelo CI. As provas de banco e TypeScript não equivalem a validação de ponta a ponta.
