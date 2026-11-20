@@ -582,7 +582,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
        // Não existe nesta consulta evidência para declarar conformidade LGPD.
        lgpdAssessment:'not_assessed',
        scope:'api-d1-and-tenant-links'
-     },database==='ok'?200:503);
+     });
    }
    if(m==='GET'&&p==='/api/v1/admin/overview'){
      // Rota no bloco /admin/, protegido pelo adminAuth com MFA.
