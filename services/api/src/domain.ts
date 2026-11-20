@@ -39,3 +39,10 @@ export function safeMonth(month:string):boolean {return /^\d{4}-(0[1-9]|1[0-2])$
 export function immutableTagUrl(origin:string, publicTagId:string) {
   return `${origin.replace(/\/$/,'')}/t/${encodeURIComponent(publicTagId)}`;
 }
+
+/** Distingue a revogação por bloqueio temporário da sessão encerrada normalmente.
+ * O bloqueio da tag permite nova sessão após a reativação; liberação da mesa não.
+ */
+export function clientSessionRevocationCode(closeReason:string|null|undefined){
+ return closeReason==='TABLE_BLOCKED'?'CLIENT_SESSION_TAG_BLOCKED':'CLIENT_SESSION_REVOKED';
+}
