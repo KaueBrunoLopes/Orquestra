@@ -59,6 +59,22 @@ test('segredos da alteração de senha são limpos em todos os caminhos, sem per
  assert.doesNotMatch(app,/(?:localStorage|sessionStorage|indexedDB)\.setItem\([^)]*Password/);
 });
 
+test('formulário de alteração de senha só monta sob pedido e rejeita autofill inicial',()=>{
+ const app=readFileSync(new URL('../../../apps/web/src/restaurante/Restaurante.tsx',import.meta.url),'utf8');
+ assert.match(app,/const \[passwordFormOpen,setPasswordFormOpen\]=useState\(false\)/);
+ assert.match(app,/const \[currentPasswordUnlocked,setCurrentPasswordUnlocked\]=useState\(false\)/);
+ assert.match(app,/function openPasswordForm\(\)\{[\s\S]*?clearPasswordFields\(\);[\s\S]*?setPasswordFormOpen\(true\);/);
+ assert.match(app,/\{!passwordFormOpen\?<button type="button"[\s\S]*?onClick=\{openPasswordForm\}>Iniciar alteração de senha<\/button>:/);
+ assert.match(app,/value=\{currentPassword\} readOnly=\{!currentPasswordUnlocked\}/);
+ assert.match(app,/onFocus=\{e=>\{if\(!currentPasswordUnlocked\)\{e\.currentTarget\.value='';setCurrentPassword\(''\);setCurrentPasswordUnlocked\(true\);\}\}\}/);
+ assert.match(app,/onChange=\{e=>\{if\(currentPasswordUnlocked\)setCurrentPassword\(e\.target\.value\);else e\.currentTarget\.value='';\}\}/);
+ assert.match(app,/onClick=\{clearPasswordFields\}>Cancelar alteração<\/button>/);
+ assert.match(app,/setCurrentPasswordUnlocked\(false\);setPasswordFormOpen\(false\);/);
+ assert.match(app,/disabled=\{busy\|\|!currentPasswordUnlocked\|\|!currentPassword/);
+ // O login de acesso operacional deve continuar compatível com gerenciadores de senhas.
+ assert.match(app,/Senha<input type="password" autoComplete="current-password" value=\{password\}/);
+});
+
 test('contadores dos cards consideram somente chamadas pendentes da mesa correta por tipo',()=>{
  const start='2026-11-20T12:00:00.000Z',now=Date.parse(start)+81_000;
  const requests=[
