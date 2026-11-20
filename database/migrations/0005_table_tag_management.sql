@@ -4,6 +4,8 @@
 ALTER TABLE tables ADD COLUMN disabled_at TEXT;
 -- Tag retirada nunca e reutilizada: seu ID publico permanece imutavel e bloqueado.
 ALTER TABLE nfc_tags ADD COLUMN retired_at TEXT;
+-- Marca qual substituicao venceu, impedindo emissao duplicada sob corrida.
+ALTER TABLE nfc_tags ADD COLUMN replaced_by_tag_id TEXT;
 ALTER TABLE nfc_tags ADD COLUMN access_epoch INTEGER NOT NULL DEFAULT 1 CHECK(access_epoch > 0);
 -- Sessao nova e vinculada a UMA tag e sua epoca, para bloqueio por tag sem
 -- revogar sessoes de outras tags associadas a mesma mesa.
