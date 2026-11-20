@@ -4,7 +4,7 @@ import {Building2,ChevronLeft,ChevronRight,RefreshCw,Search} from 'lucide-react'
 export type CatalogRestaurant={
  id:string;name:string;slug:string;status:'ACTIVE'|'SUSPENDED';timezone:string;
  menu_url:string|null;logo_url:string|null;cover_url:string|null;
- primary_color:string;accent_color:string;welcome_message:string;
+ primary_color:string;accent_color:string;welcome_message:string;welcome_subtitle:string;
  table_count:number;
 };
 export type CatalogResult={
