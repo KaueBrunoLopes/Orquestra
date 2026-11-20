@@ -42,3 +42,106 @@
 
 /* P3.5: ação destrutiva de lote distinta dos controles regulares. */
 .btn.secondary.danger-action{color:#a1192c;border-color:#e1b7bc}.btn.secondary.danger-action:hover:not(:disabled){background:#fff1f1;border-color:#b03c4b}
+
+/* ORQUESTRA 3.6-A1 — shell premium do ADMIN. Não altera Restaurante nem NFC.
+   Layout de referência: sidebar clara, ação bordô, topo branco e canvas suave. */
+.admin-portal{
+ --admin-burgundy:#8B0F14;--admin-canvas:#F6F7FA;--admin-ink:#252126;
+ --admin-hairline:#ECE8E9;--admin-muted:#746D75;
+ grid-template-columns:270px minmax(0,1fr);background:var(--admin-canvas);color:var(--admin-ink);
+}
+.admin-portal .admin-sidebar{
+ position:sticky;top:0;height:100dvh;min-height:0;overflow:hidden;
+ background:linear-gradient(165deg,#FFF 0%,#FEFDFE 64%,#F8F4F5 100%);
+ border-right:1px solid var(--admin-hairline);
+ padding:0 16px 20px;gap:0;
+}
+.admin-portal .admin-brand{
+ min-height:94px;margin:0 0 30px;padding:20px 12px 16px;
+ border-bottom:1px solid var(--admin-hairline);gap:10px;letter-spacing:normal;
+}
+.admin-portal .admin-brand img{height:45px;width:45px;flex:none;object-fit:contain}
+.admin-portal .admin-brand-wordmark{display:flex;flex-direction:column;gap:2px;min-width:0}
+.admin-portal .admin-brand-wordmark strong{font-family:Manrope,system-ui,sans-serif;letter-spacing:-.06em;font-size:26px;line-height:1.04;color:#211E21;font-weight:800}
+.admin-portal .admin-brand-wordmark small{font-family:'DM Sans',system-ui,sans-serif;font-size:8px;font-weight:800;letter-spacing:.12em;color:var(--admin-burgundy);white-space:nowrap}
+.admin-portal .admin-sidebar-caption{font-size:10px;letter-spacing:.12em;color:#897C82;padding:0 14px;margin:0 0 12px}
+.admin-portal .admin-quick-nav{display:grid;gap:6px;min-width:0;flex:none;margin:0 0 20px}
+.admin-portal .admin-quick-nav button,.admin-portal .admin-quick-nav a{
+ display:flex;align-items:center;gap:12px;justify-content:flex-start;width:100%;
+ min-height:47px;padding:12px 14px;border-radius:10px;
+ background:transparent;border:0;color:#615961;font-size:13px;
+ font-weight:700;text-align:left;transition:background-color .15s ease,color .15s ease;
+}
+.admin-portal .admin-quick-nav button:hover:not(.active),.admin-portal .admin-quick-nav a:hover{
+ background:#F9F0F1;color:var(--admin-burgundy);
+}
+.admin-portal .admin-quick-nav button.active{
+ background:linear-gradient(105deg,#9F0E21,#760919);color:white;
+ box-shadow:0 6px 15px rgba(116,9,25,.16);
+}
+.admin-portal .admin-sidebar-content{display:block;flex:1;min-height:0;overflow:auto;padding:4px 3px 8px}
+.admin-portal .admin-sidebar-content .eyebrow{padding:0 11px;color:#91858B;font-size:10px;letter-spacing:.13em;margin:0 0 10px}
+.admin-portal .admin-sidebar-content .restaurant-nav{min-height:42px;margin-bottom:3px;border-radius:10px}
+.admin-portal .admin-sidebar-content .restaurant-nav span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.admin-portal .admin-sidebar-content .restaurant-nav.active{color:var(--admin-burgundy);background:#FBEFF1;box-shadow:inset 3px 0 0 var(--admin-burgundy)}
+.admin-portal .admin-sidebar-empty{font-size:12px;padding:9px 12px}
+.admin-portal .admin-sidebar-footer{
+ margin:14px 10px 8px;padding:21px 10px 18px;border-top:1px solid var(--admin-hairline);
+ display:flex;align-items:flex-start;flex-direction:column;gap:5px;color:var(--admin-burgundy);
+}
+.admin-portal .admin-sidebar-footer strong{font:700 13px/1.4 Manrope,system-ui,sans-serif;color:#302A30;max-width:190px}
+.admin-portal .admin-sidebar-footer span{font-size:11px;color:var(--admin-muted)}
+.admin-portal .logout{position:static;margin:4px 7px 0;min-height:44px;width:calc(100% - 14px);border-radius:10px}
+.admin-portal .logout:hover{background:#F9F0F1}
+.admin-portal .admin-main{padding:0;min-width:0;background:var(--admin-canvas)}
+.admin-portal .admin-topbar{
+ min-height:94px;background:#FFF;border-bottom:1px solid var(--admin-hairline);
+ display:flex;align-items:center;justify-content:space-between;gap:20px;
+ padding:19px clamp(20px,3vw,45px);
+}
+.admin-portal .admin-heading h1{font-size:clamp(21px,2.1vw,28px);letter-spacing:-.04em;line-height:1.25;margin:0 0 3px}
+.admin-portal .admin-heading p{font-size:13px;color:#77717A;line-height:1.4;margin:0}
+.admin-portal .admin-profile{display:flex;align-items:center;gap:11px;flex:none;font-weight:700;font-size:12px}
+.admin-portal .admin-auth-chip{display:flex;align-items:center;gap:6px;padding:8px 10px;border:1px solid #DFEDE3;background:#F4FBF6;border-radius:100px;color:#267B4C;font-size:11px}
+.admin-portal .admin-avatar{display:grid;place-items:center;width:38px;height:38px;background:#F5F1F3;color:#726B73;border-radius:50%;border:1px solid #EEE8EB}
+.admin-portal .admin-content{padding:26px clamp(20px,3vw,45px) 58px;min-width:0}
+.admin-portal .admin-quick-nav :focus-visible,.admin-portal .restaurant-nav:focus-visible,.admin-portal .logout:focus-visible{outline:3px solid #B75A63;outline-offset:2px}
+@media(max-width:1000px){
+ .admin-portal{grid-template-columns:228px minmax(0,1fr)}
+ .admin-portal .admin-brand img{width:36px;height:36px}
+ .admin-portal .admin-brand-wordmark strong{font-size:23px}
+ .admin-portal .admin-brand-wordmark small{font-size:7px}
+ .admin-portal .admin-auth-chip{display:none}
+}
+@media(max-width:860px){
+ .admin-portal{display:block}
+ .admin-portal .admin-sidebar{
+  position:relative;height:auto;min-height:0;overflow:visible;display:flex;align-items:stretch;
+  flex-direction:column;gap:0;padding:0 20px 12px;border-right:0;border-bottom:1px solid var(--admin-hairline);
+ }
+ .admin-portal .admin-brand{min-height:70px;max-width:calc(100% - 77px);margin:0;padding:12px 0;border-bottom:0}
+ .admin-portal .admin-sidebar-caption,.admin-portal .admin-sidebar-footer{display:none}
+ .admin-portal .admin-quick-nav{display:flex;flex-wrap:wrap;margin:0 0 8px;gap:8px;overflow:visible}
+ .admin-portal .admin-quick-nav button,.admin-portal .admin-quick-nav a{width:auto;min-height:42px;padding:9px 12px;white-space:normal}
+ .admin-portal .admin-sidebar-content{display:flex;flex:initial;max-height:none;overflow-x:auto;overflow-y:hidden;gap:5px;padding:5px 0;max-width:100%}
+ .admin-portal .admin-sidebar-content .eyebrow{display:none}
+ .admin-portal .admin-sidebar-content .restaurant-nav{width:auto;min-width:max-content;margin:0;min-height:38px;padding:8px 10px}
+ .admin-portal .logout{position:absolute;right:19px;top:15px;width:auto;margin:0;padding:10px}
+ .admin-portal .admin-topbar{min-height:84px}
+ .admin-portal .admin-content{padding:22px 20px 45px}
+}
+@media(max-width:550px){
+ .admin-portal .admin-sidebar{display:flex}
+ .admin-portal .admin-brand img{width:34px;height:34px}
+ .admin-portal .admin-brand-wordmark strong{font-size:22px}
+ .admin-portal .admin-brand-wordmark small{font-size:7px}
+ .admin-portal .admin-topbar{padding:16px 20px;align-items:flex-start}
+ .admin-portal .admin-heading h1{font-size:21px}
+ .admin-portal .admin-heading p{font-size:11px}
+ .admin-portal .admin-profile-name{display:none}
+ .admin-portal .admin-avatar{width:33px;height:33px}
+ .admin-portal .admin-content{padding:18px 16px 38px}
+}
+@media(prefers-reduced-motion:reduce){
+ .admin-portal .admin-quick-nav button,.admin-portal .admin-quick-nav a{transition:none}
+}
