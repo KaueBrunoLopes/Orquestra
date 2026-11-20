@@ -109,6 +109,28 @@ export function Admin(){
  return <div className="portal"><aside className="sidebar"><div className="brand"><img src="/tooru-mark.svg" alt=""/> TOORU</div><div className="sidebar-caption">ADMINISTRAÇÃO</div><div className="sidebar-content"><div className="eyebrow">ESTABELECIMENTOS</div>{restaurants.map(r=><button key={r.id} className={`restaurant-nav ${selected===r.id?'active':''}`} onClick={()=>{setSelected(r.id);setError('');setMessage('');setCredential('');}}><Building2 size={17}/>{r.name}</button>)}</div><button className="logout" onClick={()=>void logout()}><LogOut size={18}/> Sair</button></aside>
   <main className="portal-main"><div className="portal-top"><div><div className="eyebrow">PORTAL TOORU</div><h1>Gestão de restaurantes</h1></div><span className="secure"><ShieldCheck size={18}/> Administração protegida por MFA</span></div>
   {error&&<div className="notice error" role="alert">{error}</div>}{message&&<div className="notice success"><CheckCircle2 size={17}/>{message}</div>}
+  <details className="panel" style={{marginBottom:20}} onToggle={e=>{if(e.currentTarget.open&&!auditLoaded)void loadAudit(0);}}>
+   <summary>Auditoria administrativa — ações e acessos</summary>
+   <p className="hint">Consulta restrita à administração TOORU com MFA. Dados sensíveis não são exibidos.</p>
+   <div className="inline-controls">
+    <label>Restaurante<select value={auditRestaurant} onChange={e=>setAuditRestaurant(e.target.value)}><option value="">Todos</option>{restaurants.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
+    <label>Responsável<select value={auditActor} onChange={e=>setAuditActor(e.target.value)}><option value="">Todos</option><option value="ADMIN">TOORU</option><option value="RESTAURANT">Restaurante</option><option value="SYSTEM">Sistema</option></select></label>
+    <label>Ação<input value={auditAction} maxLength={80} onChange={e=>setAuditAction(e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g,''))} placeholder="Ex.: TAG_REPLACED"/></label>
+    <label>De (UTC)<input type="date" value={auditFrom} onChange={e=>setAuditFrom(e.target.value)}/></label>
+    <label>Até (UTC)<input type="date" value={auditTo} onChange={e=>setAuditTo(e.target.value)}/></label>
+    <button className="btn small" disabled={auditLoading} onClick={()=>void loadAudit(0)}>Consultar</button>
+   </div>
+   {auditRows.map(item=><div className="device-row" key={item.id}>
+    <div><strong>{item.action}</strong><p>{item.restaurant_name||'TOORU / geral'} · {item.actor_type} {item.actor_ref||''}</p>
+     <p>{item.target_type||'Evento'} {item.target_id||''} · {new Date(item.occurred_at).toLocaleString('pt-BR')}</p></div>
+   </div>)}
+   {auditLoaded&&!auditRows.length&&<p className="hint">Nenhuma ação encontrada com os filtros informados.</p>}
+   <div className="inline-controls">
+    <button className="btn secondary small" disabled={auditLoading||auditPage===0} onClick={()=>void loadAudit(auditPage-1)}>Anterior</button>
+    <span className="hint">Página {auditPage+1}</span>
+    <button className="btn secondary small" disabled={auditLoading||!auditMore} onClick={()=>void loadAudit(auditPage+1)}>Próxima</button>
+   </div>
+  </details>
   <details className="panel" style={{marginBottom:20}}><summary>Segurança da conta TOORU — códigos de recuperação</summary>
     <p>Se perder o autenticador, um código de recuperação pode substituir o TOTP no login. Gerar novos códigos invalida os antigos. Guarde-os offline.</p>
     <form onSubmit={rotateRecoveryCodes}><label>Código atual do autenticador (6 dígitos)<input inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={recoveryTotp} onChange={e=>setRecoveryTotp(e.target.value)} required/></label>
