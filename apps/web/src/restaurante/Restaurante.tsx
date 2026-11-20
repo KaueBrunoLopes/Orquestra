@@ -50,6 +50,7 @@ export function Restaurante(){
  const [sidebarCollapsed,setSidebarCollapsed]=useState(()=>window.matchMedia('(max-width: 850px)').matches);
  const [selectedTableId,setSelectedTableId]=useState<string|null>(null);
  const modalCloseRef=useRef<HTMLButtonElement|null>(null);
+ const modalDialogRef=useRef<HTMLElement|null>(null);
  const [connected,setConnected]=useState(false),[audioUnlocked,setAudioUnlocked]=useState(false),[month,setMonth]=useState(new Date().toISOString().slice(0,7));
  const [history,setHistory]=useState<any[]>([]),[sessions,setSessions]=useState<any[]>([]),[currentSession,setCurrentSession]=useState('');
  const [minutes,setMinutes]=useState(0),[clockMs,setClockMs]=useState(Date.now());
@@ -67,7 +68,24 @@ export function Restaurante(){
   setPasswordFormOpen(true);
  }
  useEffect(()=>{if(auth===false)clearPasswordFields();},[auth]);
- useEffect(()=>{if(!selectedTableId)return;const onEscape=(event:KeyboardEvent)=>{if(event.key==='Escape')setSelectedTableId(null);};document.addEventListener('keydown',onEscape);return()=>document.removeEventListener('keydown',onEscape);},[selectedTableId]);
+ useEffect(()=>{
+  if(!selectedTableId)return;
+  const onDialogKey=(event:KeyboardEvent)=>{
+   if(event.key==='Escape'){
+    event.preventDefault();const previousId=selectedTableId;setSelectedTableId(null);
+    window.requestAnimationFrame(()=>document.getElementById('restaurant-table-'+previousId)?.focus());
+   }
+   if(event.key==='Tab'){
+    const focusables=Array.from(modalDialogRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')||[]);
+    if(!focusables.length)return;
+    const first=focusables[0],last=focusables[focusables.length-1];
+    if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}
+    else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
+   }
+  };
+  document.addEventListener('keydown',onDialogKey);
+  return()=>document.removeEventListener('keydown',onDialogKey);
+ },[selectedTableId]);
  useEffect(()=>{if(selectedTableId)modalCloseRef.current?.focus();},[selectedTableId]);
  const serverOffsetMs=useRef(0),authGeneration=useRef(0);
  const ws=useRef<WebSocket|null>(null),snapshot=useRef<Dashboard|null>(null),lastSnapshotAt=useRef(0);
@@ -416,7 +434,7 @@ export function Restaurante(){
     {!sessions.length&&<p className="hint">Nenhuma sessão ativa encontrada.</p>}</section>}
 
    {tab==='dashboard'&&currentTable&&<div className="restaurant-modal-backdrop" onMouseDown={event=>{if(event.target===event.currentTarget)closeTableDialog();}}>
-    <section className="restaurant-table-dialog" role="dialog" aria-modal="true" aria-labelledby="restaurant-modal-title">
+    <section ref={modalDialogRef} className="restaurant-table-dialog" role="dialog" aria-modal="true" aria-labelledby="restaurant-modal-title">
      <div className="restaurant-modal-heading">
       <div><div className="restaurant-eyebrow">DETALHES DA MESA</div><h2 id="restaurant-modal-title">Mesa {currentTable.label}</h2></div>
       <button ref={modalCloseRef} className="restaurant-dialog-close" type="button" onClick={closeTableDialog} aria-label="Fechar detalhes"><X size={20}/></button>
