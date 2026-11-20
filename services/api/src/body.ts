@@ -3,8 +3,12 @@
  * Só aceita objeto JSON (contrato dos endpoints de escrita).
  */
 export class BodyReadError extends Error{
- constructor(public readonly status:400|413,public readonly code:'INVALID_JSON'|'PAYLOAD_TOO_LARGE'){
+ readonly status:400|413;
+ readonly code:'INVALID_JSON'|'PAYLOAD_TOO_LARGE';
+ constructor(status:400|413,code:'INVALID_JSON'|'PAYLOAD_TOO_LARGE'){
   super(code);
+  this.status=status;
+  this.code=code;
  }
 }
 
