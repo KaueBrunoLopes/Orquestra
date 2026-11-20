@@ -1,6 +1,7 @@
 import {RestaurantHub} from './hub';
 import {BodyReadError,parseBoundedJson} from './body';
 import {ADMIN_OVERVIEW_SQL,adminOverviewDayWindow,overviewCounts} from './adminOverview';
+import {ADMIN_TENANT_LINKS_SQL,tenantLinkStatus,type TenantLinkStatus} from './adminSystemStatus';
 import {ADMIN_CATALOG_COUNT_SQL,ADMIN_CATALOG_ROWS_SQL,adminCatalogFilters,adminCatalogTotal} from './adminCatalog';
 import {validOperatorPassword} from './operatorPassword';
 import {canPurge, clientSessionRevocationCode, csvRows, immutableTagUrl, monthKey, purgeCutoff, safeMonth} from './domain';
@@ -561,6 +562,27 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
        .bind(randomId('aud_'),'ADMIN',admin.admin_id,'RECOVERY_CODES_ROTATED','ADMIN',admin.admin_id,at));
      await db.batch(statements);
      return json({codes:recovery.codes,displayOnce:true});
+   }
+   // Verificações read-only, executadas sob adminAuth + MFA. Nenhum dado identificável.
+   if(m==='GET'&&p==='/api/v1/admin/system-status'){
+     let database:'ok'|'error'='error';
+     let tenantLinks:TenantLinkStatus='unknown';
+     try{
+       const probe=await one(db,'SELECT 1 AS ready');
+       if(Number(probe?.ready)===1)database='ok';
+     }catch{/* Falha na consulta D1: reportar, nunca simular sucesso. */}
+     if(database==='ok'){
+       try{
+         tenantLinks=tenantLinkStatus(await one(db,ADMIN_TENANT_LINKS_SQL));
+       }catch{/* Inspeção inconclusiva, sem afirmar isolamento. */}
+     }
+     return json({
+       checkedAt:now(),api:'responding',database,tenantLinks,
+       adminMfa:'verified',
+       // Não existe nesta consulta evidência para declarar conformidade LGPD.
+       lgpdAssessment:'not_assessed',
+       scope:'api-d1-and-tenant-links'
+     },database==='ok'?200:503);
    }
    if(m==='GET'&&p==='/api/v1/admin/overview'){
      // Rota no bloco /admin/, protegido pelo adminAuth com MFA.
