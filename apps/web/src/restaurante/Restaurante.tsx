@@ -203,6 +203,20 @@ export function Restaurante(){
   }catch(e){setError(humanError(e));}finally{setBusy(false);}
  }
  async function release(table:Table){const reason=window.prompt(`Motivo da liberação manual da mesa ${table.label}:`,'Atendimento encerrado pela equipe');if(!reason)return;if(!confirm('Liberar a mesa e encerrar TODOS os chamados pendentes?'))return;setBusy(true);setActionNotice('');try{await post(`/restaurant/tables/${table.id}/release`,{reason});await refresh();setActionNotice(`Mesa ${table.label} liberada. Chamados pendentes encerrados e acessos NFC anteriores invalidados.`);}catch(e){setError(humanError(e));}finally{setBusy(false);}}
+ async function releaseAllTables(){
+  if(busy)return;
+  const count=data?.tables.filter(t=>!!t.occupancy_id).length||0;
+  setError('');setActionNotice('');
+  if(!count){setActionNotice('Não há mesas ocupadas para liberar.');return;}
+  if(!window.confirm(`1/2 — Deseja liberar TODAS as ${count} mesas ocupadas deste restaurante?`))return;
+  if(!window.confirm('2/2 — ATENÇÃO: esta ação ENCERRARÁ todos os chamados pendentes e INVALIDARÁ as sessões NFC dessas mesas. Confirmar a liberação de TODAS as mesas?'))return;
+  setBusy(true);
+  try{
+   const result=await post<{released:number;tableReleased:boolean}>('/restaurant/tables/release-all',{confirmation:'RELEASE_ALL_TABLES'});
+   await refresh();
+   setActionNotice(result.released>0?`${result.released} mesa(s) liberada(s). Chamados pendentes encerrados e sessões NFC anteriores invalidadas.`:'Nenhuma mesa ocupada foi encontrada.');
+  }catch(e){setError(humanError(e));}finally{setBusy(false);}
+ }
  async function loadHistory(){try{const r=await api<{requests:any[]}>(`/restaurant/history?month=${month}`);setHistory(r.requests);setError('');}catch(e){setHistory([]);setError(humanError(e));}}
  async function loadSessions(){try{const r=await api<{sessions:any[];currentSessionId:string}>('/restaurant/sessions');setSessions(r.sessions);setCurrentSession(r.currentSessionId);}catch(e){setError(humanError(e));}}
  async function revokeSession(id:string){
@@ -249,7 +263,7 @@ export function Restaurante(){
   {tab==='dashboard'&&<><div className="stats"><div className="stat"><span>MESAS CADASTRADAS</span><strong>{data?.tables.length||0}</strong></div><div className="stat"><span>OCUPADAS</span><strong>{data?.tables.filter(t=>t.occupancy_id).length||0}</strong></div><div className="stat important"><span>CHAMADOS PENDENTES</span><strong>{data?.pendingRequests.length||0}</strong></div></div>
    <div className="section-heading"><div><div className="eyebrow">ATENDIMENTO AGORA</div><h2>Fila de solicitações</h2></div><button className="text-button" onClick={()=>{setAudioUnlocked(true);playTone(settings.soundId);}}>{audioUnlocked?<Volume2 size={18}/>:<VolumeX size={18}/>} {audioUnlocked?'Som liberado':'Ativar som neste dispositivo'}</button></div>
    <section className="queue">{data?.pendingRequests.length?data.pendingRequests.map(r=><div className={`queue-item ${r.type==='BILL'?'urgent':''}`} key={r.id}><div className="queue-symbol">{r.type==='BILL'?<span>R$</span>:<Bell size={20}/>}</div><div><strong>Mesa {r.table_label}</strong><p>{r.type==='BILL'?'Pedido de conta':'Chamando garçom'} · {localized(r.created_at)} · <span aria-label="Tempo de espera">{waitTimeLabel(r.created_at,clockMs+serverOffsetMs.current)}</span></p></div><button className="btn small" disabled={busy} onClick={()=>void complete(r.id)}><Check size={16}/> Atendido</button></div>):<div className="empty">Tudo tranquilo! Não há chamados pendentes.</div>}</section>
-   <div className="section-heading"><div><div className="eyebrow">SALÃO</div><h2>Mesas</h2></div><span className="legend"> <i className="dot green"/> Livre <i className="dot blue"/> Ocupada <i className="dot red"/> Chamado</span></div>
+   <div className="section-heading"><div><div className="eyebrow">SALÃO</div><h2>Mesas</h2></div><div className="inline-controls"><span className="legend"> <i className="dot green"/> Livre <i className="dot blue"/> Ocupada <i className="dot red"/> Chamado</span><button type="button" className="btn secondary small danger-action" disabled={busy||!data} onClick={()=>void releaseAllTables()}><DoorOpen size={16}/> Liberar todas as mesas</button></div></div>
    <section className="table-grid">{data?.tables.map(t=><div className={`table-card ${t.pending_count?'has-request':t.occupancy_id?'occupied':'available'}`} key={t.id}><div className="table-top"><span>MESA</span><span className="table-state">{t.status==='BLOCKED'?'Bloqueada':t.pending_count?'Chamado pendente':menuViewActive(t.menu_viewed_at,t.occupancy_id,t.status,t.pending_count,clockMs+serverOffsetMs.current)?'Visualizando cardápio':t.occupancy_id?'Ocupada':'Livre'}</span></div><strong>{t.label}</strong>
     {pendingForTable(t.id,data.pendingRequests).map(r=><p className="hint" key={r.id} aria-label={r.type==='BILL'?'Espera da conta':'Espera do garçom'}>
      {r.type==='BILL'?'Conta':'Garçom'} · {waitTimeLabel(r.created_at,clockMs+serverOffsetMs.current)}
