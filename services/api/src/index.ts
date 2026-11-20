@@ -342,11 +342,19 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
      (SELECT COUNT(*) FROM service_requests r WHERE r.table_session_id=ts.id AND r.status='PENDING') AS pending_count
      FROM tables t LEFT JOIN table_sessions ts ON ts.table_id=t.id AND ts.closed_at IS NULL
      WHERE t.restaurant_id=? ORDER BY t.label`,auth.restaurant_id);
-  // Fonte temporária: somente eventos dos últimos 120 s, sem schema novo.
-  const menuRows=await all(db,`SELECT json_extract(payload,'$.payload.occupancyId') AS occupancy_id,
-    MAX(created_at) AS menu_viewed_at FROM event_outbox
-    WHERE restaurant_id=? AND event_type='menu.viewed' AND created_at>=?
-    GROUP BY json_extract(payload,'$.payload.occupancyId')`,
+  // Indicador só permanece até o primeiro chamado/atendimento posterior ao clique.
+  // Se o garçom foi atendido, pending_count zera, mas o menu não deve reaparecer.
+  // Correlacionar pela mesma ocupação e tenant, sem migrar o banco.
+  const menuRows=await all(db,`SELECT json_extract(e.payload,'$.payload.occupancyId') AS occupancy_id,
+    MAX(e.created_at) AS menu_viewed_at FROM event_outbox e
+    WHERE e.restaurant_id=? AND e.event_type='menu.viewed' AND e.created_at>=?
+      AND NOT EXISTS(
+        SELECT 1 FROM service_requests r
+        WHERE r.restaurant_id=e.restaurant_id
+          AND r.table_session_id=json_extract(e.payload,'$.payload.occupancyId')
+          AND (r.created_at>=e.created_at OR r.completed_at>=e.created_at OR r.closed_at>=e.created_at)
+      )
+    GROUP BY json_extract(e.payload,'$.payload.occupancyId')`,
     auth.restaurant_id,new Date(today()-120_000).toISOString());
   const activityByVisit=new Map(menuRows.map(row=>[row.occupancy_id,row.menu_viewed_at]));
   const withMenuActivity=tables.map(t=>({...t,

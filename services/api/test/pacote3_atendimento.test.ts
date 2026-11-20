@@ -38,6 +38,21 @@ test('P3.1: atividade da mesma ocupação é compartilhada e não toca outras me
  assert.equal(applyRestaurantEvent(base,evt(payload,16)).kind,'sync','versão faltante força snapshot');
  assert.equal(applyRestaurantEvent(base,evt(payload,14)).kind,'ignored');
 });
+test('P3: quando surge chamado, limpa imediatamente o indicador no snapshot, inclusive antes de atendê-lo',()=>{
+ const current=dashboard();
+ current.tables[0]={...current.tables[0],menu_viewed_at:instant};
+ current.tables[1]={...current.tables[1],menu_viewed_at:instant};
+ const result=applyRestaurantEvent(current,{eventId:'evt_request',restaurantId:'rst_a',type:'request.created',version:15,
+  payload:{requestId:'req_w',tableId:'tbl_a',tableLabel:'01',createdAt:instant,type:'WAITER'}});
+ assert.equal(result.kind,'delta');
+ assert.equal(result.snapshot?.tables[0].pending_count,1);
+ assert.equal(result.snapshot?.tables[0].menu_viewed_at,null,'atividade do menu some assim que o garçom é chamado');
+ assert.equal(result.snapshot?.tables[1].menu_viewed_at,instant,'outra mesa não é afetada');
+ assert.equal(result.snapshot?.pendingRequests.length,1);
+ assert.equal(result.newRequest,true,'alerta real de garçom continua normal');
+ assert.equal(applyRestaurantEvent(result.snapshot!,{eventId:'evt_complete',restaurantId:'rst_a',type:'sync.required',version:16,
+  payload:{requestId:'req_w',tableId:'tbl_a'}}).kind,'sync','conclusão exige consultar D1 sem ressuscitar indicador');
+});
 test('P3.1: clique só é capturado no link do cardápio já existente e não substitui solicitações',()=>{
  const client=readFileSync(new URL('../../../apps/web/src/cliente/Cliente.tsx',import.meta.url),'utf8');
  const api=readFileSync(new URL('../src/index.ts',import.meta.url),'utf8');

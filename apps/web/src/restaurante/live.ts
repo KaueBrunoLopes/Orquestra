@@ -37,7 +37,7 @@ export function applyRestaurantEvent(current:Dashboard|null,event:StreamEvent):E
   if(current.pendingRequests.some(r=>r.id===p.requestId))return {kind:'delta',snapshot:{...current,snapshotVersion:event.version}};
   const item:Pending={id:p.requestId,table_id:p.tableId,table_label:p.tableLabel,type:p.type,created_at:p.createdAt};
   const pending=[...current.pendingRequests,item].sort((a,b)=>(a.type==='BILL'?0:1)-(b.type==='BILL'?0:1)||a.created_at.localeCompare(b.created_at)).slice(0,250);
-  return {kind:'delta',newRequest:true,snapshot:{...current,snapshotVersion:event.version,pendingRequests:pending,tables:current.tables.map(t=>t.id===p.tableId?{...t,pending_count:t.pending_count+1}:t)}};
+  return {kind:'delta',newRequest:true,snapshot:{...current,snapshotVersion:event.version,pendingRequests:pending,tables:current.tables.map(t=>t.id===p.tableId?{...t,pending_count:t.pending_count+1,menu_viewed_at:null}:t)}};
  }
  // Conclusão/liberação/bloqueio podem alterar diversas linhas: sincronizar com D1.
  return {kind:'sync'};
