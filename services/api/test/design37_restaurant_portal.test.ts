@@ -69,3 +69,20 @@ test('3.7-B1: vidro/sombras/blur/skeleton responsivos, só no restaurante',()=>{
  assert.match(ui,/if\(auth===null\)return <RestaurantLoading\/>/);
  assert.match(ui,/className="restaurant-inline-loading restaurant-panel-loading"/);
 });
+
+
+test('3.7-B1: cabeçalho horizontal compacto e mapa sem título Mesas duplicado',()=>{
+ const heading=ui.slice(ui.indexOf('<header className="restaurant-topbar">'),ui.indexOf('</header>',ui.indexOf('<header className="restaurant-topbar">')));
+ assert.match(heading,/className="restaurant-heading-inline"/);
+ const title=heading.indexOf("<h1>{tab==='dashboard'?'Gestão de mesas'");
+ const context=heading.indexOf('className="restaurant-heading-context"');
+ const description=heading.indexOf('Acompanhe mesas e chamados em tempo real.');
+ assert.ok(title>=0&&context>title&&description>context,'título, restaurante e descrição compartilham linha flexível');
+ assert.match(ui,/<section className="restaurant-rooms-glass" aria-labelledby="restaurant-tables-title">/);
+ assert.match(ui,/<h2 id="restaurant-tables-title">Mapa do salão<\/h2>/);
+ assert.doesNotMatch(ui,/<h2 id="restaurant-tables-title">Mesas<\/h2>/);
+ assert.match(ui,/disabled=\{busy\|\|!data\} onClick=\{\(\)=>void releaseAllTables\(\)\}/);
+ assert.match(css,/\.restaurant-portal \.restaurant-heading-inline\{[\s\S]*?display:flex;align-items:baseline;flex-wrap:wrap/);
+ assert.match(css,/\.restaurant-portal \.restaurant-map-intro\{[\s\S]*?display:flex;align-items:baseline;flex-wrap:wrap/);
+ assert.match(css,/@media\(max-width:590px\)/);
+});
