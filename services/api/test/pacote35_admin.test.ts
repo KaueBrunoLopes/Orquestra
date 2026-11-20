@@ -9,7 +9,9 @@ test('3.5 Admin: Início retorna ao painel principal sem logout ou reload',()=>{
  assert.match(admin,/aria-label="Navegação administrativa"/);
  assert.match(admin,/className=\{!selected\?'active':''\}/);
  assert.match(admin,/aria-current=\{!selected\?'page':undefined\}/);
- assert.match(admin,/setSelected\(''\);setError\(''\);setMessage\(''\);setCredential\(''\)/);
+ assert.match(admin,/onClick=\{\(\)=>\{selectRestaurant\(''\);\}\}/);
+ assert.match(admin,/function selectRestaurant\(id:string\)/);
+ assert.match(admin,/setSelected\(id\);setRestaurantTab\('brand'\)/);
  assert.match(admin,/!selected\?<div className="admin-grid"/);
 });
 test('3.5 Admin: portal operacional abre em outra aba, sem token ou autenticação compartilhada',()=>{

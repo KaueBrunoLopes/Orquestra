@@ -72,7 +72,7 @@
 
 **Gate:** merge somente em `chore/homolog-cloudflare` após CI verde; conferir publicação do Worker, pedir aceite visual do proprietário antes de iniciar A4.
 
-## 3.6-A4 — Painel de suporte e auditoria real (homologação)
+## 3.6-A4 — Painel de suporte e auditoria real (aceito visualmente em 20/11/2026)
 
 **Gatilho:** A3 recebeu aceite visual explícito do proprietário em 20/11/2026, com as três verificações aprovadas. A4 não deve modificar ou redesenhar A2/A3, /restaurante, /t/, fluxo NFC, credenciais, MFA, D1, `main`, produção, DNS ou `TOORU_LP`.
 
@@ -91,3 +91,31 @@
 3. Conferir layout desktop e mobile, A2/A3 intactas e MFA/logout funcionando. **A5 depende de aprovação explícita da A4.**
 
 **Critério de implantação:** novo PR com CI verde, merge **apenas** em `chore/homolog-cloudflare`, workflow Wrangler concluído e `main` preservada. Sem migrações.
+
+## 3.6-A5 — Detalhes premium por restaurante (homologação)
+
+**Gatilho:** A4 recebeu aceite visual explícito do proprietário em 20/11/2026; A5 é a quinta e última entrega visual da Etapa 3.6.
+
+**Escopo:** somente o `/admin` do ORQUESTRA. Nenhuma alteração de backend, D1, schema/migrations, autenticação MFA, NFC do cliente (`/t/`), Portal do Restaurante, WebSocket, domínio, `main`, produção ou site institucional TOORU.
+
+**Interfaces implementadas:**
+- Cabeçalho contextual com nome/slug, status real, ação existente Ativar/Suspender (com as confirmações e pré-requisitos originais), contadores diretos de mesas e tags e retorno ao Início.
+- Navegação acessível por **cinco abas**: **Marca**, **Mesas e NFC**, **Acessos**, **Configurações** e **Auditoria**. Controles de teclado ArrowRight/ArrowLeft, Home/End; foco visível, rolagem horizontal mobile.
+- **Marca:** nome público, URL de cardápio, logo, capa, paleta e mensagem de boas-vindas, botão de salvar e pré-visualização original. **Configurações:** fuso horário e checklist de ativação; salva com a mesma operação de personalização já existente.
+- **Mesas e NFC:** mesa, renomeação, bloqueio/desbloqueio, desativação/reativação, criação de tag, cópia, revogação de acesso, bloqueio de tag e substituição, sem alterar código de regra, IDs ou URLs; registros continuam vindos da API original.
+- **Acessos:** fluxo original de senha operacional e aviso sobre exibição única. Aba oculta preserva DOM e estado da senha até o usuário sair do restaurante ou encerrar a sessão.
+- **Auditoria:** `GET /api/v1/admin/audit-logs?restaurantId=...&page=...` existente, já protegido por `adminAuth` com MFA, com paginação de 50 itens e ordenação existente; consulta só na aba ativa, sem endpoints novos. Retornos sem detalhes sensíveis.
+- As abas apenas **ocultam** os painéis inativos com `hidden` e CSS escopado, sem desmontar formulários e sem apagar dados digitados. Um alerta confirma o descarte de alterações não salvas ao trocar de restaurante ou voltar ao Início.
+- O cabeçalho da plataforma, indicadores A2, catálogo A3 e Central de suporte A4 continuam íntegros no escopo respectivo. Auditoria e recuperação gerais da TOORU continuam no Início.
+
+**Cuidados adicionais:** a seleção via catálogo aceita restaurantes fora dos 200 da sidebar, preservando o item selecionado ao atualizar listagem; requisições anteriores de mesas não podem sobrescrever outro restaurante depois da troca.
+
+**Provas automáticas:** testes existentes A1–A4 atualizados apenas para o novo caminho de navegação (sem remover verificações funcionais), novo teste Node `services/api/test/design36_admin_restaurant_details.test.ts` para abas, controles, permissões e preservação dos estados; todo CI Node/SQLite, typecheck e build intactos.
+
+**Aceite objetivo (4 verificações, sem repetir 70 testes):**
+1. Selecionar um restaurante e conferir cabeçalho, cinco abas, voltar ao Início e responsividade 320/390/768/1366.
+2. Editar nome ou mensagem **sem salvar**, passar por várias abas e voltar: rascunho ainda preenchido; tentar sair e conferir confirmação. Salvar e verificar persistência.
+3. Em **Mesas e NFC** e **Acessos**, validar a presença e abertura das ações existentes e URL intacta; se testar alterações reais, usar apenas dados descartáveis de homologação e preservar senhas temporárias.
+4. Em **Auditoria**, conferir registros apenas do restaurante selecionado, filtro implícito e paginação; garantir A2/A3/A4, MFA/logout e Portal do Restaurante sem regressão.
+
+**Gate:** PR isolado com CI verde, merge somente em `chore/homolog-cloudflare`, CI pós-merge + Wrangler homologação aprovados, aceite visual do proprietário antes de encerrar a Etapa 3.6. Nenhuma publicação de produção.

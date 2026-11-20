@@ -300,3 +300,70 @@
 @media(prefers-reduced-motion:reduce){
  .admin-portal .admin-support-layout *{scroll-behavior:auto}
 }
+
+
+/* ORQUESTRA 3.6-A5 — áreas do restaurante: sem modificar estilos do cliente NFC/restaurante. */
+.admin-portal .admin-global-tools[hidden],.admin-portal .admin-restaurant-pane[hidden]{display:none!important}
+.admin-portal .admin-restaurant-hero{background:#fff;border:1px solid #ECE6E8;border-radius:16px;padding:20px 24px 0;margin-bottom:18px;box-shadow:0 4px 18px rgba(44,31,35,.04);min-width:0;overflow:hidden}
+.admin-portal .admin-restaurant-back{display:inline-flex;align-items:center;gap:7px;font-weight:750;color:#8B0F14;border:0;background:transparent;padding:5px 0;font-size:12px;margin-bottom:18px}
+.admin-portal .admin-restaurant-back:hover{text-decoration:underline}
+.admin-portal .admin-restaurant-hero-main{display:flex;align-items:center;gap:15px;min-width:0;padding-bottom:20px}
+.admin-portal .admin-restaurant-symbol{width:59px;height:59px;flex:none;display:grid;place-items:center;border-radius:14px;background:#FBEFF1;color:#8B0F14}
+.admin-portal .admin-restaurant-identity{flex:1;min-width:0}
+.admin-portal .admin-restaurant-identity .eyebrow{font-size:10px;letter-spacing:.12em;color:#A24B58;margin:0 0 6px}
+.admin-portal .admin-restaurant-identity h2{font:800 clamp(19px,2.4vw,26px)/1.2 Manrope,system-ui,sans-serif;letter-spacing:-.04em;overflow-wrap:anywhere;margin:0;color:#2B252A}
+.admin-portal .admin-restaurant-identity p:not(.eyebrow){font-size:12px;color:#777077;margin:9px 0 0;overflow-wrap:anywhere}
+.admin-portal .admin-restaurant-hero-action{display:flex;flex:none}
+.admin-portal .admin-restaurant-hero-action button{min-height:42px;max-width:220px;white-space:normal}
+.admin-portal .admin-restaurant-summary{display:flex;flex-wrap:wrap;gap:10px 25px;border-top:1px solid #F0EAEC;padding:15px 0;color:#81757D;font-size:12px}
+.admin-portal .admin-restaurant-summary span{display:inline-flex;gap:5px;align-items:center}
+.admin-portal .admin-restaurant-summary strong{color:#40303A;font:800 13px Manrope,system-ui,sans-serif}
+.admin-portal .admin-restaurant-tabs{display:flex;align-items:center;gap:7px;border-bottom:1px solid #E5DCE0;overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:thin;margin:0 0 22px;padding:0 2px 3px}
+.admin-portal .admin-restaurant-tabs button{display:inline-flex;align-items:center;justify-content:center;flex:none;gap:9px;min-height:46px;border:0;border-bottom:3px solid transparent;background:transparent;padding:9px 15px;color:#72656D;font-size:12px;font-weight:800;white-space:nowrap;border-radius:9px 9px 0 0}
+.admin-portal .admin-restaurant-tabs button:hover:not(.active){background:#F9EFF2;color:#8B0F14}
+.admin-portal .admin-restaurant-tabs button.active{color:#8B0F14;background:#FFF;border-bottom-color:#8B0F14}
+.admin-portal .admin-restaurant-tabs button small{background:#F2EAED;border-radius:99px;padding:2px 7px;color:#8B0F14;font-size:10px;font-weight:800}
+.admin-portal .admin-restaurant-pane{min-width:0}
+.admin-portal .admin-restaurant-pane>.panel{max-width:none}
+.admin-portal .admin-restaurant-pane .brand-preview{max-width:100%;overflow:hidden}
+.admin-portal .admin-restaurant-pane .admin-table{overflow-wrap:anywhere}
+.admin-portal .admin-restaurant-pane .admin-table-title{flex-wrap:wrap;row-gap:12px}
+.admin-portal .admin-restaurant-pane .admin-table-title>.tag-actions{flex-wrap:wrap}
+.admin-portal .admin-restaurant-pane .tag-row{flex-wrap:wrap}
+.admin-portal .admin-restaurant-pane .tag-row .tag-actions{flex-wrap:wrap}
+.admin-portal .admin-restaurant-tab-note{font-size:11px;color:#776D75;margin:0 0 25px}
+.admin-portal .admin-restaurant-settings{max-width:700px!important}
+.admin-portal .admin-restaurant-settings label{max-width:540px}
+.admin-portal .admin-restaurant-settings .btn{min-height:42px}
+.admin-portal .admin-restaurant-audit{background:#fff}
+.admin-portal .admin-restaurant-audit-header{display:flex;align-items:flex-start;justify-content:space-between;gap:15px;flex-wrap:wrap;margin-bottom:18px}
+.admin-portal .admin-restaurant-audit-header h2{margin-bottom:6px}
+.admin-portal .admin-restaurant-audit-header p:not(.eyebrow){margin:0;font-size:12px;color:#776F77}
+.admin-portal .admin-restaurant-audit-row{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:14px 0;border-top:1px solid #F1EBEE}
+.admin-portal .admin-restaurant-audit-row strong{font-size:12px;color:#40303A}
+.admin-portal .admin-restaurant-audit-row p{font-size:11px;color:#80757D;margin:3px 0 0}
+.admin-portal .admin-restaurant-audit-row time{font-size:11px;color:#766D75;white-space:nowrap}
+.admin-portal .admin-restaurant-audit-pager{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding-top:17px;border-top:1px solid #F0EAEC;font-size:11px;color:#81757D}
+.admin-portal .admin-restaurant-audit-pager>div{display:flex;gap:7px}
+.admin-portal .admin-restaurant-audit-pager button{display:inline-flex;align-items:center;justify-content:center;gap:4px;border:1px solid #E4D4D9;background:white;color:#8B0F14;border-radius:8px;min-height:36px;padding:8px 11px;font-size:11px;font-weight:800}
+.admin-portal .admin-restaurant-audit-pager button:hover:not(:disabled){background:#FBEFF1}
+.admin-portal .admin-restaurant-hero :is(button,a):focus-visible,.admin-portal .admin-restaurant-tabs button:focus-visible,.admin-portal .admin-restaurant-pane :is(button,a,input,select,textarea):focus-visible{outline:3px solid #B75A63;outline-offset:2px}
+@media(max-width:860px){
+ .admin-portal .admin-restaurant-hero{padding:18px 17px 0}
+ .admin-portal .admin-restaurant-hero-main{align-items:flex-start;flex-wrap:wrap}
+ .admin-portal .admin-restaurant-hero-action{width:100%}
+ .admin-portal .admin-restaurant-hero-action button{max-width:none}
+ .admin-portal .admin-restaurant-tabs{margin-bottom:16px}
+}
+@media(max-width:550px){
+ .admin-portal .admin-restaurant-symbol{width:44px;height:44px}
+ .admin-portal .admin-restaurant-identity h2{font-size:20px}
+ .admin-portal .admin-restaurant-tabs button{font-size:11px;padding:9px 12px}
+ .admin-portal .admin-restaurant-pane .panel{padding:20px 16px}
+ .admin-portal .admin-restaurant-pane .tag-actions{width:100%;justify-content:flex-start}
+ .admin-portal .admin-restaurant-audit-row{align-items:flex-start;flex-direction:column;gap:5px}
+ .admin-portal .admin-restaurant-audit-row time{white-space:normal}
+}
+@media(prefers-reduced-motion:reduce){
+ .admin-portal .admin-restaurant-tabs *{transition:none}
+}
