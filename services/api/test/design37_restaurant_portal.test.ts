@@ -67,5 +67,5 @@ test('3.7-B1: vidro/sombras/blur/skeleton responsivos, só no restaurante',()=>{
  assert.match(css,/@media\(max-width:850px\)/);
  assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
  assert.match(ui,/if\(auth===null\)return <RestaurantLoading\/>/);
- assert.match(ui,/className="restaurant-inline-loading"/);
+ assert.match(ui,/className="restaurant-inline-loading restaurant-panel-loading"/);
 });
