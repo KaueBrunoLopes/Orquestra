@@ -123,7 +123,29 @@ export function Admin(){
     {current?.status==='SUSPENDED'&&<section className="panel setup-checklist"><p className="eyebrow">PRONTO PARA ATIVAR?</p><h2>Verificação do restaurante</h2><p>O restaurante só poderá atender após concluir os três requisitos operacionais.</p>
       <div><span>{hasOperationalAccount?'✓':'○'} Credencial operacional gerada</span><span>{tables.some(t=>t.status==='ACTIVE')?'✓':'○'} Pelo menos uma mesa ativa</span><span>{tags.some(t=>t.status==='ACTIVE'&&!t.retired_at&&tables.some(m=>m.id===t.table_id&&m.status==='ACTIVE'))?'✓':'○'} Pelo menos uma tag ativa vinculada a mesa ativa</span></div></section>}
     <section className="panel"><div className="section-heading"><div><p className="eyebrow">IDENTIFICAÇÃO FÍSICA</p><h2>Mesas e tags NFC</h2></div><span className="hint">URLs permanentes — jamais regravar após redefinir acesso</span></div><form className="inline-controls" onSubmit={newTable}><input placeholder="Ex.: 01, Varanda 02" maxLength={30} value={label} onChange={e=>setLabel(e.target.value)} required/><button className="btn small" disabled={busy}><PlusCircle size={16}/> Criar mesa</button></form>
-    {tables.map(table=><div className="admin-table" key={table.id}><div className="admin-table-title"><div><strong>Mesa {table.label}</strong><span className={`status-chip ${table.status==='ACTIVE'?'attended':'closed'}`}>{table.status==='ACTIVE'?'Ativa':'Bloqueada'}</span></div><button disabled={busy} className="btn secondary small" onClick={()=>void createTag(table.id)}><Nfc size={16}/> Nova tag NFC</button></div>{tags.filter(t=>t.table_id===table.id).map(tag=><div className="tag-row" key={tag.id}><Nfc size={20}/><div className="tag-value"><small>{tag.status==='ACTIVE'?'Tag ativa':'Tag bloqueada'}</small><code>{tag.url||'Domínio canônico ainda não configurado'}</code></div><div className="tag-actions"><button title="Copiar endereço" onClick={()=>tag.url&&void navigator.clipboard.writeText(tag.url)}><Copy size={17}/></button><button title="Redefinir sessões sem trocar URL" disabled={busy} onClick={()=>void manageTag(tag,'reset-access')}><RotateCcw size={17}/></button><button title={tag.status==='ACTIVE'?'Bloquear mesa':'Desbloquear mesa'} disabled={busy} onClick={()=>void manageTag(tag,tag.status==='ACTIVE'?'block':'unblock')}>{tag.status==='ACTIVE'?<ShieldAlert size={17}/>:<CheckCircle2 size={17}/>}</button></div></div>)}</div>)}{!tables.length&&<div className="empty">Nenhuma mesa cadastrada.</div>}</section>
+    {tables.map(table=><div className="admin-table" key={table.id}>
+      <div className="admin-table-title">
+       <div><strong>Mesa {table.label}</strong><span className={"status-chip "+(table.status==='ACTIVE'?'attended':'closed')}>{table.disabled_at?'Desativada':table.status==='ACTIVE'?'Ativa':'Bloqueada'}</span></div>
+       <div className="tag-actions">
+        <button className="btn secondary small" disabled={busy} onClick={()=>void renameTable(table)}>Renomear</button>
+        <button className="btn secondary small" disabled={busy} onClick={()=>void manageTable(table,table.disabled_at?'enable':'disable')}>{table.disabled_at?'Reativar mesa':'Desativar mesa'}</button>
+        {!table.disabled_at&&<button className="btn secondary small" disabled={busy} onClick={()=>void manageTable(table,table.status==='ACTIVE'?'block':'unblock')}>{table.status==='ACTIVE'?'Bloquear mesa':'Desbloquear mesa'}</button>}
+        <button className="btn secondary small" disabled={busy} onClick={()=>void createTag(table.id)}><Nfc size={16}/> Nova tag NFC</button>
+       </div>
+      </div>
+      {tags.filter(t=>t.table_id===table.id).map(tag=><div className="tag-row" key={tag.id}>
+       <Nfc size={20}/>
+       <div className="tag-value"><small>{tag.retired_at?'Tag retirada definitivamente':tag.status==='ACTIVE'?'Tag ativa':'Tag bloqueada individualmente'}</small><code>{tag.url||'Domínio canônico ainda não configurado'}</code></div>
+       <div className="tag-actions">
+        <button title="Copiar URL desta tag" disabled={!tag.url} onClick={()=>tag.url&&void navigator.clipboard.writeText(tag.url)}><Copy size={17}/></button>
+        {!tag.retired_at&&<>
+         <button title="Redefinir sessão somente desta tag, sem alterar URL" disabled={busy} onClick={()=>void manageTag(tag,'reset-access')}><RotateCcw size={17}/></button>
+         <button title={tag.status==='ACTIVE'?'Bloquear somente esta tag':'Desbloquear somente esta tag'} disabled={busy} onClick={()=>void manageTag(tag,tag.status==='ACTIVE'?'block':'unblock')}>{tag.status==='ACTIVE'?<ShieldAlert size={17}/>:<CheckCircle2 size={17}/>}</button>
+         <button className="btn secondary small" disabled={busy} onClick={()=>void replaceTag(tag)}>Substituir tag</button>
+        </>}
+       </div>
+      </div>)}
+     </div>)}{!tables.length&&<div className="empty">Nenhuma mesa cadastrada.</div>}</section>
    </>}
   </main></div>;
 }
