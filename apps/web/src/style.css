@@ -182,3 +182,64 @@
  .admin-portal .admin-kpi-grid{grid-template-columns:1fr}
  .admin-portal .admin-kpi-card{flex-direction:row;min-height:95px}
 }
+
+
+/* ORQUESTRA 3.6-A3 — catálogo administrativo responsivo; não alcança /restaurante ou /t/. */
+.admin-portal .admin-catalog{background:#fff;border:1px solid #EBE7EA;border-radius:16px;box-shadow:0 4px 18px rgba(44,31,35,.045);margin:0 0 24px;min-width:0;overflow:hidden}
+.admin-portal .admin-catalog-head{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:24px 24px 16px}
+.admin-portal .admin-catalog-head .eyebrow{margin-bottom:5px;font-size:10px;color:#98414D}
+.admin-portal .admin-catalog-head h2{font:800 20px/1.35 Manrope,system-ui,sans-serif;margin:0;color:#282327;letter-spacing:-.035em}
+.admin-portal .admin-catalog-head p:not(.eyebrow){font-size:12px;color:#756D74;margin:5px 0 0}
+.admin-portal .admin-catalog-create{display:inline-flex;gap:8px;align-items:center;justify-content:center;border-radius:10px;background:#8B0F14;color:#fff;padding:11px 15px;min-height:42px;font-size:12px;font-weight:800;white-space:nowrap}
+.admin-portal .admin-catalog-create:hover{background:#6C0C11}
+.admin-portal .admin-catalog-controls{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;padding:0 24px 18px}
+.admin-portal .admin-catalog-controls label{margin:0;font-size:11px;min-width:0}
+.admin-portal .admin-catalog-search{flex:2 1 230px;max-width:430px}
+.admin-portal .admin-catalog-status{flex:1 1 135px;max-width:210px}
+.admin-portal .admin-catalog-controls input,.admin-portal .admin-catalog-controls select{height:42px;min-height:42px;margin:0;padding:10px 12px;font-size:12px;border-color:#E9E2E5}
+.admin-portal .admin-catalog-input{display:flex;align-items:center;position:relative;color:#89737E}
+.admin-portal .admin-catalog-input>svg{position:absolute;left:13px;pointer-events:none}
+.admin-portal .admin-catalog-input input{padding-left:39px}
+.admin-portal .admin-catalog-reload{display:inline-flex;align-items:center;gap:7px;height:42px;border:1px solid #E9E2E5;background:#fff;color:#7E1829;border-radius:9px;font-size:12px;font-weight:700;padding:0 13px}
+.admin-portal .admin-catalog-reload:hover:not(:disabled){background:#F9EFF1}
+.admin-portal .admin-catalog-error{font-size:12px;color:#8B0F14;background:#FDF0F1;padding:12px 16px;margin:0 24px 14px;border-radius:9px}
+.admin-portal .admin-catalog-table-wrap{overflow-x:auto;max-width:100%}
+.admin-portal .admin-catalog-table{width:100%;border-collapse:collapse;text-align:left;font-size:12px;min-width:630px}
+.admin-portal .admin-catalog-table thead{background:#FAF8F9;color:#82757D}
+.admin-portal .admin-catalog-table th{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;padding:13px 18px;white-space:nowrap}
+.admin-portal .admin-catalog-table td{padding:14px 18px;border-top:1px solid #F1EDEF;vertical-align:middle;color:#554C53}
+.admin-portal .admin-catalog-table td:first-child{min-width:170px}
+.admin-portal .admin-catalog-table tbody tr:hover{background:#FFF9FA}
+.admin-portal .admin-catalog-business{display:flex;align-items:center;gap:11px;min-width:0}
+.admin-portal .admin-catalog-business strong{font:800 12px/1.35 Manrope,system-ui,sans-serif;color:#342C31;overflow-wrap:anywhere}
+.admin-portal .admin-catalog-business-icon{flex:none;width:34px;height:34px;border-radius:10px;background:#FBEFF1;color:#8B0F14;display:grid;place-items:center}
+.admin-portal .admin-catalog-slug{font-size:11px;color:#7B7278;overflow-wrap:anywhere}
+.admin-portal .admin-catalog-pill{display:inline-flex;align-items:center;border-radius:100px;padding:6px 10px;font-size:11px;font-weight:800}
+.admin-portal .admin-catalog-pill.is-active{background:#E7F5EC;color:#246D44}
+.admin-portal .admin-catalog-pill.is-suspended{background:#F3EDEF;color:#68545F}
+.admin-portal .admin-catalog-open{border:1px solid #E5CDD2;background:#fff;color:#8B0F14;border-radius:8px;font-size:11px;font-weight:800;padding:9px 11px;min-height:36px}
+.admin-portal .admin-catalog-open:hover{background:#FCF1F3}
+.admin-portal .admin-catalog-empty{padding:26px 24px;color:#867B82;font-size:12px;text-align:center;margin:0}
+.admin-portal .admin-catalog-footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:15px 24px;border-top:1px solid #F0ECEE;font-size:11px;color:#726A70}
+.admin-portal .admin-catalog-footer nav{display:flex;align-items:center;gap:7px}
+.admin-portal .admin-catalog-footer button{display:inline-flex;align-items:center;gap:4px;justify-content:center;border:1px solid #E8DDE1;border-radius:8px;padding:8px 11px;min-height:36px;color:#7E1829;font-size:11px;font-weight:800;background:white}
+.admin-portal .admin-catalog-footer button:hover:not(:disabled){background:#FBEFF1}
+.admin-portal .admin-catalog :is(input,select,button,a):focus-visible{outline:3px solid #B75A63;outline-offset:2px}
+.admin-portal #admin-create-restaurant{scroll-margin-top:20px}
+@media(max-width:720px){
+ .admin-portal .admin-catalog-head{padding:18px 16px 14px;align-items:flex-start;flex-wrap:wrap}
+ .admin-portal .admin-catalog-head h2{font-size:18px}
+ .admin-portal .admin-catalog-controls{padding:0 16px 14px;gap:10px}
+ .admin-portal .admin-catalog-search{flex-basis:100%;max-width:none}
+ .admin-portal .admin-catalog-status{max-width:none;flex:1}
+ .admin-portal .admin-catalog-table{min-width:680px}
+ .admin-portal .admin-catalog-footer{padding:14px 16px}
+}
+@media(max-width:390px){
+ .admin-portal .admin-catalog-create{width:100%}
+ .admin-portal .admin-catalog-footer nav{width:100%}
+ .admin-portal .admin-catalog-footer button{flex:1}
+}
+@media(prefers-reduced-motion:reduce){
+ .admin-portal .admin-catalog-create,.admin-portal .admin-catalog-open{transition:none}
+}
