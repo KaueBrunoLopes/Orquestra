@@ -1,10 +1,10 @@
 # Execucao autorizada: EXCLUSIVAMENTE dois bancos D1 descartaveis.
 # Este workflow NAO aplica alteracoes a orquestra-homolog-db ou producao.
 name: CR03 - recuperacao real em D1 descartavel
+# Execucao unica ja comprovada na acao 44677488392.
+# Nao repetir testes remotos em novos commits ou merges documentais.
 on:
-  push:
-    branches:
-      - test/cr03-d1-remote-isolado
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
