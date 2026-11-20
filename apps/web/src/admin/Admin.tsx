@@ -1,10 +1,11 @@
-import {useEffect,useState,type CSSProperties} from 'react';
+import {useEffect,useRef,useState,type CSSProperties} from 'react';
 import {ShieldCheck,LogOut,PlusCircle,Building2,Nfc,LockKeyhole,Copy,ShieldAlert,RotateCcw,CheckCircle2,BellRing,Receipt,UtensilsCrossed,Eye} from 'lucide-react';
 import {api,post,patch,humanError} from '../shared/api';
 
 type Restaurant={id:string;name:string;slug:string;status:'ACTIVE'|'SUSPENDED';timezone:string;menu_url:string|null;logo_url:string|null;cover_url:string|null;primary_color:string;accent_color:string;welcome_message:string};
 type Table={id:string;label:string;status:'ACTIVE'|'BLOCKED';access_epoch:number;disabled_at:string|null};
 type Tag={id:string;table_id:string;public_tag_id:string;status:'ACTIVE'|'BLOCKED';retired_at:string|null;disabled_at:string|null;access_epoch:number;url:string|null};
+type AuditRow={id:string;restaurant_id:string|null;restaurant_name:string|null;actor_type:string;actor_ref:string|null;action:string;target_type:string|null;target_id:string|null;occurred_at:string};
 export function Admin(){
  const [logged,setLogged]=useState<'checking'|'password'|'mfa'|'ready'>('checking');
  const [email,setEmail]=useState(''),[password,setPassword]=useState(''),[code,setCode]=useState('');
@@ -18,6 +19,9 @@ export function Admin(){
  const [editMenu,setEditMenu]=useState(''),[editLogo,setEditLogo]=useState(''),[editCover,setEditCover]=useState('');
  const [editPrimary,setEditPrimary]=useState('#8B0F14'),[editAccent,setEditAccent]=useState('#F4EDE4'),[editWelcome,setEditWelcome]=useState('Como podemos ajudar?');
  const [hasOperationalAccount,setHasOperationalAccount]=useState(false);
+ const [auditRows,setAuditRows]=useState<AuditRow[]>([]),[auditPage,setAuditPage]=useState(0),[auditMore,setAuditMore]=useState(false),[auditLoading,setAuditLoading]=useState(false),[auditLoaded,setAuditLoaded]=useState(false);
+ const [auditRestaurant,setAuditRestaurant]=useState(''),[auditAction,setAuditAction]=useState(''),[auditActor,setAuditActor]=useState(''),[auditFrom,setAuditFrom]=useState(''),[auditTo,setAuditTo]=useState('');
+ const auditRequest=useRef(0);
  const readyToActivate=hasOperationalAccount&&tables.some(t=>t.status==='ACTIVE')&&tags.some(t=>t.status==='ACTIVE'&&!t.retired_at&&tables.some(m=>m.id===t.table_id&&m.status==='ACTIVE'));
  const previewTheme={'--restaurant-primary':editPrimary,'--restaurant-accent':editAccent} as CSSProperties;
  const current=restaurants.find(r=>r.id===selected);
@@ -36,6 +40,24 @@ export function Admin(){
   setBusy(true);setError('');setRecoveryCodes([]);
   try{const r=await post<{codes:string[]}>('/admin/auth/recovery-codes',{totpCode:recoveryTotp});setRecoveryTotp('');setRecoveryCodes(r.codes);setMessage('Novos códigos de recuperação emitidos. Salve em um local seguro.');}
   catch(e){setError(humanError(e));}finally{setBusy(false);}
+ }
+ async function loadAudit(page=0){
+  const requestId=++auditRequest.current;
+  setAuditLoading(true);setError('');
+  const params=new URLSearchParams({page:String(page)});
+  if(auditRestaurant)params.set('restaurantId',auditRestaurant);
+  if(auditAction)params.set('action',auditAction.trim().toUpperCase());
+  if(auditActor)params.set('actorType',auditActor);
+  if(auditFrom)params.set('from',auditFrom);
+  if(auditTo)params.set('to',auditTo);
+  try{
+   const result=await api<{logs:AuditRow[];page:number;hasMore:boolean}>('/admin/audit-logs?'+params);
+   if(requestId!==auditRequest.current)return;
+   setAuditRows(result.logs);setAuditPage(result.page);setAuditMore(result.hasMore);setAuditLoaded(true);
+  }catch(e){
+   if(requestId!==auditRequest.current)return;
+   setAuditRows([]);setAuditMore(false);setAuditLoaded(false);setError(humanError(e));
+  }finally{if(requestId===auditRequest.current)setAuditLoading(false);}
  }
  async function createRestaurant(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');try{const r=await post<{id:string}>('/admin/restaurants',{name,slug,timezone:creationTz});setName('');setSlug('');await refresh();setSelected(r.id);setMessage('Restaurante criado em preparação. Personalize a marca, configure o acesso e cadastre mesas e NFC antes de ativar.');}catch(e){setError(humanError(e));}finally{setBusy(false);}}
  async function newTable(e:React.FormEvent){e.preventDefault();setBusy(true);try{await post(`/admin/restaurants/${selected}/tables`,{label});setLabel('');await fetchTables(selected);setMessage('Mesa cadastrada.');}catch(e){setError(humanError(e));}finally{setBusy(false);}}
