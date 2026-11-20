@@ -40,7 +40,7 @@ test('três modos acessíveis em Mesas e Configurações, salvos por restaurante
  assert.match(ui,/patch\('\/restaurant\/settings',\{tableViewMode:mode\}\)/);
  assert.match(ui,/setSettings\(previous=>\(\{\.\.\.previous,tableViewMode:mode\}\)\)/);
  assert.match(ui,/if\(tableViewSaving\|\|!settingsLoaded\|\|mode===settings\.tableViewMode\)return/);
- assert.match(ui,/if\(!data\|\|!settingsLoaded\?/);
+ assert.match(ui,/tab==='dashboard'&&\(!data\|\|!settingsLoaded\?<section/);
  assert.match(api,/SELECT sound_enabled,sound_id,table_view_mode FROM restaurant_settings WHERE restaurant_id=\?/);
  assert.match(api,/tableViewMode:settings\?\.table_view_mode\|\|'AUTO'/);
  assert.match(api,/const auth=await restaurantAuth\(req,db\),body=await readBody\(req\)/);
