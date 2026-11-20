@@ -2,7 +2,7 @@
  * Em qualquer dúvida, o servidor D1 continua sendo a fonte da verdade. */
 export type Table = {id:string;label:string;status:string;occupancy_id:string|null;opened_at:string|null;menu_viewed_at?:string|null;pending_count:number};
 export type Pending = {id:string;table_id:string;table_label:string;type:'BILL'|'WAITER';created_at:string};
-export type Dashboard = {restaurant:string;tables:Table[];pendingRequests:Pending[];serverTime:string;snapshotVersion:number;expiresAt:string};
+export type Dashboard = {restaurant:string;logoUrl?:string|null;primaryColor?:string;accentColor?:string;tables:Table[];pendingRequests:Pending[];serverTime:string;snapshotVersion:number;expiresAt:string};
 export type StreamEvent = {eventId:string;restaurantId:string;type:string;version:number;payload:Record<string,unknown>};
 export type EventResult = {kind:'ignored'|'delta'|'sync';snapshot?:Dashboard;newRequest?:boolean};
 
