@@ -3,6 +3,7 @@ import {ShieldCheck,LogOut,House,Store,UserRound,PlusCircle,Building2,Nfc,LockKe
 import {api,post,patch,humanError} from '../shared/api';
 import {AdminOverview,type AdminOverviewData} from './AdminOverview';
 import {AdminRestaurantCatalog,type CatalogResult,type CatalogRestaurant} from './AdminRestaurantCatalog';
+import {AdminSupportPanel,type AdminAuditEvent} from './AdminSupportPanel';
 
 type Restaurant={id:string;name:string;slug:string;status:'ACTIVE'|'SUSPENDED';timezone:string;menu_url:string|null;logo_url:string|null;cover_url:string|null;primary_color:string;accent_color:string;welcome_message:string};
 type Table={id:string;label:string;status:'ACTIVE'|'BLOCKED';access_epoch:number;disabled_at:string|null};
@@ -33,6 +34,13 @@ export function Admin(){
  const [catalogData,setCatalogData]=useState<CatalogResult|null>(null);
  const [catalogLoading,setCatalogLoading]=useState(false),[catalogError,setCatalogError]=useState('');
  const catalogRequest=useRef(0);
+ // A4: amostra recente exclusiva do endpoint /admin/audit-logs protegido por MFA.
+ const [recentEvents,setRecentEvents]=useState<AdminAuditEvent[]>([]);
+ const [recentLoading,setRecentLoading]=useState(false),[recentLoaded,setRecentLoaded]=useState(false),[recentError,setRecentError]=useState('');
+ const [recentReload,setRecentReload]=useState(0);
+ const recentRequest=useRef(0);
+ const auditDetailsRef=useRef<HTMLDetailsElement>(null);
+ const recoveryDetailsRef=useRef<HTMLDetailsElement>(null);
  const readyToActivate=hasOperationalAccount&&tables.some(t=>t.status==='ACTIVE')&&tags.some(t=>t.status==='ACTIVE'&&!t.retired_at&&tables.some(m=>m.id===t.table_id&&m.status==='ACTIVE'));
  const previewTheme={'--restaurant-primary':editPrimary,'--restaurant-accent':editAccent} as CSSProperties;
  const current=restaurants.find(r=>r.id===selected);
@@ -68,11 +76,29 @@ export function Admin(){
   },catalogQuery?250:0);
   return ()=>{clearTimeout(timer);catalogRequest.current++;};
  },[logged,selected,catalogQuery,catalogStatus,catalogPage,catalogReload]);
+ useEffect(()=>{
+  if(logged!=='ready'||selected)return;
+  const requestId=++recentRequest.current;
+  setRecentLoading(true);setRecentError('');
+  void api<{logs:AdminAuditEvent[];page:number;hasMore:boolean}>('/admin/audit-logs?page=0')
+   .then(result=>{
+    if(requestId!==recentRequest.current)return;
+    setRecentEvents(result.logs.slice(0,5));
+    setRecentLoaded(true);
+   })
+   .catch(()=>{
+    if(requestId!==recentRequest.current)return;
+    setRecentEvents([]);setRecentLoaded(false);
+    setRecentError('Não foi possível consultar a atividade recente.');
+   })
+   .finally(()=>{if(requestId===recentRequest.current)setRecentLoading(false);});
+  return ()=>{recentRequest.current++;};
+ },[logged,selected,recentReload]);
  useEffect(()=>{if(selected){void fetchTables(selected);const rest=restaurants.find(r=>r.id===selected);setEditName(rest?.name||'');setEditTimezone(rest?.timezone||'America/Sao_Paulo');setEditMenu(rest?.menu_url||'');setEditLogo(rest?.logo_url||'');setEditCover(rest?.cover_url||'');setEditPrimary(rest?.primary_color||'#8B0F14');setEditAccent(rest?.accent_color||'#F4EDE4');setEditWelcome(rest?.welcome_message||'Como podemos ajudar?');}},[selected]);
  async function fetchTables(id:string){try{const r=await api<{tables:Table[];tags:Tag[];hasOperationalAccount:boolean}>(`/admin/restaurants/${id}/tables`);setTables(r.tables);setTags(r.tags);setHasOperationalAccount(r.hasOperationalAccount);}catch(e){setError(humanError(e));}}
  async function enterPassword(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');try{await post('/admin/auth/login',{email,password});setPassword('');setLogged('mfa');}catch(e){setError(humanError(e));}finally{setBusy(false);}}
  async function enterMfa(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');try{await post('/admin/auth/mfa/verify',{code});setCode('');await refresh();}catch(e){setError(humanError(e));}finally{setBusy(false);}}
- async function logout(){try{await post('/admin/auth/logout',{});}finally{overviewRequest.current++;setOverview(null);setOverviewLoading(false);setOverviewError('');auditRequest.current++;setAuditRows([]);setAuditLoaded(false);setAuditMore(false);setLogged('password');setRestaurants([]);setRecoveryCodes([]);}}
+ async function logout(){try{await post('/admin/auth/logout',{});}finally{recentRequest.current++;setRecentEvents([]);setRecentLoaded(false);setRecentLoading(false);setRecentError('');overviewRequest.current++;setOverview(null);setOverviewLoading(false);setOverviewError('');auditRequest.current++;setAuditRows([]);setAuditLoaded(false);setAuditMore(false);setLogged('password');setRestaurants([]);setRecoveryCodes([]);}}
  async function rotateRecoveryCodes(e:React.FormEvent){
   e.preventDefault();if(!confirm('Invalidar TODOS os códigos de recuperação anteriores e gerar novos?'))return;
   setBusy(true);setError('');setRecoveryCodes([]);
@@ -96,6 +122,13 @@ export function Admin(){
    if(requestId!==auditRequest.current)return;
    setAuditRows([]);setAuditMore(false);setAuditLoaded(false);setError(humanError(e));
   }finally{if(requestId===auditRequest.current)setAuditLoading(false);}
+ }
+ function openAdminDetail(ref:{current:HTMLDetailsElement|null}){
+  const element=ref.current;
+  if(!element)return;
+  element.open=true;
+  element.scrollIntoView({block:'start',behavior:'smooth'});
+  element.querySelector<HTMLElement>('summary')?.focus();
  }
  async function createRestaurant(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');try{const r=await post<{id:string}>('/admin/restaurants',{name,slug,timezone:creationTz});setName('');setSlug('');await refresh();setSelected(r.id);setMessage('Restaurante criado em preparação. Personalize a marca, configure o acesso e cadastre mesas e NFC antes de ativar.');}catch(e){setError(humanError(e));}finally{setBusy(false);}}
  async function newTable(e:React.FormEvent){e.preventDefault();setBusy(true);try{await post(`/admin/restaurants/${selected}/tables`,{label});setLabel('');await fetchTables(selected);void loadOverview();setMessage('Mesa cadastrada.');}catch(e){setError(humanError(e));}finally{setBusy(false);}}
@@ -182,9 +215,14 @@ export function Admin(){
      setRestaurants(previous=>previous.some(r=>r.id===restaurant.id)?previous:[...previous,restaurant]);
      setSelected(restaurant.id);setError('');setMessage('');setCredential('');
     }}/>}
+   {!selected&&<AdminSupportPanel events={recentEvents} loading={recentLoading}
+    loaded={recentLoaded} error={recentError}
+    onRefresh={()=>setRecentReload(value=>value+1)}
+    onOpenAudit={()=>openAdminDetail(auditDetailsRef)}
+    onOpenRecovery={()=>openAdminDetail(recoveryDetailsRef)}/>}
 
   {error&&<div className="notice error" role="alert">{error}</div>}{message&&<div className="notice success"><CheckCircle2 size={17}/>{message}</div>}
-  <details className="panel" style={{marginBottom:20}} onToggle={e=>{if(e.currentTarget.open)void loadAudit(0);}}>
+  <details id="admin-audit-details" ref={auditDetailsRef} className="panel admin-support-details" style={{marginBottom:20}} onToggle={e=>{if(e.currentTarget.open)void loadAudit(0);}}>
    <summary>Auditoria administrativa — ações e acessos</summary>
    <p className="hint">Consulta restrita à administração TOORU com MFA. Dados sensíveis não são exibidos.</p>
    <div className="inline-controls">
@@ -206,7 +244,7 @@ export function Admin(){
     <button className="btn secondary small" disabled={auditLoading||!auditMore} onClick={()=>void loadAudit(auditPage+1)}>Próxima</button>
    </div>
   </details>
-  <details className="panel" style={{marginBottom:20}}><summary>Segurança da conta TOORU — códigos de recuperação</summary>
+  <details id="admin-recovery-details" ref={recoveryDetailsRef} className="panel admin-support-details" style={{marginBottom:20}}><summary>Segurança da conta TOORU — códigos de recuperação</summary>
     <p>Se perder o autenticador, um código de recuperação pode substituir o TOTP no login. Gerar novos códigos invalida os antigos. Guarde-os offline.</p>
     <form onSubmit={rotateRecoveryCodes}><label>Código atual do autenticador (6 dígitos)<input inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={recoveryTotp} onChange={e=>setRecoveryTotp(e.target.value)} required/></label>
     <button className="btn secondary small" disabled={busy}>Substituir códigos de recuperação</button></form>
