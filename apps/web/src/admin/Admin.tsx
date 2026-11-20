@@ -115,7 +115,7 @@ export function Admin(){
    <div className="inline-controls">
     <label>Restaurante<select value={auditRestaurant} onChange={e=>setAuditRestaurant(e.target.value)}><option value="">Todos</option>{restaurants.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
     <label>Responsável<select value={auditActor} onChange={e=>setAuditActor(e.target.value)}><option value="">Todos</option><option value="ADMIN">TOORU</option><option value="RESTAURANT">Restaurante</option><option value="SYSTEM">Sistema</option></select></label>
-    <label>Ação<input value={auditAction} maxLength={80} onChange={e=>setAuditAction(e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g,''))} placeholder="Ex.: TAG_REPLACED"/></label>
+    <label>Ação<input value={auditAction} maxLength={80} onChange={e=>setAuditAction(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g,''))} placeholder="Ex.: TAG_REPLACED"/></label>
     <label>De (UTC)<input type="date" value={auditFrom} onChange={e=>setAuditFrom(e.target.value)}/></label>
     <label>Até (UTC)<input type="date" value={auditTo} onChange={e=>setAuditTo(e.target.value)}/></label>
     <button className="btn small" disabled={auditLoading} onClick={()=>void loadAudit(0)}>Consultar</button>
