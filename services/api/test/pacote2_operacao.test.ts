@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {validOperatorPassword} from '../src/operatorPassword.ts';
+import {validOperatorPassword,MIN_OPERATOR_PASSWORD_LENGTH} from '../src/operatorPassword.ts';
+import {hashPassword,verifyPassword} from '../src/crypto.ts';
 import {pendingForTable} from '../../../apps/web/src/restaurante/tableWaits.ts';
 import {waitTimeLabel} from '../../../apps/web/src/restaurante/waitTime.ts';
 
@@ -14,6 +15,32 @@ test('senha forte aceita Unicode e limita tamanho; rejeita segredos fracos e con
  }
 });
 
+test('regressão: senha com 12/13 caracteres deve falhar com erro de validação, nunca com 503 de criptografia',async()=>{
+ assert.equal(MIN_OPERATOR_PASSWORD_LENGTH,14);
+ const server=readFileSync(new URL('../src/index.ts',import.meta.url),'utf8');
+ const app=readFileSync(new URL('../../../apps/web/src/restaurante/Restaurante.tsx',import.meta.url),'utf8');
+ const api=readFileSync(new URL('../../../apps/web/src/shared/api.ts',import.meta.url),'utf8');
+ const weakIndex=server.indexOf("if(!validOperatorPassword(next))fail(422,'WEAK_NEW_PASSWORD')");
+ const hashIndex=server.indexOf("const newHash=await hashPassword(next)");
+ assert.ok(weakIndex>0&&hashIndex>weakIndex,'validar antes de gerar hash');
+ assert.match(app,/Use ao menos 14 caracteres/);
+ assert.equal((app.match(/minLength=\{14\} maxLength=\{128\}/g)||[]).length,2);
+ assert.match(app,/newPassword\.length<14/);
+ assert.match(api,/WEAK_NEW_PASSWORD:'Use uma senha de 14 a 128 caracteres/);
+ for(const length of [12,13]){
+  const password='A'+'1'.repeat(length-1);
+  assert.equal(validOperatorPassword(password),false,'senha de '+length+' letras');
+  await assert.rejects(hashPassword(password),/Password too short/);
+ }
+ const valid='A'+'1'.repeat(13);
+ assert.equal(valid.length,14);
+ assert.equal(validOperatorPassword(valid),true);
+ const hashed=await hashPassword(valid);
+ assert.match(hashed,/^pbkdf2-sha256:100000:/);
+ assert.equal(await verifyPassword(valid,hashed),true);
+ assert.equal(await verifyPassword('senha-incorreta',hashed),false);
+});
+ 
 test('contadores dos cards consideram somente chamadas pendentes da mesa correta por tipo',()=>{
  const start='2026-11-20T12:00:00.000Z',now=Date.parse(start)+81_000;
  const requests=[
