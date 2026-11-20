@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState,type CSSProperties} from 'react';
 import {BellRing,CheckCircle2,Receipt,UtensilsCrossed,ExternalLink,WifiOff,RefreshCw} from 'lucide-react';
 import {api,post,humanError,makeIdempotency,ApiError} from '../shared/api';
+import {waiterStatusMessage} from './waiterFeedback';
 
 type PublicInfo={restaurant:string;logoUrl:string|null;coverUrl:string|null;menuUrl:string|null;table:string;primaryColor:string;accentColor:string;welcomeMessage:string};
 type MyRequest={id:string;type:'BILL'|'WAITER';status:'PENDING'|'ATTENDED'|'CLOSED'};
@@ -152,9 +153,7 @@ export function Cliente({publicTagId}:{publicTagId:string}){
    {error&&<div className="notice error" role="alert">{error}</div>}
    {unavailable?<div className="card centered"><WifiOff size={36}/><h2>Mesa indisponível</h2><p>Assim que o restaurante reativar a tag, esta página será atualizada automaticamente.</p></div>:
    closed?<div className="card centered"><CheckCircle2 size={36}/><h2>Atendimento encerrado</h2><p>Para uma nova visita, aproxime o celular da tag NFC.</p></div>:
-   {ready&&tableWaiterPending&&<div className="notice success" role="status">{waiterFeedback||(hasPending('WAITER')
-     ?'Garçom solicitado! Nossa equipe já foi avisada e logo irá até a mesa.'
-     :'Esta mesa já chamou o garçom. Nossa equipe foi avisada e logo irá até vocês.')}</div>}
+   {ready&&tableWaiterPending&&<div className="notice success" role="status">{waiterStatusMessage(tableWaiterPending,hasPending('WAITER'),waiterFeedback)}</div>}
    <div className="client-options">
     <button className="service-tile" disabled={!ready||!online||!!busy||hasPending('WAITER')} onClick={()=>request('WAITER')}><span className="service-icon"><BellRing size={30}/></span><strong>Chamar garçom</strong><span>{hasPending('WAITER')?'Solicitação enviada':tableWaiterPending?'Garçom já solicitado por esta mesa':'Precisando de ajuda? Estamos aqui.'}</span></button>
     <button className="service-tile" disabled={!ready||!online||!!busy||hasPending('BILL')} onClick={()=>request('BILL')}><span className="service-icon"><Receipt size={30}/></span><strong>Pedir a conta</strong><span>{hasPending('BILL')?'Solicitação enviada':'Avise a equipe quando desejar fechar.'}</span></button>
