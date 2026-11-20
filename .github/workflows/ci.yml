@@ -19,5 +19,6 @@ jobs:
       - run: python services/api/test/schema_test.py
       - run: python services/api/test/queries_test.py
       - run: python services/api/test/sprint02_integration_test.py
+      - run: python services/api/test/tenant_isolation_test.py
       - run: python services/api/test/branding_schema_test.py
       - run: npm run build -w apps/web
