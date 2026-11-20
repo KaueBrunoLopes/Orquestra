@@ -53,7 +53,7 @@
 
 **Aceite:** conferir contagens em dados de teste, mesas bloqueadas/desativadas, virada do dia no fuso, denominador zero, erro de rede, MFA obrigatório e atualização. Os testes Node + SQLite não substituem aceite visual em navegador antes de A3.
 
-## 3.6-A3 — Catálogo de restaurantes (PR isolado, homologação)
+## 3.6-A3 — Catálogo de restaurantes (aceito visualmente em 20/11/2026)
 
 **Gatilho:** A2 aceita visualmente pelo proprietário em 20/11/2026, com quatro verificações aprovadas. Prosseguir somente A3.
 
@@ -71,3 +71,23 @@
 3. Mobile: tabela rolável, controles acessíveis e sem cortar ações. Não confundir resultado CI com aprovação visual.
 
 **Gate:** merge somente em `chore/homolog-cloudflare` após CI verde; conferir publicação do Worker, pedir aceite visual do proprietário antes de iniciar A4.
+
+## 3.6-A4 — Painel de suporte e auditoria real (homologação)
+
+**Gatilho:** A3 recebeu aceite visual explícito do proprietário em 20/11/2026, com as três verificações aprovadas. A4 não deve modificar ou redesenhar A2/A3, /restaurante, /t/, fluxo NFC, credenciais, MFA, D1, `main`, produção, DNS ou `TOORU_LP`.
+
+**O que foi implementado:**
+- Novo painel de duas colunas na página **Início** após o catálogo A3: à esquerda `Atividade recente` e à direita `Acessos e ferramentas`, com comportamento responsivo.
+- Atividade vem **somente** de `GET /api/v1/admin/audit-logs?page=0` (rota existente, sob `adminAuth` com MFA). A resposta do backend já ordena por `occurred_at DESC,id DESC` e omite `metadata`; exibem-se até 5 registros. O botão Atualizar consulta novamente sem polling automático. Falha, ausência de registros e carregamento aparecem explicitamente.
+- Links operacionais reais: **Abrir consulta detalhada** leva ao `<details>` existente de auditoria com seus filtros; **Recuperação da conta** abre o `<details>` existente e exige novo TOTP para renovar os códigos; **Portal do Restaurante** abre a rota existente `/restaurante` em outra aba.
+- Status exibido: somente `MFA confirmado no login desta sessão administrativa`, pois o shell só monta após autenticação `ready`. O painel não afirma disponibilidade da infraestrutura, conformidade LGPD, backup protegido ou WAF ativo sem telemetria e auditoria externas.
+- Sem novos endpoints, migrations, consultas de saúde artificiais, notificações falsas ou operações que alteram dados; estilo totalmente escopado em `.admin-portal`.
+
+**Evidência automatizada:** novo teste Node `services/api/test/design36_admin_support.test.ts` confere fonte real e ordem dos logs, ausência de metadata, MFA, asserções de escopo, links/atalhos, textos honestos, responsividade e preservação do painel. Suite de regressão preexistente, typecheck, build, auditoria de dependências e deploy gate do Workflow continuam.
+
+**Aceite visual após deploy exclusivamente de homologação (3 ações):**
+1. No **Início**, conferir atividade recente, horário e nome do restaurante; testar Atualizar e estados sem eventos. Não confundir a lista com disponibilidade do sistema.
+2. Abrir **Auditoria detalhada**, testar um filtro existente e abrir **Recuperação da conta** sem rotacionar códigos; confirmar que o Portal do Restaurante abre nova aba.
+3. Conferir layout desktop e mobile, A2/A3 intactas e MFA/logout funcionando. **A5 depende de aprovação explícita da A4.**
+
+**Critério de implantação:** novo PR com CI verde, merge **apenas** em `chore/homolog-cloudflare`, workflow Wrangler concluído e `main` preservada. Sem migrações.
