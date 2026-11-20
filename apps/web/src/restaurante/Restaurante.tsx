@@ -24,6 +24,8 @@ export function Restaurante(){
  const [history,setHistory]=useState<any[]>([]),[sessions,setSessions]=useState<any[]>([]),[currentSession,setCurrentSession]=useState('');
  const [minutes,setMinutes]=useState(0),[clockMs,setClockMs]=useState(Date.now());
  const [currentPassword,setCurrentPassword]=useState(''),[newPassword,setNewPassword]=useState(''),[confirmPassword,setConfirmPassword]=useState('');
+ function clearPasswordFields(){setCurrentPassword('');setNewPassword('');setConfirmPassword('');}
+ useEffect(()=>{if(auth===false)clearPasswordFields();},[auth]);
  const serverOffsetMs=useRef(0),authGeneration=useRef(0);
  const ws=useRef<WebSocket|null>(null),snapshot=useRef<Dashboard|null>(null),lastSnapshotAt=useRef(0);
  const inFlight=useRef<Promise<void>|null>(null),queuedRefresh=useRef(false),syncTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
@@ -176,7 +178,7 @@ export function Restaurante(){
   return()=>{clearInterval(id);document.removeEventListener('visibilitychange',tick);};
  },[auth,tab]);
  async function login(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');try{await post('/auth/login',{restaurantSlug:slug,password});setPassword('');authGeneration.current++;setAuth(true);await refresh();}catch(e){setError(humanError(e));}finally{setBusy(false);}}
- async function logout(){try{await post('/auth/logout',{});}finally{authGeneration.current++;snapshot.current=null;setAuth(false);setData(null);}}
+ async function logout(){try{await post('/auth/logout',{});}finally{clearPasswordFields();authGeneration.current++;snapshot.current=null;setAuth(false);setData(null);}}
  async function complete(id:string){setBusy(true);try{await post(`/restaurant/requests/${id}/complete`,{});await refresh();}catch(e){setError(humanError(e));}finally{setBusy(false);}}
  async function release(table:Table){const reason=window.prompt(`Motivo da liberação manual da mesa ${table.label}:`,'Atendimento encerrado pela equipe');if(!reason)return;if(!confirm('Liberar a mesa e encerrar TODOS os chamados pendentes?'))return;setBusy(true);try{await post(`/restaurant/tables/${table.id}/release`,{reason});await refresh();}catch(e){setError(humanError(e));}finally{setBusy(false);}}
  async function loadHistory(){try{const r=await api<{requests:any[]}>(`/restaurant/history?month=${month}`);setHistory(r.requests);setError('');}catch(e){setHistory([]);setError(humanError(e));}}
@@ -198,20 +200,26 @@ export function Restaurante(){
  }
  async function changePassword(e:React.FormEvent){
   e.preventDefault();
-  if(newPassword!==confirmPassword){setError('A confirmação da nova senha não confere.');return;}
-  if(!confirm('Alterar a senha e encerrar TODAS as sessões operacionais, inclusive esta?'))return;
+  if(newPassword!==confirmPassword){
+   clearPasswordFields();setError('A confirmação da nova senha não confere.');return;
+  }
+  if(!confirm('Alterar a senha e encerrar TODAS as sessões operacionais, inclusive esta?')){
+   clearPasswordFields();return;
+  }
   setBusy(true);setError('');
   try{
    await post('/restaurant/password',{currentPassword,newPassword,confirmPassword});
-   setCurrentPassword('');setNewPassword('');setConfirmPassword('');
    authGeneration.current++;snapshot.current=null;setData(null);setAuth(false);setTab('dashboard');
   }catch(e){setError(humanError(e));}
-  finally{setBusy(false);}
+  finally{
+   // Apagar da memória React mesmo com erro de rede, senha incorreta ou sucesso.
+   clearPasswordFields();setBusy(false);
+  }
  }
  async function saveSettings(next:Settings){try{await patch('/restaurant/settings',next);setSettings(next);setError('');}catch(e){setError(humanError(e));}}
  if(auth===null)return <div className="loading-app">Carregando painel…</div>;
  if(!auth)return <div className="auth-screen"><div className="auth-card"><div className="brand"><img src="/tooru-mark.svg" alt=""/> TOORU</div><p className="eyebrow">PAINEL DO RESTAURANTE</p><h1>Bem-vindo de volta.</h1><p>Acesse o atendimento da sua equipe em tempo real.</p><form onSubmit={login}><label>Identificador do restaurante<input autoComplete="username" value={slug} onChange={e=>setSlug(e.target.value)} placeholder="ex.: restaurante-centro" required/></label><label>Senha<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required/></label><button className="btn" disabled={busy}>Entrar no painel</button></form>{error&&<div className="notice error">{error}</div>}</div></div>;
- return <div className="portal"><aside className="sidebar"><div className="brand"><img src="/tooru-mark.svg" alt=""/> TOORU</div><div className="sidebar-caption">ATENDIMENTO</div><nav className="nav">{([['dashboard','Visão geral',Monitor],['history','Histórico',Clock3],['settings','Configurações',Settings2],['devices','Dispositivos',LockKeyhole]] as const).map(([key,label,Icon])=><button key={key} className={tab===key?'active':''} onClick={()=>{setTab(key);if(key==='history')void loadHistory();if(key==='devices')void loadSessions();}}><Icon size={19}/>{label}</button>)}</nav><button className="logout" onClick={()=>void logout()}><LogOut size={18}/> Sair</button></aside>
+ return <div className="portal"><aside className="sidebar"><div className="brand"><img src="/tooru-mark.svg" alt=""/> TOORU</div><div className="sidebar-caption">ATENDIMENTO</div><nav className="nav">{([['dashboard','Visão geral',Monitor],['history','Histórico',Clock3],['settings','Configurações',Settings2],['devices','Dispositivos',LockKeyhole]] as const).map(([key,label,Icon])=><button key={key} className={tab===key?'active':''} onClick={()=>{if(key!=='settings')clearPasswordFields();setTab(key);if(key==='history')void loadHistory();if(key==='devices')void loadSessions();}}><Icon size={19}/>{label}</button>)}</nav><button className="logout" onClick={()=>void logout()}><LogOut size={18}/> Sair</button></aside>
   <main className="portal-main"><div className="portal-top"><div><div className="eyebrow">PAINEL OPERACIONAL</div><h1>{data?.restaurant||'Restaurante'}</h1></div><div className="top-actions"><span className={`connection ${connected?'on':'off'}`}>{connected?<Wifi size={16}/>:<WifiOff size={16}/>} {connected?'Tempo real conectado':'Sem conexão — chamados podem não chegar'}</span><button className="icon-button" title="Atualizar" onClick={()=>void refresh()}><RefreshCcw size={19}/></button></div></div>
   {minutes>0&&minutes<=15&&<div className="notice warning"><Clock3 size={18}/> Sua sessão expira em aproximadamente {minutes} minutos. Será necessário entrar novamente.</div>}
   {error&&<div className="notice error" role="alert">{error}</div>}
@@ -226,8 +234,8 @@ export function Restaurante(){
     <div className="table-actions">{t.occupancy_id?<button disabled={busy} onClick={()=>void release(t)}><DoorOpen size={16}/> Liberar</button>:<span>Aguardando cliente</span>}</div></div>)}</section></>}
   {tab==='history'&&<section className="panel"><div className="eyebrow">CONSULTA MENSAL</div><h2>Histórico de chamados</h2><p>Os chamados encerrados de um mês ficam disponíveis até o dia 4 do mês seguinte. O expurgo começa no dia 5.</p><div className="inline-controls"><input type="month" value={month} onChange={e=>setMonth(e.target.value)}/><button className="btn small" onClick={()=>void loadHistory()}>Consultar</button><a className="btn secondary small" href={`/api/v1/restaurant/history/export.csv?month=${month}`}><Download size={16}/> Exportar CSV</a></div><div className="history-list">{history.map(r=><div className="history-row" key={r.id_chamado}><span>Mesa {r.mesa}</span><span>{r.tipo==='BILL'?'Conta':'Garçom'}</span><span>{r.status==='ATTENDED'?'Atendido':'Encerrado'}</span><span>{localized(r.criado_em)}</span></div>)}{!history.length&&<p className="hint">Nenhum registro nesta consulta.</p>}</div></section>}
   {tab==='settings'&&<><section className="panel"><div className="eyebrow">PREFERÊNCIAS</div><h2>Alertas sonoros</h2><p>O alerta visual estará sempre ativo. O navegador poderá exigir que o som seja liberado em cada dispositivo.</p><label className="toggle"><input type="checkbox" checked={settings.soundEnabled} onChange={e=>void saveSettings({...settings,soundEnabled:e.target.checked})}/> Ativar alertas sonoros</label><label>Som do alerta<select value={settings.soundId} onChange={e=>{void saveSettings({...settings,soundId:e.target.value});playTone(e.target.value);}}><option value="soft">Suave</option><option value="classic">Clássico</option><option value="discreet">Discreto</option></select></label><button className="btn secondary small" onClick={()=>{setAudioUnlocked(true);playTone(settings.soundId);}}>Testar som</button></section>
-    <section className="panel"><div className="eyebrow">SEGURANÇA DA CONTA</div><h2>Alterar senha operacional</h2><p>Use ao menos 14 caracteres, incluindo uma letra e um número. Ao salvar, todos os dispositivos serão desconectados e deverão entrar com a nova senha.</p><form onSubmit={e=>void changePassword(e)}>
-     <label>Senha atual<input type="password" autoComplete="current-password" value={currentPassword} onChange={e=>setCurrentPassword(e.target.value)} required/></label>
+    <section className="panel"><div className="eyebrow">SEGURANÇA DA CONTA</div><h2>Alterar senha operacional</h2><p>Use ao menos 14 caracteres, incluindo uma letra e um número. Ao salvar, todos os dispositivos serão desconectados e deverão entrar com a nova senha.</p><form autoComplete="off" onSubmit={e=>void changePassword(e)}>
+     <label>Senha atual<input type="password" autoComplete="off" value={currentPassword} onChange={e=>setCurrentPassword(e.target.value)} required/></label>
      <label>Nova senha<input type="password" autoComplete="new-password" minLength={14} maxLength={128} value={newPassword} onChange={e=>setNewPassword(e.target.value)} required/></label>
      <label>Confirmar nova senha<input type="password" autoComplete="new-password" minLength={14} maxLength={128} value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} required/></label>
      <button className="btn" disabled={busy||!currentPassword||newPassword.length<14||newPassword!==confirmPassword}>Alterar senha e encerrar sessões</button>
