@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {clientSessionRevocationCode} from '../src/domain.ts';
 import {serverClockOffset,waitTimeLabel} from '../../../apps/web/src/restaurante/waitTime.ts';
-import {waiterStatusMessage} from '../../../apps/web/src/cliente/waiterFeedback.ts';
+import {waiterStatusMessage,serviceStatusMessage} from '../../../apps/web/src/cliente/waiterFeedback.ts';
 
 test('suspensão e bloqueio reversível exigem nova sessão, sem confundir com encerramento',()=>{
  for(const reason of ['TABLE_BLOCKED','TABLE_DISABLED','RESTAURANT_SUSPENDED']){
@@ -47,5 +47,26 @@ test('recuperação NFC não conserva abertura eternamente em andamento',()=>{
  assert.match(client,/opening\.current=false;/);
  assert.match(client,/sessionGeneration\.current\+\+/);
  assert.match(client,/setUnavailable\(false\);setClosed\(false\)/);
- assert.match(client,/tableWaiterPending/);
+ assert.match(client,/tablePending/);
+});
+
+test('garçom e conta têm bloqueio visual independente em toda tag após conhecer estado da mesa',()=>{
+ const client=readFileSync(new URL('../../../apps/web/src/cliente/Cliente.tsx',import.meta.url),'utf8');
+ const source=readFileSync(new URL('../src/index.ts',import.meta.url),'utf8');
+ assert.match(client,/disabled=\{!ready\|\|!online\|\|!!busy\|\|!statusKnown\|\|tablePending\.WAITER\|\|hasPending\('WAITER'\)\}/);
+ assert.match(client,/disabled=\{!ready\|\|!online\|\|!!busy\|\|!statusKnown\|\|tablePending\.BILL\|\|hasPending\('BILL'\)\}/);
+ assert.match(client,/if\(!ready\|\|!online\|\|busy\|\|!statusKnown\|\|tablePending\[type\]\)return/);
+ assert.match(client,/setInterval\(refresh,10_000\)/);
+ assert.match(source,/WHERE restaurant_id=\? AND table_session_id=\? AND status='PENDING' AND type IN \('WAITER','BILL'\)/);
+ assert.match(source,/tableWaiterPending:tablePending\.WAITER/);
+ assert.match(source,/tablePending,tableWaiterPending/);
+});
+
+test('avisos distinguem solicitações pessoais e coletivas para as duas funções',()=>{
+ assert.equal(serviceStatusMessage('WAITER',true,true),'Garçom solicitado! Nossa equipe já foi avisada e logo irá até a mesa.');
+ assert.equal(serviceStatusMessage('WAITER',true,false),'Esta mesa já chamou o garçom. Nossa equipe foi avisada e logo irá até vocês.');
+ assert.equal(serviceStatusMessage('BILL',true,true),'Conta solicitada! Nossa equipe já foi avisada e logo levará a conta.');
+ assert.equal(serviceStatusMessage('BILL',true,false),'Esta mesa já pediu a conta. Nossa equipe foi avisada e logo a levará.');
+ assert.equal(serviceStatusMessage('BILL',false,true,'mensagem antiga'),'');
+ assert.equal(serviceStatusMessage('BILL',true,true,'Conta compartilhada.'),'Conta compartilhada.');
 });
