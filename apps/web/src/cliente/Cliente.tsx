@@ -165,7 +165,7 @@ export function Cliente({publicTagId}:{publicTagId:string}){
    {unavailable?<div className="card centered"><WifiOff size={36}/><h2>Mesa indisponível</h2><p>Assim que o restaurante reativar a tag, esta página será atualizada automaticamente.</p></div>:
    closed?<div className="card centered"><CheckCircle2 size={36}/><h2>Atendimento encerrado</h2><p>Para uma nova visita, aproxime o celular da tag NFC.</p></div>:
    <>
-   {ready&&(['WAITER','BILL'] as const).filter(type=>tablePending[type]).map(type=>
+   {ready&&statusKnown&&(['WAITER','BILL'] as const).filter(type=>tablePending[type]).map(type=>
     <div className="notice success" role="status" key={type}>
      {serviceStatusMessage(type,tablePending[type],hasPending(type),feedback[type])}
     </div>)}
