@@ -2,6 +2,7 @@ import {useEffect,useRef,useState,type CSSProperties} from 'react';
 import {ShieldCheck,LogOut,House,Store,UserRound,PlusCircle,Building2,Nfc,LockKeyhole,Copy,ShieldAlert,RotateCcw,CheckCircle2,BellRing,Receipt,UtensilsCrossed,Eye} from 'lucide-react';
 import {api,post,patch,humanError} from '../shared/api';
 import {AdminOverview,type AdminOverviewData} from './AdminOverview';
+import {AdminRestaurantCatalog,type CatalogResult,type CatalogRestaurant} from './AdminRestaurantCatalog';
 
 type Restaurant={id:string;name:string;slug:string;status:'ACTIVE'|'SUSPENDED';timezone:string;menu_url:string|null;logo_url:string|null;cover_url:string|null;primary_color:string;accent_color:string;welcome_message:string};
 type Table={id:string;label:string;status:'ACTIVE'|'BLOCKED';access_epoch:number;disabled_at:string|null};
@@ -26,6 +27,12 @@ export function Admin(){
  const [overview,setOverview]=useState<AdminOverviewData|null>(null);
  const [overviewLoading,setOverviewLoading]=useState(false),[overviewError,setOverviewError]=useState('');
  const overviewRequest=useRef(0);
+ // A3: filtros e paginação independentes da lista legada da navegação lateral.
+ const [catalogQuery,setCatalogQuery]=useState(''),[catalogStatus,setCatalogStatus]=useState<'ALL'|'ACTIVE'|'SUSPENDED'>('ALL');
+ const [catalogPage,setCatalogPage]=useState(0),[catalogReload,setCatalogReload]=useState(0);
+ const [catalogData,setCatalogData]=useState<CatalogResult|null>(null);
+ const [catalogLoading,setCatalogLoading]=useState(false),[catalogError,setCatalogError]=useState('');
+ const catalogRequest=useRef(0);
  const readyToActivate=hasOperationalAccount&&tables.some(t=>t.status==='ACTIVE')&&tags.some(t=>t.status==='ACTIVE'&&!t.retired_at&&tables.some(m=>m.id===t.table_id&&m.status==='ACTIVE'));
  const previewTheme={'--restaurant-primary':editPrimary,'--restaurant-accent':editAccent} as CSSProperties;
  const current=restaurants.find(r=>r.id===selected);
@@ -46,6 +53,21 @@ export function Admin(){
   catch(e){overviewRequest.current++;setOverview(null);setOverviewLoading(false);setOverviewError('');auditRequest.current++;setAuditRows([]);setAuditLoaded(false);setAuditMore(false);if((e as {code?:string}).code==='MFA_REQUIRED')setLogged('mfa');else setLogged('password');}
  }
  useEffect(()=>{void refresh();},[]);
+ useEffect(()=>{
+  if(logged!=='ready'||selected)return;
+  const id=++catalogRequest.current;
+  setCatalogLoading(true);setCatalogError('');
+  const timer=setTimeout(async()=>{
+   const params=new URLSearchParams({query:catalogQuery,status:catalogStatus,page:String(catalogPage)});
+   try{
+    const result=await api<CatalogResult>('/admin/restaurants/catalog?'+params.toString());
+    if(id===catalogRequest.current)setCatalogData(result);
+   }catch{
+    if(id===catalogRequest.current){setCatalogData(null);setCatalogError('Não foi possível carregar a lista de restaurantes.');}
+   }finally{if(id===catalogRequest.current)setCatalogLoading(false);}
+  },catalogQuery?250:0);
+  return ()=>{clearTimeout(timer);catalogRequest.current++;};
+ },[logged,selected,catalogQuery,catalogStatus,catalogPage,catalogReload]);
  useEffect(()=>{if(selected){void fetchTables(selected);const rest=restaurants.find(r=>r.id===selected);setEditName(rest?.name||'');setEditTimezone(rest?.timezone||'America/Sao_Paulo');setEditMenu(rest?.menu_url||'');setEditLogo(rest?.logo_url||'');setEditCover(rest?.cover_url||'');setEditPrimary(rest?.primary_color||'#8B0F14');setEditAccent(rest?.accent_color||'#F4EDE4');setEditWelcome(rest?.welcome_message||'Como podemos ajudar?');}},[selected]);
  async function fetchTables(id:string){try{const r=await api<{tables:Table[];tags:Tag[];hasOperationalAccount:boolean}>(`/admin/restaurants/${id}/tables`);setTables(r.tables);setTags(r.tags);setHasOperationalAccount(r.hasOperationalAccount);}catch(e){setError(humanError(e));}}
  async function enterPassword(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');try{await post('/admin/auth/login',{email,password});setPassword('');setLogged('mfa');}catch(e){setError(humanError(e));}finally{setBusy(false);}}
@@ -150,6 +172,17 @@ export function Admin(){
    </header>
    <div className="admin-content">
    <AdminOverview data={overview} loading={overviewLoading} error={overviewError} onRefresh={()=>void loadOverview()}/>
+   {!selected&&<AdminRestaurantCatalog data={catalogData} loading={catalogLoading} error={catalogError}
+    query={catalogQuery} status={catalogStatus}
+    onQuery={value=>{setCatalogQuery(value);setCatalogPage(0);}}
+    onStatus={value=>{setCatalogStatus(value);setCatalogPage(0);}}
+    onPage={setCatalogPage} onRefresh={()=>setCatalogReload(value=>value+1)}
+    onSelect={(restaurant:CatalogRestaurant)=>{
+     // Um restaurante fora do limite da sidebar de 200 também precisa poder ser gerenciado.
+     setRestaurants(previous=>previous.some(r=>r.id===restaurant.id)?previous:[...previous,restaurant]);
+     setSelected(restaurant.id);setError('');setMessage('');setCredential('');
+    }}/>}
+
   {error&&<div className="notice error" role="alert">{error}</div>}{message&&<div className="notice success"><CheckCircle2 size={17}/>{message}</div>}
   <details className="panel" style={{marginBottom:20}} onToggle={e=>{if(e.currentTarget.open)void loadAudit(0);}}>
    <summary>Auditoria administrativa — ações e acessos</summary>
@@ -179,7 +212,7 @@ export function Admin(){
     <button className="btn secondary small" disabled={busy}>Substituir códigos de recuperação</button></form>
     {recoveryCodes.length>0&&<div className="credential"><strong>Códigos exibidos apenas agora</strong><pre style={{whiteSpace:'pre-wrap',userSelect:'all'}}>{recoveryCodes.join('\n')}</pre><button className="text-button" onClick={()=>void navigator.clipboard.writeText(recoveryCodes.join('\n'))}><Copy size={16}/> Copiar</button><button className="text-button" onClick={()=>setRecoveryCodes([])}>Ocultar códigos</button></div>}
   </details>
-  {!selected?<div className="admin-grid"><section className="panel"><div className="eyebrow">INÍCIO</div><h2>Restaurantes cadastrados</h2><p>Escolha um estabelecimento no menu lateral para configurar mesas, tags NFC e acesso.</p><div className="stats"><div className="stat"><span>CADASTRADOS</span><strong>{restaurants.length}</strong></div><div className="stat"><span>ATIVOS</span><strong>{restaurants.filter(x=>x.status==='ACTIVE').length}</strong></div></div></section><section className="panel"><div className="eyebrow">NOVO ESTABELECIMENTO</div><h2>Cadastrar restaurante</h2><form onSubmit={createRestaurant}><label>Nome do restaurante<input value={name} onChange={e=>setName(e.target.value)} required placeholder="Ex.: Restaurante do Centro"/></label><label>Identificador de acesso<input value={slug} onChange={e=>setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g,''))} required placeholder="restaurante-centro"/></label><label>Fuso horário do estabelecimento<select value={creationTz} onChange={e=>setCreationTz(e.target.value)}><option value="America/Sao_Paulo">Brasília / São Paulo</option><option value="America/Campo_Grande">Mato Grosso do Sul</option><option value="America/Cuiaba">Mato Grosso</option><option value="America/Manaus">Amazonas</option><option value="America/Rio_Branco">Acre</option><option value="America/Belem">Pará</option><option value="America/Recife">Recife</option></select></label><p className="hint">O restaurante será criado suspenso para configuração antes da ativação.</p><button disabled={busy} className="btn"><PlusCircle size={17}/> Criar em preparação</button></form></section></div>:
+  {!selected?<div className="admin-grid"><section className="panel"><div className="eyebrow">INÍCIO</div><h2>Restaurantes cadastrados</h2><p>Use a lista acima para pesquisar, filtrar e gerenciar restaurantes. Você também pode selecionar um estabelecimento no menu lateral.</p></section><section className="panel" id="admin-create-restaurant"><div className="eyebrow">NOVO ESTABELECIMENTO</div><h2>Cadastrar restaurante</h2><form onSubmit={createRestaurant}><label>Nome do restaurante<input value={name} onChange={e=>setName(e.target.value)} required placeholder="Ex.: Restaurante do Centro"/></label><label>Identificador de acesso<input value={slug} onChange={e=>setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g,''))} required placeholder="restaurante-centro"/></label><label>Fuso horário do estabelecimento<select value={creationTz} onChange={e=>setCreationTz(e.target.value)}><option value="America/Sao_Paulo">Brasília / São Paulo</option><option value="America/Campo_Grande">Mato Grosso do Sul</option><option value="America/Cuiaba">Mato Grosso</option><option value="America/Manaus">Amazonas</option><option value="America/Rio_Branco">Acre</option><option value="America/Belem">Pará</option><option value="America/Recife">Recife</option></select></label><p className="hint">O restaurante será criado suspenso para configuração antes da ativação.</p><button disabled={busy} className="btn"><PlusCircle size={17}/> Criar em preparação</button></form></section></div>:
    <><div className="selected-restaurant"><div><p className="eyebrow">ESTABELECIMENTO SELECIONADO</p><h2>{current?.name}</h2><p>{current?.slug} · <span className={`status-chip ${current?.status==='ACTIVE'?'attended':'closed'}`}>{current?.status==='ACTIVE'?'Ativo':!readyToActivate?'Em preparação':'Suspenso'}</span></p></div><button className="btn secondary small" disabled={busy||(current?.status!=='ACTIVE'&&!readyToActivate)} title={readyToActivate?'':'Configure conta operacional, mesa ativa e tag NFC ativa antes de ativar'} onClick={()=>void setStatus(current?.status==='ACTIVE'?'SUSPENDED':'ACTIVE')}>{current?.status==='ACTIVE'?'Suspender restaurante':'Ativar restaurante'}</button></div>
     <div className="admin-grid branding-grid"><section className="panel"><p className="eyebrow">IDENTIDADE DO ESTABELECIMENTO</p><h2>Marca, cardápio e boas-vindas</h2>
      <p>Personalização do cliente. Apenas administradores TOORU podem alterar estes dados.</p>
