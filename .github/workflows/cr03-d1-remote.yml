@@ -1,0 +1,119 @@
+# Execucao autorizada: EXCLUSIVAMENTE dois bancos D1 descartaveis.
+# Este workflow NAO aplica alteracoes a orquestra-homolog-db ou producao.
+name: CR03 - recuperacao real em D1 descartavel
+# Execucao unica ja comprovada na acao 44677488392.
+# Nao repetir testes remotos em novos commits ou merges documentais.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: orquestra-cr03-d1-remoto
+  cancel-in-progress: false
+jobs:
+  verify:
+    name: Criar, exportar, restaurar, conferir e remover D1 temporarios
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_TEST_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      WRANGLER_SEND_METRICS: "false"
+      CI: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Preparar Wrangler (sem deploy)
+        run: npm install --no-audit
+      - name: CR-03 com bases remotas isoladas e remocao automatica
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          src="orquestra-cr03-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-src"
+          dst="orquestra-cr03-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-dst"
+          [[ "$src" =~ ^orquestra-cr03-[0-9]+-[0-9]+-src$ ]]
+          [[ "$dst" =~ ^orquestra-cr03-[0-9]+-[0-9]+-dst$ ]]
+          created_src=0
+          created_dst=0
+          cleanup() {
+            outcome=$?
+            trap - EXIT
+            set +e
+            cleanup_error=0
+            if [[ "$created_dst" == "1" ]]; then
+              npx wrangler d1 delete "$dst" --skip-confirmation >/dev/null || cleanup_error=1
+            fi
+            if [[ "$created_src" == "1" ]]; then
+              npx wrangler d1 delete "$src" --skip-confirmation >/dev/null || cleanup_error=1
+            fi
+            rm -f "$RUNNER_TEMP/cr03-seed.sql" "$RUNNER_TEMP/cr03-export.sql" "$RUNNER_TEMP/cr03-reconcile.sql" "$RUNNER_TEMP/cr03-before-source.json" "$RUNNER_TEMP/cr03-before-target.json" "$RUNNER_TEMP/cr03-after-target.json" "$RUNNER_TEMP/cr03-after-source.json"
+            if [[ "$cleanup_error" != "0" ]]; then
+              echo "::error::Falha ao excluir uma base descartavel CR03; conferir os nomes no log desta execucao"
+              outcome=1
+            else
+              echo "CR03 LIMPEZA: concluiu exclusao dos bancos criados"
+            fi
+            if [[ "$outcome" == "0" ]]; then echo "CR03 RESULTADO: PASSOU - D1 remoto"; else echo "CR03 RESULTADO: NAO CONCLUIDO"; fi
+            exit "$outcome"
+          }
+          trap cleanup EXIT
+          echo "CR03 PRE-FLIGHT: listar bancos, garantir nomes ineditos"
+          npx wrangler d1 list --json > "$RUNNER_TEMP/cr03-preflight.json"
+          jq -e --arg s "$src" --arg d "$dst" 'map(select(.name==$s or .name==$d)) | length == 0' "$RUNNER_TEMP/cr03-preflight.json" >/dev/null
+          echo "CR03: criar origem descartavel $src"
+          npx wrangler d1 create "$src" >/dev/null
+          created_src=1
+          echo "CR03: criar destino descartavel $dst"
+          npx wrangler d1 create "$dst" >/dev/null
+          created_dst=1
+          echo "CR03: aplicar esquema real SOMENTE na origem temporaria"
+          for f in 0001_initial.sql 0002_security.sql 0003_mfa_recovery.sql 0004_branding.sql; do
+            npx wrangler d1 execute "$src" --remote --yes --file="database/migrations/$f" >/dev/null
+          done
+          cat > "$RUNNER_TEMP/cr03-seed.sql" <<'SQL'
+          INSERT INTO restaurants(id,slug,name,status,created_at) VALUES('rst_a','rest-a','Rest A ficticio','ACTIVE','2026-10-10T12:00:00Z'),('rst_b','rest-b','Rest B ficticio','ACTIVE','2026-10-10T12:00:00Z');
+          INSERT INTO tables(id,restaurant_id,label,created_at) VALUES('tbl_a','rst_a','A01','2026-10-10T12:00:00Z'),('tbl_b','rst_b','B01','2026-10-10T12:00:00Z');
+          INSERT INTO nfc_tags(id,restaurant_id,table_id,public_tag_id,created_at) VALUES('nfc_a','rst_a','tbl_a','tag-aaaaaaaaaaaaaaaaaaaaaaaa','2026-10-10T12:00:00Z'),('nfc_b','rst_b','tbl_b','tag-bbbbbbbbbbbbbbbbbbbbbbbb','2026-10-10T12:00:00Z');
+          INSERT INTO table_sessions(id,restaurant_id,table_id,opened_at) VALUES('occ_a','rst_a','tbl_a','2026-10-10T12:00:00Z'),('occ_b','rst_b','tbl_b','2026-10-10T12:00:00Z');
+          INSERT INTO client_sessions(id,restaurant_id,table_session_id,token_digest,access_epoch,created_at,revoked_at) VALUES('cli_a','rst_a','occ_a','digest-cli-a',1,'2026-10-10T12:00:00Z',NULL),('cli_b','rst_b','occ_b','digest-cli-b',1,'2026-10-10T12:00:00Z','2026-10-11T12:00:00Z');
+          INSERT INTO restaurant_accounts(id,restaurant_id,password_hash) VALUES('acc_a','rst_a','hash-ficticio'),('acc_b','rst_b','hash-ficticio');
+          INSERT INTO auth_sessions(id,restaurant_id,account_id,token_digest,created_at,expires_at,last_seen_at,revoked_at) VALUES('auth_a','rst_a','acc_a','digest-auth-a','2026-10-10T12:00:00Z','2026-11-21T12:00:00Z','2026-10-10T12:00:00Z',NULL),('auth_b','rst_b','acc_b','digest-auth-b','2026-10-10T12:00:00Z','2026-11-21T12:00:00Z','2026-10-10T12:00:00Z','2026-10-11T12:00:00Z');
+          INSERT INTO service_requests(id,restaurant_id,table_session_id,type,status,retention_month,created_at) VALUES('req_old_closed','rst_a','occ_a','BILL','CLOSED','2026-10','2026-10-10T12:00:00Z'),('req_old_pending','rst_a','occ_a','WAITER','PENDING','2026-10','2026-10-10T12:00:00Z'),('req_now_attended','rst_b','occ_b','BILL','ATTENDED','2026-11','2026-11-10T12:00:00Z');
+          INSERT INTO request_participants(restaurant_id,request_id,client_session_id,joined_at) VALUES('rst_a','req_old_closed','cli_a','2026-10-10T12:00:00Z'),('rst_a','req_old_pending','cli_a','2026-10-10T12:00:00Z'),('rst_b','req_now_attended','cli_b','2026-11-10T12:00:00Z');
+          INSERT INTO request_events(id,restaurant_id,request_id,action,occurred_at,actor_type) VALUES('ev_closed','rst_a','req_old_closed','CREATED','2026-10-10T12:00:00Z','CLIENT'),('ev_pending','rst_a','req_old_pending','CREATED','2026-10-10T12:00:00Z','CLIENT'),('ev_attended','rst_b','req_now_attended','CREATED','2026-11-10T12:00:00Z','CLIENT');
+          INSERT INTO audit_logs(id,actor_type,action,occurred_at) VALUES('aud_old','ADMIN','TEST','2026-10-10T12:00:00Z'),('aud_new','ADMIN','TEST','2026-11-10T12:00:00Z');
+          SQL
+          npx wrangler d1 execute "$src" --remote --yes --file="$RUNNER_TEMP/cr03-seed.sql" >/dev/null
+          query="SELECT (SELECT COUNT(*) FROM restaurants) AS restaurantes,(SELECT COUNT(*) FROM tables) AS mesas,(SELECT COUNT(*) FROM nfc_tags) AS tags,(SELECT COUNT(*) FROM table_sessions) AS ocupacoes,(SELECT COUNT(*) FROM client_sessions) AS sessoes_cliente,(SELECT COUNT(*) FROM client_sessions WHERE revoked_at IS NULL) AS cliente_ativo,(SELECT COUNT(*) FROM auth_sessions) AS sessoes_operador,(SELECT COUNT(*) FROM auth_sessions WHERE revoked_at IS NULL) AS operador_ativo,(SELECT COUNT(*) FROM service_requests) AS chamados,(SELECT COUNT(*) FROM service_requests WHERE status='PENDING') AS pendentes,(SELECT COUNT(*) FROM service_requests WHERE retention_month='2026-10' AND status!='PENDING') AS antigos_fechados,(SELECT COUNT(*) FROM request_participants) AS participantes,(SELECT COUNT(*) FROM request_events) AS eventos,(SELECT COUNT(*) FROM audit_logs) AS auditorias,(SELECT COALESCE(SUM(access_epoch),0) FROM tables) AS epocas"
+          npx wrangler d1 execute "$src" --remote --json --command "$query" > "$RUNNER_TEMP/cr03-before-source.json"
+          jq -e '.[0].results[0] | .restaurantes==2 and .mesas==2 and .tags==2 and .ocupacoes==2 and .sessoes_cliente==2 and .cliente_ativo==1 and .sessoes_operador==2 and .operador_ativo==1 and .chamados==3 and .pendentes==1 and .antigos_fechados==1 and .participantes==3 and .eventos==3 and .auditorias==2 and .epocas==2' "$RUNNER_TEMP/cr03-before-source.json" >/dev/null
+          npx wrangler d1 execute "$src" --remote --json --command 'PRAGMA foreign_key_check' | jq -e '.[0].success == true and (.[0].results|length)==0' >/dev/null
+          echo "CR03: esquema completo e dados ficticios validados na origem"
+          start=$(date +%s)
+          npx wrangler d1 export "$src" --remote --output="$RUNNER_TEMP/cr03-export.sql" --skip-confirmation >/dev/null
+          test -s "$RUNNER_TEMP/cr03-export.sql"
+          echo "CR03: exportacao real concluida; iniciando importacao exclusivamente no destino"
+          npx wrangler d1 execute "$dst" --remote --yes --file="$RUNNER_TEMP/cr03-export.sql" >/dev/null
+          elapsed=$(( $(date +%s) - start ))
+          npx wrangler d1 execute "$dst" --remote --json --command "$query" > "$RUNNER_TEMP/cr03-before-target.json"
+          diff -u <(jq -S '.[0].results[0]' "$RUNNER_TEMP/cr03-before-source.json") <(jq -S '.[0].results[0]' "$RUNNER_TEMP/cr03-before-target.json")
+          npx wrangler d1 execute "$dst" --remote --json --command 'PRAGMA foreign_key_check' | jq -e '.[0].success == true and (.[0].results|length)==0' >/dev/null
+          echo "CR03: restauracao real validada; tempo de exportacao+importacao: $elapsed s (NAO e RTO de producao)"
+          cat > "$RUNNER_TEMP/cr03-reconcile.sql" <<'SQL'
+          DELETE FROM service_requests WHERE retention_month<'2026-11' AND status!='PENDING';
+          DELETE FROM audit_logs WHERE occurred_at<'2026-10-21T12:00:00Z';
+          UPDATE client_sessions SET revoked_at='2026-11-20T12:00:00Z' WHERE revoked_at IS NULL;
+          UPDATE auth_sessions SET revoked_at='2026-11-20T12:00:00Z' WHERE revoked_at IS NULL;
+          UPDATE tables SET access_epoch=access_epoch+1;
+          SQL
+          npx wrangler d1 execute "$dst" --remote --yes --file="$RUNNER_TEMP/cr03-reconcile.sql" >/dev/null
+          npx wrangler d1 execute "$dst" --remote --json --command "$query" > "$RUNNER_TEMP/cr03-after-target.json"
+          jq -e '.[0].results[0] | .restaurantes==2 and .mesas==2 and .tags==2 and .chamados==2 and .pendentes==1 and .antigos_fechados==0 and .participantes==2 and .eventos==2 and .auditorias==1 and .cliente_ativo==0 and .operador_ativo==0 and .epocas==4' "$RUNNER_TEMP/cr03-after-target.json" >/dev/null
+          npx wrangler d1 execute "$dst" --remote --json --command 'PRAGMA foreign_key_check' | jq -e '.[0].success == true and (.[0].results|length)==0' >/dev/null
+          npx wrangler d1 execute "$src" --remote --json --command "$query" > "$RUNNER_TEMP/cr03-after-source.json"
+          diff -u <(jq -S '.[0].results[0]' "$RUNNER_TEMP/cr03-before-source.json") <(jq -S '.[0].results[0]' "$RUNNER_TEMP/cr03-after-source.json")
+          echo "CR03: chamados pendentes preservados, expirados excluidos, eventos/participantes integros, sessoes revogadas; origem permaneceu intacta"

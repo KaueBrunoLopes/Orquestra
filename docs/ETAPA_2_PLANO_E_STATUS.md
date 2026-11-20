@@ -73,3 +73,16 @@ Estados permitidos: **PASSOU**, **FALHOU**, **BLOQUEADO**, **NÃO EXECUTADO**.
 ## Ordem proposta
 **Agora:** 2.1 (API, navegador e pipeline) → 2.2 → 2.3 → 2.4 → 2.5 → 2.6.  
 **Prioridades observadas no diagnóstico inicial:** testar isolamento; provar backup/restore; introduzir E2E; reforçar cabeçalhos da interface; avaliar menor privilégio do token de deploy.
+
+
+---
+
+## Fechamento do ciclo essencial de três testes — 20/11/2026
+
+**Evidência atualizada:** [Parecer final da Etapa 2](ETAPA_2_PARECER_FINAL_2026-11-20.md).
+
+- **CR-01:** PASSOU no SQLite local com SQL efetivo do Worker; E2E Cloudflare não executado.
+- **CR-02:** PASSOU no SQLite local multiconexão; concorrência real Cloudflare D1 não executada.
+- **CR-03:** PASSOU em D1 remoto com **duas bases descartáveis de dados fictícios**: origem/exportação, destino/restauração, conferência de FKs, chamados, sessões e retenção, seguida de exclusão das bases. Execução https://github.com/KaueBrunoLopes/Orquestra/actions/runs/44677488392.
+
+**Decisão:** encerrado o conjunto enxuto de validações CR-01 a CR-03 aprovado pelo proprietário. **Ainda não aprovado para piloto/produção:** política de backup contínuo, RTO/RPO real, E2E adversarial no Cloudflare, domínio NFC definitivo, acessibilidade/carga, LGPD e suporte. Este fechamento não autoriza merge nem deploy. A documentação vive primeiro na branch de testes até revisão de PR.
