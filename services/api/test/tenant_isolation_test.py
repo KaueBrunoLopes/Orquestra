@@ -28,7 +28,7 @@ COMPLETE_WRITE = extract(r"const operations:Prepared\[\]=\[db\.prepare\(`([^`]+)
 HISTORY = extract(r"const rows=await all\(db,`([^`]+)`,auth\.restaurant_id,month\)", "history and CSV")
 RELEASE_LOOKUP = extract(r"const at=now\(\);const row=await one\(db,'([^']+)',matched\[1\],auth\.restaurant_id\)", "release table lookup")
 SESSIONS = extract(r"sessions:await all\(db,'([^']+)',auth\.restaurant_id,now\(\)\)", "restaurant sessions")
-REVOKE_SESSION = extract(r"await exec\(db,'([^']+)',now\(\),matched\[1\],auth\.restaurant_id\)", "revoke restaurant session")
+REVOKE_SESSION = extract(r"db\.prepare\('([^']+)'\)\.bind\(at,target,auth\.restaurant_id,at\)", "revoke restaurant session")
 SETTINGS = extract(r"const settings=await one\(db,'([^']+)',auth\.restaurant_id\)", "settings")
 
 db = sqlite3.connect(":memory:")
@@ -119,7 +119,7 @@ assert values(SETTINGS,("rst_a",),"sound_id") == ["classic"]
 assert values(SETTINGS,("rst_b",),"sound_id") == ["soft"]
 assert values(SESSIONS,("rst_a",AT),"id") == ["rs_a"]
 assert values(SESSIONS,("rst_b",AT),"id") == ["rs_b"]
-affected = db.execute(REVOKE_SESSION, (AT,"rs_b","rst_a")).rowcount
+affected = db.execute(REVOKE_SESSION, (AT,"rs_b","rst_a",AT)).rowcount
 assert affected == 0
 assert values("SELECT revoked_at FROM auth_sessions WHERE id=?",("rs_b",),"revoked_at") == [None]
 

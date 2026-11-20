@@ -1,10 +1,11 @@
-import {useEffect,useState,type CSSProperties} from 'react';
+import {useEffect,useRef,useState,type CSSProperties} from 'react';
 import {ShieldCheck,LogOut,PlusCircle,Building2,Nfc,LockKeyhole,Copy,ShieldAlert,RotateCcw,CheckCircle2,BellRing,Receipt,UtensilsCrossed,Eye} from 'lucide-react';
 import {api,post,patch,humanError} from '../shared/api';
 
 type Restaurant={id:string;name:string;slug:string;status:'ACTIVE'|'SUSPENDED';timezone:string;menu_url:string|null;logo_url:string|null;cover_url:string|null;primary_color:string;accent_color:string;welcome_message:string};
 type Table={id:string;label:string;status:'ACTIVE'|'BLOCKED';access_epoch:number;disabled_at:string|null};
 type Tag={id:string;table_id:string;public_tag_id:string;status:'ACTIVE'|'BLOCKED';retired_at:string|null;disabled_at:string|null;access_epoch:number;url:string|null};
+type AuditRow={id:string;restaurant_id:string|null;restaurant_name:string|null;actor_type:string;actor_ref:string|null;action:string;target_type:string|null;target_id:string|null;occurred_at:string};
 export function Admin(){
  const [logged,setLogged]=useState<'checking'|'password'|'mfa'|'ready'>('checking');
  const [email,setEmail]=useState(''),[password,setPassword]=useState(''),[code,setCode]=useState('');
@@ -18,24 +19,45 @@ export function Admin(){
  const [editMenu,setEditMenu]=useState(''),[editLogo,setEditLogo]=useState(''),[editCover,setEditCover]=useState('');
  const [editPrimary,setEditPrimary]=useState('#8B0F14'),[editAccent,setEditAccent]=useState('#F4EDE4'),[editWelcome,setEditWelcome]=useState('Como podemos ajudar?');
  const [hasOperationalAccount,setHasOperationalAccount]=useState(false);
+ const [auditRows,setAuditRows]=useState<AuditRow[]>([]),[auditPage,setAuditPage]=useState(0),[auditMore,setAuditMore]=useState(false),[auditLoading,setAuditLoading]=useState(false),[auditLoaded,setAuditLoaded]=useState(false);
+ const [auditRestaurant,setAuditRestaurant]=useState(''),[auditAction,setAuditAction]=useState(''),[auditActor,setAuditActor]=useState(''),[auditFrom,setAuditFrom]=useState(''),[auditTo,setAuditTo]=useState('');
+ const auditRequest=useRef(0);
  const readyToActivate=hasOperationalAccount&&tables.some(t=>t.status==='ACTIVE')&&tags.some(t=>t.status==='ACTIVE'&&!t.retired_at&&tables.some(m=>m.id===t.table_id&&m.status==='ACTIVE'));
  const previewTheme={'--restaurant-primary':editPrimary,'--restaurant-accent':editAccent} as CSSProperties;
  const current=restaurants.find(r=>r.id===selected);
  async function refresh(){
   try{const r=await api<{restaurants:Restaurant[]}>('/admin/restaurants');setRestaurants(r.restaurants);setLogged('ready');setError('');}
-  catch(e){if((e as {code?:string}).code==='MFA_REQUIRED')setLogged('mfa');else setLogged('password');}
+  catch(e){auditRequest.current++;setAuditRows([]);setAuditLoaded(false);setAuditMore(false);if((e as {code?:string}).code==='MFA_REQUIRED')setLogged('mfa');else setLogged('password');}
  }
  useEffect(()=>{void refresh();},[]);
  useEffect(()=>{if(selected){void fetchTables(selected);const rest=restaurants.find(r=>r.id===selected);setEditName(rest?.name||'');setEditTimezone(rest?.timezone||'America/Sao_Paulo');setEditMenu(rest?.menu_url||'');setEditLogo(rest?.logo_url||'');setEditCover(rest?.cover_url||'');setEditPrimary(rest?.primary_color||'#8B0F14');setEditAccent(rest?.accent_color||'#F4EDE4');setEditWelcome(rest?.welcome_message||'Como podemos ajudar?');}},[selected]);
  async function fetchTables(id:string){try{const r=await api<{tables:Table[];tags:Tag[];hasOperationalAccount:boolean}>(`/admin/restaurants/${id}/tables`);setTables(r.tables);setTags(r.tags);setHasOperationalAccount(r.hasOperationalAccount);}catch(e){setError(humanError(e));}}
  async function enterPassword(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');try{await post('/admin/auth/login',{email,password});setPassword('');setLogged('mfa');}catch(e){setError(humanError(e));}finally{setBusy(false);}}
  async function enterMfa(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');try{await post('/admin/auth/mfa/verify',{code});setCode('');await refresh();}catch(e){setError(humanError(e));}finally{setBusy(false);}}
- async function logout(){try{await post('/admin/auth/logout',{});}finally{setLogged('password');setRestaurants([]);setRecoveryCodes([]);}}
+ async function logout(){try{await post('/admin/auth/logout',{});}finally{auditRequest.current++;setAuditRows([]);setAuditLoaded(false);setAuditMore(false);setLogged('password');setRestaurants([]);setRecoveryCodes([]);}}
  async function rotateRecoveryCodes(e:React.FormEvent){
   e.preventDefault();if(!confirm('Invalidar TODOS os códigos de recuperação anteriores e gerar novos?'))return;
   setBusy(true);setError('');setRecoveryCodes([]);
   try{const r=await post<{codes:string[]}>('/admin/auth/recovery-codes',{totpCode:recoveryTotp});setRecoveryTotp('');setRecoveryCodes(r.codes);setMessage('Novos códigos de recuperação emitidos. Salve em um local seguro.');}
   catch(e){setError(humanError(e));}finally{setBusy(false);}
+ }
+ async function loadAudit(page=0){
+  const requestId=++auditRequest.current;
+  setAuditLoading(true);setError('');
+  const params=new URLSearchParams({page:String(page)});
+  if(auditRestaurant)params.set('restaurantId',auditRestaurant);
+  if(auditAction)params.set('action',auditAction.trim().toUpperCase());
+  if(auditActor)params.set('actorType',auditActor);
+  if(auditFrom)params.set('from',auditFrom);
+  if(auditTo)params.set('to',auditTo);
+  try{
+   const result=await api<{logs:AuditRow[];page:number;hasMore:boolean}>('/admin/audit-logs?'+params);
+   if(requestId!==auditRequest.current)return;
+   setAuditRows(result.logs);setAuditPage(result.page);setAuditMore(result.hasMore);setAuditLoaded(true);
+  }catch(e){
+   if(requestId!==auditRequest.current)return;
+   setAuditRows([]);setAuditMore(false);setAuditLoaded(false);setError(humanError(e));
+  }finally{if(requestId===auditRequest.current)setAuditLoading(false);}
  }
  async function createRestaurant(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');try{const r=await post<{id:string}>('/admin/restaurants',{name,slug,timezone:creationTz});setName('');setSlug('');await refresh();setSelected(r.id);setMessage('Restaurante criado em preparação. Personalize a marca, configure o acesso e cadastre mesas e NFC antes de ativar.');}catch(e){setError(humanError(e));}finally{setBusy(false);}}
  async function newTable(e:React.FormEvent){e.preventDefault();setBusy(true);try{await post(`/admin/restaurants/${selected}/tables`,{label});setLabel('');await fetchTables(selected);setMessage('Mesa cadastrada.');}catch(e){setError(humanError(e));}finally{setBusy(false);}}
@@ -87,6 +109,28 @@ export function Admin(){
  return <div className="portal"><aside className="sidebar"><div className="brand"><img src="/tooru-mark.svg" alt=""/> TOORU</div><div className="sidebar-caption">ADMINISTRAÇÃO</div><div className="sidebar-content"><div className="eyebrow">ESTABELECIMENTOS</div>{restaurants.map(r=><button key={r.id} className={`restaurant-nav ${selected===r.id?'active':''}`} onClick={()=>{setSelected(r.id);setError('');setMessage('');setCredential('');}}><Building2 size={17}/>{r.name}</button>)}</div><button className="logout" onClick={()=>void logout()}><LogOut size={18}/> Sair</button></aside>
   <main className="portal-main"><div className="portal-top"><div><div className="eyebrow">PORTAL TOORU</div><h1>Gestão de restaurantes</h1></div><span className="secure"><ShieldCheck size={18}/> Administração protegida por MFA</span></div>
   {error&&<div className="notice error" role="alert">{error}</div>}{message&&<div className="notice success"><CheckCircle2 size={17}/>{message}</div>}
+  <details className="panel" style={{marginBottom:20}} onToggle={e=>{if(e.currentTarget.open)void loadAudit(0);}}>
+   <summary>Auditoria administrativa — ações e acessos</summary>
+   <p className="hint">Consulta restrita à administração TOORU com MFA. Dados sensíveis não são exibidos.</p>
+   <div className="inline-controls">
+    <label>Restaurante<select value={auditRestaurant} onChange={e=>setAuditRestaurant(e.target.value)}><option value="">Todos</option>{restaurants.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
+    <label>Responsável<select value={auditActor} onChange={e=>setAuditActor(e.target.value)}><option value="">Todos</option><option value="ADMIN">TOORU</option><option value="RESTAURANT">Restaurante</option><option value="SYSTEM">Sistema</option></select></label>
+    <label>Ação<input value={auditAction} maxLength={80} onChange={e=>setAuditAction(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g,''))} placeholder="Ex.: TAG_REPLACED"/></label>
+    <label>De (UTC)<input type="date" value={auditFrom} onChange={e=>setAuditFrom(e.target.value)}/></label>
+    <label>Até (UTC)<input type="date" value={auditTo} onChange={e=>setAuditTo(e.target.value)}/></label>
+    <button className="btn small" disabled={auditLoading} onClick={()=>void loadAudit(0)}>Consultar</button>
+   </div>
+   {auditRows.map(item=><div className="device-row" key={item.id}>
+    <div><strong>{item.action}</strong><p>{item.restaurant_name||'TOORU / geral'} · {item.actor_type} {item.actor_ref||''}</p>
+     <p>{item.target_type||'Evento'} {item.target_id||''} · {new Date(item.occurred_at).toLocaleString('pt-BR')}</p></div>
+   </div>)}
+   {auditLoaded&&!auditRows.length&&<p className="hint">Nenhuma ação encontrada com os filtros informados.</p>}
+   <div className="inline-controls">
+    <button className="btn secondary small" disabled={auditLoading||auditPage===0} onClick={()=>void loadAudit(auditPage-1)}>Anterior</button>
+    <span className="hint">Página {auditPage+1}</span>
+    <button className="btn secondary small" disabled={auditLoading||!auditMore} onClick={()=>void loadAudit(auditPage+1)}>Próxima</button>
+   </div>
+  </details>
   <details className="panel" style={{marginBottom:20}}><summary>Segurança da conta TOORU — códigos de recuperação</summary>
     <p>Se perder o autenticador, um código de recuperação pode substituir o TOTP no login. Gerar novos códigos invalida os antigos. Guarde-os offline.</p>
     <form onSubmit={rotateRecoveryCodes}><label>Código atual do autenticador (6 dígitos)<input inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={recoveryTotp} onChange={e=>setRecoveryTotp(e.target.value)} required/></label>

@@ -1,4 +1,5 @@
 import {RestaurantHub} from './hub';
+import {validOperatorPassword} from './operatorPassword';
 import {canPurge, clientSessionRevocationCode, csvRows, immutableTagUrl, monthKey, purgeCutoff, safeMonth} from './domain';
 import {DEFAULT_BRAND,normalizedColor,validBrandColors,validBrandUrl,validWelcomeMessage,validTimezone} from './branding';
 import {createRecoveryCodes,decryptTotp,digest,hashPassword,normalizeRecoveryCode,randomId,randomToken,verifyPassword,verifyTotp} from './crypto';
@@ -255,7 +256,60 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
   return json({currentSessionId:auth.id,sessions:await all(db,'SELECT id,created_at,last_seen_at,expires_at FROM auth_sessions WHERE restaurant_id=? AND revoked_at IS NULL AND expires_at>? ORDER BY created_at',auth.restaurant_id,now())});
  }
  matched=p.match(/^\/api\/v1\/restaurant\/sessions\/(rs_[a-f0-9-]+)$/);
- if(m==='DELETE'&&matched){const auth=await restaurantAuth(req,db);await exec(db,'UPDATE auth_sessions SET revoked_at=? WHERE id=? AND restaurant_id=?',now(),matched[1],auth.restaurant_id);return new Response(null,{status:204});}
+ if(m==='DELETE'&&matched){
+  const auth=await restaurantAuth(req,db),at=now(),target=matched[1];
+  const results=await db.batch([
+   db.prepare('UPDATE auth_sessions SET revoked_at=? WHERE id=? AND restaurant_id=? AND revoked_at IS NULL AND expires_at>?').bind(at,target,auth.restaurant_id,at),
+   db.prepare("INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at) SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM auth_sessions WHERE id=? AND restaurant_id=? AND revoked_at=?)")
+    .bind(randomId('aud_'),auth.restaurant_id,'RESTAURANT',auth.id,'OPERATOR_SESSION_REVOKED','AUTH_SESSION',target,at,target,auth.restaurant_id,at),
+   ...newEvent(db,auth.restaurant_id,'sync.required',{reason:'OPERATOR_SESSION_REVOKED'},at,
+    'EXISTS(SELECT 1 FROM auth_sessions WHERE id=? AND restaurant_id=? AND revoked_at=?)',[target,auth.restaurant_id,at])
+  ]);
+  if(!changes(results[0]))fail(404,'SESSION_NOT_ACTIVE');
+  ctx.waitUntil(drainEvents(env,auth.restaurant_id));
+  const response=new Response(null,{status:204});
+  return target===auth.id?withCookie(response,noCookie(env,'tooru_rest')):response;
+ }
+ if(m==='POST'&&p==='/api/v1/restaurant/sessions/revoke-others'){
+  const auth=await restaurantAuth(req,db),at=now();
+  const results=await db.batch([
+   db.prepare('UPDATE auth_sessions SET revoked_at=? WHERE restaurant_id=? AND id<>? AND revoked_at IS NULL AND expires_at>?')
+     .bind(at,auth.restaurant_id,auth.id,at),
+   db.prepare("INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at) SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM auth_sessions WHERE restaurant_id=? AND id<>? AND revoked_at=?)")
+     .bind(randomId('aud_'),auth.restaurant_id,'RESTAURANT',auth.id,'OTHER_SESSIONS_REVOKED','RESTAURANT',auth.restaurant_id,at,auth.restaurant_id,auth.id,at),
+   ...newEvent(db,auth.restaurant_id,'sync.required',{reason:'OTHER_SESSIONS_REVOKED'},at,
+     'EXISTS(SELECT 1 FROM auth_sessions WHERE restaurant_id=? AND id<>? AND revoked_at=?)',[auth.restaurant_id,auth.id,at])
+  ]);
+  if(changes(results[0]))ctx.waitUntil(drainEvents(env,auth.restaurant_id));
+  return json({revoked:changes(results[0]),currentSessionPreserved:true});
+ }
+ if(m==='POST'&&p==='/api/v1/restaurant/password'){
+  const auth=await restaurantAuth(req,db),body=await readBody(req);
+  const current=typeof body.currentPassword==='string'?body.currentPassword:'';
+  const next=body.newPassword,confirmation=body.confirmPassword;
+  await throttle(db,'operator-password-change',auth.restaurant_id+':'+ip,5,15*60000);
+  if(!validOperatorPassword(next))fail(422,'WEAK_NEW_PASSWORD');
+  if(next!==confirmation)fail(422,'PASSWORD_CONFIRMATION_MISMATCH');
+  const account=await one(db,'SELECT id,password_hash,credentials_version FROM restaurant_accounts WHERE id=? AND restaurant_id=?',auth.account_id,auth.restaurant_id);
+  if(!account||!(await verifyPassword(current,account.password_hash)))fail(401,'INVALID_CURRENT_PASSWORD');
+  if(await verifyPassword(next,account.password_hash))fail(409,'PASSWORD_UNCHANGED');
+  const newHash=await hashPassword(next),at=now(),newVersion=Number(account.credentials_version)+1;
+  // Atualizacao condicional: solicitacao concorrente derrotada nao revoga sessoes.
+  const results=await db.batch([
+   db.prepare('UPDATE restaurant_accounts SET password_hash=?,credentials_version=credentials_version+1 WHERE id=? AND restaurant_id=? AND password_hash=? AND credentials_version=?')
+     .bind(newHash,account.id,auth.restaurant_id,account.password_hash,account.credentials_version),
+   db.prepare("UPDATE auth_sessions SET revoked_at=? WHERE restaurant_id=? AND revoked_at IS NULL AND EXISTS (SELECT 1 FROM restaurant_accounts WHERE id=? AND restaurant_id=? AND password_hash=? AND credentials_version=?)")
+     .bind(at,auth.restaurant_id,account.id,auth.restaurant_id,newHash,newVersion),
+   db.prepare("INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at) SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM restaurant_accounts WHERE id=? AND restaurant_id=? AND password_hash=? AND credentials_version=?)")
+     .bind(randomId('aud_'),auth.restaurant_id,'RESTAURANT',auth.id,'OPERATOR_PASSWORD_CHANGED','RESTAURANT_ACCOUNT',account.id,at,account.id,auth.restaurant_id,newHash,newVersion),
+   ...newEvent(db,auth.restaurant_id,'sync.required',{reason:'OPERATOR_PASSWORD_CHANGED'},at,
+     'EXISTS(SELECT 1 FROM restaurant_accounts WHERE id=? AND restaurant_id=? AND password_hash=? AND credentials_version=?)',
+     [account.id,auth.restaurant_id,newHash,newVersion])
+  ]);
+  if(!changes(results[0]))fail(409,'PASSWORD_UPDATE_CONFLICT');
+  ctx.waitUntil(drainEvents(env,auth.restaurant_id));
+  return withCookie(json({saved:true,reauthenticate:true,sessionsRevoked:true}),noCookie(env,'tooru_rest'));
+ }
  if(m==='GET'&&p==='/api/v1/restaurant/dashboard'){
   const auth=await restaurantAuth(req,db);
   const tables=await all(db,`SELECT t.id,t.label,t.status,ts.id AS occupancy_id,ts.opened_at,
@@ -611,7 +665,31 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
      return json({tagStatus:action==='block'?'BLOCKED':action==='unblock'?'ACTIVE':tag.status,urlChanged:false,otherTagsUnchanged:true});
    }
    if(m==='GET'&&p==='/api/v1/admin/audit-logs'){
-     const restaurantId=url.searchParams.get('restaurantId');return json({logs:restaurantId?await all(db,'SELECT * FROM audit_logs WHERE restaurant_id=? ORDER BY occurred_at DESC LIMIT 100',restaurantId):await all(db,'SELECT * FROM audit_logs ORDER BY occurred_at DESC LIMIT 100')});
+     const restaurantId=url.searchParams.get('restaurantId')||'';
+     const action=url.searchParams.get('action')||'',actorType=url.searchParams.get('actorType')||'';
+     const from=url.searchParams.get('from')||'',to=url.searchParams.get('to')||'';
+     const pageRaw=url.searchParams.get('page')||'0',page=Number(pageRaw),pageSize=50;
+     if(!/^(0|[1-9]\d*)$/.test(pageRaw)||!Number.isSafeInteger(page)||page>100)fail(422,'INVALID_AUDIT_FILTER');
+     if(restaurantId&&!/^rst_[a-f0-9-]+$/.test(restaurantId))fail(422,'INVALID_AUDIT_FILTER');
+     if(action&&!/^[A-Z][A-Z0-9_-]{2,79}$/.test(action))fail(422,'INVALID_AUDIT_FILTER');
+     if(actorType&&!['ADMIN','RESTAURANT','SYSTEM'].includes(actorType))fail(422,'INVALID_AUDIT_FILTER');
+     if((from&&!/^\d{4}-\d{2}-\d{2}$/.test(from))||(to&&!/^\d{4}-\d{2}-\d{2}$/.test(to))||(from&&to&&from>to))fail(422,'INVALID_AUDIT_FILTER');
+     const fromTime=from?Date.parse(from+'T00:00:00.000Z'):null,toTime=to?Date.parse(to+'T00:00:00.000Z'):null;
+     if((from&&(!Number.isFinite(fromTime)||new Date(fromTime!).toISOString().slice(0,10)!==from))||
+        (to&&(!Number.isFinite(toTime)||new Date(toTime!).toISOString().slice(0,10)!==to)))fail(422,'INVALID_AUDIT_FILTER');
+     const conditions:string[]=[],params:unknown[]=[];
+     if(restaurantId){conditions.push('l.restaurant_id=?');params.push(restaurantId);}
+     if(action){conditions.push('l.action=?');params.push(action);}
+     if(actorType){conditions.push('l.actor_type=?');params.push(actorType);}
+     if(from){conditions.push('l.occurred_at>=?');params.push(from+'T00:00:00.000Z');}
+     if(to){conditions.push('l.occurred_at<?');params.push(new Date(toTime!+86400000).toISOString());}
+     const where=conditions.length?'WHERE '+conditions.join(' AND '):'';
+     // Nao devolver metadata bruta ou segredos; rota protegida por MFA.
+     const rows=await all(db,`SELECT l.id,l.restaurant_id,r.name AS restaurant_name,l.actor_type,l.actor_ref,l.action,
+      l.target_type,l.target_id,l.occurred_at FROM audit_logs l
+      LEFT JOIN restaurants r ON r.id=l.restaurant_id ${where}
+      ORDER BY l.occurred_at DESC,l.id DESC LIMIT ? OFFSET ?`,...params,pageSize+1,page*pageSize);
+     return json({logs:rows.slice(0,pageSize),page,hasMore:rows.length>pageSize});
    }
  }
  fail(404,'ROUTE_NOT_FOUND');
