@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState,type CSSProperties} from 'react';
-import {ShieldCheck,LogOut,House,Store,UserRound,PlusCircle,Building2,Nfc,LockKeyhole,Copy,ShieldAlert,RotateCcw,CheckCircle2,BellRing,Receipt,UtensilsCrossed,Eye,ArrowLeft} from 'lucide-react';
+import {BookOpen,ShieldCheck,LogOut,House,Store,UserRound,PlusCircle,Building2,Nfc,LockKeyhole,Copy,ShieldAlert,RotateCcw,CheckCircle2,BellRing,Receipt,UtensilsCrossed,Eye,ArrowLeft} from 'lucide-react';
 import {api,post,patch,humanError} from '../shared/api';
 import {AdminOverview,type AdminOverviewData} from './AdminOverview';
 import {AdminSystemStatus} from './AdminSystemStatus';
@@ -329,7 +329,7 @@ export function Admin(){
           <p className="client-experience-lead">Acesse nosso cardápio, chame o garçom ou peça a conta com facilidade.</p>
          </div>
          <div className="client-experience-actions">
-          {editMenu&&<div className="menu-link client-action client-action-light" aria-label="Prévia ilustrativa do cartão Ver Cardápio"><span className="client-action-icon"><UtensilsCrossed size={24}/></span><span className="client-action-copy"><strong>Ver Cardápio</strong><small>Conheça nossos pratos, bebidas e sobremesas.</small></span></div>}
+          {editMenu&&<div className="menu-link client-action client-action-light" aria-label="Prévia ilustrativa do cartão Ver Cardápio"><span className="client-action-icon"><BookOpen size={24}/></span><span className="client-action-copy"><strong>Ver Cardápio</strong><small>Conheça nossos pratos, bebidas e sobremesas.</small></span></div>}
           <button type="button" className="service-tile client-action client-action-primary" disabled><span className="client-action-icon"><BellRing size={24}/></span><span className="client-action-copy"><strong>Chamar Garçom</strong><small>Solicite atendimento na sua mesa.</small></span></button>
           <button type="button" className="service-tile client-action client-action-light" disabled><span className="client-action-icon"><Receipt size={24}/></span><span className="client-action-copy"><strong>Pedir a Conta</strong><small>Solicite o fechamento da sua conta.</small></span></button>
          </div>
