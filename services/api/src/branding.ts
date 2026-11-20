@@ -2,7 +2,8 @@
 export const DEFAULT_BRAND = {
   primaryColor: '#8B0F14',
   accentColor: '#F4EDE4',
-  welcomeMessage: 'Como podemos ajudar?'
+  welcomeMessage: 'Como podemos ajudar?',
+  welcomeSubtitle: 'Acesse nosso cardápio, chame o garçom ou peça a conta com facilidade.'
 } as const;
 export function validBrandUrl(value: unknown): boolean {
   if(value===null)return true;
@@ -34,4 +35,9 @@ export function validWelcomeMessage(value:unknown):boolean {
 export function validTimezone(value:unknown):boolean {
   if(typeof value!=='string'||value.length>80)return false;
   try {new Intl.DateTimeFormat('en-US',{timeZone:value});return true;}catch{return false;}
+}
+
+/** O texto de apoio pode ser ocultado, mas nunca ultrapassar 180 caracteres. */
+export function validWelcomeSubtitle(value:unknown):value is string{
+ return typeof value==='string'&&value.trim().length<=180;
 }
