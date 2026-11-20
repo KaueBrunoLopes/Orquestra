@@ -367,3 +367,43 @@
 @media(prefers-reduced-motion:reduce){
  .admin-portal .admin-restaurant-tabs *{transition:none}
 }
+
+
+/* Ajuste visual pós-A5 — catálogo e cadastro lado a lado, somente na Home do Admin. */
+.admin-portal .admin-home-manage-grid{
+ display:grid;
+ grid-template-columns:minmax(0,1.85fr) minmax(300px,.95fr);
+ gap:18px;
+ align-items:start;
+ min-width:0;
+ margin:0 0 24px;
+}
+.admin-portal .admin-home-manage-grid>.admin-catalog,
+.admin-portal .admin-home-manage-grid>.admin-home-registration{
+ margin:0;
+ min-width:0;
+ height:auto;
+ align-self:start;
+}
+.admin-portal .admin-home-registration{
+ background:#fff;
+ border:1px solid #EBE7EA;
+ border-radius:16px;
+ box-shadow:0 4px 18px rgba(44,31,35,.045);
+ padding:23px 22px 22px;
+}
+.admin-portal .admin-home-registration .eyebrow{font-size:10px;color:#98414D;margin-bottom:6px}
+.admin-portal .admin-home-registration h2{font:800 19px/1.35 Manrope,system-ui,sans-serif;letter-spacing:-.035em;color:#282327;margin:0 0 20px}
+.admin-portal .admin-home-registration label{font-size:11px;margin-bottom:14px;min-width:0}
+.admin-portal .admin-home-registration input,
+.admin-portal .admin-home-registration select{min-height:42px;font-size:12px}
+.admin-portal .admin-home-registration .hint{font-size:11px;line-height:1.55}
+.admin-portal .admin-home-registration .btn{min-height:44px;font-size:12px;padding:11px;white-space:normal}
+.admin-portal .admin-home-registration :is(input,select,button):focus-visible{outline:3px solid #B75A63;outline-offset:2px}
+@media(max-width:1279px){
+ .admin-portal .admin-home-manage-grid{grid-template-columns:minmax(0,1fr);gap:16px}
+}
+@media(max-width:550px){
+ .admin-portal .admin-home-registration{padding:19px 16px}
+ .admin-portal .admin-home-registration h2{font-size:18px}
+}

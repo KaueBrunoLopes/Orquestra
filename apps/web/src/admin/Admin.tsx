@@ -234,7 +234,8 @@ export function Admin(){
    </header>
    <div className="admin-content">
    <AdminOverview data={overview} loading={overviewLoading} error={overviewError} onRefresh={()=>void loadOverview()}/>
-   {!selected&&<AdminRestaurantCatalog data={catalogData} loading={catalogLoading} error={catalogError}
+   {!selected&&<div className="admin-home-manage-grid">
+    <AdminRestaurantCatalog data={catalogData} loading={catalogLoading} error={catalogError}
     query={catalogQuery} status={catalogStatus}
     onQuery={value=>{setCatalogQuery(value);setCatalogPage(0);}}
     onStatus={value=>{setCatalogStatus(value);setCatalogPage(0);}}
@@ -243,7 +244,9 @@ export function Admin(){
      // Um restaurante fora do limite da sidebar de 200 também precisa poder ser gerenciado.
      setRestaurants(previous=>previous.some(r=>r.id===restaurant.id)?previous:[...previous,restaurant]);
      selectRestaurant(restaurant.id);
-    }}/>}
+    }}/>
+    <section className="panel admin-home-registration" id="admin-create-restaurant"><div className="eyebrow">NOVO ESTABELECIMENTO</div><h2>Cadastrar restaurante</h2><form onSubmit={createRestaurant}><label>Nome do restaurante<input value={name} onChange={e=>setName(e.target.value)} required placeholder="Ex.: Restaurante do Centro"/></label><label>Identificador de acesso<input value={slug} onChange={e=>setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g,''))} required placeholder="restaurante-centro"/></label><label>Fuso horário do estabelecimento<select value={creationTz} onChange={e=>setCreationTz(e.target.value)}><option value="America/Sao_Paulo">Brasília / São Paulo</option><option value="America/Campo_Grande">Mato Grosso do Sul</option><option value="America/Cuiaba">Mato Grosso</option><option value="America/Manaus">Amazonas</option><option value="America/Rio_Branco">Acre</option><option value="America/Belem">Pará</option><option value="America/Recife">Recife</option></select></label><p className="hint">O restaurante será criado suspenso para configuração antes da ativação.</p><button disabled={busy} className="btn"><PlusCircle size={17}/> Criar em preparação</button></form></section>
+   </div>}
    {!selected&&<AdminSupportPanel events={recentEvents} loading={recentLoading}
     loaded={recentLoaded} error={recentError}
     onRefresh={()=>setRecentReload(value=>value+1)}
@@ -279,7 +282,7 @@ export function Admin(){
     <button className="btn secondary small" disabled={busy}>Substituir códigos de recuperação</button></form>
     {recoveryCodes.length>0&&<div className="credential"><strong>Códigos exibidos apenas agora</strong><pre style={{whiteSpace:'pre-wrap',userSelect:'all'}}>{recoveryCodes.join('\n')}</pre><button className="text-button" onClick={()=>void navigator.clipboard.writeText(recoveryCodes.join('\n'))}><Copy size={16}/> Copiar</button><button className="text-button" onClick={()=>setRecoveryCodes([])}>Ocultar códigos</button></div>}
   </details>
-  {!selected?<div className="admin-grid"><section className="panel"><div className="eyebrow">INÍCIO</div><h2>Restaurantes cadastrados</h2><p>Use a lista acima para pesquisar, filtrar e gerenciar restaurantes. Você também pode selecionar um estabelecimento no menu lateral.</p></section><section className="panel" id="admin-create-restaurant"><div className="eyebrow">NOVO ESTABELECIMENTO</div><h2>Cadastrar restaurante</h2><form onSubmit={createRestaurant}><label>Nome do restaurante<input value={name} onChange={e=>setName(e.target.value)} required placeholder="Ex.: Restaurante do Centro"/></label><label>Identificador de acesso<input value={slug} onChange={e=>setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g,''))} required placeholder="restaurante-centro"/></label><label>Fuso horário do estabelecimento<select value={creationTz} onChange={e=>setCreationTz(e.target.value)}><option value="America/Sao_Paulo">Brasília / São Paulo</option><option value="America/Campo_Grande">Mato Grosso do Sul</option><option value="America/Cuiaba">Mato Grosso</option><option value="America/Manaus">Amazonas</option><option value="America/Rio_Branco">Acre</option><option value="America/Belem">Pará</option><option value="America/Recife">Recife</option></select></label><p className="hint">O restaurante será criado suspenso para configuração antes da ativação.</p><button disabled={busy} className="btn"><PlusCircle size={17}/> Criar em preparação</button></form></section></div>:
+  {selected&&
    <><section className="admin-restaurant-hero" aria-labelledby="admin-restaurant-title">
     <button type="button" className="admin-restaurant-back" onClick={()=>selectRestaurant('')}><ArrowLeft size={16}/> Voltar ao início</button>
     <div className="admin-restaurant-hero-main">
