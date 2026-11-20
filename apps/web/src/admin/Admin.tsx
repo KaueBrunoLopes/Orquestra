@@ -109,7 +109,7 @@ export function Admin(){
  return <div className="portal"><aside className="sidebar"><div className="brand"><img src="/tooru-mark.svg" alt=""/> TOORU</div><div className="sidebar-caption">ADMINISTRAÇÃO</div><div className="sidebar-content"><div className="eyebrow">ESTABELECIMENTOS</div>{restaurants.map(r=><button key={r.id} className={`restaurant-nav ${selected===r.id?'active':''}`} onClick={()=>{setSelected(r.id);setError('');setMessage('');setCredential('');}}><Building2 size={17}/>{r.name}</button>)}</div><button className="logout" onClick={()=>void logout()}><LogOut size={18}/> Sair</button></aside>
   <main className="portal-main"><div className="portal-top"><div><div className="eyebrow">PORTAL TOORU</div><h1>Gestão de restaurantes</h1></div><span className="secure"><ShieldCheck size={18}/> Administração protegida por MFA</span></div>
   {error&&<div className="notice error" role="alert">{error}</div>}{message&&<div className="notice success"><CheckCircle2 size={17}/>{message}</div>}
-  <details className="panel" style={{marginBottom:20}} onToggle={e=>{if(e.currentTarget.open&&!auditLoaded)void loadAudit(0);}}>
+  <details className="panel" style={{marginBottom:20}} onToggle={e=>{if(e.currentTarget.open)void loadAudit(0);}}>
    <summary>Auditoria administrativa — ações e acessos</summary>
    <p className="hint">Consulta restrita à administração TOORU com MFA. Dados sensíveis não são exibidos.</p>
    <div className="inline-controls">
