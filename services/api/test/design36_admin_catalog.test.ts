@@ -51,3 +51,22 @@ test('A3: endpoint no bloco MFA e interface restrita ao início do Admin',()=>{
  assert.match(css,/\.admin-portal \.admin-catalog/);
  assert.doesNotMatch(css,/\.client-app \.admin-catalog/);
 });
+
+
+test('Miniatura da tabela usa o logo_url cadastrado, com ícone se ausente ou indisponível',()=>{
+ const component=readFileSync(new URL('../../../apps/web/src/admin/AdminRestaurantCatalog.tsx',import.meta.url),'utf8');
+ const css=readFileSync(new URL('../../../apps/web/src/style.css',import.meta.url),'utf8');
+ const sql=ADMIN_CATALOG_ROWS_SQL;
+ assert.match(sql,/r\.logo_url/,'catálogo fornece a mesma URL salva na marca do restaurante');
+ assert.match(component,/logo_url:string\|null/);
+ assert.match(component,/logoUrl=\{restaurant\.logo_url\}/);
+ assert.match(component,/key=\{restaurant\.logo_url\?\?'none'\}/);
+ assert.match(component,/const validUrl=typeof logoUrl==='string'&&/);
+ assert.match(component,/src=\{logoUrl\} alt=""/);
+ assert.match(component,/onError=\{\(\)=>setFailed\(true\)\}/);
+ assert.match(component,/:\s*<Building2 size=\{18\} aria-hidden="true"\/>/);
+ assert.match(component,/loading="lazy" decoding="async"/);
+ assert.match(component,/referrerPolicy="no-referrer"/);
+ assert.match(css,/\.admin-portal \.admin-catalog-business-logo\{[^}]*object-fit:contain/);
+ assert.doesNotMatch(component,/logo_url\?\?['"]\/|https:\/\/example\.com/);
+});
