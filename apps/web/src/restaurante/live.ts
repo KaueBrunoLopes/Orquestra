@@ -1,6 +1,6 @@
 /** Eventos do painel: mudança pontual somente com versões consecutivas e payload completo.
  * Em qualquer dúvida, o servidor D1 continua sendo a fonte da verdade. */
-export type Table = {id:string;label:string;status:string;occupancy_id:string|null;opened_at:string|null;pending_count:number};
+export type Table = {id:string;label:string;status:string;occupancy_id:string|null;opened_at:string|null;menu_viewed_at?:string|null;pending_count:number};
 export type Pending = {id:string;table_id:string;table_label:string;type:'BILL'|'WAITER';created_at:string};
 export type Dashboard = {restaurant:string;tables:Table[];pendingRequests:Pending[];serverTime:string;snapshotVersion:number;expiresAt:string};
 export type StreamEvent = {eventId:string;restaurantId:string;type:string;version:number;payload:Record<string,unknown>};
@@ -21,7 +21,14 @@ export function applyRestaurantEvent(current:Dashboard|null,event:StreamEvent):E
   if(typeof p.tableId!=='string'||typeof p.occupancyId!=='string'||typeof p.openedAt!=='string')return {kind:'sync'};
   const table=current.tables.find(t=>t.id===p.tableId);
   if(!table||table.occupancy_id&&table.occupancy_id!==p.occupancyId)return {kind:'sync'};
-  return {kind:'delta',snapshot:{...current,snapshotVersion:event.version,tables:current.tables.map(t=>t.id===p.tableId?{...t,occupancy_id:p.occupancyId as string,opened_at:p.openedAt as string}:t)}};
+  return {kind:'delta',snapshot:{...current,snapshotVersion:event.version,tables:current.tables.map(t=>t.id===p.tableId?{...t,occupancy_id:p.occupancyId as string,opened_at:p.openedAt as string,menu_viewed_at:null}:t)}};
+ }
+ if(event.type==='menu.viewed'){
+  if(typeof p.tableId!=='string'||typeof p.occupancyId!=='string'||typeof p.viewedAt!=='string'||!Number.isFinite(Date.parse(p.viewedAt)))return {kind:'sync'};
+  const table=current.tables.find(t=>t.id===p.tableId);
+  if(!table||table.occupancy_id!==p.occupancyId)return {kind:'sync'};
+  return {kind:'delta',snapshot:{...current,snapshotVersion:event.version,tables:current.tables.map(t=>
+   t.id===p.tableId?{...t,menu_viewed_at:p.viewedAt as string}:t)}};
  }
  if(event.type==='request.created'){
   if(typeof p.requestId!=='string'||typeof p.tableId!=='string'||typeof p.tableLabel!=='string'||typeof p.createdAt!=='string'||(p.type!=='BILL'&&p.type!=='WAITER'))return {kind:'sync'};
