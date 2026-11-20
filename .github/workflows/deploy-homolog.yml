@@ -29,7 +29,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: npm install --no-audit
+      - run: npm ci --no-audit --no-fund
+      - run: npm audit --omit=dev --audit-level=high
       - run: npm run typecheck
       - run: npm test
       - run: python services/api/test/schema_test.py
@@ -65,7 +66,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install --no-audit
+      - run: npm ci --no-audit --no-fund
       - run: npm run build -w apps/web
       - name: Verificar se ainda e a revisao mais recente da branch
         shell: bash
