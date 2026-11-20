@@ -47,6 +47,7 @@ jobs:
       - run: python services/api/test/design36_admin_catalog_sql_test.py
       - run: python services/api/test/admin_system_status_sql_test.py
       - run: python services/api/test/branding_schema_test.py
+      - run: python services/api/test/design37_nfc_subtitle_sql_test.py
       - run: npm run build -w apps/web
       - name: Verificar destino exclusivamente de homologacao
         shell: bash
