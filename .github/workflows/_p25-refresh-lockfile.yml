@@ -1,0 +1,37 @@
+# Temporário: sincroniza a resolução do package-lock após alinhar Workers Types.
+# Remover assim que o lockfile for gerado, validado e versionado na branch P2.5.
+name: P2.5 - sincronizar lockfile
+on:
+  push:
+    branches:
+      - fix/pacote-2-5-robustez-core
+    paths:
+      - '.github/workflows/_p25-refresh-lockfile.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Sincronizar lockfile e testar instalacao limpa
+        run: |
+          set -euo pipefail
+          test "$(git branch --show-current)" = "fix/pacote-2-5-robustez-core"
+          test -f package-lock.json
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm ci --no-audit --no-fund
+          git add package-lock.json
+          git diff --cached --quiet && exit 1
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "build(p2.5): sincronizar lockfile com Wrangler e Workers Types"
+          git push origin HEAD:fix/pacote-2-5-robustez-core
