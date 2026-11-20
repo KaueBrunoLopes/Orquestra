@@ -50,7 +50,7 @@ SUSP_RESTAURANT=prepared_sql("UPDATE restaurants SET name=?","suspend restaurant
 SUSP_OCC=prepared_sql("UPDATE table_sessions SET closed_at=?,close_reason='RESTAURANT_SUSPENDED'","close restaurant tables")
 SUSP_REQUESTS=prepared_sql("UPDATE service_requests SET status='CLOSED',closed_at=?,close_reason='RESTAURANT_SUSPENDED'","close restaurant requests")
 SUSP_CLIENTS=prepared_sql("UPDATE client_sessions SET revoked_at=? WHERE restaurant_id=?","suspend clients")
-SUSP_STAFF=extract(r'db\\.prepare\\("(UPDATE auth_sessions SET revoked_at=\\? WHERE restaurant_id=\\? AND revoked_at IS NULL)"\\)\\.bind\\(at,id\\)',"suspend staff")
+SUSP_STAFF=extract(r'db\.prepare\("(UPDATE auth_sessions SET revoked_at=\? WHERE restaurant_id=\? AND revoked_at IS NULL)"\)\.bind\(at,id\)',"suspend staff")
 
 db=sqlite3.connect(":memory:")
 db.row_factory=sqlite3.Row
