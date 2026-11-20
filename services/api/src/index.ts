@@ -173,29 +173,26 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
   return withCookie(json({session:'ACTIVE',tableId:tag.table_id}),cookie(env,'tooru_client',token,60*60*12));
  }
 
- // P3.1: ação explícita do cliente, sem criar chamado e sem presumir presença contínua.
+ // P3.1: atividade informativa na outbox já existente (sem migration D1).
  matched=p.match(/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})\/menu-view$/);
  if(m==='POST'&&matched){
   const client=await clientAuth(req,db,matched[1]);
   await throttle(db,'menu-view',client.id,8,60_000);
   const at=now();
-  const results=await db.batch([
-   db.prepare(`UPDATE table_sessions SET menu_viewed_at=?
-     WHERE id=? AND restaurant_id=? AND closed_at IS NULL AND EXISTS(
-      SELECT 1 FROM client_sessions cs
-      JOIN tables t ON t.id=table_sessions.table_id AND t.restaurant_id=table_sessions.restaurant_id
-      JOIN nfc_tags n ON n.id=cs.nfc_tag_id AND n.table_id=t.id AND n.restaurant_id=t.restaurant_id
-      JOIN restaurants r ON r.id=table_sessions.restaurant_id
-      WHERE cs.id=? AND cs.table_session_id=table_sessions.id AND cs.restaurant_id=table_sessions.restaurant_id
-       AND cs.revoked_at IS NULL AND cs.access_epoch=t.access_epoch
-       AND cs.tag_access_epoch=n.access_epoch AND n.status='ACTIVE' AND n.retired_at IS NULL
-       AND t.status='ACTIVE' AND r.status='ACTIVE' AND r.menu_url IS NOT NULL AND length(trim(r.menu_url))>0
-     )`).bind(at,client.table_session_id,client.restaurant_id,client.id),
-   ...newEvent(db,client.restaurant_id,'menu.viewed',
-     {tableId:client.table_id,occupancyId:client.table_session_id,viewedAt:at},at,
-     'EXISTS(SELECT 1 FROM table_sessions WHERE id=? AND restaurant_id=? AND closed_at IS NULL AND menu_viewed_at=?)',
-     [client.table_session_id,client.restaurant_id,at])
-  ]);
+  const validCurrentVisit=`EXISTS(
+    SELECT 1 FROM client_sessions cs
+    JOIN table_sessions ts ON ts.id=cs.table_session_id AND ts.restaurant_id=cs.restaurant_id
+    JOIN tables t ON t.id=ts.table_id AND t.restaurant_id=cs.restaurant_id
+    JOIN nfc_tags n ON n.id=cs.nfc_tag_id AND n.table_id=t.id AND n.restaurant_id=cs.restaurant_id
+    JOIN restaurants r ON r.id=cs.restaurant_id
+    WHERE cs.id=? AND cs.table_session_id=? AND cs.restaurant_id=?
+     AND cs.revoked_at IS NULL AND ts.closed_at IS NULL AND cs.access_epoch=t.access_epoch
+     AND cs.tag_access_epoch=n.access_epoch AND n.status='ACTIVE' AND n.retired_at IS NULL
+     AND t.status='ACTIVE' AND r.status='ACTIVE' AND r.menu_url IS NOT NULL AND length(trim(r.menu_url))>0
+   )`;
+  const results=await db.batch(newEvent(db,client.restaurant_id,'menu.viewed',
+    {tableId:client.table_id,occupancyId:client.table_session_id,viewedAt:at},at,
+    validCurrentVisit,[client.id,client.table_session_id,client.restaurant_id]));
   if(!changes(results[0]))fail(409,'MENU_VIEW_UNAVAILABLE');
   ctx.waitUntil(drainEvents(env,client.restaurant_id));
   return json({recorded:true,validForSeconds:120});
@@ -341,16 +338,25 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
  }
  if(m==='GET'&&p==='/api/v1/restaurant/dashboard'){
   const auth=await restaurantAuth(req,db);
-  const tables=await all(db,`SELECT t.id,t.label,t.status,ts.id AS occupancy_id,ts.opened_at,ts.menu_viewed_at,
+  const tables=await all(db,`SELECT t.id,t.label,t.status,ts.id AS occupancy_id,ts.opened_at,
      (SELECT COUNT(*) FROM service_requests r WHERE r.table_session_id=ts.id AND r.status='PENDING') AS pending_count
      FROM tables t LEFT JOIN table_sessions ts ON ts.table_id=t.id AND ts.closed_at IS NULL
      WHERE t.restaurant_id=? ORDER BY t.label`,auth.restaurant_id);
+  // Fonte temporária: somente eventos dos últimos 120 s, sem schema novo.
+  const menuRows=await all(db,`SELECT json_extract(payload,'$.payload.occupancyId') AS occupancy_id,
+    MAX(created_at) AS menu_viewed_at FROM event_outbox
+    WHERE restaurant_id=? AND event_type='menu.viewed' AND created_at>=?
+    GROUP BY json_extract(payload,'$.payload.occupancyId')`,
+    auth.restaurant_id,new Date(today()-120_000).toISOString());
+  const activityByVisit=new Map(menuRows.map(row=>[row.occupancy_id,row.menu_viewed_at]));
+  const withMenuActivity=tables.map(t=>({...t,
+   menu_viewed_at:t.occupancy_id?activityByVisit.get(t.occupancy_id)??null:null}));
   const requests=await all(db,`SELECT r.id,r.table_session_id,r.type,r.created_at,t.id AS table_id,t.label AS table_label FROM service_requests r
     JOIN table_sessions ts ON ts.id=r.table_session_id JOIN tables t ON t.id=ts.table_id
     WHERE r.restaurant_id=? AND r.status='PENDING'
     ORDER BY CASE WHEN r.type='BILL' THEN 0 ELSE 1 END,r.created_at LIMIT 250`,auth.restaurant_id);
   const version=await one(db,'SELECT last_version FROM restaurant_event_counters WHERE restaurant_id=?',auth.restaurant_id);
-  return json({restaurant:auth.name,tables,pendingRequests:requests,serverTime:now(),snapshotVersion:version?.last_version??0,expiresAt:auth.expires_at});
+  return json({restaurant:auth.name,tables:withMenuActivity,pendingRequests:requests,serverTime:now(),snapshotVersion:version?.last_version??0,expiresAt:auth.expires_at});
  }
  matched=p.match(/^\/api\/v1\/restaurant\/requests\/(req_[a-f0-9-]+)\/complete$/);
  if(m==='POST'&&matched){
