@@ -53,16 +53,19 @@ async function throttlePublic(env:Env,db:Database,scope:'tag-open'|'client-reque
 async function clientAuth(req:Request,db:Database,publicTagId?:string){
  const token=cookies(req).tooru_client;if(!token)fail(401,'CLIENT_SESSION_REQUIRED');
  const row=await one(db,`SELECT cs.*,cs.access_epoch AS session_epoch,ts.table_id,ts.opened_at,ts.closed_at,ts.close_reason AS table_close_reason,t.access_epoch AS table_epoch,t.label AS table_label,t.status AS table_status,
- r.status AS restaurant_status,r.timezone FROM client_sessions cs
+ r.status AS restaurant_status,r.timezone,n.status AS session_tag_status,n.retired_at AS session_tag_retired_at,n.access_epoch AS current_tag_epoch FROM client_sessions cs
  JOIN table_sessions ts ON ts.id=cs.table_session_id AND ts.restaurant_id=cs.restaurant_id
  JOIN tables t ON t.id=ts.table_id AND t.restaurant_id=cs.restaurant_id
- JOIN restaurants r ON r.id=cs.restaurant_id WHERE cs.token_digest=?`,await digest(token));
+ JOIN restaurants r ON r.id=cs.restaurant_id
+ LEFT JOIN nfc_tags n ON n.id=cs.nfc_tag_id AND n.restaurant_id=cs.restaurant_id AND n.table_id=ts.table_id WHERE cs.token_digest=?`,await digest(token));
  if(!row)fail(410,'CLIENT_SESSION_REVOKED');
+ if(row.nfc_tag_id && (row.session_tag_status!=='ACTIVE'||row.session_tag_retired_at||row.tag_access_epoch!==row.current_tag_epoch))fail(410,'CLIENT_SESSION_TAG_BLOCKED');
  if(row.revoked_at||row.closed_at||row.session_epoch!==row.table_epoch||row.table_status!=='ACTIVE'||row.restaurant_status!=='ACTIVE')
   fail(410,clientSessionRevocationCode(row.table_close_reason));
  // Cookies são compartilhados entre abas: jamais permitir que uma aba da Mesa A envie pedidos para a Mesa B.
  if(publicTagId){
-  const tag=await one(db,`SELECT n.id FROM nfc_tags n WHERE n.public_tag_id=? AND n.table_id=? AND n.restaurant_id=? AND n.status='ACTIVE'`,publicTagId,row.table_id,row.restaurant_id);
+  const tag=await one(db,`SELECT n.id FROM nfc_tags n WHERE n.public_tag_id=? AND n.table_id=? AND n.restaurant_id=? AND n.status='ACTIVE' AND n.retired_at IS NULL`,publicTagId,row.table_id,row.restaurant_id);
+  if(row.nfc_tag_id&&tag?.id!==row.nfc_tag_id)fail(409,'CLIENT_TABLE_MISMATCH');
   if(!tag)fail(409,'CLIENT_TABLE_MISMATCH');
  }
  return row;
@@ -132,33 +135,33 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
 
  let matched=p.match(/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})$/);
  if(m==='GET'&&matched){
-  const tag=await one(db,`SELECT n.public_tag_id,n.status AS tag_status,t.id AS table_id,t.label,t.status AS table_status,r.name,r.logo_url,r.cover_url,r.menu_url,r.primary_color,r.accent_color,r.welcome_message,r.status AS restaurant_status
+  const tag=await one(db,`SELECT n.public_tag_id,n.status AS tag_status,n.retired_at AS tag_retired_at,t.id AS table_id,t.label,t.status AS table_status,r.name,r.logo_url,r.cover_url,r.menu_url,r.primary_color,r.accent_color,r.welcome_message,r.status AS restaurant_status
    FROM nfc_tags n JOIN tables t ON t.id=n.table_id AND t.restaurant_id=n.restaurant_id JOIN restaurants r ON r.id=n.restaurant_id
    WHERE n.public_tag_id=?`,matched[1]);
   if(!tag)fail(404,'TAG_INVALID');
-  if(tag.tag_status!=='ACTIVE'||tag.table_status!=='ACTIVE'||tag.restaurant_status!=='ACTIVE')fail(403,'TABLE_BLOCKED');
+  if(tag.tag_status!=='ACTIVE'||tag.tag_retired_at||tag.table_status!=='ACTIVE'||tag.restaurant_status!=='ACTIVE')fail(403,'TABLE_BLOCKED');
   return json({restaurant:tag.name,logoUrl:tag.logo_url,coverUrl:tag.cover_url,menuUrl:tag.menu_url,primaryColor:tag.primary_color,accentColor:tag.accent_color,welcomeMessage:tag.welcome_message,table:tag.label});
  }
  matched=p.match(/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})\/open$/);
  if(m==='POST'&&matched){
   await throttlePublic(env,db,'tag-open',`${ip}:${matched[1]}`,24,60_000);
-  const tag=await one(db,`SELECT n.restaurant_id,n.table_id,r.timezone,t.access_epoch,t.status AS table_status,
+  const tag=await one(db,`SELECT n.id AS tag_id,n.access_epoch AS tag_epoch,n.retired_at AS tag_retired_at,n.restaurant_id,n.table_id,r.timezone,t.access_epoch,t.status AS table_status,
   n.status AS tag_status,r.status AS restaurant_status FROM nfc_tags n JOIN tables t ON t.id=n.table_id AND t.restaurant_id=n.restaurant_id
   JOIN restaurants r ON r.id=n.restaurant_id WHERE n.public_tag_id=?`,matched[1]);
   if(!tag)fail(404,'TAG_INVALID');
-  if(tag.tag_status!=='ACTIVE'||tag.table_status!=='ACTIVE'||tag.restaurant_status!=='ACTIVE')fail(403,'TABLE_BLOCKED');
+  if(tag.tag_status!=='ACTIVE'||tag.tag_retired_at||tag.table_status!=='ACTIVE'||tag.restaurant_status!=='ACTIVE')fail(403,'TABLE_BLOCKED');
   const prev=cookies(req).tooru_client;
-  if(prev){try{const current=await clientAuth(req,db);if(current.table_id===tag.table_id)return json({session:'ACTIVE',tableId:tag.table_id});}catch{/* sessão antiga pode ser substituída */}}
+  if(prev){try{const current=await clientAuth(req,db,matched[1]);if(current.table_id===tag.table_id&&current.nfc_tag_id===tag.tag_id&&current.tag_access_epoch===tag.tag_epoch)return json({session:'ACTIVE',tableId:tag.table_id});}catch{/* sessão antiga pode ser substituída */}}
   const at=now(),occupancyId=randomId('occ_'),clientId=randomId('cli_'),token=randomToken();
   const results=await db.batch([
-    db.prepare(`INSERT OR IGNORE INTO table_sessions(id,restaurant_id,table_id,opened_at)
-      SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM nfc_tags n JOIN tables t ON t.id=n.table_id AND t.restaurant_id=n.restaurant_id
-      JOIN restaurants r ON r.id=n.restaurant_id WHERE n.public_tag_id=? AND n.status='ACTIVE' AND t.status='ACTIVE' AND r.status='ACTIVE')`).bind(occupancyId,tag.restaurant_id,tag.table_id,at,matched[1]),
-    db.prepare(`INSERT INTO client_sessions(id,restaurant_id,table_session_id,token_digest,access_epoch,created_at)
-      SELECT ?,ts.restaurant_id,ts.id,?,t.access_epoch,? FROM table_sessions ts
+    db.prepare(`INSERT OR IGNORE INTO table_sessions(id,restaurant_id,table_id,opened_at,table_label_snapshot)
+      SELECT ?,?,?,?,(SELECT label FROM tables WHERE id=?) WHERE EXISTS(SELECT 1 FROM nfc_tags n JOIN tables t ON t.id=n.table_id AND t.restaurant_id=n.restaurant_id
+      JOIN restaurants r ON r.id=n.restaurant_id WHERE n.public_tag_id=? AND n.status='ACTIVE' AND n.retired_at IS NULL AND t.status='ACTIVE' AND r.status='ACTIVE')`).bind(occupancyId,tag.restaurant_id,tag.table_id,at,tag.table_id,matched[1]),
+    db.prepare(`INSERT INTO client_sessions(id,restaurant_id,table_session_id,token_digest,access_epoch,created_at,nfc_tag_id,tag_access_epoch)
+      SELECT ?,ts.restaurant_id,ts.id,?,t.access_epoch,?,n.id,n.access_epoch FROM table_sessions ts
       JOIN tables t ON t.id=ts.table_id AND t.restaurant_id=ts.restaurant_id
       JOIN nfc_tags n ON n.table_id=t.id AND n.restaurant_id=t.restaurant_id
-      WHERE ts.table_id=? AND ts.closed_at IS NULL AND t.status='ACTIVE' AND n.status='ACTIVE' AND n.public_tag_id=? LIMIT 1`).bind(clientId,await digest(token),at,tag.table_id,matched[1]),
+      WHERE ts.table_id=? AND ts.closed_at IS NULL AND t.status='ACTIVE' AND n.status='ACTIVE' AND n.retired_at IS NULL AND n.public_tag_id=? LIMIT 1`).bind(clientId,await digest(token),at,tag.table_id,matched[1]),
     ...newEvent(db,tag.restaurant_id,'table.occupied',{tableId:tag.table_id,occupancyId,openedAt:at},at,'EXISTS(SELECT 1 FROM table_sessions WHERE id=? AND opened_at=?)',[occupancyId,at])
   ]);
   if(!changes(results[1]))fail(409,'TABLE_SESSION_CLOSED');
@@ -189,13 +192,19 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    SELECT ?,cs.restaurant_id,cs.table_session_id,?,'PENDING',?,? FROM client_sessions cs
    JOIN table_sessions ts ON ts.id=cs.table_session_id AND ts.restaurant_id=cs.restaurant_id
    JOIN tables t ON t.id=ts.table_id AND t.restaurant_id=ts.restaurant_id
-   WHERE cs.id=? AND cs.revoked_at IS NULL AND cs.access_epoch=t.access_epoch AND ts.closed_at IS NULL AND t.status='ACTIVE'`).bind(id,type,monthKey(new Date(at),client.timezone),at,client.id),
+   JOIN restaurants rr ON rr.id=cs.restaurant_id
+   LEFT JOIN nfc_tags n ON n.id=cs.nfc_tag_id AND n.restaurant_id=cs.restaurant_id AND n.table_id=t.id
+   WHERE cs.id=? AND cs.revoked_at IS NULL AND cs.access_epoch=t.access_epoch AND ts.closed_at IS NULL AND t.status='ACTIVE' AND rr.status='ACTIVE'
+   AND (cs.nfc_tag_id IS NULL OR (n.status='ACTIVE' AND n.retired_at IS NULL AND n.access_epoch=cs.tag_access_epoch))`).bind(id,type,monthKey(new Date(at),client.timezone),at,client.id),
    db.prepare(`INSERT OR IGNORE INTO request_participants(restaurant_id,request_id,client_session_id,joined_at)
    SELECT r.restaurant_id,r.id,cs.id,? FROM service_requests r JOIN client_sessions cs
    ON cs.table_session_id=r.table_session_id AND cs.restaurant_id=r.restaurant_id
    JOIN table_sessions ts ON ts.id=r.table_session_id
+   JOIN tables t ON t.id=ts.table_id AND t.restaurant_id=r.restaurant_id
+   JOIN restaurants rr ON rr.id=r.restaurant_id
    WHERE r.table_session_id=? AND r.type=? AND r.status='PENDING' AND cs.id=? AND cs.revoked_at IS NULL
-   AND ts.closed_at IS NULL LIMIT 1`).bind(at,client.table_session_id,type,client.id),
+   AND ts.closed_at IS NULL AND t.status='ACTIVE' AND rr.status='ACTIVE' AND cs.access_epoch=t.access_epoch
+   AND (cs.nfc_tag_id IS NULL OR EXISTS (SELECT 1 FROM nfc_tags n WHERE n.id=cs.nfc_tag_id AND n.restaurant_id=cs.restaurant_id AND n.table_id=t.id AND n.status='ACTIVE' AND n.retired_at IS NULL AND n.access_epoch=cs.tag_access_epoch)) LIMIT 1`).bind(at,client.table_session_id,type,client.id),
    db.prepare(`INSERT OR IGNORE INTO idempotency_records(scope,key_digest,body_digest,request_id,created_at,expires_at)
    SELECT ?,?,?,r.id,?,? FROM service_requests r JOIN request_participants p ON p.request_id=r.id
    WHERE r.table_session_id=? AND r.type=? AND r.status='PENDING' AND p.client_session_id=? LIMIT 1`).bind(scope,keyDigest,bodyDigest,at,new Date(today()+35*86400000).toISOString(),client.table_session_id,type,client.id),
@@ -307,7 +316,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    if(!safeMonth(month))fail(422,'INVALID_MONTH');
    const cutoff=purgeCutoff(new Date(),auth.timezone);
    if(month<cutoff)fail(410,'HISTORY_EXPIRED');
-   const rows=await all(db,`SELECT r.id AS id_chamado,t.label AS mesa,r.type AS tipo,r.created_at AS criado_em,r.status AS status,
+   const rows=await all(db,`SELECT r.id AS id_chamado,COALESCE(ts.table_label_snapshot,t.label) AS mesa,r.type AS tipo,r.created_at AS criado_em,r.status AS status,
    COALESCE(r.completed_at,r.closed_at) AS encerrado_em,r.close_reason AS motivo_encerramento
    FROM service_requests r JOIN table_sessions ts ON ts.id=r.table_session_id JOIN tables t ON t.id=ts.table_id
    WHERE r.restaurant_id=? AND r.retention_month=? AND r.status<>'PENDING' ORDER BY r.created_at DESC LIMIT 10001`,auth.restaurant_id,month);
