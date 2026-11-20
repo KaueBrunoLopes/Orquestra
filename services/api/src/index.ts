@@ -671,7 +671,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
      const pageRaw=url.searchParams.get('page')||'0',page=Number(pageRaw),pageSize=50;
      if(!/^(0|[1-9]\d*)$/.test(pageRaw)||!Number.isSafeInteger(page)||page>100)fail(422,'INVALID_AUDIT_FILTER');
      if(restaurantId&&!/^rst_[a-f0-9-]+$/.test(restaurantId))fail(422,'INVALID_AUDIT_FILTER');
-     if(action&&!/^[A-Z][A-Z0-9_]{2,79}$/.test(action))fail(422,'INVALID_AUDIT_FILTER');
+     if(action&&!/^[A-Z][A-Z0-9_-]{2,79}$/.test(action))fail(422,'INVALID_AUDIT_FILTER');
      if(actorType&&!['ADMIN','RESTAURANT','SYSTEM'].includes(actorType))fail(422,'INVALID_AUDIT_FILTER');
      if((from&&!/^\d{4}-\d{2}-\d{2}$/.test(from))||(to&&!/^\d{4}-\d{2}-\d{2}$/.test(to))||(from&&to&&from>to))fail(422,'INVALID_AUDIT_FILTER');
      const fromTime=from?Date.parse(from+'T00:00:00.000Z'):null,toTime=to?Date.parse(to+'T00:00:00.000Z'):null;
