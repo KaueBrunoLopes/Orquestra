@@ -3,7 +3,7 @@ import {BellRing,CheckCircle2,ChevronRight,Receipt,BookOpen,ExternalLink,WifiOff
 import {api,post,humanError,makeIdempotency,ApiError} from '../shared/api';
 import {serviceStatusMessage,type ServiceType} from './waiterFeedback';
 
-type PublicInfo={restaurant:string;logoUrl:string|null;coverUrl:string|null;menuUrl:string|null;table:string;primaryColor:string;accentColor:string;welcomeMessage:string};
+type PublicInfo={restaurant:string;logoUrl:string|null;coverUrl:string|null;menuUrl:string|null;table:string;primaryColor:string;accentColor:string;welcomeMessage:string;welcomeSubtitle:string};
 type MyRequest={id:string;type:ServiceType;status:'PENDING'|'ATTENDED'|'CLOSED'};
 type TablePending=Record<ServiceType,boolean>;
 
@@ -30,6 +30,7 @@ export function Cliente({publicTagId}:{publicTagId:string}){
  const [ready,setReady]=useState(false);const [closed,setClosed]=useState(false);
  const [unavailable,setUnavailable]=useState(false);
  const [online,setOnline]=useState(navigator.onLine);
+ const [initialLoading,setInitialLoading]=useState(true);
  async function load(){
   const version=++loadVersion.current,generation=sessionGeneration.current;
   try{
@@ -73,12 +74,12 @@ export function Cliente({publicTagId}:{publicTagId:string}){
       if(mounted){
        initialOpened=true;blockedRef.current=false;closedRef.current=false;sessionGeneration.current++;
        setUnavailable(false);setClosed(false);setReady(true);setStatusKnown(false);setError('');
-       await load();
+       await load();setInitialLoading(false);
       }
     }catch(e){
      if(mounted){
       if(e instanceof ApiError&&e.code==='TABLE_BLOCKED'){initialOpened=true;blockedRef.current=true;closedRef.current=false;setUnavailable(true);setReady(false);}
-      setError(humanError(e));
+      setError(humanError(e));setInitialLoading(false);
      }
     }finally{
      // Nao deixar a abertura marcada como pendente: ela impede recuperacao apos suspensao.
@@ -96,7 +97,7 @@ export function Cliente({publicTagId}:{publicTagId:string}){
     }catch(e){
      if(mounted){
       if(e instanceof ApiError&&e.code==='TABLE_BLOCKED'){blockedRef.current=true;setUnavailable(true);}
-      setError(humanError(e));
+      setError(humanError(e));setInitialLoading(false);
      }
     }
   })();
@@ -168,6 +169,30 @@ export function Cliente({publicTagId}:{publicTagId:string}){
  const hasPending=(type:ServiceType)=>requests.some(r=>r.type===type&&r.status==='PENDING');
  const theme={'--restaurant-primary':restaurant?.primaryColor||'#8B0F14','--restaurant-accent':restaurant?.accentColor||'#F4EDE4'} as CSSProperties;
  const restaurantName=restaurant?.restaurant||'Restaurante';
+ if(initialLoading)return <div className="client-app client-experience client-loading" role="status" aria-live="polite" aria-label="Preparando atendimento do restaurante">
+  <div className="client-experience-overlay" aria-hidden="true"/>
+  <div className="client-experience-surface">
+   <div className="client-skeleton client-skeleton-logo" aria-hidden="true"/>
+   <div className="client-skeleton client-skeleton-chip" aria-hidden="true"/>
+   <div className="client-skeleton client-skeleton-heading" aria-hidden="true"/>
+   <div className="client-skeleton client-skeleton-description" aria-hidden="true"/>
+   <div className="client-skeleton client-skeleton-description short" aria-hidden="true"/>
+   <div className="client-skeleton-actions" aria-hidden="true">
+    <div className="client-skeleton client-skeleton-action"/>
+    <div className="client-skeleton client-skeleton-action"/>
+    <div className="client-skeleton client-skeleton-action"/>
+   </div>
+   <span className="client-skeleton-caption">Preparando sua experiência…</span>
+  </div>
+ </div>;
+ if(!restaurant)return <div className="client-app client-experience client-load-error">
+  <main className="client-load-error-content" role="alert">
+   <img src="/tooru-mark.svg" alt="" width={44} height={44}/>
+   <h1>{unavailable?'Mesa indisponível':'Não foi possível abrir a mesa'}</h1>
+   <p>{unavailable?'Esta mesa está temporariamente indisponível. Tente novamente após a reativação.':error||'Confira sua conexão e tente novamente.'}</p>
+   <button type="button" onClick={()=>window.location.reload()}><RefreshCw size={17}/> Tentar novamente</button>
+  </main>
+ </div>;
  return <div className="client-app client-experience" style={theme}>
   <div className="client-experience-backdrop" aria-hidden="true"
    style={restaurant?.coverUrl?{backgroundImage:`url(${JSON.stringify(restaurant.coverUrl)})`}:undefined}/>
@@ -181,7 +206,7 @@ export function Cliente({publicTagId}:{publicTagId:string}){
     <section className="client-experience-intro" aria-labelledby="client-welcome">
      <span className="client-table-chip">MESA {restaurant?.table||'—'}</span>
      <h1 id="client-welcome">{restaurant?.welcomeMessage||'Como podemos ajudar?'}</h1>
-     <p className="client-experience-lead">Acesse nosso cardápio, chame o garçom ou peça a conta com facilidade.</p>
+     {restaurant.welcomeSubtitle?.trim()&&<p className="client-experience-lead">{restaurant.welcomeSubtitle}</p>}
     </section>
     {!online&&<div className="notice warning client-experience-notice" role="status"><WifiOff size={18}/> Sem internet. Aguarde a reconexão antes de solicitar.</div>}
     {error&&<div className="notice error client-experience-notice" role="alert">{error}</div>}
@@ -216,19 +241,9 @@ export function Cliente({publicTagId}:{publicTagId:string}){
         {serviceStatusMessage(type,tablePending[type],hasPending(type),feedback[type])}
        </div>)}
      </>}
-    {requests.length>0&&!closed&&<section className="client-status client-experience-status">
-     <div className="section-heading"><h2>Suas solicitações</h2>
-      <button type="button" className="text-button" onClick={()=>void load()}><RefreshCw size={16}/> Atualizar</button>
-     </div>
-     <div className="client-experience-status-list">
-      {requests.map(r=><div className="status-line" key={r.id}>
-       <span>{r.type==='BILL'?'Conta':'Garçom'}</span>
-       <span className={`status-chip ${r.status.toLowerCase()}`}>{r.status==='PENDING'?'Aguardando':r.status==='ATTENDED'?'Atendido':'Encerrado'}</span>
-      </div>)}
-     </div>
-    </section>}
+
    </main>
-   <footer className="client-footer client-experience-footer">Uma experiência simples, criada pela <strong>TOORU</strong>.</footer>
+   <footer className="client-footer client-experience-footer"><img src="/tooru-mark.svg" alt="" width={27} height={27}/><span>Uma experiência, criada pela <strong>TOORU</strong></span></footer>
   </div>
  </div>;
 }

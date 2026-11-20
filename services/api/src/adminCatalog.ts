@@ -23,7 +23,7 @@ const ADMIN_CATALOG_WHERE=String.raw`WHERE (? = '' OR (r.name LIKE ? ESCAPE '\' 
  AND (? = 'ALL' OR r.status = ?)`;
 export const ADMIN_CATALOG_COUNT_SQL='SELECT COUNT(*) AS total FROM restaurants r '+ADMIN_CATALOG_WHERE;
 export const ADMIN_CATALOG_ROWS_SQL=String.raw`SELECT r.id,r.name,r.slug,r.status,r.timezone,r.menu_url,r.logo_url,r.cover_url,
- r.primary_color,r.accent_color,r.welcome_message,
+ r.primary_color,r.accent_color,r.welcome_message,r.welcome_subtitle,
  (SELECT COUNT(*) FROM tables t WHERE t.restaurant_id=r.id) AS table_count
  FROM restaurants r ${ADMIN_CATALOG_WHERE}
  ORDER BY r.name COLLATE NOCASE,r.id LIMIT ? OFFSET ?`;

@@ -5,7 +5,7 @@ import {ADMIN_TENANT_LINKS_SQL,tenantLinkStatus,type TenantLinkStatus} from './a
 import {ADMIN_CATALOG_COUNT_SQL,ADMIN_CATALOG_ROWS_SQL,adminCatalogFilters,adminCatalogTotal} from './adminCatalog';
 import {validOperatorPassword} from './operatorPassword';
 import {canPurge, clientSessionRevocationCode, csvRows, immutableTagUrl, monthKey, purgeCutoff, safeMonth} from './domain';
-import {DEFAULT_BRAND,normalizedColor,validBrandColors,validBrandUrl,validWelcomeMessage,validTimezone} from './branding';
+import {DEFAULT_BRAND,normalizedColor,validBrandColors,validBrandUrl,validWelcomeMessage,validWelcomeSubtitle,validTimezone} from './branding';
 import {createRecoveryCodes,decryptTotp,digest,hashPassword,normalizeRecoveryCode,randomId,randomToken,verifyPassword,verifyTotp} from './crypto';
 import type {Database,Env,Prepared} from './platform';
 
@@ -140,12 +140,12 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
 
  let matched=p.match(/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})$/);
  if(m==='GET'&&matched){
-  const tag=await one(db,`SELECT n.public_tag_id,n.status AS tag_status,n.retired_at AS tag_retired_at,t.id AS table_id,t.label,t.status AS table_status,r.name,r.logo_url,r.cover_url,r.menu_url,r.primary_color,r.accent_color,r.welcome_message,r.status AS restaurant_status
+  const tag=await one(db,`SELECT n.public_tag_id,n.status AS tag_status,n.retired_at AS tag_retired_at,t.id AS table_id,t.label,t.status AS table_status,r.name,r.logo_url,r.cover_url,r.menu_url,r.primary_color,r.accent_color,r.welcome_message,r.welcome_subtitle,r.status AS restaurant_status
    FROM nfc_tags n JOIN tables t ON t.id=n.table_id AND t.restaurant_id=n.restaurant_id JOIN restaurants r ON r.id=n.restaurant_id
    WHERE n.public_tag_id=?`,matched[1]);
   if(!tag)fail(404,'TAG_INVALID');
   if(tag.tag_status!=='ACTIVE'||tag.tag_retired_at||tag.table_status!=='ACTIVE'||tag.restaurant_status!=='ACTIVE')fail(403,'TABLE_BLOCKED');
-  return json({restaurant:tag.name,logoUrl:tag.logo_url,coverUrl:tag.cover_url,menuUrl:tag.menu_url,primaryColor:tag.primary_color,accentColor:tag.accent_color,welcomeMessage:tag.welcome_message,table:tag.label});
+  return json({restaurant:tag.name,logoUrl:tag.logo_url,coverUrl:tag.cover_url,menuUrl:tag.menu_url,primaryColor:tag.primary_color,accentColor:tag.accent_color,welcomeMessage:tag.welcome_message,welcomeSubtitle:tag.welcome_subtitle,table:tag.label});
  }
  matched=p.match(/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})\/open$/);
  if(m==='POST'&&matched){
@@ -604,7 +604,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
        totalPages:Math.ceil(total/filters.pageSize)});
    }
    if(m==='GET'&&p==='/api/v1/admin/restaurants'){
-     return json({restaurants:await all(db,'SELECT id,slug,name,status,timezone,menu_url,logo_url,cover_url,primary_color,accent_color,welcome_message FROM restaurants ORDER BY name LIMIT 200')});
+     return json({restaurants:await all(db,'SELECT id,slug,name,status,timezone,menu_url,logo_url,cover_url,primary_color,accent_color,welcome_message,welcome_subtitle FROM restaurants ORDER BY name LIMIT 200')});
    }
    if(m==='POST'&&p==='/api/v1/admin/restaurants'){
      const body=await readBody(req),name=String(body.name||'').trim(),slug=String(body.slug||'').toLowerCase(),tz=String(body.timezone||'America/Sao_Paulo');
@@ -629,9 +629,10 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
      const primary=normalizedColor(body.primaryColor===undefined?r.primary_color:body.primaryColor);
      const accent=normalizedColor(body.accentColor===undefined?r.accent_color:body.accentColor);
      const welcome=body.welcomeMessage===undefined?r.welcome_message:body.welcomeMessage;
+     const subtitle=body.welcomeSubtitle===undefined?r.welcome_subtitle:body.welcomeSubtitle;
      if(name.length<2||name.length>120||!['ACTIVE','SUSPENDED'].includes(status)||!validTimezone(tz)
        ||![menu,logo,cover].every(validBrandUrl)||!primary||!accent||!validBrandColors(primary,accent)
-       ||!validWelcomeMessage(welcome))fail(422,'INVALID_RESTAURANT_BRANDING');
+       ||!validWelcomeMessage(welcome)||!validWelcomeSubtitle(subtitle))fail(422,'INVALID_RESTAURANT_BRANDING');
      if(tz!==r.timezone){
        const historical=await one(db,'SELECT id FROM service_requests WHERE restaurant_id=? LIMIT 1',id);
        if(historical)fail(409,'TIMEZONE_LOCKED');
@@ -645,8 +646,8 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
      }
      const at=now(),suspending=r.status==='ACTIVE'&&status==='SUSPENDED';
      const updates:Prepared[]=[
-      db.prepare("UPDATE restaurants SET name=?,status=?,timezone=?,menu_url=?,logo_url=?,cover_url=?,primary_color=?,accent_color=?,welcome_message=? WHERE id=?")
-       .bind(name,status,tz,menu,logo,cover,primary,accent,welcome.trim(),id)
+      db.prepare("UPDATE restaurants SET name=?,status=?,timezone=?,menu_url=?,logo_url=?,cover_url=?,primary_color=?,accent_color=?,welcome_message=?,welcome_subtitle=? WHERE id=?")
+       .bind(name,status,tz,menu,logo,cover,primary,accent,welcome.trim(),subtitle.trim(),id)
      ];
      if(suspending){
       // Suspensao revoga acesso e encerra TODAS as ocupacoes/pendencias sem apagar cadastro, tags nem historico.

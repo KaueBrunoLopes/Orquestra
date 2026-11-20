@@ -47,6 +47,7 @@ jobs:
       - run: python services/api/test/design36_admin_catalog_sql_test.py
       - run: python services/api/test/admin_system_status_sql_test.py
       - run: python services/api/test/branding_schema_test.py
+      - run: python services/api/test/design37_nfc_subtitle_sql_test.py
       - run: npm run build -w apps/web
       - name: Verificar destino exclusivamente de homologacao
         shell: bash
@@ -88,6 +89,18 @@ jobs:
           set -euo pipefail
           test -n "$CLOUDFLARE_API_TOKEN"
           test -n "$CLOUDFLARE_ACCOUNT_ID"
+      - name: Aplicar migracao aditiva SOMENTE no D1 de homologacao
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          config=services/api/wrangler.homolog.toml
+          grep -Fxq 'name = "orquestra-homolog"' "$config"
+          grep -Fxq 'database_name = "orquestra-homolog-db"' "$config"
+          grep -Fxq 'database_id = "eb3fafcf-c853-40a1-8acb-38b5e9210284"' "$config"
+          npx wrangler d1 migrations apply orquestra-homolog-db --remote --config "$config"
       - name: Publicar Worker de homologacao com Wrangler
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
