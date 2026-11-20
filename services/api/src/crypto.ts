@@ -1,4 +1,3 @@
-import {MIN_OPERATOR_PASSWORD_LENGTH} from './operatorPassword';
 export function randomId(prefix='') {return prefix+crypto.randomUUID();}
 export function randomToken() {
   const v=crypto.getRandomValues(new Uint8Array(32));
@@ -81,7 +80,8 @@ export async function verifyTotp(secret:string,code:string,now=Date.now()):Promi
 }
 
 export async function hashPassword(password:string,iterations=100000) {
- if(password.length<MIN_OPERATOR_PASSWORD_LENGTH)throw Error('Password too short');
+ // A validação operacional espelha este limite; o teste de regressão verifica ambos.
+ if(password.length<14)throw Error('Password too short');
  if(iterations!==100000)throw Error('PBKDF2_WORKERS_ITERATION_LIMIT');
  const salt=crypto.getRandomValues(new Uint8Array(16));
  const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveBits']);
