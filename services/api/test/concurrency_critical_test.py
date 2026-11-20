@@ -60,7 +60,7 @@ with TemporaryDirectory(prefix="orquestra-cr02-") as tmp:
 
     # Duas leituras da mesma tag nao criam duas ocupacoes abertas.
     opened = run_parallel(2,lambda db,i:
-        db.execute(OPEN,(f"occ_{i}","rst_a","tbl_a",AT,TAG)).rowcount)
+        db.execute(OPEN,(f"occ_{i}","rst_a","tbl_a",AT,"tbl_a",TAG)).rowcount)
     assert sorted(opened)==[0,1], f"duas ocupacoes: {opened}"
     occ = seed.execute("SELECT id FROM table_sessions WHERE restaurant_id='rst_a' AND closed_at IS NULL").fetchall()
     assert len(occ)==1, f"ocupacao unica violada: {occ}"

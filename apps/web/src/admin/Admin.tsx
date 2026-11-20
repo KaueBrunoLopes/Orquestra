@@ -3,8 +3,8 @@ import {ShieldCheck,LogOut,PlusCircle,Building2,Nfc,LockKeyhole,Copy,ShieldAlert
 import {api,post,patch,humanError} from '../shared/api';
 
 type Restaurant={id:string;name:string;slug:string;status:'ACTIVE'|'SUSPENDED';timezone:string;menu_url:string|null;logo_url:string|null;cover_url:string|null;primary_color:string;accent_color:string;welcome_message:string};
-type Table={id:string;label:string;status:string;access_epoch:number};
-type Tag={id:string;table_id:string;public_tag_id:string;status:string;url:string|null};
+type Table={id:string;label:string;status:'ACTIVE'|'BLOCKED';access_epoch:number;disabled_at:string|null};
+type Tag={id:string;table_id:string;public_tag_id:string;status:'ACTIVE'|'BLOCKED';retired_at:string|null;disabled_at:string|null;access_epoch:number;url:string|null};
 export function Admin(){
  const [logged,setLogged]=useState<'checking'|'password'|'mfa'|'ready'>('checking');
  const [email,setEmail]=useState(''),[password,setPassword]=useState(''),[code,setCode]=useState('');
@@ -18,7 +18,7 @@ export function Admin(){
  const [editMenu,setEditMenu]=useState(''),[editLogo,setEditLogo]=useState(''),[editCover,setEditCover]=useState('');
  const [editPrimary,setEditPrimary]=useState('#8B0F14'),[editAccent,setEditAccent]=useState('#F4EDE4'),[editWelcome,setEditWelcome]=useState('Como podemos ajudar?');
  const [hasOperationalAccount,setHasOperationalAccount]=useState(false);
- const readyToActivate=hasOperationalAccount&&tables.some(t=>t.status==='ACTIVE')&&tags.some(t=>t.status==='ACTIVE');
+ const readyToActivate=hasOperationalAccount&&tables.some(t=>t.status==='ACTIVE')&&tags.some(t=>t.status==='ACTIVE'&&!t.retired_at&&tables.some(m=>m.id===t.table_id&&m.status==='ACTIVE'));
  const previewTheme={'--restaurant-primary':editPrimary,'--restaurant-accent':editAccent} as CSSProperties;
  const current=restaurants.find(r=>r.id===selected);
  async function refresh(){
@@ -40,15 +40,48 @@ export function Admin(){
  async function createRestaurant(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');try{const r=await post<{id:string}>('/admin/restaurants',{name,slug,timezone:creationTz});setName('');setSlug('');await refresh();setSelected(r.id);setMessage('Restaurante criado em preparação. Personalize a marca, configure o acesso e cadastre mesas e NFC antes de ativar.');}catch(e){setError(humanError(e));}finally{setBusy(false);}}
  async function newTable(e:React.FormEvent){e.preventDefault();setBusy(true);try{await post(`/admin/restaurants/${selected}/tables`,{label});setLabel('');await fetchTables(selected);setMessage('Mesa cadastrada.');}catch(e){setError(humanError(e));}finally{setBusy(false);}}
  async function createTag(tableId:string){if(!confirm('Criar uma nova tag NFC para esta mesa? A URL emitida será permanente.'))return;setBusy(true);try{const r=await post<{url:string}>(`/admin/tables/${tableId}/tags`,{});await fetchTables(selected);setMessage(`URL NFC emitida: ${r.url}`);}catch(e){setError(humanError(e));}finally{setBusy(false);}}
- async function manageTag(tag:Tag,action:'block'|'unblock'|'reset-access'){
-  const explanation=action==='block'?'Bloquear a mesa, encerrar chamados e todas as sessões?':action==='unblock'?'Reativar a mesa e as tags associadas?':'Redefinir as sessões da mesa sem alterar a URL permanente?';
-  if(!confirm(explanation))return;
-  setBusy(true);try{await post(`/admin/tags/${tag.id}/${action}`,{});await fetchTables(selected);setMessage('Operação concluída. A URL NFC permaneceu inalterada.');}
+ async function renameTable(table:Table){
+  const value=window.prompt('Nova identificação da mesa (até 30 caracteres):',table.label);
+  if(value===null||value.trim()===table.label)return;
+  setBusy(true);setError('');
+  try{await patch('/admin/tables/'+table.id,{label:value.trim()});await fetchTables(selected);setMessage('Mesa renomeada. Histórico e URLs NFC preservados.');}
   catch(e){setError(humanError(e));}finally{setBusy(false);}
+ }
+ async function manageTable(table:Table,action:'block'|'unblock'|'disable'|'enable'){
+  const descriptions:Record<typeof action,string>={
+   block:'Bloquear a mesa inteira, encerrar ocupação e chamados pendentes? As tags manterão seus estados individuais.',
+   unblock:'Desbloquear a mesa? Tags bloqueadas individualmente continuarão bloqueadas.',
+   disable:'DESATIVAR esta mesa, encerrar ocupação e chamados pendentes, sem excluir histórico ou tags?',
+   enable:'Reativar esta mesa? Tags retiradas ou bloqueadas individualmente não serão reativadas.'
+  };
+  if(!confirm(descriptions[action]))return;
+  setBusy(true);setError('');
+  try{await post('/admin/tables/'+table.id+'/'+action,{});await fetchTables(selected);setMessage('Operação da mesa concluída sem alterar URLs NFC.');}
+  catch(e){setError(humanError(e));}finally{setBusy(false);}
+ }
+ async function manageTag(tag:Tag,action:'block'|'unblock'|'reset-access'){
+  const explanation=action==='block'
+   ?'Bloquear SOMENTE esta tag NFC? As demais tags da mesa continuarão funcionando.'
+   :action==='unblock'
+   ?'Reativar SOMENTE esta tag NFC? O bloqueio global da mesa, se existir, continuará.'
+   :'Revogar somente o acesso desta tag NFC, sem mudar sua URL nem afetar as demais tags?';
+  if(!confirm(explanation))return;
+  setBusy(true);setError('');
+  try{await post('/admin/tags/'+tag.id+'/'+action,{});await fetchTables(selected);setMessage('Operação individual da tag concluída. URL permanente preservada.');}
+  catch(e){setError(humanError(e));}finally{setBusy(false);}
+ }
+ async function replaceTag(tag:Tag){
+  if(!confirm('Substituir DEFINITIVAMENTE esta tag NFC? O endereço antigo ficará inutilizável e uma NOVA URL será emitida. Esta ação não pode ser desfeita.'))return;
+  setBusy(true);setError('');
+  try{
+   const result=await post<{url:string;newTagId:string}>('/admin/tags/'+tag.id+'/replace',{});
+   await fetchTables(selected);
+   setMessage('Tag antiga retirada definitivamente. Nova URL NFC: '+result.url);
+  }catch(e){setError(humanError(e));}finally{setBusy(false);}
  }
  async function resetCredential(){if(!confirm('Gerar uma nova senha? Isso encerra todas as sessões operacionais existentes.'))return;setBusy(true);try{const r=await post<{temporaryPassword:string}>(`/admin/restaurants/${selected}/credentials/reset`,{});setCredential(r.temporaryPassword);setHasOperationalAccount(true);}catch(e){setError(humanError(e));}finally{setBusy(false);}}
  async function saveRestaurant(){if(!current)return;setBusy(true);setError('');try{await patch(`/admin/restaurants/${selected}`,{name:editName,timezone:editTimezone,menuUrl:editMenu||null,logoUrl:editLogo||null,coverUrl:editCover||null,primaryColor:editPrimary,accentColor:editAccent,welcomeMessage:editWelcome});await refresh();setMessage('Personalização salva. A pré-visualização foi atualizada.');}catch(e){setError(humanError(e));}finally{setBusy(false);}}
- async function setStatus(next:'ACTIVE'|'SUSPENDED'){if(!current||!confirm(next==='ACTIVE'?'Ativar este restaurante para atendimento?':'Suspender este restaurante e impedir novos atendimentos?'))return;setBusy(true);setError('');try{await patch(`/admin/restaurants/${selected}`,{status:next});await refresh();setMessage(next==='ACTIVE'?'Restaurante ativado.':'Restaurante suspenso.');}catch(e){setError(humanError(e));}finally{setBusy(false);}}
+ async function setStatus(next:'ACTIVE'|'SUSPENDED'){if(!current||!confirm(next==='ACTIVE'?'Ativar este restaurante para atendimento?':'Suspender este restaurante, ENCERRAR sessões operacionais e chamados pendentes e impedir novos acessos? Cadastros e URLs permanecem.'))return;setBusy(true);setError('');try{await patch(`/admin/restaurants/${selected}`,{status:next});await refresh();setMessage(next==='ACTIVE'?'Restaurante ativado.':'Restaurante suspenso.');}catch(e){setError(humanError(e));}finally{setBusy(false);}}
  if(logged==='checking')return <div className="loading-app">Verificando acesso administrativo…</div>;
  if(logged!=='ready')return <div className="auth-screen"><div className="auth-card"><div className="brand"><img src="/tooru-mark.svg" alt=""/> TOORU</div><p className="eyebrow">ADMINISTRAÇÃO SEGURA</p><h1>{logged==='mfa'?'Verificação em duas etapas':'Acesso administrativo'}</h1><p>{logged==='mfa'?'Digite o código de seis dígitos do autenticador ou um código de recuperação não utilizado.':'Acesso exclusivo aos administradores autorizados da TOORU.'}</p>{logged==='password'?<form onSubmit={enterPassword}><label>E-mail<input type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} required/></label><label>Senha<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required/></label><button className="btn" disabled={busy}>Continuar</button></form>:<form onSubmit={enterMfa}><label>Autenticador ou recuperação<input autoComplete="one-time-code" maxLength={35} value={code} onChange={e=>setCode(e.target.value)} required/></label><button className="btn" disabled={busy}><ShieldCheck size={17}/> Verificar código</button><button type="button" className="text-button" onClick={()=>setLogged('password')}>Voltar ao login</button></form>}{error&&<div className="notice error">{error}</div>}</div></div>;
  return <div className="portal"><aside className="sidebar"><div className="brand"><img src="/tooru-mark.svg" alt=""/> TOORU</div><div className="sidebar-caption">ADMINISTRAÇÃO</div><div className="sidebar-content"><div className="eyebrow">ESTABELECIMENTOS</div>{restaurants.map(r=><button key={r.id} className={`restaurant-nav ${selected===r.id?'active':''}`} onClick={()=>{setSelected(r.id);setError('');setMessage('');setCredential('');}}><Building2 size={17}/>{r.name}</button>)}</div><button className="logout" onClick={()=>void logout()}><LogOut size={18}/> Sair</button></aside>
@@ -88,9 +121,31 @@ export function Admin(){
        </main></div></section>
     <section className="panel"><p className="eyebrow">ACESSO OPERACIONAL</p><h2>Credenciais do restaurante</h2><p>Uma senha compartilhada; até três sessões simultâneas com duração máxima de 24 horas.</p><button className="btn secondary small" disabled={busy} onClick={()=>void resetCredential()}><LockKeyhole size={16}/> Gerar nova senha</button>{credential&&<div className="credential"><strong>Senha temporária — exibida uma única vez</strong><code>{credential}</code><button className="text-button" onClick={()=>void navigator.clipboard.writeText(credential)}><Copy size={16}/> Copiar</button><small>Guarde em local seguro. Esta senha não será exibida novamente.</small></div>}</section></div>
     {current?.status==='SUSPENDED'&&<section className="panel setup-checklist"><p className="eyebrow">PRONTO PARA ATIVAR?</p><h2>Verificação do restaurante</h2><p>O restaurante só poderá atender após concluir os três requisitos operacionais.</p>
-      <div><span>{hasOperationalAccount?'✓':'○'} Credencial operacional gerada</span><span>{tables.some(t=>t.status==='ACTIVE')?'✓':'○'} Pelo menos uma mesa ativa</span><span>{tags.some(t=>t.status==='ACTIVE')?'✓':'○'} Pelo menos uma tag NFC ativa</span></div></section>}
+      <div><span>{hasOperationalAccount?'✓':'○'} Credencial operacional gerada</span><span>{tables.some(t=>t.status==='ACTIVE')?'✓':'○'} Pelo menos uma mesa ativa</span><span>{tags.some(t=>t.status==='ACTIVE'&&!t.retired_at&&tables.some(m=>m.id===t.table_id&&m.status==='ACTIVE'))?'✓':'○'} Pelo menos uma tag ativa vinculada a mesa ativa</span></div></section>}
     <section className="panel"><div className="section-heading"><div><p className="eyebrow">IDENTIFICAÇÃO FÍSICA</p><h2>Mesas e tags NFC</h2></div><span className="hint">URLs permanentes — jamais regravar após redefinir acesso</span></div><form className="inline-controls" onSubmit={newTable}><input placeholder="Ex.: 01, Varanda 02" maxLength={30} value={label} onChange={e=>setLabel(e.target.value)} required/><button className="btn small" disabled={busy}><PlusCircle size={16}/> Criar mesa</button></form>
-    {tables.map(table=><div className="admin-table" key={table.id}><div className="admin-table-title"><div><strong>Mesa {table.label}</strong><span className={`status-chip ${table.status==='ACTIVE'?'attended':'closed'}`}>{table.status==='ACTIVE'?'Ativa':'Bloqueada'}</span></div><button disabled={busy} className="btn secondary small" onClick={()=>void createTag(table.id)}><Nfc size={16}/> Nova tag NFC</button></div>{tags.filter(t=>t.table_id===table.id).map(tag=><div className="tag-row" key={tag.id}><Nfc size={20}/><div className="tag-value"><small>{tag.status==='ACTIVE'?'Tag ativa':'Tag bloqueada'}</small><code>{tag.url||'Domínio canônico ainda não configurado'}</code></div><div className="tag-actions"><button title="Copiar endereço" onClick={()=>tag.url&&void navigator.clipboard.writeText(tag.url)}><Copy size={17}/></button><button title="Redefinir sessões sem trocar URL" disabled={busy} onClick={()=>void manageTag(tag,'reset-access')}><RotateCcw size={17}/></button><button title={tag.status==='ACTIVE'?'Bloquear mesa':'Desbloquear mesa'} disabled={busy} onClick={()=>void manageTag(tag,tag.status==='ACTIVE'?'block':'unblock')}>{tag.status==='ACTIVE'?<ShieldAlert size={17}/>:<CheckCircle2 size={17}/>}</button></div></div>)}</div>)}{!tables.length&&<div className="empty">Nenhuma mesa cadastrada.</div>}</section>
+    {tables.map(table=><div className="admin-table" key={table.id}>
+      <div className="admin-table-title">
+       <div><strong>Mesa {table.label}</strong><span className={"status-chip "+(table.status==='ACTIVE'?'attended':'closed')}>{table.disabled_at?'Desativada':table.status==='ACTIVE'?'Ativa':'Bloqueada'}</span></div>
+       <div className="tag-actions">
+        <button className="btn secondary small" disabled={busy} onClick={()=>void renameTable(table)}>Renomear</button>
+        <button className="btn secondary small" disabled={busy} onClick={()=>void manageTable(table,table.disabled_at?'enable':'disable')}>{table.disabled_at?'Reativar mesa':'Desativar mesa'}</button>
+        {!table.disabled_at&&<button className="btn secondary small" disabled={busy} onClick={()=>void manageTable(table,table.status==='ACTIVE'?'block':'unblock')}>{table.status==='ACTIVE'?'Bloquear mesa':'Desbloquear mesa'}</button>}
+        <button className="btn secondary small" disabled={busy} onClick={()=>void createTag(table.id)}><Nfc size={16}/> Nova tag NFC</button>
+       </div>
+      </div>
+      {tags.filter(t=>t.table_id===table.id).map(tag=><div className="tag-row" key={tag.id}>
+       <Nfc size={20}/>
+       <div className="tag-value"><small>{tag.retired_at?'Tag retirada definitivamente':tag.status==='ACTIVE'?'Tag ativa':'Tag bloqueada individualmente'}</small><code>{tag.url||'Domínio canônico ainda não configurado'}</code></div>
+       <div className="tag-actions">
+        <button title="Copiar URL desta tag" disabled={!tag.url} onClick={()=>tag.url&&void navigator.clipboard.writeText(tag.url)}><Copy size={17}/></button>
+        {!tag.retired_at&&<>
+         <button title="Redefinir sessão somente desta tag, sem alterar URL" disabled={busy} onClick={()=>void manageTag(tag,'reset-access')}><RotateCcw size={17}/></button>
+         <button title={tag.status==='ACTIVE'?'Bloquear somente esta tag':'Desbloquear somente esta tag'} disabled={busy} onClick={()=>void manageTag(tag,tag.status==='ACTIVE'?'block':'unblock')}>{tag.status==='ACTIVE'?<ShieldAlert size={17}/>:<CheckCircle2 size={17}/>}</button>
+         <button className="btn secondary small" disabled={busy} onClick={()=>void replaceTag(tag)}>Substituir tag</button>
+        </>}
+       </div>
+      </div>)}
+     </div>)}{!tables.length&&<div className="empty">Nenhuma mesa cadastrada.</div>}</section>
    </>}
   </main></div>;
 }
