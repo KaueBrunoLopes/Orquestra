@@ -591,3 +591,26 @@
  .client-experience .client-experience-intro,.client-experience .client-experience-actions{animation:none}
  .client-experience .client-action,.client-experience .service-tile.client-action{transition:none}
 }
+
+
+/* Preview fiel à experiência NFC: demonstração somente visual no Administrador. */
+.client-experience.brand-preview{min-height:0;max-width:100%;border:1px solid #eadfda;overflow:hidden;border-radius:18px}
+.client-experience.brand-preview .client-experience-surface{min-height:520px;padding:20px 17px 18px}
+.client-experience.brand-preview .client-experience-header{min-height:95px;gap:5px}
+.client-experience.brand-preview .client-experience-brand{min-height:55px;min-width:110px}
+.client-experience.brand-preview .client-experience-brand img{max-height:70px;max-width:190px}
+.client-experience.brand-preview .client-experience-wordmark{font-size:25px}
+.client-experience.brand-preview .client-experience-caption{font-size:8px}
+.client-experience.brand-preview .client-experience-main{padding-top:19px}
+.client-experience.brand-preview .client-experience-intro h1{font-size:22px}
+.client-experience.brand-preview .client-experience-lead{font-size:12px}
+.client-experience.brand-preview .client-table-chip{margin-bottom:13px;padding:6px 11px}
+.client-experience.brand-preview .client-experience-actions{margin-top:23px;gap:9px}
+.client-experience.brand-preview .client-action,
+.client-experience.brand-preview .service-tile.client-action,
+.client-experience.brand-preview .menu-link.client-action{min-height:70px;padding:9px 10px;gap:9px}
+.client-experience.brand-preview .client-action-icon{width:38px;height:38px}
+.client-experience.brand-preview .client-action-copy strong{font-size:13px}
+.client-experience.brand-preview .client-action-copy small{font-size:10px}
+.client-experience.brand-preview .service-tile:disabled{opacity:1;cursor:default}
+.client-experience.brand-preview .client-experience-footer{margin-top:24px;font-size:9px}
