@@ -5,7 +5,8 @@ import {applyRestaurantEvent,parseStreamEvent,shouldRefreshSnapshot,type Dashboa
 import {serverClockOffset,waitTimeLabel} from './waitTime';
 import {pendingForTable} from './tableWaits';
 import {menuViewActive} from './menuActivity';
-type Settings={soundEnabled:boolean;soundId:string;sounds:string[]};
+import {compactWaitTimeLabel,isTableViewMode,resolveTableViewMode,type TableViewMode} from './tableView';
+type Settings={soundEnabled:boolean;soundId:string;sounds:string[];tableViewMode:TableViewMode};
 
 function playTone(id:string){
  try{
@@ -44,9 +45,11 @@ function RestaurantLoading(){
 }
 export function Restaurante(){
  const [auth,setAuth]=useState<boolean|null>(null),[slug,setSlug]=useState(''),[password,setPassword]=useState('');
- const [data,setData]=useState<Dashboard|null>(null),[settings,setSettings]=useState<Settings>({soundEnabled:true,soundId:'soft',sounds:['soft','classic','discreet']});
+ const [data,setData]=useState<Dashboard|null>(null),[settings,setSettings]=useState<Settings>({soundEnabled:true,soundId:'soft',sounds:['soft','classic','discreet'],tableViewMode:'AUTO'});
  const [tab,setTab]=useState<'dashboard'|'history'|'settings'|'devices'>('dashboard'),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const [actionNotice,setActionNotice]=useState('');
+ const [settingsLoaded,setSettingsLoaded]=useState(false);
+ const [tableViewSaving,setTableViewSaving]=useState(false);
  const [sidebarCollapsed,setSidebarCollapsed]=useState(()=>window.matchMedia('(max-width: 850px)').matches);
  const [selectedTableId,setSelectedTableId]=useState<string|null>(null);
  const modalCloseRef=useRef<HTMLButtonElement|null>(null);
@@ -123,7 +126,16 @@ export function Restaurante(){
   syncTimer.current=setTimeout(()=>{syncTimer.current=null;void refresh();},180);
  },[refresh]);
  useEffect(()=>{void refresh();},[refresh]);
- useEffect(()=>{if(!auth)return;void api<Settings>('/restaurant/settings').then(setSettings).catch(()=>{});},[auth]);
+ useEffect(()=>{
+  if(!auth){setSettingsLoaded(false);return;}
+  let active=true;
+  setSettingsLoaded(false);
+  void api<Settings>('/restaurant/settings')
+   .then(result=>{if(active)setSettings({...result,tableViewMode:isTableViewMode(result.tableViewMode)?result.tableViewMode:'AUTO'});})
+   .catch(e=>{if(active)setError(humanError(e));})
+   .finally(()=>{if(active)setSettingsLoaded(true);});
+  return()=>{active=false;};
+ },[auth]);
  useEffect(()=>{
   if(!auth)return;
   const socketUrl=`${location.protocol==='https:'?'wss:':'ws:'}//${location.host}/api/v1/restaurant/stream`;
@@ -300,7 +312,21 @@ export function Restaurante(){
    clearPasswordFields();setBusy(false);
   }
  }
- async function saveSettings(next:Settings){try{await patch('/restaurant/settings',next);setSettings(next);setError('');}catch(e){setError(humanError(e));}}
+ async function saveSettings(next:Settings){
+  try{
+   await patch('/restaurant/settings',{soundEnabled:next.soundEnabled,soundId:next.soundId});
+   setSettings(previous=>({...previous,soundEnabled:next.soundEnabled,soundId:next.soundId}));setError('');
+  }catch(e){setError(humanError(e));}
+ }
+ async function saveTableViewMode(mode:TableViewMode){
+  if(tableViewSaving||!settingsLoaded||mode===settings.tableViewMode)return;
+  setTableViewSaving(true);setError('');
+  try{
+   await patch('/restaurant/settings',{tableViewMode:mode});
+   setSettings(previous=>({...previous,tableViewMode:mode}));
+  }catch(e){setError(humanError(e));}
+  finally{setTableViewSaving(false);}
+ }
  if(auth===null)return <RestaurantLoading/>;
  if(!auth)return <div className="auth-screen"><div className="auth-card"><div className="brand"><img src="/tooru-mark.svg" alt=""/> TOORU</div><p className="eyebrow">PAINEL DO RESTAURANTE</p><h1>Bem-vindo de volta.</h1><p>Acesse o atendimento da sua equipe em tempo real.</p><form onSubmit={login}><label>Identificador do restaurante<input autoComplete="username" value={slug} onChange={e=>setSlug(e.target.value)} placeholder="ex.: restaurante-centro" required/></label><label>Senha<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required/></label><button className="btn" disabled={busy}>Entrar no painel</button></form>{error&&<div className="notice error">{error}</div>}</div></div>;
 
@@ -309,6 +335,7 @@ export function Restaurante(){
  const currentRequests=currentTable&&data?pendingForTable(currentTable.id,data.pendingRequests):[];
  const occupiedCount=data?.tables.filter(t=>t.occupancy_id).length||0;
  const freeCount=data?.tables.filter(t=>t.status==='ACTIVE'&&!t.occupancy_id).length||0;
+ const effectiveTableView=resolveTableViewMode(settings.tableViewMode,data?.tables.length||0);
  const navItems=[['dashboard','Mesas e chamados',LayoutGrid],['history','Histórico',Clock3],['settings','Configurações',Settings2],['devices','Dispositivos',LockKeyhole]] as const;
  const closeTableDialog=()=>{const previousId=selectedTableId;setSelectedTableId(null);if(previousId)window.requestAnimationFrame(()=>document.getElementById('restaurant-table-'+previousId)?.focus());};
  return <div className={'portal restaurant-portal '+(sidebarCollapsed?'is-collapsed':'is-expanded')} style={theme}>
@@ -356,7 +383,7 @@ export function Restaurante(){
    {minutes>0&&minutes<=15&&<div className="notice warning"><Clock3 size={18}/> Sua sessão expira em aproximadamente {minutes} minutos. Será necessário entrar novamente.</div>}
    {error&&<div className="notice error" role="alert">{error}</div>}
    {actionNotice&&<div className="notice success" role="status">{actionNotice}</div>}
-   {tab==='dashboard'&&(!data?<section className="restaurant-inline-loading restaurant-panel-loading" role="status" aria-label="Carregando mesas e chamados"><RestaurantDashboardSkeleton/></section>:<>
+   {tab==='dashboard'&&(!data||!settingsLoaded?<section className="restaurant-inline-loading restaurant-panel-loading" role="status" aria-label="Carregando mesas e chamados"><RestaurantDashboardSkeleton/></section>:<>
     <section className="restaurant-kpis" aria-label="Indicadores da operação">
      <div className="restaurant-kpi"><span className="restaurant-kpi-icon"><LayoutGrid size={21}/></span><div><strong>{data.tables.length}</strong><span>Mesas cadastradas</span></div></div>
      <div className="restaurant-kpi"><span className="restaurant-kpi-icon free"><Armchair size={22}/></span><div><strong>{freeCount}</strong><span>Mesas livres</span></div></div>
@@ -372,6 +399,20 @@ export function Restaurante(){
        </div>
        <button type="button" className="btn secondary small danger-action" disabled={busy||!data} onClick={()=>void releaseAllTables()}><DoorOpen size={16}/> Liberar todas as mesas</button>
       </div>
+      <div className="restaurant-density-toolbar">
+       <div className="restaurant-density-modes" role="group" aria-label="Tamanho dos cartões das mesas">
+        {(['AUTO','COMFORTABLE','COMPACT'] as const).map(mode=>
+         <button type="button" key={mode} className={settings.tableViewMode===mode?'active':''}
+          aria-pressed={settings.tableViewMode===mode} disabled={tableViewSaving||!settingsLoaded}
+          title={mode==='AUTO'?'Ajusta automaticamente: compacto a partir de 13 mesas':mode==='COMFORTABLE'?'Cards maiores':'Cards retangulares menores'}
+          onClick={()=>void saveTableViewMode(mode)}>
+          {mode==='AUTO'?'Automático':mode==='COMFORTABLE'?'Confortável':'Compacto'}
+         </button>)}
+       </div>
+       <span className="restaurant-density-hint" role="status">
+        {tableViewSaving?'Salvando…':settings.tableViewMode==='AUTO'?'Auto: '+(effectiveTableView==='COMPACT'?'compacto':'confortável'):'Preferência salva para o restaurante'}
+       </span>
+      </div>
       <div className="restaurant-map-legend" aria-label="Legenda das mesas">
        <span><i className="restaurant-legend-dot free"/> Livre</span>
        <span><i className="restaurant-legend-dot occupied"/> Ocupada</span>
@@ -379,20 +420,32 @@ export function Restaurante(){
        <span><i className="restaurant-legend-dot bill"/> Conta</span>
        <span><i className="restaurant-legend-dot blocked"/> Bloqueada</span>
       </div>
-      <div className="restaurant-table-grid">
+      <div className="restaurant-table-grid" data-density={effectiveTableView.toLowerCase()}>
        {data.tables.map(t=>{
         const pending=pendingForTable(t.id,data.pendingRequests);
         const bill=pending.some(r=>r.type==='BILL'),waiter=pending.some(r=>r.type==='WAITER');
         const status=t.status==='BLOCKED'?'blocked':bill?'bill':waiter?'waiter':t.occupancy_id?'occupied':'free';
         const state=t.status==='BLOCKED'?'Bloqueada':bill?'Solicitou a conta':waiter?'Chamou garçom':t.pending_count?'Chamado pendente':menuViewActive(t.menu_viewed_at,t.occupancy_id,t.status,t.pending_count,clockMs+serverOffsetMs.current)?'Visualizando cardápio':t.occupancy_id?'Ocupada':'Livre';
-        return <button type="button" id={'restaurant-table-'+t.id} className={'restaurant-table-tile '+status} key={t.id} onClick={()=>setSelectedTableId(t.id)} aria-label={'Mesa '+t.label+', '+state+'. Ver detalhes.'}>
-         <span className="restaurant-tile-top">
-          <span className="restaurant-tile-symbol">{bill?<ReceiptText size={20}/>:waiter?<BellRing size={20}/>:t.occupancy_id?<UsersRound size={20}/>:<Armchair size={20}/>}</span>
-          <ChevronRight size={16} className="restaurant-tile-arrow"/>
-         </span>
-         <strong className="restaurant-tile-number">{t.label}</strong>
-         <span className="restaurant-tile-state">{state}</span>
-         <span className="restaurant-tile-extra">{pending.length>0?pending.map(r=><span key={r.id}>{r.type==='BILL'?'Conta':'Garçom'} · {waitTimeLabel(r.created_at,clockMs+serverOffsetMs.current)}</span>):t.occupancy_id&&t.opened_at?'Ocupada · '+waitTimeLabel(t.opened_at,clockMs+serverOffsetMs.current).replace('Aguardando há ',''):t.status==='BLOCKED'?'Acesso suspenso':'Pronta para atender'}</span>
+        return <button type="button" id={'restaurant-table-'+t.id} className={'restaurant-table-tile '+status} key={t.id} onClick={()=>setSelectedTableId(t.id)}
+         title={'Mesa '+t.label+' — '+state}
+         aria-label={'Mesa '+t.label+', '+state+(pending.length?' — esperando '+compactWaitTimeLabel(pending[0].created_at,clockMs+serverOffsetMs.current):'')+'. Ver detalhes.'}>
+         {effectiveTableView==='COMPACT'
+          ?<span className="restaurant-compact-content">
+            <strong className="restaurant-compact-number">{t.label}</strong>
+            <span className="restaurant-compact-meta">
+             {pending.length>0&&<span className="restaurant-compact-wait" aria-hidden="true">{compactWaitTimeLabel(pending[0].created_at,clockMs+serverOffsetMs.current)}</span>}
+             <span className="restaurant-compact-icon" aria-hidden="true">{bill?<ReceiptText size={17}/>:waiter?<BellRing size={17}/>:t.status==='BLOCKED'?<LockKeyhole size={17}/>:t.occupancy_id?<UsersRound size={17}/>:<Armchair size={17}/>}</span>
+            </span>
+           </span>
+          :<>
+           <span className="restaurant-tile-top">
+            <span className="restaurant-tile-symbol">{bill?<ReceiptText size={20}/>:waiter?<BellRing size={20}/>:t.status==='BLOCKED'?<LockKeyhole size={20}/>:t.occupancy_id?<UsersRound size={20}/>:<Armchair size={20}/>}</span>
+            <ChevronRight size={16} className="restaurant-tile-arrow"/>
+           </span>
+           <strong className="restaurant-tile-number">{t.label}</strong>
+           <span className="restaurant-tile-state">{state}</span>
+           <span className="restaurant-tile-extra">{pending.length>0?pending.map(r=><span key={r.id}>{r.type==='BILL'?'Conta':'Garçom'} · {waitTimeLabel(r.created_at,clockMs+serverOffsetMs.current)}</span>):t.occupancy_id&&t.opened_at?'Ocupada · '+waitTimeLabel(t.opened_at,clockMs+serverOffsetMs.current).replace('Aguardando há ',''):t.status==='BLOCKED'?'Acesso suspenso':'Pronta para atender'}</span>
+          </>}
         </button>;
        })}
       </div>
@@ -420,7 +473,17 @@ export function Restaurante(){
     </div>
    </>)}
   {tab==='history'&&<section className="panel"><div className="eyebrow">CONSULTA MENSAL</div><h2>Histórico de chamados</h2><p>Os chamados encerrados de um mês ficam disponíveis até o dia 4 do mês seguinte. O expurgo começa no dia 5.</p><div className="inline-controls"><input type="month" value={month} onChange={e=>setMonth(e.target.value)}/><button className="btn small" onClick={()=>void loadHistory()}>Consultar</button><a className="btn secondary small" href={`/api/v1/restaurant/history/export.csv?month=${month}`}><Download size={16}/> Exportar CSV</a></div><div className="history-list">{history.map(r=><div className="history-row" key={r.id_chamado}><span>Mesa {r.mesa}</span><span>{r.tipo==='BILL'?'Conta':'Garçom'}</span><span>{r.status==='ATTENDED'?'Atendido':'Encerrado'}</span><span>{localized(r.criado_em)}</span></div>)}{!history.length&&<p className="hint">Nenhum registro nesta consulta.</p>}</div></section>}
-  {tab==='settings'&&<><section className="panel"><div className="eyebrow">PREFERÊNCIAS</div><h2>Alertas sonoros</h2><p>O alerta visual estará sempre ativo. O navegador poderá exigir que o som seja liberado em cada dispositivo.</p><label className="toggle"><input type="checkbox" checked={settings.soundEnabled} onChange={e=>void saveSettings({...settings,soundEnabled:e.target.checked})}/> Ativar alertas sonoros</label><label>Som do alerta<select value={settings.soundId} onChange={e=>{void saveSettings({...settings,soundId:e.target.value});playTone(e.target.value);}}><option value="soft">Suave</option><option value="classic">Clássico</option><option value="discreet">Discreto</option></select></label><button className="btn secondary small" onClick={()=>{setAudioUnlocked(true);playTone(settings.soundId);}}>Testar som</button></section>
+  {tab==='settings'&&<><section className="panel restaurant-table-preferences">
+    <div className="eyebrow">VISUALIZAÇÃO DO SALÃO</div><h2>Tamanho dos cartões</h2>
+    <p>O modo automático mostra cartões confortáveis até 12 mesas e compactos a partir de 13. A escolha manual fica salva para todos os dispositivos do restaurante.</p>
+    <label>Preferência do mapa de mesas
+     <select value={settings.tableViewMode} disabled={tableViewSaving||!settingsLoaded}
+      onChange={e=>{if(isTableViewMode(e.target.value))void saveTableViewMode(e.target.value);}}>
+      <option value="AUTO">Automático (recomendado)</option><option value="COMFORTABLE">Confortável</option><option value="COMPACT">Compacto</option>
+     </select>
+    </label>
+    <p className="hint" role="status">{tableViewSaving?'Salvando preferência…':'Visualização efetiva: '+(effectiveTableView==='COMPACT'?'Compacta':'Confortável')}</p>
+   </section><section className="panel"><div className="eyebrow">PREFERÊNCIAS</div><h2>Alertas sonoros</h2><p>O alerta visual estará sempre ativo. O navegador poderá exigir que o som seja liberado em cada dispositivo.</p><label className="toggle"><input type="checkbox" checked={settings.soundEnabled} onChange={e=>void saveSettings({...settings,soundEnabled:e.target.checked})}/> Ativar alertas sonoros</label><label>Som do alerta<select value={settings.soundId} onChange={e=>{void saveSettings({...settings,soundId:e.target.value});playTone(e.target.value);}}><option value="soft">Suave</option><option value="classic">Clássico</option><option value="discreet">Discreto</option></select></label><button className="btn secondary small" onClick={()=>{setAudioUnlocked(true);playTone(settings.soundId);}}>Testar som</button></section>
     <section className="panel"><div className="eyebrow">SEGURANÇA DA CONTA</div><h2>Alterar senha operacional</h2><p>Use ao menos 14 caracteres, incluindo uma letra e um número. Ao salvar, todos os dispositivos serão desconectados e deverão entrar com a nova senha.</p>
      {!passwordFormOpen?<button type="button" className="btn secondary small" disabled={busy} onClick={openPasswordForm}>Iniciar alteração de senha</button>:
      <form autoComplete="off" onSubmit={e=>void changePassword(e)}>

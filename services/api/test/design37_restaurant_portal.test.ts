@@ -27,7 +27,7 @@ test('3.7-B1: mapa de mesas à esquerda, coluna de chamados à direita e cartõe
  const rooms=ui.indexOf('className="restaurant-rooms-glass"');
  const calls=ui.indexOf('className="restaurant-calls-glass"');
  assert.ok(rooms>0&&calls>rooms);
- assert.match(ui,/className="restaurant-table-grid"/);
+ assert.match(ui,/className="restaurant-table-grid" data-density=\{effectiveTableView\.toLowerCase\(\)\}/);
  assert.match(ui,/id=\{'restaurant-table-'\+t\.id\}/);
  assert.match(ui,/onClick=\{\(\)=>setSelectedTableId\(t\.id\)\}/);
  assert.match(ui,/role="dialog" aria-modal="true"/);
