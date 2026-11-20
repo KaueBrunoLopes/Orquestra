@@ -1,3 +1,4 @@
+import {useState} from 'react';
 import {Building2,ChevronLeft,ChevronRight,RefreshCw,Search} from 'lucide-react';
 
 export type CatalogRestaurant={
@@ -16,6 +17,20 @@ type Props={
  onPage:(page:number)=>void;onRefresh:()=>void;onSelect:(restaurant:CatalogRestaurant)=>void;
 };
 const number=new Intl.NumberFormat('pt-BR');
+/** Miniatura com a mesma URL HTTPS usada na edição do restaurante.
+ * Usa ícone neutro quando não há logo ou a imagem não carrega.
+ * A key por logo_url reinicia o fallback quando a marca muda.
+ */
+function RestaurantCatalogLogo({logoUrl}:{logoUrl:string|null}){
+ const [failed,setFailed]=useState(false);
+ const validUrl=typeof logoUrl==='string'&&/^https:\/\//i.test(logoUrl);
+ return <span className="admin-catalog-business-icon">
+  {validUrl&&!failed
+   ?<img className="admin-catalog-business-logo" src={logoUrl} alt="" loading="lazy" decoding="async"
+     referrerPolicy="no-referrer" onError={()=>setFailed(true)}/>
+   :<Building2 size={18} aria-hidden="true"/>}
+ </span>;
+}
 export function AdminRestaurantCatalog({data,loading,error,query,status,onQuery,onStatus,onPage,onRefresh,onSelect}:Props){
  const page=data?.page??0;
  const totalPages=data?.totalPages??0;
@@ -45,7 +60,7 @@ export function AdminRestaurantCatalog({data,loading,error,query,status,onQuery,
      <th scope="col">Situação</th><th scope="col">Mesas cadastradas</th><th scope="col">Ação</th></tr></thead>
     <tbody>
      {(data?.restaurants??[]).map(restaurant=><tr key={restaurant.id}>
-      <td data-label="Restaurante"><span className="admin-catalog-business"><span className="admin-catalog-business-icon"><Building2 size={18}/></span><strong>{restaurant.name}</strong></span></td>
+      <td data-label="Restaurante"><span className="admin-catalog-business"><RestaurantCatalogLogo key={restaurant.logo_url??'none'} logoUrl={restaurant.logo_url}/><strong>{restaurant.name}</strong></span></td>
       <td data-label="Identificador"><span className="admin-catalog-slug">{restaurant.slug}</span></td>
       <td data-label="Situação"><span className={'admin-catalog-pill '+(restaurant.status==='ACTIVE'?'is-active':'is-suspended')}>
        {restaurant.status==='ACTIVE'?'Ativo':'Suspenso'}</span></td>
