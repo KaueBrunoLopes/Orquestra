@@ -34,7 +34,7 @@
 **Observação:** a referência mostra QR Codes com vencimento e planos de assinatura; a versão do ORQUESTRA utiliza **tags NFC com URL permanente**, e planos/vencimentos/quota **não estão implementados**. A estética serve de referência; essas funções não devem ser apresentadas como existentes.
 
 
-## 3.6-A2 — Cards executivos da plataforma (em implantação)
+## 3.6-A2 — Cards executivos da plataforma (aceitos visualmente em 20/11/2026)
 
 **Referência:** quatro indicadores no topo, com ícones bordô sobre fundo rosado, números fortes e cards brancos de raio suave. Sem percentuais de evolução inventados.
 
@@ -52,3 +52,22 @@
 - **Fora de escopo:** tendências percentuais, planos/vencimento, filtros, busca global, notificações, indicadores de proteção não verificados e quotas comerciais.
 
 **Aceite:** conferir contagens em dados de teste, mesas bloqueadas/desativadas, virada do dia no fuso, denominador zero, erro de rede, MFA obrigatório e atualização. Os testes Node + SQLite não substituem aceite visual em navegador antes de A3.
+
+## 3.6-A3 — Catálogo de restaurantes (PR isolado, homologação)
+
+**Gatilho:** A2 aceita visualmente pelo proprietário em 20/11/2026, com quatro verificações aprovadas. Prosseguir somente A3.
+
+**Novo endpoint:** `GET /api/v1/admin/restaurants/catalog?query=&status=ALL&page=0`, sempre dentro do bloco `adminAuth` com MFA. Retorna apenas campos já autorizados ao Admin, contagem de mesas cadastradas e totais da paginação. Duas consultas SQL parametrizadas, tamanho fixo de 10 registros/página, busca por nome ou slug com escape de curingas `LIKE`, filtro exato `ALL / ACTIVE / SUSPENDED`, ordenação estável por nome e ID; filtros inválidos retornam 422. Sem migrations. A API antiga de 200 itens é preservada para a sidebar (a linha de catálogo também permite abrir um restaurante fora dos 200 registros iniciais).
+
+**Interface:** tabela real abaixo dos KPIs somente no Início, status de acordo com `restaurants.status`, contagem explicitamente rotulada de **mesas cadastradas** (inclui bloqueadas/desativadas), botão **Gerenciar** com navegação existente, link **Cadastrar restaurante** para o formulário já existente, busca/filtro e paginador acessíveis. Mobile mantém tabela navegável horizontalmente, sem inventar planos, notificações, vencimentos ou dados de produção.
+
+**Limites:** nenhum CSS fora de `.admin-portal`, alterações em rotas /restaurante ou /t/, MFA, D1 schema, senhas, sessões, identificadores NFC, histórico, `main`, produção ou `TOORU_LP`. Nenhuma migração de banco.
+
+**Provas automatizadas:** Node para validação de filtros, paginação, escape de busca, MFA, integração visual; Python SQLite com migrations reais, 213 restaurantes, busca literal, status, contagem de mesas e integridade/FKs. Rodar no CI e pré-deploy antes de merge.
+
+**Aceite manual (mínimo, sem repetir 70 testes):**
+1. Início do Admin autenticado: cards A2 preservados, tabela A3 visível, busca por nome, filtro Ativos/Suspensos, contagens e paginação; botão Atualizar.
+2. Botão Gerenciar abre o restaurante correto; cadastro existente permanece funcional; navegação lateral, MFA, logout preservados.
+3. Mobile: tabela rolável, controles acessíveis e sem cortar ações. Não confundir resultado CI com aprovação visual.
+
+**Gate:** merge somente em `chore/homolog-cloudflare` após CI verde; conferir publicação do Worker, pedir aceite visual do proprietário antes de iniciar A4.
