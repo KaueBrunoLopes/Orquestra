@@ -33,4 +33,6 @@ jobs:
       - run: python services/api/test/admin_system_status_sql_test.py
       - run: python services/api/test/branding_schema_test.py
       - run: python services/api/test/design37_nfc_subtitle_sql_test.py
+      - run: node --test scripts/reconcile-homolog-0005.test.mjs
+      - run: python scripts/reconcile-homolog-0005-sql-test.py
       - run: npm run build -w apps/web
