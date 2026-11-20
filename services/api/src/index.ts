@@ -402,6 +402,52 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
   ctx.waitUntil(drainEvents(env,auth.restaurant_id));
   return json({status:'ATTENDED',tableReleased:bill});
  }
+
+ // P3.5: operação em massa restrita a um único tenant, atômica em D1.
+ // Identificador temporário isolado por operação evita duplicar efeitos
+ // mesmo quando duas solicitações concorrentes usam o mesmo milissegundo.
+ if(m==='POST'&&p==='/api/v1/restaurant/tables/release-all'){
+  const auth=await restaurantAuth(req,db),body=await readBody(req);
+  if(body.confirmation!=='RELEASE_ALL_TABLES')fail(422,'BULK_RELEASE_CONFIRMATION_REQUIRED');
+  await throttle(db,'bulk-release',auth.restaurant_id+':'+auth.id,5,60_000);
+  const at=now(),marker='TABLES_BULK_RELEASED:'+randomId('op_');
+  const sameBatch="restaurant_id=? AND closed_at=? AND close_reason=?";
+  const operations:Prepared=[
+   db.prepare(`UPDATE table_sessions SET closed_at=?,close_reason=?
+     WHERE restaurant_id=? AND closed_at IS NULL`).bind(at,marker,auth.restaurant_id),
+   db.prepare(`UPDATE service_requests SET status='CLOSED',closed_at=?,close_reason='TABLES_BULK_RELEASED'
+     WHERE restaurant_id=? AND status='PENDING' AND table_session_id IN(
+       SELECT id FROM table_sessions WHERE ${sameBatch})`)
+     .bind(at,auth.restaurant_id,auth.restaurant_id,at,marker),
+   db.prepare(`INSERT INTO request_events(id,restaurant_id,request_id,action,occurred_at,actor_type,actor_ref)
+     SELECT 'rev_'||lower(hex(randomblob(16))),restaurant_id,id,'CLOSED',?,'SYSTEM',?
+     FROM service_requests WHERE restaurant_id=? AND status='CLOSED'
+       AND closed_at=? AND close_reason='TABLES_BULK_RELEASED'
+       AND table_session_id IN(SELECT id FROM table_sessions WHERE ${sameBatch})`)
+     .bind(at,'TABLES_BULK_RELEASED',auth.restaurant_id,at,auth.restaurant_id,at,marker),
+   db.prepare(`UPDATE client_sessions SET revoked_at=? WHERE revoked_at IS NULL
+     AND restaurant_id=? AND table_session_id IN(
+       SELECT id FROM table_sessions WHERE ${sameBatch})`)
+     .bind(at,auth.restaurant_id,auth.restaurant_id,at,marker),
+   db.prepare(`INSERT INTO audit_logs(
+     id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at,metadata)
+     SELECT ?,?,'RESTAURANT',?,'TABLES_BULK_RELEASED','RESTAURANT',?,?,json_object(
+       'releasedTables',(SELECT COUNT(*) FROM table_sessions WHERE ${sameBatch}))
+     WHERE EXISTS(SELECT 1 FROM table_sessions WHERE ${sameBatch})`)
+     .bind(randomId('aud_'),auth.restaurant_id,auth.id,auth.restaurant_id,at,
+       auth.restaurant_id,at,marker,auth.restaurant_id,at,marker),
+   ...newEvent(db,auth.restaurant_id,'sync.required',{reason:'TABLES_BULK_RELEASED'},at,
+      'EXISTS(SELECT 1 FROM table_sessions WHERE '+sameBatch+')',
+      [auth.restaurant_id,at,marker]),
+   // Restaurar os códigos estáveis de encerramento após registrar o evento.
+   db.prepare(`UPDATE table_sessions SET close_reason='TABLES_BULK_RELEASED'
+     WHERE ${sameBatch}`).bind(auth.restaurant_id,at,marker)
+  ];
+  const results=await db.batch(operations);
+  const released=changes(results[0]);
+  if(released>0)ctx.waitUntil(drainEvents(env,auth.restaurant_id));
+  return json({released,tableReleased:released>0});
+ }
  matched=p.match(/^\/api\/v1\/restaurant\/tables\/(tbl_[a-f0-9-]+)\/release$/);
  if(m==='POST'&&matched){
   const auth=await restaurantAuth(req,db),body=await readBody(req);
