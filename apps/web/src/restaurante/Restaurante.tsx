@@ -4,6 +4,7 @@ import {api,post,patch,humanError,localized,ApiError} from '../shared/api';
 import {applyRestaurantEvent,parseStreamEvent,shouldRefreshSnapshot,type Dashboard,type Table} from './live';
 import {serverClockOffset,waitTimeLabel} from './waitTime';
 import {pendingForTable} from './tableWaits';
+import {menuViewActive} from './menuActivity';
 type Settings={soundEnabled:boolean;soundId:string;sounds:string[]};
 
 function playTone(id:string){
@@ -20,6 +21,7 @@ export function Restaurante(){
  const [auth,setAuth]=useState<boolean|null>(null),[slug,setSlug]=useState(''),[password,setPassword]=useState('');
  const [data,setData]=useState<Dashboard|null>(null),[settings,setSettings]=useState<Settings>({soundEnabled:true,soundId:'soft',sounds:['soft','classic','discreet']});
  const [tab,setTab]=useState<'dashboard'|'history'|'settings'|'devices'>('dashboard'),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ const [actionNotice,setActionNotice]=useState('');
  const [connected,setConnected]=useState(false),[audioUnlocked,setAudioUnlocked]=useState(false),[month,setMonth]=useState(new Date().toISOString().slice(0,7));
  const [history,setHistory]=useState<any[]>([]),[sessions,setSessions]=useState<any[]>([]),[currentSession,setCurrentSession]=useState('');
  const [minutes,setMinutes]=useState(0),[clockMs,setClockMs]=useState(Date.now());
@@ -190,8 +192,17 @@ export function Restaurante(){
  },[auth,tab]);
  async function login(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');try{await post('/auth/login',{restaurantSlug:slug,password});setPassword('');authGeneration.current++;setAuth(true);await refresh();}catch(e){setError(humanError(e));}finally{setBusy(false);}}
  async function logout(){try{await post('/auth/logout',{});}finally{clearPasswordFields();authGeneration.current++;snapshot.current=null;setAuth(false);setData(null);}}
- async function complete(id:string){setBusy(true);try{await post(`/restaurant/requests/${id}/complete`,{});await refresh();}catch(e){setError(humanError(e));}finally{setBusy(false);}}
- async function release(table:Table){const reason=window.prompt(`Motivo da liberação manual da mesa ${table.label}:`,'Atendimento encerrado pela equipe');if(!reason)return;if(!confirm('Liberar a mesa e encerrar TODOS os chamados pendentes?'))return;setBusy(true);try{await post(`/restaurant/tables/${table.id}/release`,{reason});await refresh();}catch(e){setError(humanError(e));}finally{setBusy(false);}}
+ async function complete(id:string){
+  const item=data?.pendingRequests.find(r=>r.id===id);
+  if(item?.type==='BILL'&&!confirm('Concluir a conta libera a mesa, encerra os outros chamados pendentes e invalida os acessos NFC anteriores. Confirmar?'))return;
+  setBusy(true);setError('');setActionNotice('');
+  try{
+   const result=await post<{status:string;tableReleased:boolean}>(`/restaurant/requests/${id}/complete`,{});
+   await refresh();
+   setActionNotice(result.tableReleased?'Conta atendida. Mesa liberada e demais pendências encerradas.':'Chamado atendido.');
+  }catch(e){setError(humanError(e));}finally{setBusy(false);}
+ }
+ async function release(table:Table){const reason=window.prompt(`Motivo da liberação manual da mesa ${table.label}:`,'Atendimento encerrado pela equipe');if(!reason)return;if(!confirm('Liberar a mesa e encerrar TODOS os chamados pendentes?'))return;setBusy(true);setActionNotice('');try{await post(`/restaurant/tables/${table.id}/release`,{reason});await refresh();setActionNotice(`Mesa ${table.label} liberada. Chamados pendentes encerrados e acessos NFC anteriores invalidados.`);}catch(e){setError(humanError(e));}finally{setBusy(false);}}
  async function loadHistory(){try{const r=await api<{requests:any[]}>(`/restaurant/history?month=${month}`);setHistory(r.requests);setError('');}catch(e){setHistory([]);setError(humanError(e));}}
  async function loadSessions(){try{const r=await api<{sessions:any[];currentSessionId:string}>('/restaurant/sessions');setSessions(r.sessions);setCurrentSession(r.currentSessionId);}catch(e){setError(humanError(e));}}
  async function revokeSession(id:string){
@@ -234,11 +245,12 @@ export function Restaurante(){
   <main className="portal-main"><div className="portal-top"><div><div className="eyebrow">PAINEL OPERACIONAL</div><h1>{data?.restaurant||'Restaurante'}</h1></div><div className="top-actions"><span className={`connection ${connected?'on':'off'}`}>{connected?<Wifi size={16}/>:<WifiOff size={16}/>} {connected?'Tempo real conectado':'Sem conexão — chamados podem não chegar'}</span><button className="icon-button" title="Atualizar" onClick={()=>void refresh()}><RefreshCcw size={19}/></button></div></div>
   {minutes>0&&minutes<=15&&<div className="notice warning"><Clock3 size={18}/> Sua sessão expira em aproximadamente {minutes} minutos. Será necessário entrar novamente.</div>}
   {error&&<div className="notice error" role="alert">{error}</div>}
+  {actionNotice&&<div className="notice success" role="status">{actionNotice}</div>}
   {tab==='dashboard'&&<><div className="stats"><div className="stat"><span>MESAS CADASTRADAS</span><strong>{data?.tables.length||0}</strong></div><div className="stat"><span>OCUPADAS</span><strong>{data?.tables.filter(t=>t.occupancy_id).length||0}</strong></div><div className="stat important"><span>CHAMADOS PENDENTES</span><strong>{data?.pendingRequests.length||0}</strong></div></div>
    <div className="section-heading"><div><div className="eyebrow">ATENDIMENTO AGORA</div><h2>Fila de solicitações</h2></div><button className="text-button" onClick={()=>{setAudioUnlocked(true);playTone(settings.soundId);}}>{audioUnlocked?<Volume2 size={18}/>:<VolumeX size={18}/>} {audioUnlocked?'Som liberado':'Ativar som neste dispositivo'}</button></div>
    <section className="queue">{data?.pendingRequests.length?data.pendingRequests.map(r=><div className={`queue-item ${r.type==='BILL'?'urgent':''}`} key={r.id}><div className="queue-symbol">{r.type==='BILL'?<span>R$</span>:<Bell size={20}/>}</div><div><strong>Mesa {r.table_label}</strong><p>{r.type==='BILL'?'Pedido de conta':'Chamando garçom'} · {localized(r.created_at)} · <span aria-label="Tempo de espera">{waitTimeLabel(r.created_at,clockMs+serverOffsetMs.current)}</span></p></div><button className="btn small" disabled={busy} onClick={()=>void complete(r.id)}><Check size={16}/> Atendido</button></div>):<div className="empty">Tudo tranquilo! Não há chamados pendentes.</div>}</section>
    <div className="section-heading"><div><div className="eyebrow">SALÃO</div><h2>Mesas</h2></div><span className="legend"> <i className="dot green"/> Livre <i className="dot blue"/> Ocupada <i className="dot red"/> Chamado</span></div>
-   <section className="table-grid">{data?.tables.map(t=><div className={`table-card ${t.pending_count?'has-request':t.occupancy_id?'occupied':'available'}`} key={t.id}><div className="table-top"><span>MESA</span><span className="table-state">{t.status==='BLOCKED'?'Bloqueada':t.pending_count?'Chamado pendente':t.occupancy_id?'Ocupada':'Livre'}</span></div><strong>{t.label}</strong>
+   <section className="table-grid">{data?.tables.map(t=><div className={`table-card ${t.pending_count?'has-request':t.occupancy_id?'occupied':'available'}`} key={t.id}><div className="table-top"><span>MESA</span><span className="table-state">{t.status==='BLOCKED'?'Bloqueada':t.pending_count?'Chamado pendente':menuViewActive(t.menu_viewed_at,t.occupancy_id,t.status,t.pending_count,clockMs+serverOffsetMs.current)?'Visualizando cardápio':t.occupancy_id?'Ocupada':'Livre'}</span></div><strong>{t.label}</strong>
     {pendingForTable(t.id,data.pendingRequests).map(r=><p className="hint" key={r.id} aria-label={r.type==='BILL'?'Espera da conta':'Espera do garçom'}>
      {r.type==='BILL'?'Conta':'Garçom'} · {waitTimeLabel(r.created_at,clockMs+serverOffsetMs.current)}
     </p>)}
