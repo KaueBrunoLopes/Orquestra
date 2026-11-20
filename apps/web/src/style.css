@@ -439,3 +439,178 @@
  .admin-portal .admin-system-pill{font-size:9px;padding:6px}
  .admin-portal .admin-system-footnote{padding:11px 14px 14px}
 }
+
+
+/* ORQUESTRA 3.7-A1: experiência NFC imersiva. Escopo independente de /restaurante e /admin. */
+.client-app.client-experience{
+ position:relative;isolation:isolate;min-height:100vh;min-height:100svh;overflow-x:clip;
+ color:#fff;
+ background:linear-gradient(150deg,color-mix(in srgb,var(--restaurant-primary) 72%,#171118) 0%,#24191B 100%);
+}
+.client-experience .client-experience-backdrop{
+ position:absolute;inset:0;z-index:-2;pointer-events:none;
+ background-position:center center;background-size:cover;background-repeat:no-repeat;
+}
+.client-experience .client-experience-overlay{
+ position:absolute;inset:0;z-index:-1;pointer-events:none;
+ background:linear-gradient(180deg,rgba(17,12,13,.55) 0%,rgba(22,15,15,.58) 24%,rgba(21,13,14,.72) 54%,rgba(14,10,12,.90) 100%);
+}
+.client-experience .client-experience-surface{
+ width:min(100%,520px);min-height:100vh;min-height:100svh;margin:0 auto;
+ display:flex;flex-direction:column;
+ padding:max(25px,env(safe-area-inset-top)) max(22px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(22px,env(safe-area-inset-left));
+}
+.client-experience .client-experience-header{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:8px;min-height:116px}
+.client-experience .client-experience-brand{
+ min-height:69px;min-width:150px;max-width:270px;display:grid;place-items:center;
+ padding:4px 12px;text-align:center;
+}
+.client-experience .client-experience-brand img{
+ display:block;max-height:94px;max-width:min(250px,75vw);width:auto;height:auto;
+ object-fit:contain;filter:drop-shadow(0 2px 14px rgba(0,0,0,.4));
+}
+.client-experience .client-experience-wordmark{
+ font:500 clamp(25px,7vw,34px)/1.04 Georgia,'Times New Roman',serif;
+ letter-spacing:-.035em;overflow-wrap:anywhere;color:#fff;
+ text-shadow:0 2px 16px rgba(0,0,0,.35);
+}
+.client-experience .client-experience-caption{
+ color:rgba(255,255,255,.85);font-size:9px;font-weight:800;letter-spacing:.25em;
+ text-shadow:0 1px 9px rgba(0,0,0,.32);
+}
+.client-experience .client-experience-main{flex:1;display:flex;flex-direction:column;min-width:0;text-align:left;padding:clamp(22px,5vh,46px) 0 0}
+.client-experience .client-experience-intro{animation:clientArrival .4s both}
+.client-experience .client-table-chip{
+ display:inline-flex;align-items:center;justify-content:center;
+ padding:7px 12px;max-width:100%;border-radius:999px;
+ border:1px solid rgba(255,255,255,.37);background:rgba(255,255,255,.17);
+ backdrop-filter:blur(8px);
+ color:#fff;font-size:10px;font-weight:800;letter-spacing:.14em;
+ margin-bottom:19px;overflow-wrap:anywhere;
+}
+.client-experience .client-experience-intro h1{
+ margin:0 0 9px;color:#fff;font:600 clamp(26px,6.9vw,34px)/1.13 'Manrope',system-ui,sans-serif;
+ letter-spacing:-.045em;text-shadow:0 2px 18px rgba(0,0,0,.4);overflow-wrap:anywhere;
+}
+.client-experience .client-experience-lead{
+ color:rgba(255,255,255,.92);font-size:clamp(13px,3.7vw,15px);
+ line-height:1.52;margin:0;max-width:360px;text-shadow:0 1px 14px rgba(0,0,0,.45);
+}
+.client-experience .client-experience-actions{
+ display:flex;flex-direction:column;gap:12px;
+ margin-top:clamp(32px,7vh,84px);min-width:0;
+ animation:clientArrival .46s .06s both;
+}
+.client-experience .client-action,
+.client-experience .service-tile.client-action,
+.client-experience .menu-link.client-action{
+ min-height:79px;width:100%;margin:0;padding:13px 14px;
+ display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:13px;
+ border-radius:15px;border:1px solid rgba(255,255,255,.55);
+ text-align:left;box-shadow:0 13px 28px rgba(6,5,5,.19);
+ text-decoration:none;transform:none;
+ transition:transform .2s ease,box-shadow .2s ease,background-color .2s ease,border-color .2s ease;
+}
+.client-experience .client-action-light,
+.client-experience .menu-link.client-action-light{
+ background:rgba(255,255,255,.94);color:#342628;
+ -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+}
+.client-experience .client-action-primary,
+.client-experience .service-tile.client-action-primary{
+ background:var(--restaurant-primary);border-color:rgba(255,255,255,.20);color:#fff;
+ box-shadow:0 13px 29px rgba(7,5,6,.32);
+}
+.client-experience .client-action-icon{
+ flex:none;width:43px;height:44px;display:grid;place-items:center;
+ border-radius:11px;color:var(--restaurant-primary);
+ background:color-mix(in srgb,var(--restaurant-accent) 50%,white);
+}
+.client-experience .client-action-primary .client-action-icon{color:#fff;background:rgba(255,255,255,.14)}
+.client-experience .client-action-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:3px;align-items:flex-start}
+.client-experience .client-action-copy strong{
+ color:inherit;font:800 15px/1.25 'Manrope',system-ui,sans-serif;letter-spacing:-.025em;
+}
+.client-experience .client-action-copy small{
+ color:inherit;opacity:.84;display:block;font-size:11px;line-height:1.4;font-weight:500;
+}
+.client-experience .client-action-chevron{flex:none;margin-left:auto;opacity:.82}
+.client-experience .client-action:hover:not(:disabled),.client-experience .client-action:focus-visible{
+ transform:translateY(-2px);box-shadow:0 18px 30px rgba(6,5,5,.25);
+}
+.client-experience .client-action:active:not(:disabled){transform:translateY(0) scale(.995)}
+.client-experience .client-action:disabled{
+ opacity:.76;cursor:not-allowed;box-shadow:0 7px 20px rgba(0,0,0,.12);transform:none;
+}
+.client-experience .client-action:focus-visible,
+.client-experience .client-experience-status .text-button:focus-visible{
+ outline:3px solid #fff;outline-offset:3px;
+}
+.client-experience .client-experience-notice{
+ margin:17px 0 0;font-size:12px;line-height:1.5;
+ background:rgba(255,255,255,.95);color:#36282B;border:1px solid rgba(255,255,255,.65);
+ backdrop-filter:blur(12px);
+}
+.client-experience .client-experience-notice.warning{color:#7a4c15}
+.client-experience .client-experience-notice.error{color:#8b0f14}
+.client-experience .client-experience-notice.success{color:#1a623a}
+.client-experience .client-experience-state{
+ margin-top:clamp(30px,7vh,68px);padding:30px 23px;border:1px solid rgba(255,255,255,.55);
+ background:rgba(255,255,255,.94);box-shadow:0 13px 28px rgba(0,0,0,.14);color:var(--restaurant-primary);
+}
+.client-experience .client-experience-state h2{color:#3a2b30;margin:12px 0 8px}
+.client-experience .client-experience-state p{font-size:13px;color:#675a5e;margin:0}
+.client-experience .client-experience-status{margin-top:25px;padding:17px;border-radius:15px;background:rgba(255,255,255,.95);box-shadow:0 13px 25px rgba(0,0,0,.12);color:#33272D}
+.client-experience .client-experience-status .section-heading{margin:0 0 12px;gap:8px}
+.client-experience .client-experience-status .section-heading h2{font-size:14px;margin:0;color:#302529}
+.client-experience .client-experience-status .text-button{color:var(--restaurant-primary);white-space:nowrap}
+.client-experience .client-experience-status-list{border-radius:10px;overflow:hidden}
+.client-experience .client-experience-status .status-line{padding:12px 11px;color:#34272C}
+.client-experience .client-experience-footer{
+ text-align:center;margin:clamp(20px,5vh,50px) 0 0;padding:0 0 7px;
+ color:rgba(255,255,255,.75);font-size:10px;line-height:1.45;
+}
+.client-experience .client-experience-footer strong{color:#fff;font-family:'Manrope',system-ui,sans-serif}
+@keyframes clientArrival{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:550px){
+ .client-experience .client-experience-surface{padding-left:max(20px,env(safe-area-inset-left));padding-right:max(20px,env(safe-area-inset-right))}
+ .client-experience .client-experience-header{min-height:104px}
+ .client-experience .client-experience-main{padding-top:clamp(18px,4vh,35px)}
+ .client-experience .client-experience-actions{gap:11px;margin-top:clamp(25px,6vh,55px);grid-template-columns:none}
+ .client-experience .client-action,.client-experience .service-tile.client-action,.client-experience .menu-link.client-action{min-height:78px;padding:12px}
+}
+@media(max-width:350px){
+ .client-experience .client-experience-header{min-height:94px}
+ .client-experience .client-experience-brand img{max-height:75px}
+ .client-experience .client-action{gap:9px}
+ .client-experience .client-action-copy strong{font-size:14px}
+ .client-experience .client-action-copy small{font-size:10px}
+ .client-experience .client-action-icon{width:39px;height:40px}
+}
+@media(prefers-reduced-motion:reduce){
+ .client-experience .client-experience-intro,.client-experience .client-experience-actions{animation:none}
+ .client-experience .client-action,.client-experience .service-tile.client-action{transition:none}
+}
+
+
+/* Preview fiel à experiência NFC: demonstração somente visual no Administrador. */
+.client-experience.brand-preview{min-height:0;max-width:100%;border:1px solid #eadfda;overflow:hidden;border-radius:18px}
+.client-experience.brand-preview .client-experience-surface{min-height:520px;padding:20px 17px 18px}
+.client-experience.brand-preview .client-experience-header{min-height:95px;gap:5px}
+.client-experience.brand-preview .client-experience-brand{min-height:55px;min-width:110px}
+.client-experience.brand-preview .client-experience-brand img{max-height:70px;max-width:190px}
+.client-experience.brand-preview .client-experience-wordmark{font-size:25px}
+.client-experience.brand-preview .client-experience-caption{font-size:8px}
+.client-experience.brand-preview .client-experience-main{padding-top:19px}
+.client-experience.brand-preview .client-experience-intro h1{font-size:22px}
+.client-experience.brand-preview .client-experience-lead{font-size:12px}
+.client-experience.brand-preview .client-table-chip{margin-bottom:13px;padding:6px 11px}
+.client-experience.brand-preview .client-experience-actions{margin-top:23px;gap:9px}
+.client-experience.brand-preview .client-action,
+.client-experience.brand-preview .service-tile.client-action,
+.client-experience.brand-preview .menu-link.client-action{min-height:70px;padding:9px 10px;gap:9px}
+.client-experience.brand-preview .client-action-icon{width:38px;height:38px}
+.client-experience.brand-preview .client-action-copy strong{font-size:13px}
+.client-experience.brand-preview .client-action-copy small{font-size:10px}
+.client-experience.brand-preview .service-tile:disabled{opacity:1;cursor:default}
+.client-experience.brand-preview .client-experience-footer{margin-top:24px;font-size:9px}

@@ -57,8 +57,8 @@ test('P3.1: clique só é capturado no link do cardápio já existente e não su
  const client=readFileSync(new URL('../../../apps/web/src/cliente/Cliente.tsx',import.meta.url),'utf8');
  const api=readFileSync(new URL('../src/index.ts',import.meta.url),'utf8');
  const rest=readFileSync(new URL('../../../apps/web/src/restaurante/Restaurante.tsx',import.meta.url),'utf8');
- assert.match(client,/restaurant\?\.menuUrl&&<a className="menu-link"/);
- assert.match(client,/target="_blank" rel="noopener noreferrer" onClick=/);
+ assert.match(client,/restaurant\?\.menuUrl&&<a className="menu-link client-action client-action-light"/);
+ assert.match(client,/target="_blank" rel="noopener noreferrer"\s+onClick=/);
  assert.match(client,/post\(`\/public\/tags\/\$\{encodeURIComponent\(publicTagId\)\}\/menu-view`,\{\}\)/);
  assert.match(api,/matched=p\.match\(\/\^\\\/api\\\/v1\\\/public\\\/tags\\\/\(\[A-Za-z0-9_-\]\{20,100\}\)\\\/menu-view\$\/\)/);
  assert.match(api,/await clientAuth\(req,db,matched\[1\]\)/);
