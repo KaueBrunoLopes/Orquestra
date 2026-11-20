@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
-import {Activity,CheckCircle2,Database,HelpCircle,RefreshCw,ShieldCheck,ShieldQuestion,TriangleAlert} from 'lucide-react';
+import {Activity,Database,HelpCircle,RefreshCw,ShieldCheck,ShieldQuestion,TriangleAlert} from 'lucide-react';
 import {api} from '../shared/api';
 
 /** A verificação ocorre enquanto o Início do Admin permanece aberto/visível.
