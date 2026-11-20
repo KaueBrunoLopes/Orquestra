@@ -7,6 +7,7 @@
 - O toque **explícito** no botão/ligação **Ver cardápio** abre o cardápio externo normalmente e envia um registro informativo de atividade; falha no registro não impede abrir o cardápio.
 - Uma só atividade por **ocupação de mesa**, atualizada pelo clique em qualquer tag NFC ativa **daquela mesa**. Não cria chamados `WAITER` nem `BILL`, não aciona som nem exige marcar **Atendido**.
 - O card do restaurante exibe **Visualizando cardápio** durante **120 segundos** após o último clique válido; o indicador desaparece automaticamente no relógio da UI, sem escrita de expiração no D1.
+- **Encerramento antecipado:** assim que um chamado de garçom ou conta é iniciado, o indicador do cardápio desaparece. Após o atendente concluir o chamado, **não reaparece**, mesmo se ainda estiver dentro dos 120 segundos. Se o cliente abrir o cardápio novamente, inicia nova atividade informativa, sujeita ao mesmo critério.
 - Ordem visual: **Bloqueada** > **Chamado pendente** > **Visualizando cardápio** > **Ocupada** > **Livre**. O destaque de chamados reais não é perdido.
 - O evento `menu.viewed` atualiza o snapshot via WebSocket somente quando versão/evento/ocupação são coerentes; em inconsistência, sincroniza com D1 e consulta a outbox recente. Não há polling novo.
 - O endpoint `POST /api/v1/public/tags/:publicTagId/menu-view` só autoriza sessão NFC ativa da tag solicitada, ocupação ainda aberta, mesma unidade, mesa e restaurante ativos, tag não bloqueada/substituída e cardápio configurado; limitador independente (**8 cliques/minuto por sessão**) para não consumir o rate limit dos chamados.
@@ -42,7 +43,7 @@
 ## Aceite manual — 4 jornadas principais
 
 1. **Cardápio temporário:** acesse um link NFC de um restaurante fictício com cardápio, clique em Ver cardápio. Verifique o link externo e o indicador da mesa no portal do restaurante (com até 2 min de duração). Não deve haver chamado/alarme. Após 2 min, o indicador some sozinho.
-2. **Prioridade de chamados:** durante o indicador, chame garçom e peça conta. A mesa deve destacar chamado pendente; os dois chamados devem aparecer na fila, a conta primeiro. Atender garçom não libera a mesa.
+2. **Prioridade de chamados e desaparecimento do cardápio:** durante o indicador, chame garçom e verifique que **Visualizando cardápio** desaparece. Atenda o garçom; a mesa continua ocupada, mas o indicador **não retorna**. Em nova jornada, chame garçom e conta; os dois chamados aparecem na fila, conta primeiro. Atender o garçom não libera a mesa.
 3. **Conta e sessões:** clique Atendido na conta, confirme o aviso. Todos os pendentes da ocupação encerram, mesa fica livre, histórico registra conta atendida e demais encerrados, sessões NFC antigas não podem enviar novos chamados. Aproximar a tag para nova visita gera ocupação limpa.
 4. **Múltiplas tags e bloqueio:** uma mesa com duas tags, use uma para cardápio e confira status compartilhado. Bloqueie somente essa tag no admin: ela não pode registrar atividade/chamado, mas a segunda continua ativa. Verifique isolamento em outra mesa/restaurante sem falsos indicadores.
 
