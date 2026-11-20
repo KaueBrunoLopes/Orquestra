@@ -1,6 +1,6 @@
 # TOORU — Atendimento NFC para Restaurantes
 
-**Implementação inicial (Sprint 02 + Orquestra Efficiency, código-fonte).** Baseada no pacote de especificação TOORU v1.2, decisões DEC-001–DEC-046. Não é uma implantação pronta para clientes reais.
+**Estado atual:** projeto ORQUESTRA em desenvolvimento, com Worker de **homologação Cloudflare** publicado e CI em GitHub. Não é uma implantação aprovada para clientes reais. Base histórica: especificações TOORU v1.2, DEC-001–DEC-046.
 
 ## Arquitetura
 
@@ -19,7 +19,7 @@ services/api/test                      Testes TypeScript + SQLite
 services/api/wrangler.toml             Configuração de desenvolvimento (IDs de exemplo)
 database/migrations                    Schema D1
 scripts/provision-admin.mjs            Bootstrap seguro de administrador
-.github/workflows/ci.yml              Pipeline proposto (não publicado)
+.github/workflows/ci.yml              Pipeline ativo: testes TypeScript, Node, SQLite e build
 docs                                   Registro técnico e verificações
 ```
 
@@ -28,7 +28,7 @@ docs                                   Registro técnico e verificações
 Requisitos: Node.js 22+, npm, conta Cloudflare apenas para futura implantação. Não é necessário conectar uma conta para rodar em modo local.
 
 ```bash
-npm install
+npm ci
 npm run build -w apps/web
 npm run db:migrate:local
 npm run dev
@@ -75,17 +75,17 @@ npm run build -w apps/web
 
 ## Limitações e bloqueios antes do piloto real
 
-- `npm install` e implantação Cloudflare não foram realizados neste ambiente sem acesso ao registro npm. A sintaxe TS da API, regras puras e migrações SQLite foram verificadas localmente; a build Vite e o runtime real do Worker ainda não foram executados.
+- `npm ci`, `npm run typecheck`, `npm test`, testes SQLite e `npm run build -w apps/web` são executados pelo GitHub Actions antes do deploy de homologação. Esses testes **não substituem** a validação autenticada em navegadores reais ou testes de carga.
 - Testes de concorrência e ponta a ponta (Worker + D1 + WebSocket) ainda pendentes.
 - Precisamos de domínio NFC definitivo e ensaio de tags reais com iOS/Android.
 - Validar proteção adicional antiabuso distribuída, recuperação MFA em runtime real, política de backups, operações agendadas e restauração.
 - Validar modelos de autorização e consistência com revisão de segurança; não há garantias de produção ainda.
-- Configurar ambientes homologação/produção isolados, bindings reais, CI/CD e monitoramento apenas após revisão técnica.
+- Homologação Cloudflare + GitHub CI/CD estão configurados. A implantação de produção requer validação separada de domínios, permissões, segredos, backups/restauração, monitoramento e controles de borda.
 - Não confundir reconfiguração lógica do acesso com proteção contra clonagem da URL permanente.
 
 ## GitHub
 
-O código local está separado do repositório institucional `TOORU_LP` para não misturar site corporativo com a nova aplicação. **Nenhum repositório foi criado ou alterado no GitHub por esta entrega.** O pacote ZIP contém tudo que deverá compor um futuro repositório privado exclusivo do produto.
+Repositório privado: [KaueBrunoLopes/Orquestra](https://github.com/KaueBrunoLopes/Orquestra), separado do site institucional TOORU. **`main` permanece em produção não alterada por entregas de homologação.** Branch de homologação: `chore/homolog-cloudflare`. Cada mudança deve passar por PR, validações e publicação **somente de homologação**.
 
 ## Identidade por restaurante (branch feature/personalizacao-essencial-capa)
 
@@ -100,4 +100,13 @@ Os campos de logo e capa são **URLs HTTPS externas**, não upload de arquivos. 
 
 ## Homologacao isolada na Cloudflare
 
-Para configurar o D1 de testes `orquestra-homolog-db`, sem publicar nem alterar a TOORU institucional, utilizar exclusivamente `services/api/wrangler.homolog.toml`. **Antes do deploy, proteger o Worker com Cloudflare Access e confirmar o dominio workers.dev.** Roteiro completo: [docs/HOMOLOGACAO_CLOUDFLARE.md](docs/HOMOLOGACAO_CLOUDFLARE.md).
+Para usar o D1 isolado `orquestra-homolog-db`, sem publicar nem alterar a TOORU institucional, utilizar exclusivamente `services/api/wrangler.homolog.toml`. **Confirmar separadamente, na conta Cloudflare, as políticas de Access/WAF e os recursos de backup; a presença dessas proteções não é comprovada pelo código.** Roteiro completo: [docs/HOMOLOGACAO_CLOUDFLARE.md](docs/HOMOLOGACAO_CLOUDFLARE.md).
+
+
+## Pacote 2.5 — Robustez pré-Pacote 3
+
+- **API:** JSON de escrita é limitado a **8 KiB reais**, inclusive com `Content-Length` ausente ou incorreto. Acima do limite: `413 PAYLOAD_TOO_LARGE`; JSON malformado ou não objeto: `400 INVALID_JSON`.
+- **Dependências:** `package-lock.json` (npm workspaces) é versionado e os workflows usam `npm ci`. Auditoria das dependências **de produção** (`npm audit --omit=dev --audit-level=high`) bloqueia CI/deploy se detectar vulnerabilidades altas ou críticas. Dependências de desenvolvimento exigem revisão adicional antes de produção.
+- **Integridade:** não altera NFC, login/MFA, sessões, D1, migrations, horários, visual ou Cloudflare produção.
+- **Pendente de validação externa:** confirmar backup/restauração em banco separado, regras Cloudflare Access/WAF e medições reais (p95, linhas D1, DO/WebSocket) antes de piloto comercial.
+- **Rastreamento:** [Issue #27](https://github.com/KaueBrunoLopes/Orquestra/issues/27); avaliações históricas em `docs/AUDITORIA_PRE_P3_SEGURANCA_OTIMIZACAO_ORGANIZACAO.md` (branch de auditoria).

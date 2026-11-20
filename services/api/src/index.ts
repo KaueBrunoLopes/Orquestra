@@ -1,4 +1,5 @@
 import {RestaurantHub} from './hub';
+import {BodyReadError,parseBoundedJson} from './body';
 import {validOperatorPassword} from './operatorPassword';
 import {canPurge, clientSessionRevocationCode, csvRows, immutableTagUrl, monthKey, purgeCutoff, safeMonth} from './domain';
 import {DEFAULT_BRAND,normalizedColor,validBrandColors,validBrandUrl,validWelcomeMessage,validTimezone} from './branding';
@@ -14,7 +15,7 @@ const isValidUrl=(value:unknown)=>{try{const u=new URL(String(value));return u.p
 class HttpError extends Error{constructor(public status:number,public code:string,message?:string){super(message??code);}}
 function fail(status:number,code:string,message?:string):never{throw new HttpError(status,code,message);}
 const json=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer'}});
-const readBody=async(r:Request)=>{if(Number(r.headers.get('content-length')||0)>8192)fail(413,'PAYLOAD_TOO_LARGE');try{return await r.json() as Record<string,unknown>;}catch{return fail(400,'INVALID_JSON');}};
+const readBody=async(r:Request)=>{try{return await parseBoundedJson(r);}catch(e){if(e instanceof BodyReadError)fail(e.status,e.code);throw e;}};
 const one=async(db:Database,sql:string,...args:unknown[]):Promise<Row|null>=>db.prepare(sql).bind(...args).first<Row>();
 const all=async(db:Database,sql:string,...args:unknown[]):Promise<Row[]>=> (await db.prepare(sql).bind(...args).all<Row>()).results;
 const exec=async(db:Database,sql:string,...args:unknown[])=>db.prepare(sql).bind(...args).run();
