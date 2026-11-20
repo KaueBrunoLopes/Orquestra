@@ -407,3 +407,34 @@
  .admin-portal .admin-home-registration{padding:19px 16px}
  .admin-portal .admin-home-registration h2{font-size:18px}
 }
+
+
+/* Admin: diagnóstico parcial periódico, ao lado da auditoria, sem interferir em /t/ ou /restaurante. */
+.admin-portal .admin-support-right{display:flex;flex-direction:column;gap:18px;min-width:0}
+.admin-portal .admin-system-card{background:#fff;border:1px solid #ECE6E9;box-shadow:0 4px 18px rgba(44,31,35,.045);border-radius:16px;min-width:0;overflow:hidden}
+.admin-portal .admin-system-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:20px 19px 13px}
+.admin-portal .admin-system-heading .eyebrow{font-size:9px;color:#98414D;margin:0 0 5px}
+.admin-portal .admin-system-heading h2{font:800 16px/1.35 Manrope,system-ui,sans-serif;letter-spacing:-.025em;color:#2D262B;margin:0}
+.admin-portal .admin-system-refresh{width:35px;height:35px;border:1px solid #EAE2E5;border-radius:9px;background:#fff;color:#8B0F14;display:grid;place-items:center;flex:none}
+.admin-portal .admin-system-refresh:hover:not(:disabled){background:#FCF0F2}
+.admin-portal .admin-system-rows{padding:0 19px}
+.admin-portal .admin-system-row{display:flex;align-items:center;gap:10px;padding:14px 0;border-top:1px solid #F1EDEF;min-width:0}
+.admin-portal .admin-system-row-icon{display:grid;place-items:center;flex:none;width:22px;color:#64575F}
+.admin-portal .admin-system-row-label{font-size:11px;font-weight:800;line-height:1.4;color:#362D33;flex:1;min-width:0;display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.admin-portal .admin-system-info{display:inline-flex;align-items:center;justify-content:center;color:#968990;cursor:help}
+.admin-portal .admin-system-pill{flex:none;display:inline-flex;align-items:center;justify-content:center;padding:6px 9px;min-height:27px;border-radius:7px;font-size:10px;line-height:1.2;font-weight:800;white-space:nowrap;text-align:center}
+.admin-portal .admin-system-pill.is-ok{background:#E4F4E9;color:#256D45}
+.admin-portal .admin-system-pill.is-warning{background:#FFF0DD;color:#87531E}
+.admin-portal .admin-system-pill.is-unknown{background:#F0EDEF;color:#655964}
+.admin-portal .admin-system-error{display:flex;align-items:center;gap:7px;font-size:11px;line-height:1.5;margin:5px 19px 12px;padding:10px;background:#FFF0DD;color:#87531E;border-radius:8px}
+.admin-portal .admin-system-error svg{flex:none}
+.admin-portal .admin-system-footnote{display:flex;flex-direction:column;gap:3px;padding:11px 19px 15px;background:#FAF8F9;border-top:1px solid #F0ECEE;font-size:10px;line-height:1.5;color:#8C7F88}
+.admin-portal .admin-system-card :is(button,.admin-system-info):focus-visible{outline:3px solid #B75A63;outline-offset:2px}
+@media(max-width:420px){
+ .admin-portal .admin-system-heading{padding:18px 14px 13px}
+ .admin-portal .admin-system-rows{padding:0 14px}
+ .admin-portal .admin-system-row{gap:7px}
+ .admin-portal .admin-system-row-label{font-size:10px}
+ .admin-portal .admin-system-pill{font-size:9px;padding:6px}
+ .admin-portal .admin-system-footnote{padding:11px 14px 14px}
+}

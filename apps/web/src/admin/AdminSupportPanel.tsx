@@ -1,3 +1,4 @@
+import type {ReactNode} from 'react';
 import {ArrowRight,ClipboardList,ExternalLink,KeyRound,RefreshCw,ShieldCheck,Store} from 'lucide-react';
 
 /** A4 — dados originados exclusivamente do endpoint administrativo de auditoria (MFA).
@@ -11,6 +12,7 @@ export type AdminAuditEvent={
 type Props={
  events:AdminAuditEvent[];loading:boolean;loaded:boolean;error:string;
  onRefresh:()=>void;onOpenAudit:()=>void;onOpenRecovery:()=>void;
+ statusPanel:ReactNode;
 };
 const eventLabels:Record<string,string>={
  RESTAURANT_SUSPENDED:'Restaurante suspenso',
@@ -40,7 +42,7 @@ function eventWhen(value:string){
   ?date.toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})
   :'Data não disponível';
 }
-export function AdminSupportPanel({events,loading,loaded,error,onRefresh,onOpenAudit,onOpenRecovery}:Props){
+export function AdminSupportPanel({events,loading,loaded,error,onRefresh,onOpenAudit,onOpenRecovery,statusPanel}:Props){
  return <section className="admin-support-layout" aria-label="Auditoria e suporte TOORU">
   <article className="admin-support-card admin-support-activity" aria-labelledby="admin-support-audit-title">
    <header className="admin-support-head">
@@ -67,7 +69,9 @@ export function AdminSupportPanel({events,loading,loaded,error,onRefresh,onOpenA
    <button type="button" className="admin-support-text-action" onClick={onOpenAudit}>Abrir consulta detalhada <ArrowRight size={16}/></button>
    <p className="admin-support-note">Consulta pontual aos registros disponíveis. Não é um indicador de disponibilidade do serviço.</p>
   </article>
-  <aside className="admin-support-card admin-support-aside" aria-labelledby="admin-support-tools-title">
+  <div className="admin-support-right">
+   {statusPanel}
+   <aside className="admin-support-card admin-support-aside" aria-labelledby="admin-support-tools-title">
    <div className="admin-support-head"><div><p className="eyebrow">CENTRAL DE SUPORTE</p>
     <h2 id="admin-support-tools-title">Acessos e ferramentas</h2>
     <p>Atalhos para operações já disponíveis na TOORU.</p>
@@ -85,6 +89,7 @@ export function AdminSupportPanel({events,loading,loaded,error,onRefresh,onOpenA
      <Store size={19}/><span><strong>Portal do Restaurante</strong><small>Abrir operação em nova aba</small></span><ExternalLink size={17}/></a>
    </div>
    <p className="admin-support-disclaimer">Status de WAF, backups, conformidade LGPD e disponibilidade de infraestrutura não são aferidos por este painel.</p>
-  </aside>
+   </aside>
+  </div>
  </section>;
 }

@@ -1,4 +1,4 @@
-import {Building2,ChevronLeft,ChevronRight,PlusCircle,RefreshCw,Search} from 'lucide-react';
+import {Building2,ChevronLeft,ChevronRight,RefreshCw,Search} from 'lucide-react';
 
 export type CatalogRestaurant={
  id:string;name:string;slug:string;status:'ACTIVE'|'SUSPENDED';timezone:string;
@@ -23,7 +23,6 @@ export function AdminRestaurantCatalog({data,loading,error,query,status,onQuery,
   <div className="admin-catalog-head">
    <div><p className="eyebrow">ESTABELECIMENTOS</p><h2 id="admin-catalog-title">Gestão de restaurantes</h2>
     <p>Encontre estabelecimentos e acesse suas configurações.</p></div>
-   <a href="#admin-create-restaurant" className="admin-catalog-create"><PlusCircle size={17}/> Cadastrar restaurante</a>
   </div>
   <div className="admin-catalog-controls">
    <label className="admin-catalog-search"><span>Buscar restaurante</span>

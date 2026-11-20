@@ -45,7 +45,7 @@ test('A3: endpoint no bloco MFA e interface restrita ao início do Admin',()=>{
  assert.match(admin,/<AdminRestaurantCatalog data=\{catalogData\}/);
  assert.match(admin,/setRestaurants\(previous=>previous.some\(r=>r.id===restaurant.id\)/);
  assert.match(component,/type="search"/);
- assert.match(component,/Cadastrar restaurante/);
+ assert.doesNotMatch(component,/Cadastrar restaurante|admin-catalog-create/);
  assert.match(component,/Gerenciar/);
  assert.match(component,/Mesas cadastradas/);
  assert.match(css,/\.admin-portal \.admin-catalog/);
