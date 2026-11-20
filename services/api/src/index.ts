@@ -554,29 +554,50 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
      ]);
      return json({id,tableId:table.id,url:immutableTagUrl(env.PUBLIC_TAG_ORIGIN,publicTagId)},201);
    }
-   matched=p.match(/^\/api\/v1\/admin\/tags\/(nfc_[a-f0-9-]+)\/(reset-access|block|unblock)$/);
+   matched=p.match(/^\/api\/v1\/admin\/tags\/(nfc_[a-f0-9-]+)\/(reset-access|block|unblock|replace)$/);
    if(m==='POST'&&matched){
-     const tag=await one(db,'SELECT * FROM nfc_tags WHERE id=?',matched[1]);if(!tag)fail(404,'TAG_NOT_FOUND');
-     const action=matched[2];const at=now();
-     if(action==='unblock'){
-       await db.batch([
-         db.prepare('UPDATE tables SET status=\'ACTIVE\' WHERE id=? AND restaurant_id=?').bind(tag.table_id,tag.restaurant_id),
-         db.prepare('UPDATE nfc_tags SET status=\'ACTIVE\',disabled_at=NULL WHERE table_id=? AND restaurant_id=?').bind(tag.table_id,tag.restaurant_id),
-         db.prepare('INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at) VALUES(?,?,?,?,?,?,?,?)').bind(randomId('aud_'),tag.restaurant_id,'ADMIN',admin.admin_id,'TAG_UNBLOCKED','NFC_TAG',tag.id,at)
-       ]);return json({tagUnblocked:true,urlChanged:false});
+     const tag=await one(db,"SELECT * FROM nfc_tags WHERE id=?",matched[1]);
+     if(!tag)fail(404,'TAG_NOT_FOUND');
+     if(tag.retired_at)fail(409,'TAG_RETIRED');
+     const action=matched[2],at=now();
+     if(action==='block'&&tag.status!=='ACTIVE')fail(409,'TAG_ALREADY_BLOCKED');
+     if(action==='unblock'&&tag.status!=='BLOCKED')fail(409,'TAG_NOT_BLOCKED');
+     if(action==='replace'){
+       // Uma tag substituida nunca e reativada. O ID publico antigo continua gravado,
+       // mas nao autoriza abertura de sessao; a nova tag recebe OUTRA URL permanente.
+       if(!env.PUBLIC_TAG_ORIGIN||!isValidUrl(env.PUBLIC_TAG_ORIGIN)||new URL(env.PUBLIC_TAG_ORIGIN).hostname.endsWith('.invalid'))fail(503,'CANONICAL_DOMAIN_NOT_CONFIGURED');
+       const newTagId=randomId('nfc_'),publicTagId=randomToken();
+       const results=await db.batch([
+         db.prepare("UPDATE nfc_tags SET status='BLOCKED',disabled_at=?,retired_at=?,access_epoch=access_epoch+1 WHERE id=? AND restaurant_id=? AND retired_at IS NULL")
+          .bind(at,at,tag.id,tag.restaurant_id),
+         db.prepare("INSERT INTO nfc_tags(id,restaurant_id,table_id,public_tag_id,created_at) SELECT ?,restaurant_id,table_id,?,? FROM nfc_tags WHERE id=? AND restaurant_id=? AND retired_at=?")
+          .bind(newTagId,publicTagId,at,tag.id,tag.restaurant_id,at),
+         ...newEvent(db,tag.restaurant_id,'sync.required',{tableId:tag.table_id,reason:'TAG_REPLACED'},at,
+           'EXISTS(SELECT 1 FROM nfc_tags WHERE id=? AND restaurant_id=? AND retired_at=?)',[tag.id,tag.restaurant_id,at]),
+         db.prepare("INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at,metadata) SELECT ?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM nfc_tags WHERE id=? AND restaurant_id=? AND retired_at=?)")
+          .bind(randomId('aud_'),tag.restaurant_id,'ADMIN',admin.admin_id,'TAG_REPLACED','NFC_TAG',tag.id,at,JSON.stringify({newTagId}),tag.id,tag.restaurant_id,at)
+       ]);
+       if(!changes(results[0])||!changes(results[1]))fail(409,'TAG_STATE_CONFLICT');
+       ctx.waitUntil(drainEvents(env,tag.restaurant_id));
+       return json({oldTagId:tag.id,newTagId,url:immutableTagUrl(env.PUBLIC_TAG_ORIGIN,publicTagId),oldTagRetired:true,oldUrlChanged:false},201);
      }
-     const reason=action==='block'?'TABLE_BLOCKED':'ACCESS_RESET';
-     const operations:Prepared[]=[...closeTableStatements(db,tag.restaurant_id,tag.table_id,reason,'admin_'+admin.admin_id,at),
-       db.prepare('UPDATE tables SET access_epoch=access_epoch+1 WHERE id=? AND restaurant_id=?').bind(tag.table_id,tag.restaurant_id)];
-     if(action==='block')operations.push(
-       db.prepare('UPDATE tables SET status=\'BLOCKED\' WHERE id=? AND restaurant_id=?').bind(tag.table_id,tag.restaurant_id),
-       db.prepare('UPDATE nfc_tags SET status=\'BLOCKED\',disabled_at=? WHERE table_id=? AND restaurant_id=?').bind(at,tag.table_id,tag.restaurant_id)
-     );
-     operations.push(...newEvent(db,tag.restaurant_id,'sync.required',{tableId:tag.table_id,reason},at));
-     operations.push(db.prepare('INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at) VALUES(?,?,?,?,?,?,?,?)')
-      .bind(randomId('aud_'),tag.restaurant_id,'ADMIN',admin.admin_id,action==='block'?'TAG_BLOCKED':'TAG_ACCESS_RESET','NFC_TAG',tag.id,at));
-     await db.batch(operations);ctx.waitUntil(drainEvents(env,tag.restaurant_id));
-     return json({accessReset:true,tagBlocked:action==='block',urlChanged:false});
+     const sql=action==='block'
+       ?"UPDATE nfc_tags SET status='BLOCKED',disabled_at=?,access_epoch=access_epoch+1 WHERE id=? AND restaurant_id=? AND status='ACTIVE' AND retired_at IS NULL"
+       :action==='unblock'
+       ?"UPDATE nfc_tags SET status='ACTIVE',disabled_at=NULL WHERE id=? AND restaurant_id=? AND status='BLOCKED' AND retired_at IS NULL"
+       :"UPDATE nfc_tags SET access_epoch=access_epoch+1 WHERE id=? AND restaurant_id=? AND retired_at IS NULL";
+     const statement=action==='block'
+       ?db.prepare(sql).bind(at,tag.id,tag.restaurant_id)
+       :db.prepare(sql).bind(tag.id,tag.restaurant_id);
+     const results=await db.batch([
+       statement,
+       ...newEvent(db,tag.restaurant_id,'sync.required',{tableId:tag.table_id,reason:'TAG_'+action.toUpperCase()},at),
+       db.prepare("INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at) VALUES(?,?,?,?,?,?,?,?)")
+        .bind(randomId('aud_'),tag.restaurant_id,'ADMIN',admin.admin_id,'TAG_'+action.toUpperCase(),'NFC_TAG',tag.id,at)
+     ]);
+     if(!changes(results[0]))fail(409,'TAG_STATE_CONFLICT');
+     ctx.waitUntil(drainEvents(env,tag.restaurant_id));
+     return json({tagStatus:action==='block'?'BLOCKED':action==='unblock'?'ACTIVE':tag.status,urlChanged:false,otherTagsUnchanged:true});
    }
    if(m==='GET'&&p==='/api/v1/admin/audit-logs'){
      const restaurantId=url.searchParams.get('restaurantId');return json({logs:restaurantId?await all(db,'SELECT * FROM audit_logs WHERE restaurant_id=? ORDER BY occurred_at DESC LIMIT 100',restaurantId):await all(db,'SELECT * FROM audit_logs ORDER BY occurred_at DESC LIMIT 100')});
