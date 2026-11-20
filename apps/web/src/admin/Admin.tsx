@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState,type CSSProperties} from 'react';
-import {ShieldCheck,LogOut,House,Store,PlusCircle,Building2,Nfc,LockKeyhole,Copy,ShieldAlert,RotateCcw,CheckCircle2,BellRing,Receipt,UtensilsCrossed,Eye} from 'lucide-react';
+import {ShieldCheck,LogOut,House,Store,UserRound,PlusCircle,Building2,Nfc,LockKeyhole,Copy,ShieldAlert,RotateCcw,CheckCircle2,BellRing,Receipt,UtensilsCrossed,Eye} from 'lucide-react';
 import {api,post,patch,humanError} from '../shared/api';
 
 type Restaurant={id:string;name:string;slug:string;status:'ACTIVE'|'SUSPENDED';timezone:string;menu_url:string|null;logo_url:string|null;cover_url:string|null;primary_color:string;accent_color:string;welcome_message:string};
@@ -106,11 +106,33 @@ export function Admin(){
  async function setStatus(next:'ACTIVE'|'SUSPENDED'){if(!current||!confirm(next==='ACTIVE'?'Ativar este restaurante para atendimento?':'Suspender este restaurante, ENCERRAR sessões operacionais e chamados pendentes e impedir novos acessos? Cadastros e URLs permanecem.'))return;setBusy(true);setError('');try{await patch(`/admin/restaurants/${selected}`,{status:next});await refresh();setMessage(next==='ACTIVE'?'Restaurante ativado.':'Restaurante suspenso.');}catch(e){setError(humanError(e));}finally{setBusy(false);}}
  if(logged==='checking')return <div className="loading-app">Verificando acesso administrativo…</div>;
  if(logged!=='ready')return <div className="auth-screen"><div className="auth-card"><div className="brand"><img src="/tooru-mark.svg" alt=""/> TOORU</div><p className="eyebrow">ADMINISTRAÇÃO SEGURA</p><h1>{logged==='mfa'?'Verificação em duas etapas':'Acesso administrativo'}</h1><p>{logged==='mfa'?'Digite o código de seis dígitos do autenticador ou um código de recuperação não utilizado.':'Acesso exclusivo aos administradores autorizados da TOORU.'}</p>{logged==='password'?<form onSubmit={enterPassword}><label>E-mail<input type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} required/></label><label>Senha<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required/></label><button className="btn" disabled={busy}>Continuar</button></form>:<form onSubmit={enterMfa}><label>Autenticador ou recuperação<input autoComplete="one-time-code" maxLength={35} value={code} onChange={e=>setCode(e.target.value)} required/></label><button className="btn" disabled={busy}><ShieldCheck size={17}/> Verificar código</button><button type="button" className="text-button" onClick={()=>setLogged('password')}>Voltar ao login</button></form>}{error&&<div className="notice error">{error}</div>}</div></div>;
- return <div className="portal"><aside className="sidebar"><div className="brand"><img src="/tooru-mark.svg" alt=""/> TOORU</div><div className="sidebar-caption">ADMINISTRAÇÃO</div><nav className="nav admin-quick-nav" aria-label="Navegação administrativa">
- <button type="button" className={!selected?'active':''} aria-current={!selected?'page':undefined} onClick={()=>{setSelected('');setError('');setMessage('');setCredential('');}}><House size={18}/> Início</button>
- <a href="/restaurante" target="_blank" rel="noopener noreferrer" aria-label="Abrir Portal do Restaurante em uma nova aba"><Store size={18}/> Portal do Restaurante</a>
- </nav><div className="sidebar-content admin-sidebar-content"><div className="eyebrow">ESTABELECIMENTOS</div>{restaurants.map(r=><button key={r.id} className={`restaurant-nav ${selected===r.id?'active':''}`} onClick={()=>{setSelected(r.id);setError('');setMessage('');setCredential('');}}><Building2 size={17}/>{r.name}</button>)}</div><button className="logout" onClick={()=>void logout()}><LogOut size={18}/> Sair</button></aside>
-  <main className="portal-main"><div className="portal-top"><div><div className="eyebrow">PORTAL TOORU</div><h1>Gestão de restaurantes</h1></div><span className="secure"><ShieldCheck size={18}/> Administração protegida por MFA</span></div>
+ return <div className="portal admin-portal"><aside className="sidebar admin-sidebar">
+   <div className="brand admin-brand" aria-label="TOORU Soluções Empresariais">
+    <img src="/tooru-mark.svg" alt=""/>
+    <div className="admin-brand-wordmark"><strong>TOORU</strong><small>SOLUÇÕES EMPRESARIAIS</small></div>
+   </div>
+   <div className="sidebar-caption admin-sidebar-caption">GESTÃO DA PLATAFORMA</div>
+   <nav className="nav admin-quick-nav" aria-label="Navegação administrativa">
+    <button type="button" className={!selected?'active':''} aria-current={!selected?'page':undefined} onClick={()=>{setSelected('');setError('');setMessage('');setCredential('');}}><House size={19}/> Início</button>
+    <a href="/restaurante" target="_blank" rel="noopener noreferrer" aria-label="Abrir Portal do Restaurante em uma nova aba"><Store size={19}/> Portal do Restaurante</a>
+   </nav>
+   <div className="sidebar-content admin-sidebar-content"><div className="eyebrow">RESTAURANTES</div>
+    {restaurants.length===0&&<p className="admin-sidebar-empty">Nenhum cadastrado</p>}
+    {restaurants.map(r=><button key={r.id} className={`restaurant-nav ${selected===r.id?'active':''}`} aria-current={selected===r.id?'page':undefined} onClick={()=>{setSelected(r.id);setError('');setMessage('');setCredential('');}}><Building2 size={17}/><span>{r.name}</span></button>)}
+   </div>
+   <div className="admin-sidebar-footer"><UtensilsCrossed size={23}/><strong>Plataforma de atendimento</strong><span>TOORU para restaurantes</span></div>
+   <button className="logout" onClick={()=>void logout()}><LogOut size={18}/> Sair</button>
+  </aside>
+  <main className="portal-main admin-main">
+   <header className="admin-topbar">
+    <div className="admin-heading"><h1>Painel Administrativo</h1><p>Gestão da Plataforma de Atendimento</p></div>
+    <div className="admin-profile" aria-label="Sessão administrativa com autenticação multifator">
+     <span className="admin-auth-chip"><ShieldCheck size={16}/> MFA ativo</span>
+     <span className="admin-avatar"><UserRound size={20}/></span>
+     <span className="admin-profile-name">Admin TOORU</span>
+    </div>
+   </header>
+   <div className="admin-content">
   {error&&<div className="notice error" role="alert">{error}</div>}{message&&<div className="notice success"><CheckCircle2 size={17}/>{message}</div>}
   <details className="panel" style={{marginBottom:20}} onToggle={e=>{if(e.currentTarget.open)void loadAudit(0);}}>
    <summary>Auditoria administrativa — ações e acessos</summary>
@@ -194,5 +216,5 @@ export function Admin(){
       </div>)}
      </div>)}{!tables.length&&<div className="empty">Nenhuma mesa cadastrada.</div>}</section>
    </>}
-  </main></div>;
+  </div></main></div>;
 }
