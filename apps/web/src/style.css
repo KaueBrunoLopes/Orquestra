@@ -614,3 +614,81 @@
 .client-experience.brand-preview .client-action-copy small{font-size:10px}
 .client-experience.brand-preview .service-tile:disabled{opacity:1;cursor:default}
 .client-experience.brand-preview .client-experience-footer{margin-top:24px;font-size:9px}
+
+/* ORQUESTRA 3.7-A2 — superfícies glassmorphism na experiência NFC */
+.client-experience .client-action-light,
+.client-experience .menu-link.client-action-light{
+ background:rgba(255,255,255,.76);
+ border:1px solid rgba(255,255,255,.7);
+ color:#2E252A;
+ -webkit-backdrop-filter:blur(21px) saturate(155%);
+ backdrop-filter:blur(21px) saturate(155%);
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 13px 32px rgba(8,4,6,.19);
+}
+.client-experience .client-action-primary,
+.client-experience .service-tile.client-action-primary{
+ background:color-mix(in srgb,var(--restaurant-primary) 88%,transparent);
+ border:1px solid rgba(255,255,255,.34);
+ color:#fff;
+ -webkit-backdrop-filter:blur(21px) saturate(145%);
+ backdrop-filter:blur(21px) saturate(145%);
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.20),0 15px 34px rgba(6,4,6,.30);
+}
+.client-experience .client-action-icon{
+ background:rgba(255,255,255,.55);border:1px solid rgba(255,255,255,.5);
+}
+.client-experience .client-action-primary .client-action-icon{
+ background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.26);
+}
+.client-experience .client-action:hover:not(:disabled){
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 18px 38px rgba(6,5,5,.27);
+}
+.client-experience .client-experience-footer{
+ display:flex;align-items:center;justify-content:flex-start;gap:8px;
+ text-align:left;line-height:1.4;
+}
+.client-experience .client-experience-footer img{
+ display:block;width:27px;height:27px;flex:none;object-fit:contain;
+ filter:brightness(0) invert(1);opacity:.8;
+}
+.client-experience .client-experience-footer span{min-width:0;font-size:10px}
+.client-experience.brand-preview .client-experience-footer{margin-top:24px}
+
+/* Splash de abertura — placeholders ocupam a mesma geometria da tela final. */
+.client-app.client-loading .client-experience-surface{gap:0;align-items:stretch}
+.client-loading .client-skeleton{
+ position:relative;overflow:hidden;flex:none;
+ background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.12);
+}
+.client-loading .client-skeleton::after{
+ content:'';position:absolute;inset:0;
+ background:linear-gradient(100deg,transparent 8%,rgba(255,255,255,.16) 44%,transparent 80%);
+ transform:translateX(-100%);animation:clientSkeletonShimmer 1.4s ease-in-out infinite;
+}
+.client-loading .client-skeleton-logo{width:133px;height:73px;border-radius:14px;margin:28px auto 67px}
+.client-loading .client-skeleton-chip{width:88px;height:29px;border-radius:999px;margin-bottom:20px}
+.client-loading .client-skeleton-heading{width:min(78%,285px);height:35px;border-radius:8px;margin-bottom:13px}
+.client-loading .client-skeleton-description{width:min(94%,365px);height:14px;border-radius:6px;margin-bottom:9px}
+.client-loading .client-skeleton-description.short{width:72%}
+.client-loading .client-skeleton-actions{display:flex;flex-direction:column;gap:12px;margin-top:clamp(32px,7vh,84px)}
+.client-loading .client-skeleton-action{height:79px;border-radius:15px}
+.client-loading .client-skeleton-caption{margin-top:18px;color:rgba(255,255,255,.77);font-size:11px;text-align:center}
+@keyframes clientSkeletonShimmer{to{transform:translateX(100%)}}
+.client-app.client-load-error{display:grid;place-items:center;padding:30px 22px;text-align:center}
+.client-load-error .client-load-error-content{width:min(100%,400px);display:grid;justify-items:center;gap:15px}
+.client-load-error .client-load-error-content h1{margin:0;font-size:23px;color:#fff}
+.client-load-error .client-load-error-content p{margin:0;font-size:14px;line-height:1.55;color:rgba(255,255,255,.87)}
+.client-load-error .client-load-error-content button{
+ display:inline-flex;align-items:center;justify-content:center;gap:8px;
+ border:1px solid rgba(255,255,255,.58);border-radius:12px;
+ background:rgba(255,255,255,.79);padding:13px 20px;min-height:46px;
+ -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);color:#302329;font-weight:800;
+}
+.client-load-error button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+@media(max-width:390px){
+ .client-loading .client-skeleton-logo{margin-bottom:49px}
+ .client-loading .client-skeleton-actions{margin-top:29px}
+}
+@media(prefers-reduced-motion:reduce){
+ .client-loading .client-skeleton::after{animation:none}
+}
