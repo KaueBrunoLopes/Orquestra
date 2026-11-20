@@ -465,13 +465,21 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
   ctx.waitUntil(drainEvents(env,auth.restaurant_id));return json({tableReleased:true});
  }
  if(m==='GET'&&p==='/api/v1/restaurant/settings'){
-   const auth=await restaurantAuth(req,db);const settings=await one(db,'SELECT sound_enabled,sound_id FROM restaurant_settings WHERE restaurant_id=?',auth.restaurant_id);
-   return json({soundEnabled:!!settings?.sound_enabled,soundId:settings?.sound_id||'soft',sounds:['soft','classic','discreet']});
+   const auth=await restaurantAuth(req,db);const settings=await one(db,'SELECT sound_enabled,sound_id,table_view_mode FROM restaurant_settings WHERE restaurant_id=?',auth.restaurant_id);
+   return json({soundEnabled:!!settings?.sound_enabled,soundId:settings?.sound_id||'soft',tableViewMode:settings?.table_view_mode||'AUTO',sounds:['soft','classic','discreet']});
  }
  if(m==='PATCH'&&p==='/api/v1/restaurant/settings'){
    const auth=await restaurantAuth(req,db),body=await readBody(req);
-   if(typeof body.soundEnabled!=='boolean'||!['soft','classic','discreet'].includes(String(body.soundId)))fail(422,'INVALID_SETTINGS');
-   await exec(db,'INSERT INTO restaurant_settings(restaurant_id,sound_enabled,sound_id,updated_at) VALUES(?,?,?,?) ON CONFLICT(restaurant_id) DO UPDATE SET sound_enabled=excluded.sound_enabled,sound_id=excluded.sound_id,updated_at=excluded.updated_at',auth.restaurant_id,body.soundEnabled?1:0,body.soundId,now());return json({saved:true});
+   // Som e visualização são preferências independentes: não sobrescrever a escolha
+   // feita em outra sessão enquanto o operador atualiza apenas o alerta.
+   const soundUpdate=body.soundEnabled!==undefined||body.soundId!==undefined;
+   const viewUpdate=body.tableViewMode!==undefined;
+   if(!soundUpdate&&!viewUpdate)fail(422,'INVALID_SETTINGS');
+   if(soundUpdate&&(typeof body.soundEnabled!=='boolean'||!['soft','classic','discreet'].includes(String(body.soundId))))fail(422,'INVALID_SETTINGS');
+   if(viewUpdate&&!['AUTO','COMFORTABLE','COMPACT'].includes(body.tableViewMode))fail(422,'INVALID_SETTINGS');
+   if(soundUpdate)await exec(db,'INSERT INTO restaurant_settings(restaurant_id,sound_enabled,sound_id,updated_at) VALUES(?,?,?,?) ON CONFLICT(restaurant_id) DO UPDATE SET sound_enabled=excluded.sound_enabled,sound_id=excluded.sound_id,updated_at=excluded.updated_at',auth.restaurant_id,body.soundEnabled?1:0,body.soundId,now());
+   if(viewUpdate)await exec(db,'INSERT INTO restaurant_settings(restaurant_id,table_view_mode,updated_at) VALUES(?,?,?) ON CONFLICT(restaurant_id) DO UPDATE SET table_view_mode=excluded.table_view_mode,updated_at=excluded.updated_at',auth.restaurant_id,body.tableViewMode,now());
+   return json({saved:true});
  }
  if(m==='GET'&&(p==='/api/v1/restaurant/history'||p==='/api/v1/restaurant/history/export.csv')){
    const auth=await restaurantAuth(req,db),month=url.searchParams.get('month')||'';
