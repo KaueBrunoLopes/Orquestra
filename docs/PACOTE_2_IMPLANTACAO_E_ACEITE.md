@@ -7,7 +7,7 @@
 | ID | Implementação | Fonte de dados |
 |---|---|---|
 | 07 / #19 | Marcadores `Garçom` e `Conta` com tempo no card de cada mesa, independentes, iguais aos da fila | `dashboard.pendingRequests`, `waitTimeLabel`, `clockMs+serverOffsetMs` |
-| 08 | Alterar senha no próprio portal do restaurante, senha atual obrigatória e nova com 12–128 caracteres, letra e número, confirmação, PBKDF2 já adotado | `POST /api/v1/restaurant/password`, `restaurant_accounts`, `auth_sessions` |
+| 08 | Alterar senha no próprio portal do restaurante, senha atual obrigatória e nova com 14–128 caracteres, letra e número, confirmação, PBKDF2 já adotado | `POST /api/v1/restaurant/password`, `restaurant_accounts`, `auth_sessions` |
 | 09 | Revogação individual auditada e proteção contra sessão expirada, opção de encerrar outras sessões preservando a atual; encerramento de todas ao mudar senha | `DELETE /api/v1/restaurant/sessions/:id`, `POST /api/v1/restaurant/sessions/revoke-others` |
 | 10 | Consultar auditoria com MFA, filtro por restaurante, ação, tipo de responsável, data inicial/final UTC e paginação de 50 | `GET /api/v1/admin/audit-logs`, `audit_logs` |
 
