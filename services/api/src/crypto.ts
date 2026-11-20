@@ -80,6 +80,7 @@ export async function verifyTotp(secret:string,code:string,now=Date.now()):Promi
 }
 
 export async function hashPassword(password:string,iterations=100000) {
+ // A validação operacional espelha este limite; o teste de regressão verifica ambos.
  if(password.length<14)throw Error('Password too short');
  if(iterations!==100000)throw Error('PBKDF2_WORKERS_ITERATION_LIMIT');
  const salt=crypto.getRandomValues(new Uint8Array(16));
