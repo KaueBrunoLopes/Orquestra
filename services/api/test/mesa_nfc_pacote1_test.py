@@ -23,10 +23,10 @@ def extract(pattern,name):
 
 def prepared_sql(prefix,name):
     # Consultas novas usam SQL entre aspas duplas, sem interpolacao.
-    marker='db.prepare("'+prefix
+    marker='"'+prefix
     start=SOURCE.find(marker)
-    assert start>=0, f"SQL preparado nao localizado: {name}"
-    begin=start+len('db.prepare("')
+    assert start>=0, f"SQL da API nao localizado: {name}"
+    begin=start+1
     end=SOURCE.find('"',begin)
     return SOURCE[begin:end]
 
