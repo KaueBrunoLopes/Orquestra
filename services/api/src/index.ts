@@ -481,7 +481,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
      const target=await one(db,'SELECT id FROM restaurants WHERE id=?',matched[1]);if(!target)fail(404,'RESTAURANT_NOT_FOUND');
      const account=await one(db,'SELECT id FROM restaurant_accounts WHERE restaurant_id=?',matched[1]);
      const tables=await all(db,'SELECT id,label,status,access_epoch,disabled_at FROM tables WHERE restaurant_id=? ORDER BY label',matched[1]);
-     const tags=await all(db,'SELECT id,table_id,public_tag_id,status,retired_at,disabled_at,access_epoch FROM nfc_tags WHERE restaurant_id=? ORDER BY created_at',matched[1]);
+     const tags=await all(db,'SELECT id,table_id,public_tag_id,status,retired_at,replaced_by_tag_id,disabled_at,access_epoch FROM nfc_tags WHERE restaurant_id=? ORDER BY created_at',matched[1]);
      return json({tables,hasOperationalAccount:!!account,tags:tags.map((t:Row)=>({...t,url:env.PUBLIC_TAG_ORIGIN?immutableTagUrl(env.PUBLIC_TAG_ORIGIN,t.public_tag_id):null}))});
    }
    matched=p.match(/^\/api\/v1\/admin\/restaurants\/(rst_[a-f0-9-]+)\/tables$/);
@@ -568,14 +568,14 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
        if(!env.PUBLIC_TAG_ORIGIN||!isValidUrl(env.PUBLIC_TAG_ORIGIN)||new URL(env.PUBLIC_TAG_ORIGIN).hostname.endsWith('.invalid'))fail(503,'CANONICAL_DOMAIN_NOT_CONFIGURED');
        const newTagId=randomId('nfc_'),publicTagId=randomToken();
        const results=await db.batch([
-         db.prepare("UPDATE nfc_tags SET status='BLOCKED',disabled_at=?,retired_at=?,access_epoch=access_epoch+1 WHERE id=? AND restaurant_id=? AND retired_at IS NULL")
-          .bind(at,at,tag.id,tag.restaurant_id),
-         db.prepare("INSERT INTO nfc_tags(id,restaurant_id,table_id,public_tag_id,created_at) SELECT ?,restaurant_id,table_id,?,? FROM nfc_tags WHERE id=? AND restaurant_id=? AND retired_at=?")
-          .bind(newTagId,publicTagId,at,tag.id,tag.restaurant_id,at),
+         db.prepare("UPDATE nfc_tags SET status='BLOCKED',disabled_at=?,retired_at=?,replaced_by_tag_id=?,access_epoch=access_epoch+1 WHERE id=? AND restaurant_id=? AND retired_at IS NULL")
+          .bind(at,at,newTagId,tag.id,tag.restaurant_id),
+         db.prepare("INSERT INTO nfc_tags(id,restaurant_id,table_id,public_tag_id,created_at) SELECT ?,restaurant_id,table_id,?,? FROM nfc_tags WHERE id=? AND restaurant_id=? AND retired_at=? AND replaced_by_tag_id=?")
+          .bind(newTagId,publicTagId,at,tag.id,tag.restaurant_id,at,newTagId),
          ...newEvent(db,tag.restaurant_id,'sync.required',{tableId:tag.table_id,reason:'TAG_REPLACED'},at,
-           'EXISTS(SELECT 1 FROM nfc_tags WHERE id=? AND restaurant_id=? AND retired_at=?)',[tag.id,tag.restaurant_id,at]),
-         db.prepare("INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at,metadata) SELECT ?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM nfc_tags WHERE id=? AND restaurant_id=? AND retired_at=?)")
-          .bind(randomId('aud_'),tag.restaurant_id,'ADMIN',admin.admin_id,'TAG_REPLACED','NFC_TAG',tag.id,at,JSON.stringify({newTagId}),tag.id,tag.restaurant_id,at)
+           'EXISTS(SELECT 1 FROM nfc_tags WHERE id=? AND restaurant_id=? AND retired_at=? AND replaced_by_tag_id=?)',[tag.id,tag.restaurant_id,at,newTagId]),
+         db.prepare("INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at,metadata) SELECT ?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM nfc_tags WHERE id=? AND restaurant_id=? AND retired_at=? AND replaced_by_tag_id=?)")
+          .bind(randomId('aud_'),tag.restaurant_id,'ADMIN',admin.admin_id,'TAG_REPLACED','NFC_TAG',tag.id,at,JSON.stringify({newTagId}),tag.id,tag.restaurant_id,at,newTagId)
        ]);
        if(!changes(results[0])||!changes(results[1]))fail(409,'TAG_STATE_CONFLICT');
        ctx.waitUntil(drainEvents(env,tag.restaurant_id));
