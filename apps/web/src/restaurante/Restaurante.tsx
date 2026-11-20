@@ -1,5 +1,5 @@
-import {useCallback,useEffect,useRef,useState} from 'react';
-import {Bell,Check,Clock3,LogOut,RefreshCcw,Settings2,Volume2,VolumeX,Wifi,WifiOff,Download,LockKeyhole,Monitor,DoorOpen} from 'lucide-react';
+import {useCallback,useEffect,useRef,useState,type CSSProperties} from 'react';
+import {Bell,Check,Clock3,LogOut,RefreshCcw,Settings2,Volume2,VolumeX,Wifi,WifiOff,Download,LockKeyhole,Monitor,DoorOpen,PanelLeftClose,PanelLeftOpen,LayoutGrid,BellRing,UsersRound,Armchair,ReceiptText,X,ChevronRight} from 'lucide-react';
 import {api,post,patch,humanError,localized,ApiError} from '../shared/api';
 import {applyRestaurantEvent,parseStreamEvent,shouldRefreshSnapshot,type Dashboard,type Table} from './live';
 import {serverClockOffset,waitTimeLabel} from './waitTime';
@@ -17,11 +17,40 @@ function playTone(id:string){
   osc.connect(gain).connect(ctx.destination);osc.start();osc.stop(ctx.currentTime+0.28);osc.onended=()=>void ctx.close();
  }catch{/* Áudio bloqueado pelo navegador: alerta visual continua */}
 }
+function RestaurantBrand({name,logoUrl}:{name:string;logoUrl?:string|null}){
+ const [imageError,setImageError]=useState(false);
+ return <span className="restaurant-brand-mark" aria-label={name}>
+  {logoUrl&&!imageError
+   ?<img src={logoUrl} alt={name} loading="eager" decoding="async" referrerPolicy="no-referrer" onError={()=>setImageError(true)}/>
+   :<span className="restaurant-brand-wordmark">{name}</span>}
+ </span>;
+}
+function RestaurantDashboardSkeleton(){
+ return <div className="restaurant-loading-content" aria-hidden="true">
+  <div className="restaurant-shimmer heading"/>
+  <div className="restaurant-loading-kpis">{Array.from({length:4},(_,i)=><div className="restaurant-shimmer kpi" key={i}/>)}</div>
+  <div className="restaurant-loading-columns">
+   <div className="restaurant-loading-room">{Array.from({length:9},(_,i)=><div className="restaurant-shimmer table" key={i}/>)}</div>
+   <div className="restaurant-loading-calls">{Array.from({length:4},(_,i)=><div className="restaurant-shimmer call" key={i}/>)}</div>
+  </div>
+ </div>;
+}
+function RestaurantLoading(){
+ return <div className="portal restaurant-portal restaurant-panel-loading" role="status" aria-label="Carregando painel do restaurante">
+  <div className="restaurant-loading-rail" aria-hidden="true"><div className="restaurant-shimmer large"/><div className="restaurant-shimmer"/><div className="restaurant-shimmer"/><div className="restaurant-shimmer"/></div>
+  <main className="restaurant-shell"><RestaurantDashboardSkeleton/></main>
+  <span className="sr-only">Preparando o atendimento em tempo real…</span>
+ </div>;
+}
 export function Restaurante(){
  const [auth,setAuth]=useState<boolean|null>(null),[slug,setSlug]=useState(''),[password,setPassword]=useState('');
  const [data,setData]=useState<Dashboard|null>(null),[settings,setSettings]=useState<Settings>({soundEnabled:true,soundId:'soft',sounds:['soft','classic','discreet']});
  const [tab,setTab]=useState<'dashboard'|'history'|'settings'|'devices'>('dashboard'),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const [actionNotice,setActionNotice]=useState('');
+ const [sidebarCollapsed,setSidebarCollapsed]=useState(()=>window.matchMedia('(max-width: 850px)').matches);
+ const [selectedTableId,setSelectedTableId]=useState<string|null>(null);
+ const modalCloseRef=useRef<HTMLButtonElement|null>(null);
+ const modalDialogRef=useRef<HTMLElement|null>(null);
  const [connected,setConnected]=useState(false),[audioUnlocked,setAudioUnlocked]=useState(false),[month,setMonth]=useState(new Date().toISOString().slice(0,7));
  const [history,setHistory]=useState<any[]>([]),[sessions,setSessions]=useState<any[]>([]),[currentSession,setCurrentSession]=useState('');
  const [minutes,setMinutes]=useState(0),[clockMs,setClockMs]=useState(Date.now());
@@ -39,6 +68,25 @@ export function Restaurante(){
   setPasswordFormOpen(true);
  }
  useEffect(()=>{if(auth===false)clearPasswordFields();},[auth]);
+ useEffect(()=>{
+  if(!selectedTableId)return;
+  const onDialogKey=(event:KeyboardEvent)=>{
+   if(event.key==='Escape'){
+    event.preventDefault();const previousId=selectedTableId;setSelectedTableId(null);
+    window.requestAnimationFrame(()=>document.getElementById('restaurant-table-'+previousId)?.focus());
+   }
+   if(event.key==='Tab'){
+    const focusables=Array.from(modalDialogRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')||[]);
+    if(!focusables.length)return;
+    const first=focusables[0],last=focusables[focusables.length-1];
+    if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}
+    else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
+   }
+  };
+  document.addEventListener('keydown',onDialogKey);
+  return()=>document.removeEventListener('keydown',onDialogKey);
+ },[selectedTableId]);
+ useEffect(()=>{if(selectedTableId)modalCloseRef.current?.focus();},[selectedTableId]);
  const serverOffsetMs=useRef(0),authGeneration=useRef(0);
  const ws=useRef<WebSocket|null>(null),snapshot=useRef<Dashboard|null>(null),lastSnapshotAt=useRef(0);
  const inFlight=useRef<Promise<void>|null>(null),queuedRefresh=useRef(false),syncTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
@@ -198,7 +246,7 @@ export function Restaurante(){
   setBusy(true);setError('');setActionNotice('');
   try{
    const result=await post<{status:string;tableReleased:boolean}>(`/restaurant/requests/${id}/complete`,{});
-   await refresh();
+   await refresh();setSelectedTableId(null);
    setActionNotice(result.tableReleased?'Conta atendida. Mesa liberada e demais pendências encerradas.':'Chamado atendido.');
   }catch(e){setError(humanError(e));}finally{setBusy(false);}
  }
@@ -253,22 +301,119 @@ export function Restaurante(){
   }
  }
  async function saveSettings(next:Settings){try{await patch('/restaurant/settings',next);setSettings(next);setError('');}catch(e){setError(humanError(e));}}
- if(auth===null)return <div className="loading-app">Carregando painel…</div>;
+ if(auth===null)return <RestaurantLoading/>;
  if(!auth)return <div className="auth-screen"><div className="auth-card"><div className="brand"><img src="/tooru-mark.svg" alt=""/> TOORU</div><p className="eyebrow">PAINEL DO RESTAURANTE</p><h1>Bem-vindo de volta.</h1><p>Acesse o atendimento da sua equipe em tempo real.</p><form onSubmit={login}><label>Identificador do restaurante<input autoComplete="username" value={slug} onChange={e=>setSlug(e.target.value)} placeholder="ex.: restaurante-centro" required/></label><label>Senha<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required/></label><button className="btn" disabled={busy}>Entrar no painel</button></form>{error&&<div className="notice error">{error}</div>}</div></div>;
- return <div className="portal"><aside className="sidebar"><div className="brand"><img src="/tooru-mark.svg" alt=""/> TOORU</div><div className="sidebar-caption">ATENDIMENTO</div><nav className="nav">{([['dashboard','Visão geral',Monitor],['history','Histórico',Clock3],['settings','Configurações',Settings2],['devices','Dispositivos',LockKeyhole]] as const).map(([key,label,Icon])=><button key={key} className={tab===key?'active':''} onClick={()=>{if(key!=='settings')clearPasswordFields();setTab(key);if(key==='history')void loadHistory();if(key==='devices')void loadSessions();}}><Icon size={19}/>{label}</button>)}</nav><button className="logout" onClick={()=>void logout()}><LogOut size={18}/> Sair</button></aside>
-  <main className="portal-main"><div className="portal-top"><div><div className="eyebrow">PAINEL OPERACIONAL</div><h1>{data?.restaurant||'Restaurante'}</h1></div><div className="top-actions"><span className={`connection ${connected?'on':'off'}`}>{connected?<Wifi size={16}/>:<WifiOff size={16}/>} {connected?'Tempo real conectado':'Sem conexão — chamados podem não chegar'}</span><button className="icon-button" title="Atualizar" onClick={()=>void refresh()}><RefreshCcw size={19}/></button></div></div>
-  {minutes>0&&minutes<=15&&<div className="notice warning"><Clock3 size={18}/> Sua sessão expira em aproximadamente {minutes} minutos. Será necessário entrar novamente.</div>}
-  {error&&<div className="notice error" role="alert">{error}</div>}
-  {actionNotice&&<div className="notice success" role="status">{actionNotice}</div>}
-  {tab==='dashboard'&&<><div className="stats"><div className="stat"><span>MESAS CADASTRADAS</span><strong>{data?.tables.length||0}</strong></div><div className="stat"><span>OCUPADAS</span><strong>{data?.tables.filter(t=>t.occupancy_id).length||0}</strong></div><div className="stat important"><span>CHAMADOS PENDENTES</span><strong>{data?.pendingRequests.length||0}</strong></div></div>
-   <div className="section-heading"><div><div className="eyebrow">ATENDIMENTO AGORA</div><h2>Fila de solicitações</h2></div><button className="text-button" onClick={()=>{setAudioUnlocked(true);playTone(settings.soundId);}}>{audioUnlocked?<Volume2 size={18}/>:<VolumeX size={18}/>} {audioUnlocked?'Som liberado':'Ativar som neste dispositivo'}</button></div>
-   <section className="queue">{data?.pendingRequests.length?data.pendingRequests.map(r=><div className={`queue-item ${r.type==='BILL'?'urgent':''}`} key={r.id}><div className="queue-symbol">{r.type==='BILL'?<span>R$</span>:<Bell size={20}/>}</div><div><strong>Mesa {r.table_label}</strong><p>{r.type==='BILL'?'Pedido de conta':'Chamando garçom'} · {localized(r.created_at)} · <span aria-label="Tempo de espera">{waitTimeLabel(r.created_at,clockMs+serverOffsetMs.current)}</span></p></div><button className="btn small" disabled={busy} onClick={()=>void complete(r.id)}><Check size={16}/> Atendido</button></div>):<div className="empty">Tudo tranquilo! Não há chamados pendentes.</div>}</section>
-   <div className="section-heading"><div><div className="eyebrow">SALÃO</div><h2>Mesas</h2></div><div className="inline-controls"><span className="legend"> <i className="dot green"/> Livre <i className="dot blue"/> Ocupada <i className="dot red"/> Chamado</span><button type="button" className="btn secondary small danger-action" disabled={busy||!data} onClick={()=>void releaseAllTables()}><DoorOpen size={16}/> Liberar todas as mesas</button></div></div>
-   <section className="table-grid">{data?.tables.map(t=><div className={`table-card ${t.pending_count?'has-request':t.occupancy_id?'occupied':'available'}`} key={t.id}><div className="table-top"><span>MESA</span><span className="table-state">{t.status==='BLOCKED'?'Bloqueada':t.pending_count?'Chamado pendente':menuViewActive(t.menu_viewed_at,t.occupancy_id,t.status,t.pending_count,clockMs+serverOffsetMs.current)?'Visualizando cardápio':t.occupancy_id?'Ocupada':'Livre'}</span></div><strong>{t.label}</strong>
-    {pendingForTable(t.id,data.pendingRequests).map(r=><p className="hint" key={r.id} aria-label={r.type==='BILL'?'Espera da conta':'Espera do garçom'}>
-     {r.type==='BILL'?'Conta':'Garçom'} · {waitTimeLabel(r.created_at,clockMs+serverOffsetMs.current)}
-    </p>)}
-    <div className="table-actions">{t.occupancy_id?<button disabled={busy} onClick={()=>void release(t)}><DoorOpen size={16}/> Liberar</button>:<span>Aguardando cliente</span>}</div></div>)}</section></>}
+
+ const theme={'--restaurant-primary':data?.primaryColor||'#8B0F14','--restaurant-accent':data?.accentColor||'#F4EDE4'} as CSSProperties;
+ const currentTable=data?.tables.find(t=>t.id===selectedTableId);
+ const currentRequests=currentTable&&data?pendingForTable(currentTable.id,data.pendingRequests):[];
+ const occupiedCount=data?.tables.filter(t=>t.occupancy_id).length||0;
+ const freeCount=data?.tables.filter(t=>t.status==='ACTIVE'&&!t.occupancy_id).length||0;
+ const navItems=[['dashboard','Mesas e chamados',LayoutGrid],['history','Histórico',Clock3],['settings','Configurações',Settings2],['devices','Dispositivos',LockKeyhole]] as const;
+ const closeTableDialog=()=>{const previousId=selectedTableId;setSelectedTableId(null);if(previousId)window.requestAnimationFrame(()=>document.getElementById('restaurant-table-'+previousId)?.focus());};
+ return <div className={'portal restaurant-portal '+(sidebarCollapsed?'is-collapsed':'is-expanded')} style={theme}>
+  {!sidebarCollapsed&&<button type="button" className="restaurant-mobile-backdrop" aria-label="Fechar menu" onClick={()=>setSidebarCollapsed(true)}/>}
+  <aside id="restaurant-navigation" className="sidebar restaurant-sidebar" aria-label="Navegação do restaurante">
+   <div className="restaurant-sidebar-head">
+    <RestaurantBrand key={data?.logoUrl??'sem-logo'} name={data?.restaurant||'Restaurante'} logoUrl={data?.logoUrl}/>
+    <button type="button" className="restaurant-sidebar-toggle" onClick={()=>setSidebarCollapsed(v=>!v)} aria-label={sidebarCollapsed?'Expandir menu lateral':'Recolher menu lateral'} aria-expanded={!sidebarCollapsed} aria-controls="restaurant-navigation">
+     {sidebarCollapsed?<PanelLeftOpen size={21}/>:<PanelLeftClose size={21}/>}
+    </button>
+   </div>
+   <div className="restaurant-sidebar-caption">OPERAÇÃO EM TEMPO REAL</div>
+   <nav className="nav restaurant-navigation" aria-label="Seções do painel">
+    {navItems.map(([key,label,Icon])=><button type="button" key={key} title={label} aria-label={label} aria-current={tab===key?'page':undefined} className={tab===key?'active':''} onClick={()=>{
+     if(key!=='settings')clearPasswordFields();
+     setTab(key);setSelectedTableId(null);
+     if(key==='history')void loadHistory();if(key==='devices')void loadSessions();
+     if(window.matchMedia('(max-width: 850px)').matches)setSidebarCollapsed(true);
+    }}><Icon size={20}/><span className="restaurant-nav-label">{label}</span></button>)}
+   </nav>
+   <div className="restaurant-sidebar-bottom">
+    <span className="restaurant-sidebar-powered">ORQUESTRA <small>por TOORU</small></span>
+    <button type="button" className="logout restaurant-logout" aria-label="Sair" title="Sair" onClick={()=>void logout()}><LogOut size={19}/><span className="restaurant-nav-label">Sair</span></button>
+   </div>
+  </aside>
+  <main className="portal-main restaurant-shell">
+   <header className="restaurant-topbar">
+    <div className="restaurant-title-row">
+     <button type="button" className="restaurant-menu-trigger" onClick={()=>setSidebarCollapsed(v=>!v)} aria-controls="restaurant-navigation" aria-expanded={!sidebarCollapsed} aria-label={sidebarCollapsed?'Abrir menu':'Recolher menu'}>{sidebarCollapsed?<PanelLeftOpen size={21}/>:<PanelLeftClose size={21}/>}</button>
+     <div className="restaurant-page-heading">
+      <div className="restaurant-eyebrow">CENTRAL OPERACIONAL <span aria-hidden="true">/</span> {data?.restaurant||'Restaurante'}</div>
+      <h1>{tab==='dashboard'?'Gestão de mesas':tab==='history'?'Histórico de atendimentos':tab==='settings'?'Configurações':'Dispositivos autorizados'}</h1>
+      <p>{tab==='dashboard'?'Acompanhe mesas e chamados em tempo real.':'Gerencie sua operação com segurança.'}</p>
+     </div>
+    </div>
+    <div className="restaurant-toolbar">
+     <span className={'restaurant-live-indicator '+(connected?'connected':'disconnected')} role="status">
+      {connected?<Wifi size={16}/>:<WifiOff size={16}/>}<span>{connected?'Tempo real ativo':'Reconectando / sem tempo real'}</span>
+     </span>
+     <button type="button" className="restaurant-refresh" title="Atualizar dados" aria-label="Atualizar dados" onClick={()=>void refresh()}><RefreshCcw size={18}/></button>
+    </div>
+   </header>
+   {minutes>0&&minutes<=15&&<div className="notice warning"><Clock3 size={18}/> Sua sessão expira em aproximadamente {minutes} minutos. Será necessário entrar novamente.</div>}
+   {error&&<div className="notice error" role="alert">{error}</div>}
+   {actionNotice&&<div className="notice success" role="status">{actionNotice}</div>}
+   {tab==='dashboard'&&(!data?<section className="restaurant-inline-loading restaurant-panel-loading" role="status" aria-label="Carregando mesas e chamados"><RestaurantDashboardSkeleton/></section>:<>
+    <section className="restaurant-kpis" aria-label="Indicadores da operação">
+     <div className="restaurant-kpi"><span className="restaurant-kpi-icon"><LayoutGrid size={21}/></span><div><strong>{data.tables.length}</strong><span>Mesas cadastradas</span></div></div>
+     <div className="restaurant-kpi"><span className="restaurant-kpi-icon free"><Armchair size={22}/></span><div><strong>{freeCount}</strong><span>Mesas livres</span></div></div>
+     <div className="restaurant-kpi"><span className="restaurant-kpi-icon occupied"><UsersRound size={22}/></span><div><strong>{occupiedCount}</strong><span>Mesas ocupadas</span></div></div>
+     <div className="restaurant-kpi attention"><span className="restaurant-kpi-icon pending"><BellRing size={22}/></span><div><strong>{data.pendingRequests.length}</strong><span>Chamados pendentes</span></div></div>
+    </section>
+    <div className="restaurant-ops-grid">
+     <section className="restaurant-rooms-glass" aria-labelledby="restaurant-tables-title">
+      <div className="restaurant-section-header">
+       <div><div className="restaurant-eyebrow">MAPA DO SALÃO</div><h2 id="restaurant-tables-title">Mesas</h2><p>Selecione uma mesa para ver detalhes ou atender chamados.</p></div>
+       <button type="button" className="btn secondary small danger-action" disabled={busy||!data} onClick={()=>void releaseAllTables()}><DoorOpen size={16}/> Liberar todas as mesas</button>
+      </div>
+      <div className="restaurant-map-legend" aria-label="Legenda das mesas">
+       <span><i className="restaurant-legend-dot free"/> Livre</span>
+       <span><i className="restaurant-legend-dot occupied"/> Ocupada</span>
+       <span><i className="restaurant-legend-dot waiter"/> Garçom</span>
+       <span><i className="restaurant-legend-dot bill"/> Conta</span>
+       <span><i className="restaurant-legend-dot blocked"/> Bloqueada</span>
+      </div>
+      <div className="restaurant-table-grid">
+       {data.tables.map(t=>{
+        const pending=pendingForTable(t.id,data.pendingRequests);
+        const bill=pending.some(r=>r.type==='BILL'),waiter=pending.some(r=>r.type==='WAITER');
+        const status=t.status==='BLOCKED'?'blocked':bill?'bill':waiter?'waiter':t.occupancy_id?'occupied':'free';
+        const state=t.status==='BLOCKED'?'Bloqueada':bill?'Solicitou a conta':waiter?'Chamou garçom':t.pending_count?'Chamado pendente':menuViewActive(t.menu_viewed_at,t.occupancy_id,t.status,t.pending_count,clockMs+serverOffsetMs.current)?'Visualizando cardápio':t.occupancy_id?'Ocupada':'Livre';
+        return <button type="button" id={'restaurant-table-'+t.id} className={'restaurant-table-tile '+status} key={t.id} onClick={()=>setSelectedTableId(t.id)} aria-label={'Mesa '+t.label+', '+state+'. Ver detalhes.'}>
+         <span className="restaurant-tile-top">
+          <span className="restaurant-tile-symbol">{bill?<ReceiptText size={20}/>:waiter?<BellRing size={20}/>:t.occupancy_id?<UsersRound size={20}/>:<Armchair size={20}/>}</span>
+          <ChevronRight size={16} className="restaurant-tile-arrow"/>
+         </span>
+         <strong className="restaurant-tile-number">{t.label}</strong>
+         <span className="restaurant-tile-state">{state}</span>
+         <span className="restaurant-tile-extra">{pending.length>0?pending.map(r=><span key={r.id}>{r.type==='BILL'?'Conta':'Garçom'} · {waitTimeLabel(r.created_at,clockMs+serverOffsetMs.current)}</span>):t.occupancy_id&&t.opened_at?'Ocupada · '+waitTimeLabel(t.opened_at,clockMs+serverOffsetMs.current).replace('Aguardando há ',''):t.status==='BLOCKED'?'Acesso suspenso':'Pronta para atender'}</span>
+        </button>;
+       })}
+      </div>
+      {!data.tables.length&&<div className="restaurant-empty"><Armchair size={26}/><p>Nenhuma mesa cadastrada neste restaurante.</p></div>}
+     </section>
+     <aside className="restaurant-calls-glass" aria-labelledby="restaurant-calls-title">
+      <div className="restaurant-section-header calls-title">
+       <div><div className="restaurant-eyebrow">ATENDIMENTO AO VIVO</div><h2 id="restaurant-calls-title">Chamados <span className="restaurant-call-count">{data.pendingRequests.length}</span></h2><p>Pedidos de conta têm prioridade.</p></div>
+       <button type="button" className="restaurant-sound" onClick={()=>{setAudioUnlocked(true);playTone(settings.soundId);}} aria-label={audioUnlocked?'Testar som':'Ativar som neste dispositivo'} title={audioUnlocked?'Som liberado':'Ativar som'}>
+        {audioUnlocked?<Volume2 size={19}/>:<VolumeX size={19}/>}
+       </button>
+      </div>
+      <div className="restaurant-call-list" aria-live="polite">
+       {data.pendingRequests.length?data.pendingRequests.map(r=><article key={r.id} className={'restaurant-call-item '+(r.type==='BILL'?'bill':'waiter')}>
+        <div className="restaurant-call-head">
+         <span className="restaurant-call-type">{r.type==='BILL'?<ReceiptText size={16}/>:<BellRing size={16}/>} {r.type==='BILL'?'Pediram a conta':'Chamaram o garçom'}</span>
+         <span className="restaurant-call-duration">{waitTimeLabel(r.created_at,clockMs+serverOffsetMs.current)}</span>
+        </div>
+        <strong>Mesa {r.table_label}</strong>
+        <p>Solicitado em {localized(r.created_at)}</p>
+        <button type="button" className="restaurant-attend" disabled={busy} onClick={()=>void complete(r.id)}><Check size={16}/> Atender chamado</button>
+       </article>):<div className="restaurant-call-empty"><Check size={26}/><strong>Tudo em ordem</strong><p>Não há chamados pendentes. Novas solicitações aparecem automaticamente aqui.</p></div>}
+      </div>
+     </aside>
+    </div>
+   </>)}
   {tab==='history'&&<section className="panel"><div className="eyebrow">CONSULTA MENSAL</div><h2>Histórico de chamados</h2><p>Os chamados encerrados de um mês ficam disponíveis até o dia 4 do mês seguinte. O expurgo começa no dia 5.</p><div className="inline-controls"><input type="month" value={month} onChange={e=>setMonth(e.target.value)}/><button className="btn small" onClick={()=>void loadHistory()}>Consultar</button><a className="btn secondary small" href={`/api/v1/restaurant/history/export.csv?month=${month}`}><Download size={16}/> Exportar CSV</a></div><div className="history-list">{history.map(r=><div className="history-row" key={r.id_chamado}><span>Mesa {r.mesa}</span><span>{r.tipo==='BILL'?'Conta':'Garçom'}</span><span>{r.status==='ATTENDED'?'Atendido':'Encerrado'}</span><span>{localized(r.criado_em)}</span></div>)}{!history.length&&<p className="hint">Nenhum registro nesta consulta.</p>}</div></section>}
   {tab==='settings'&&<><section className="panel"><div className="eyebrow">PREFERÊNCIAS</div><h2>Alertas sonoros</h2><p>O alerta visual estará sempre ativo. O navegador poderá exigir que o som seja liberado em cada dispositivo.</p><label className="toggle"><input type="checkbox" checked={settings.soundEnabled} onChange={e=>void saveSettings({...settings,soundEnabled:e.target.checked})}/> Ativar alertas sonoros</label><label>Som do alerta<select value={settings.soundId} onChange={e=>{void saveSettings({...settings,soundId:e.target.value});playTone(e.target.value);}}><option value="soft">Suave</option><option value="classic">Clássico</option><option value="discreet">Discreto</option></select></label><button className="btn secondary small" onClick={()=>{setAudioUnlocked(true);playTone(settings.soundId);}}>Testar som</button></section>
     <section className="panel"><div className="eyebrow">SEGURANÇA DA CONTA</div><h2>Alterar senha operacional</h2><p>Use ao menos 14 caracteres, incluindo uma letra e um número. Ao salvar, todos os dispositivos serão desconectados e deverão entrar com a nova senha.</p>
@@ -287,5 +432,23 @@ export function Restaurante(){
      <button className="btn secondary small" disabled={busy||sessions.length<=1} onClick={()=>void revokeOtherSessions()}>Encerrar outros dispositivos</button></div>
     {sessions.map(s=><div className="device-row" key={s.id}><div><strong>{s.id===currentSession?'Este dispositivo':'Outra sessão autorizada'}</strong><p>Conectado em {new Date(s.created_at).toLocaleString('pt-BR')} · Válido até {new Date(s.expires_at).toLocaleString('pt-BR')}</p></div><button className="text-button danger-text" disabled={busy} onClick={()=>void revokeSession(s.id)}>Encerrar</button></div>)}
     {!sessions.length&&<p className="hint">Nenhuma sessão ativa encontrada.</p>}</section>}
-  </main></div>;
+
+   {tab==='dashboard'&&currentTable&&<div className="restaurant-modal-backdrop" onMouseDown={event=>{if(event.target===event.currentTarget)closeTableDialog();}}>
+    <section ref={modalDialogRef} className="restaurant-table-dialog" role="dialog" aria-modal="true" aria-labelledby="restaurant-modal-title">
+     <div className="restaurant-modal-heading">
+      <div><div className="restaurant-eyebrow">DETALHES DA MESA</div><h2 id="restaurant-modal-title">Mesa {currentTable.label}</h2></div>
+      <button ref={modalCloseRef} className="restaurant-dialog-close" type="button" onClick={closeTableDialog} aria-label="Fechar detalhes"><X size={20}/></button>
+     </div>
+     <div className="restaurant-modal-state"><span>{currentTable.status==='BLOCKED'?'Bloqueada':currentRequests.some(r=>r.type==='BILL')?'Solicitou a conta':currentRequests.length?'Chamado pendente':currentTable.occupancy_id?'Ocupada':'Livre'}</span>{currentTable.occupancy_id&&<small>Ocupação ativa</small>}</div>
+     <div className="restaurant-modal-requests">
+      {currentRequests.length?currentRequests.map(r=><div key={r.id} className={'restaurant-modal-request '+(r.type==='BILL'?'bill':'waiter')}>
+       <div><strong>{r.type==='BILL'?'Pedido de conta':'Chamado de garçom'}</strong><span>{waitTimeLabel(r.created_at,clockMs+serverOffsetMs.current)}</span></div>
+       <button type="button" className="restaurant-attend" disabled={busy} onClick={()=>void complete(r.id)}><Check size={16}/> Atender chamado</button>
+      </div>):<div className="restaurant-modal-empty">Nenhum chamado pendente para esta mesa.</div>}
+     </div>
+     {currentTable.occupancy_id&&<button type="button" className="restaurant-dialog-release" disabled={busy} onClick={()=>void release(currentTable)}><DoorOpen size={17}/> Liberar mesa manualmente</button>}
+    </section>
+   </div>}
+  </main>
+ </div>;
 }

@@ -77,7 +77,7 @@ async function clientAuth(req:Request,db:Database,publicTagId?:string){
 }
 async function restaurantAuth(req:Request,db:Database){
  const token=cookies(req).tooru_rest;if(!token)fail(401,'AUTH_REQUIRED');
- const row=await one(db,`SELECT s.id,s.restaurant_id,s.account_id,s.expires_at,s.revoked_at,r.status,r.timezone,r.name
+ const row=await one(db,`SELECT s.id,s.restaurant_id,s.account_id,s.expires_at,s.revoked_at,r.status,r.timezone,r.name,r.logo_url,r.primary_color,r.accent_color
  FROM auth_sessions s JOIN restaurants r ON r.id=s.restaurant_id WHERE s.token_digest=?`,await digest(token));
  if(!row||row.revoked_at||row.expires_at<=now()||row.status!=='ACTIVE')fail(401,'AUTH_EXPIRED');
  return row;
@@ -367,7 +367,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
     WHERE r.restaurant_id=? AND r.status='PENDING'
     ORDER BY CASE WHEN r.type='BILL' THEN 0 ELSE 1 END,r.created_at LIMIT 250`,auth.restaurant_id);
   const version=await one(db,'SELECT last_version FROM restaurant_event_counters WHERE restaurant_id=?',auth.restaurant_id);
-  return json({restaurant:auth.name,tables:withMenuActivity,pendingRequests:requests,serverTime:now(),snapshotVersion:version?.last_version??0,expiresAt:auth.expires_at});
+  return json({restaurant:auth.name,logoUrl:auth.logo_url,primaryColor:auth.primary_color,accentColor:auth.accent_color,tables:withMenuActivity,pendingRequests:requests,serverTime:now(),snapshotVersion:version?.last_version??0,expiresAt:auth.expires_at});
  }
  matched=p.match(/^\/api\/v1\/restaurant\/requests\/(req_[a-f0-9-]+)\/complete$/);
  if(m==='POST'&&matched){
