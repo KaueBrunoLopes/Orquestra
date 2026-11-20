@@ -24,7 +24,7 @@ export function Restaurante(){
  const [history,setHistory]=useState<any[]>([]),[sessions,setSessions]=useState<any[]>([]),[currentSession,setCurrentSession]=useState('');
  const [minutes,setMinutes]=useState(0),[clockMs,setClockMs]=useState(Date.now());
  const [currentPassword,setCurrentPassword]=useState(''),[newPassword,setNewPassword]=useState(''),[confirmPassword,setConfirmPassword]=useState('');
- const serverOffsetMs=useRef(0);
+ const serverOffsetMs=useRef(0),authGeneration=useRef(0);
  const ws=useRef<WebSocket|null>(null),snapshot=useRef<Dashboard|null>(null),lastSnapshotAt=useRef(0);
  const inFlight=useRef<Promise<void>|null>(null),queuedRefresh=useRef(false),syncTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
  const audioPrefs=useRef({unlocked:audioUnlocked,enabled:settings.soundEnabled,soundId:settings.soundId});
@@ -33,14 +33,17 @@ export function Restaurante(){
  const refresh=useCallback(():Promise<void>=>{
   if(inFlight.current){queuedRefresh.current=true;return inFlight.current;}
   const task=(async()=>{
+   const generation=authGeneration.current;
    try{
     const dashboard=await api<Dashboard>('/restaurant/dashboard');
+    if(generation!==authGeneration.current)return;
     if(!snapshot.current||dashboard.snapshotVersion>=snapshot.current.snapshotVersion){
      serverOffsetMs.current=serverClockOffset(dashboard.serverTime,Date.now());
      snapshot.current=dashboard;setData(dashboard);
     }
     lastSnapshotAt.current=Date.now();setAuth(true);setError('');
    }catch(e){
+    if(generation!==authGeneration.current)return;
     if(e instanceof ApiError&&e.status===401){snapshot.current=null;setAuth(false);setData(null);}
     else setError(humanError(e));
    }
@@ -172,8 +175,8 @@ export function Restaurante(){
   document.addEventListener('visibilitychange',tick);
   return()=>{clearInterval(id);document.removeEventListener('visibilitychange',tick);};
  },[auth,tab]);
- async function login(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');try{await post('/auth/login',{restaurantSlug:slug,password});setPassword('');setAuth(true);await refresh();}catch(e){setError(humanError(e));}finally{setBusy(false);}}
- async function logout(){try{await post('/auth/logout',{});}finally{snapshot.current=null;setAuth(false);setData(null);}}
+ async function login(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');try{await post('/auth/login',{restaurantSlug:slug,password});setPassword('');authGeneration.current++;setAuth(true);await refresh();}catch(e){setError(humanError(e));}finally{setBusy(false);}}
+ async function logout(){try{await post('/auth/logout',{});}finally{authGeneration.current++;snapshot.current=null;setAuth(false);setData(null);}}
  async function complete(id:string){setBusy(true);try{await post(`/restaurant/requests/${id}/complete`,{});await refresh();}catch(e){setError(humanError(e));}finally{setBusy(false);}}
  async function release(table:Table){const reason=window.prompt(`Motivo da liberação manual da mesa ${table.label}:`,'Atendimento encerrado pela equipe');if(!reason)return;if(!confirm('Liberar a mesa e encerrar TODOS os chamados pendentes?'))return;setBusy(true);try{await post(`/restaurant/tables/${table.id}/release`,{reason});await refresh();}catch(e){setError(humanError(e));}finally{setBusy(false);}}
  async function loadHistory(){try{const r=await api<{requests:any[]}>(`/restaurant/history?month=${month}`);setHistory(r.requests);setError('');}catch(e){setHistory([]);setError(humanError(e));}}
@@ -183,7 +186,7 @@ export function Restaurante(){
   setBusy(true);setError('');
   try{
    await api(`/restaurant/sessions/${id}`,{method:'DELETE'});
-   if(id===currentSession){snapshot.current=null;setData(null);setAuth(false);}
+   if(id===currentSession){authGeneration.current++;snapshot.current=null;setData(null);setAuth(false);}
    else await loadSessions();
   }catch(e){setError(humanError(e));}finally{setBusy(false);}
  }
@@ -201,7 +204,7 @@ export function Restaurante(){
   try{
    await post('/restaurant/password',{currentPassword,newPassword,confirmPassword});
    setCurrentPassword('');setNewPassword('');setConfirmPassword('');
-   snapshot.current=null;setData(null);setAuth(false);setTab('dashboard');
+   authGeneration.current++;snapshot.current=null;setData(null);setAuth(false);setTab('dashboard');
   }catch(e){setError(humanError(e));}
   finally{setBusy(false);}
  }
