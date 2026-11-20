@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState,type CSSProperties} from 'react';
 import {ShieldCheck,LogOut,House,Store,UserRound,PlusCircle,Building2,Nfc,LockKeyhole,Copy,ShieldAlert,RotateCcw,CheckCircle2,BellRing,Receipt,UtensilsCrossed,Eye} from 'lucide-react';
 import {api,post,patch,humanError} from '../shared/api';
+import {AdminOverview,type AdminOverviewData} from './AdminOverview';
 
 type Restaurant={id:string;name:string;slug:string;status:'ACTIVE'|'SUSPENDED';timezone:string;menu_url:string|null;logo_url:string|null;cover_url:string|null;primary_color:string;accent_color:string;welcome_message:string};
 type Table={id:string;label:string;status:'ACTIVE'|'BLOCKED';access_epoch:number;disabled_at:string|null};
@@ -22,19 +23,34 @@ export function Admin(){
  const [auditRows,setAuditRows]=useState<AuditRow[]>([]),[auditPage,setAuditPage]=useState(0),[auditMore,setAuditMore]=useState(false),[auditLoading,setAuditLoading]=useState(false),[auditLoaded,setAuditLoaded]=useState(false);
  const [auditRestaurant,setAuditRestaurant]=useState(''),[auditAction,setAuditAction]=useState(''),[auditActor,setAuditActor]=useState(''),[auditFrom,setAuditFrom]=useState(''),[auditTo,setAuditTo]=useState('');
  const auditRequest=useRef(0);
+ const [overview,setOverview]=useState<AdminOverviewData|null>(null);
+ const [overviewLoading,setOverviewLoading]=useState(false),[overviewError,setOverviewError]=useState('');
+ const overviewRequest=useRef(0);
  const readyToActivate=hasOperationalAccount&&tables.some(t=>t.status==='ACTIVE')&&tags.some(t=>t.status==='ACTIVE'&&!t.retired_at&&tables.some(m=>m.id===t.table_id&&m.status==='ACTIVE'));
  const previewTheme={'--restaurant-primary':editPrimary,'--restaurant-accent':editAccent} as CSSProperties;
  const current=restaurants.find(r=>r.id===selected);
+ async function loadOverview(){
+  const id=++overviewRequest.current;
+  setOverviewLoading(true);setOverviewError('');
+  try{
+   const result=await api<AdminOverviewData>('/admin/overview');
+   if(id!==overviewRequest.current)return;
+   setOverview(result);
+  }catch{
+   if(id!==overviewRequest.current)return;
+   setOverview(null);setOverviewError('Não foi possível consultar os indicadores.');
+  }finally{if(id===overviewRequest.current)setOverviewLoading(false);}
+ }
  async function refresh(){
-  try{const r=await api<{restaurants:Restaurant[]}>('/admin/restaurants');setRestaurants(r.restaurants);setLogged('ready');setError('');}
-  catch(e){auditRequest.current++;setAuditRows([]);setAuditLoaded(false);setAuditMore(false);if((e as {code?:string}).code==='MFA_REQUIRED')setLogged('mfa');else setLogged('password');}
+  try{const r=await api<{restaurants:Restaurant[]}>('/admin/restaurants');setRestaurants(r.restaurants);setLogged('ready');setError('');void loadOverview();}
+  catch(e){overviewRequest.current++;setOverview(null);setOverviewLoading(false);setOverviewError('');auditRequest.current++;setAuditRows([]);setAuditLoaded(false);setAuditMore(false);if((e as {code?:string}).code==='MFA_REQUIRED')setLogged('mfa');else setLogged('password');}
  }
  useEffect(()=>{void refresh();},[]);
  useEffect(()=>{if(selected){void fetchTables(selected);const rest=restaurants.find(r=>r.id===selected);setEditName(rest?.name||'');setEditTimezone(rest?.timezone||'America/Sao_Paulo');setEditMenu(rest?.menu_url||'');setEditLogo(rest?.logo_url||'');setEditCover(rest?.cover_url||'');setEditPrimary(rest?.primary_color||'#8B0F14');setEditAccent(rest?.accent_color||'#F4EDE4');setEditWelcome(rest?.welcome_message||'Como podemos ajudar?');}},[selected]);
  async function fetchTables(id:string){try{const r=await api<{tables:Table[];tags:Tag[];hasOperationalAccount:boolean}>(`/admin/restaurants/${id}/tables`);setTables(r.tables);setTags(r.tags);setHasOperationalAccount(r.hasOperationalAccount);}catch(e){setError(humanError(e));}}
  async function enterPassword(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');try{await post('/admin/auth/login',{email,password});setPassword('');setLogged('mfa');}catch(e){setError(humanError(e));}finally{setBusy(false);}}
  async function enterMfa(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');try{await post('/admin/auth/mfa/verify',{code});setCode('');await refresh();}catch(e){setError(humanError(e));}finally{setBusy(false);}}
- async function logout(){try{await post('/admin/auth/logout',{});}finally{auditRequest.current++;setAuditRows([]);setAuditLoaded(false);setAuditMore(false);setLogged('password');setRestaurants([]);setRecoveryCodes([]);}}
+ async function logout(){try{await post('/admin/auth/logout',{});}finally{overviewRequest.current++;setOverview(null);setOverviewLoading(false);setOverviewError('');auditRequest.current++;setAuditRows([]);setAuditLoaded(false);setAuditMore(false);setLogged('password');setRestaurants([]);setRecoveryCodes([]);}}
  async function rotateRecoveryCodes(e:React.FormEvent){
   e.preventDefault();if(!confirm('Invalidar TODOS os códigos de recuperação anteriores e gerar novos?'))return;
   setBusy(true);setError('');setRecoveryCodes([]);
@@ -60,7 +76,7 @@ export function Admin(){
   }finally{if(requestId===auditRequest.current)setAuditLoading(false);}
  }
  async function createRestaurant(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');try{const r=await post<{id:string}>('/admin/restaurants',{name,slug,timezone:creationTz});setName('');setSlug('');await refresh();setSelected(r.id);setMessage('Restaurante criado em preparação. Personalize a marca, configure o acesso e cadastre mesas e NFC antes de ativar.');}catch(e){setError(humanError(e));}finally{setBusy(false);}}
- async function newTable(e:React.FormEvent){e.preventDefault();setBusy(true);try{await post(`/admin/restaurants/${selected}/tables`,{label});setLabel('');await fetchTables(selected);setMessage('Mesa cadastrada.');}catch(e){setError(humanError(e));}finally{setBusy(false);}}
+ async function newTable(e:React.FormEvent){e.preventDefault();setBusy(true);try{await post(`/admin/restaurants/${selected}/tables`,{label});setLabel('');await fetchTables(selected);void loadOverview();setMessage('Mesa cadastrada.');}catch(e){setError(humanError(e));}finally{setBusy(false);}}
  async function createTag(tableId:string){if(!confirm('Criar uma nova tag NFC para esta mesa? A URL emitida será permanente.'))return;setBusy(true);try{const r=await post<{url:string}>(`/admin/tables/${tableId}/tags`,{});await fetchTables(selected);setMessage(`URL NFC emitida: ${r.url}`);}catch(e){setError(humanError(e));}finally{setBusy(false);}}
  async function renameTable(table:Table){
   const value=window.prompt('Nova identificação da mesa (até 30 caracteres):',table.label);
@@ -78,7 +94,7 @@ export function Admin(){
   };
   if(!confirm(descriptions[action]))return;
   setBusy(true);setError('');
-  try{await post('/admin/tables/'+table.id+'/'+action,{});await fetchTables(selected);setMessage('Operação da mesa concluída sem alterar URLs NFC.');}
+  try{await post('/admin/tables/'+table.id+'/'+action,{});await fetchTables(selected);void loadOverview();setMessage('Operação da mesa concluída sem alterar URLs NFC.');}
   catch(e){setError(humanError(e));}finally{setBusy(false);}
  }
  async function manageTag(tag:Tag,action:'block'|'unblock'|'reset-access'){
@@ -133,6 +149,7 @@ export function Admin(){
     </div>
    </header>
    <div className="admin-content">
+   <AdminOverview data={overview} loading={overviewLoading} error={overviewError} onRefresh={()=>void loadOverview()}/>
   {error&&<div className="notice error" role="alert">{error}</div>}{message&&<div className="notice success"><CheckCircle2 size={17}/>{message}</div>}
   <details className="panel" style={{marginBottom:20}} onToggle={e=>{if(e.currentTarget.open)void loadAudit(0);}}>
    <summary>Auditoria administrativa — ações e acessos</summary>

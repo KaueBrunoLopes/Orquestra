@@ -32,3 +32,23 @@
 5. Aceite humano para avançar **somente depois de visualizar A1 na homologação**, sem juntar A2–A5 no mesmo PR.
 
 **Observação:** a referência mostra QR Codes com vencimento e planos de assinatura; a versão do ORQUESTRA utiliza **tags NFC com URL permanente**, e planos/vencimentos/quota **não estão implementados**. A estética serve de referência; essas funções não devem ser apresentadas como existentes.
+
+
+## 3.6-A2 — Cards executivos da plataforma (em implantação)
+
+**Referência:** quatro indicadores no topo, com ícones bordô sobre fundo rosado, números fortes e cards brancos de raio suave. Sem percentuais de evolução inventados.
+
+| Card | Definição exata / fonte |
+|---|---|
+| **Restaurantes** | COUNT de todos os cadastros na tabela restaurants, inclusive os suspensos. |
+| **Mesas ativas** | COUNT de mesas ACTIVE e não desativadas, vinculadas a restaurantes ACTIVE. Não se confunde com mesas ocupadas. |
+| **Chamados hoje** | COUNT de chamados com created_at dentro do dia civil America/Sao_Paulo, abrangendo todas as unidades e status. Janela semiaberta em UTC calculada pelo fuso IANA. |
+| **Taxa de atendimento** | (Chamados criados hoje cujo status atual é ATTENDED) / (Todos os chamados criados hoje) × 100, uma casa decimal. Pendentes e fechados sem atendimento continuam no denominador. Zero chamados: indicar **—** em vez de uma taxa falsa. |
+
+- **Escopo:** visão global administrativa TOORU. Não é relatório de restaurante individual. O fuso aparece no subtítulo.
+- **Consulta:** apenas um GET /api/v1/admin/overview protegido por adminAuth com MFA, uma única consulta D1 com subconsultas COUNT e somente agregados. Sem migrations.
+- **Atualização:** ao autenticar, manualmente com Atualizar e após criar/alterar estabelecimentos e mesas. Sem polling novo. Um erro de KPI não impede a administração.
+- **Responsividade:** quatro cards no desktop largo, dois no tablet e cartões compactos no mobile, com foco visível por teclado.
+- **Fora de escopo:** tendências percentuais, planos/vencimento, filtros, busca global, notificações, indicadores de proteção não verificados e quotas comerciais.
+
+**Aceite:** conferir contagens em dados de teste, mesas bloqueadas/desativadas, virada do dia no fuso, denominador zero, erro de rede, MFA obrigatório e atualização. Os testes Node + SQLite não substituem aceite visual em navegador antes de A3.

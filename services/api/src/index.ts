@@ -1,5 +1,6 @@
 import {RestaurantHub} from './hub';
 import {BodyReadError,parseBoundedJson} from './body';
+import {ADMIN_OVERVIEW_SQL,adminOverviewDayWindow,overviewCounts} from './adminOverview';
 import {validOperatorPassword} from './operatorPassword';
 import {canPurge, clientSessionRevocationCode, csvRows, immutableTagUrl, monthKey, purgeCutoff, safeMonth} from './domain';
 import {DEFAULT_BRAND,normalizedColor,validBrandColors,validBrandUrl,validWelcomeMessage,validTimezone} from './branding';
@@ -559,6 +560,15 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
        .bind(randomId('aud_'),'ADMIN',admin.admin_id,'RECOVERY_CODES_ROTATED','ADMIN',admin.admin_id,at));
      await db.batch(statements);
      return json({codes:recovery.codes,displayOnce:true});
+   }
+   if(m==='GET'&&p==='/api/v1/admin/overview'){
+     // Rota no bloco /admin/, protegido pelo adminAuth com MFA.
+     // Dados somente agregados da plataforma; nenhuma identidade de cliente.
+     const period=adminOverviewDayWindow();
+     const counts=overviewCounts(await one(db,ADMIN_OVERVIEW_SQL,
+       period.start,period.end,period.start,period.end));
+     return json({...counts,day:period.day,timezone:period.timezone,
+       periodStart:period.start,periodEnd:period.end,computedAt:now()});
    }
    if(m==='GET'&&p==='/api/v1/admin/restaurants'){
      return json({restaurants:await all(db,'SELECT id,slug,name,status,timezone,menu_url,logo_url,cover_url,primary_color,accent_color,welcome_message FROM restaurants ORDER BY name LIMIT 200')});
