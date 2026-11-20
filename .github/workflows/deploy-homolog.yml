@@ -1,0 +1,84 @@
+# Publica APENAS o Worker de homologacao do Orquestra.
+# Trava: variavel de repositorio ORQUESTRA_HOMOLOG_DEPLOY_ENABLED == 'true'.
+# Nenhum segredo de producao deve estar disponivel neste workflow.
+name: Orquestra - deploy homologacao
+
+on:
+  push:
+    branches:
+      - chore/homolog-cloudflare
+
+permissions:
+  contents: read
+
+concurrency:
+  group: orquestra-deploy-homolog
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validar antes do deploy
+    if: ${{ vars.ORQUESTRA_HOMOLOG_DEPLOY_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm install --no-audit
+      - run: npm run typecheck
+      - run: npm test
+      - run: python services/api/test/schema_test.py
+      - run: python services/api/test/queries_test.py
+      - run: python services/api/test/sprint02_integration_test.py
+      - run: python services/api/test/branding_schema_test.py
+      - run: npm run build -w apps/web
+      - name: Verificar destino exclusivamente de homologacao
+        shell: bash
+        run: |
+          set -euo pipefail
+          config=services/api/wrangler.homolog.toml
+          test -f "$config"
+          grep -Fxq 'name = "orquestra-homolog"' "$config"
+          grep -Fxq 'database_name = "orquestra-homolog-db"' "$config"
+          grep -Fxq 'database_id = "eb3fafcf-c853-40a1-8acb-38b5e9210284"' "$config"
+          grep -Fxq 'ENVIRONMENT = "homologation"' "$config"
+          grep -Fxq 'APP_ORIGIN = "https://orquestra-homolog.kauenegeko.workers.dev"' "$config"
+          grep -Fxq 'PUBLIC_TAG_ORIGIN = "https://orquestra-homolog.kauenegeko.workers.dev"' "$config"
+
+  deploy:
+    name: Publicar somente homologacao
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit
+      - run: npm run build -w apps/web
+      - name: Verificar se ainda e a revisao mais recente da branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin chore/homolog-cloudflare --depth=1
+          test "$(git rev-parse HEAD)" = "$(git rev-parse FETCH_HEAD)"
+      - name: Verificar credenciais de homologacao
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+      - name: Publicar Worker de homologacao com Wrangler
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy --config services/api/wrangler.homolog.toml
