@@ -1,11 +1,22 @@
 import {useEffect,useRef,useState,type CSSProperties} from 'react';
-import {BellRing,CheckCircle2,Receipt,UtensilsCrossed,ExternalLink,WifiOff,RefreshCw} from 'lucide-react';
+import {BellRing,CheckCircle2,ChevronRight,Receipt,UtensilsCrossed,ExternalLink,WifiOff,RefreshCw} from 'lucide-react';
 import {api,post,humanError,makeIdempotency,ApiError} from '../shared/api';
 import {serviceStatusMessage,type ServiceType} from './waiterFeedback';
 
 type PublicInfo={restaurant:string;logoUrl:string|null;coverUrl:string|null;menuUrl:string|null;table:string;primaryColor:string;accentColor:string;welcomeMessage:string};
 type MyRequest={id:string;type:ServiceType;status:'PENDING'|'ATTENDED'|'CLOSED'};
 type TablePending=Record<ServiceType,boolean>;
+
+/** Marca do restaurante: o logo já pode incorporar o nome na própria arte. */
+function ClientIdentity({name,logoUrl}:{name:string;logoUrl:string|null}){
+ const [failed,setFailed]=useState(false);
+ return <div className="client-experience-brand" aria-label={name}>
+  {logoUrl&&!failed
+   ?<img src={logoUrl} alt={name} loading="eager" decoding="async" referrerPolicy="no-referrer"
+      onError={()=>setFailed(true)}/>
+   :<span className="client-experience-wordmark">{name}</span>}
+ </div>;
+}
 export function Cliente({publicTagId}:{publicTagId:string}){
  const started=useRef(false);const opening=useRef(false);
  const blockedRef=useRef(false),closedRef=useRef(false),metadataSync=useRef(false);
@@ -156,25 +167,68 @@ export function Cliente({publicTagId}:{publicTagId:string}){
  }
  const hasPending=(type:ServiceType)=>requests.some(r=>r.type===type&&r.status==='PENDING');
  const theme={'--restaurant-primary':restaurant?.primaryColor||'#8B0F14','--restaurant-accent':restaurant?.accentColor||'#F4EDE4'} as CSSProperties;
- return <div className="client-app" style={theme}><header className="client-header"><div className="brand"><img src={restaurant?.logoUrl||'/tooru-mark.svg'} alt=""/> <span>{restaurant?.restaurant||'TOORU'}</span></div><span className="header-caption">ATENDIMENTO DIGITAL</span></header>
-  {restaurant?.coverUrl&&<div className="client-cover" role="img" aria-label="Imagem de capa do restaurante" style={{backgroundImage:`linear-gradient(0deg,rgba(0,0,0,.12),rgba(0,0,0,.12)),url(${JSON.stringify(restaurant.coverUrl)})`}}/>}
-  <main className="client-main"><div className="table-label">SUA MESA</div><div className="table-number">{restaurant?.table||'—'}</div>
-   <h1>{restaurant?.welcomeMessage||'Como podemos ajudar?'}</h1><p className="lead">Escolha uma opção abaixo. Nossa equipe receberá seu pedido diretamente.</p>
-   {!online&&<div className="notice warning"><WifiOff size={18}/> Sem internet. Aguarde a reconexão antes de solicitar.</div>}
-   {error&&<div className="notice error" role="alert">{error}</div>}
-   {unavailable?<div className="card centered"><WifiOff size={36}/><h2>Mesa indisponível</h2><p>Assim que o restaurante reativar a tag, esta página será atualizada automaticamente.</p></div>:
-   closed?<div className="card centered"><CheckCircle2 size={36}/><h2>Atendimento encerrado</h2><p>Para uma nova visita, aproxime o celular da tag NFC.</p></div>:
-   <>
-   {ready&&statusKnown&&(['WAITER','BILL'] as const).filter(type=>tablePending[type]).map(type=>
-    <div className="notice success" role="status" key={type}>
-     {serviceStatusMessage(type,tablePending[type],hasPending(type),feedback[type])}
-    </div>)}
-   <div className="client-options">
-    <button className="service-tile" disabled={!ready||!online||!!busy||!statusKnown||tablePending.WAITER||hasPending('WAITER')} onClick={()=>request('WAITER')}><span className="service-icon"><BellRing size={30}/></span><strong>Chamar garçom</strong><span>{hasPending('WAITER')?'Solicitação enviada':tablePending.WAITER?'Garçom já solicitado por esta mesa':!statusKnown?'Consultando solicitações…':'Precisando de ajuda? Estamos aqui.'}</span></button>
-    <button className="service-tile" disabled={!ready||!online||!!busy||!statusKnown||tablePending.BILL||hasPending('BILL')} onClick={()=>request('BILL')}><span className="service-icon"><Receipt size={30}/></span><strong>Pedir a conta</strong><span>{hasPending('BILL')?'Solicitação enviada':tablePending.BILL?'Conta já solicitada por esta mesa':!statusKnown?'Consultando solicitações…':'Avise a equipe quando desejar fechar.'}</span></button>
-   </div></>}
-   {!unavailable&&!closed&&restaurant?.menuUrl&&<a className="menu-link" href={restaurant.menuUrl} target="_blank" rel="noopener noreferrer" onClick={()=>{if(ready&&online)void post(`/public/tags/${encodeURIComponent(publicTagId)}/menu-view`,{}).catch(()=>{/* cardápio continua disponível mesmo se o registro de atividade falhar */});}}><UtensilsCrossed size={19}/> Ver cardápio <ExternalLink size={15}/></a>}
-   {requests.length>0&&!closed&&<section className="client-status"><div className="section-heading"><h2>Suas solicitações</h2><button className="text-button" onClick={()=>void load()}><RefreshCw size={16}/> Atualizar</button></div>{requests.map(r=><div className="status-line" key={r.id}><span>{r.type==='BILL'?'Conta':'Garçom'}</span><span className={`status-chip ${r.status.toLowerCase()}`}>{r.status==='PENDING'?'Aguardando':r.status==='ATTENDED'?'Atendido':'Encerrado'}</span></div>)}</section>}
-   <div className="client-footer">Uma experiência simples, criada pela <strong>TOORU</strong>.</div>
-  </main></div>;
+ const restaurantName=restaurant?.restaurant||'Restaurante';
+ return <div className="client-app client-experience" style={theme}>
+  <div className="client-experience-backdrop" aria-hidden="true"
+   style={restaurant?.coverUrl?{backgroundImage:`url(${JSON.stringify(restaurant.coverUrl)})`}:undefined}/>
+  <div className="client-experience-overlay" aria-hidden="true"/>
+  <div className="client-experience-surface">
+   <header className="client-experience-header">
+    <ClientIdentity key={restaurant?.logoUrl??'sem-logo'} name={restaurantName} logoUrl={restaurant?.logoUrl??null}/>
+    <span className="client-experience-caption">ATENDIMENTO DIGITAL</span>
+   </header>
+   <main className="client-experience-main" id="client-main">
+    <section className="client-experience-intro" aria-labelledby="client-welcome">
+     <span className="client-table-chip">MESA {restaurant?.table||'—'}</span>
+     <h1 id="client-welcome">{restaurant?.welcomeMessage||'Como podemos ajudar?'}</h1>
+     <p className="client-experience-lead">Acesse nosso cardápio, chame o garçom ou peça a conta com facilidade.</p>
+    </section>
+    {!online&&<div className="notice warning client-experience-notice" role="status"><WifiOff size={18}/> Sem internet. Aguarde a reconexão antes de solicitar.</div>}
+    {error&&<div className="notice error client-experience-notice" role="alert">{error}</div>}
+    {unavailable?<div className="card centered client-experience-state" role="status"><WifiOff size={32}/><h2>Mesa indisponível</h2><p>Assim que o restaurante reativar a tag, esta página será atualizada automaticamente.</p></div>:
+     closed?<div className="card centered client-experience-state" role="status"><CheckCircle2 size={32}/><h2>Atendimento encerrado</h2><p>Para uma nova visita, aproxime o celular da tag NFC.</p></div>:
+     <>
+      <div className="client-experience-actions" aria-label="Opções de atendimento">
+       {restaurant?.menuUrl&&<a className="menu-link client-action client-action-light" href={restaurant.menuUrl}
+        target="_blank" rel="noopener noreferrer"
+        onClick={()=>{if(ready&&online)void post(`/public/tags/${encodeURIComponent(publicTagId)}/menu-view`,{}).catch(()=>{/* cardápio continua disponível mesmo se o registro de atividade falhar */});}}>
+        <span className="client-action-icon"><UtensilsCrossed size={28} aria-hidden="true"/></span>
+        <span className="client-action-copy"><strong>Ver Cardápio</strong><small>Conheça nossos pratos, bebidas e sobremesas.</small></span>
+        <ExternalLink size={18} className="client-action-chevron" aria-hidden="true"/>
+       </a>}
+       <button type="button" className="service-tile client-action client-action-primary"
+        disabled={!ready||!online||!!busy||!statusKnown||tablePending.WAITER||hasPending('WAITER')}
+        onClick={()=>request('WAITER')}>
+        <span className="client-action-icon"><BellRing size={28} aria-hidden="true"/></span>
+        <span className="client-action-copy"><strong>Chamar Garçom</strong><small>{busy==='WAITER'?'Enviando solicitação…':hasPending('WAITER')?'Solicitação enviada':tablePending.WAITER?'Garçom já solicitado por esta mesa':!statusKnown?'Consultando solicitações…':'Solicite atendimento na sua mesa.'}</small></span>
+        <ChevronRight size={21} className="client-action-chevron" aria-hidden="true"/>
+       </button>
+       <button type="button" className="service-tile client-action client-action-light"
+        disabled={!ready||!online||!!busy||!statusKnown||tablePending.BILL||hasPending('BILL')}
+        onClick={()=>request('BILL')}>
+        <span className="client-action-icon"><Receipt size={28} aria-hidden="true"/></span>
+        <span className="client-action-copy"><strong>Pedir a Conta</strong><small>{busy==='BILL'?'Enviando solicitação…':hasPending('BILL')?'Solicitação enviada':tablePending.BILL?'Conta já solicitada por esta mesa':!statusKnown?'Consultando solicitações…':'Solicite o fechamento da sua conta.'}</small></span>
+        <ChevronRight size={21} className="client-action-chevron" aria-hidden="true"/>
+       </button>
+      </div>
+      {ready&&statusKnown&&(['WAITER','BILL'] as const).filter(type=>tablePending[type]).map(type=>
+       <div className="notice success client-experience-notice" role="status" key={type}>
+        {serviceStatusMessage(type,tablePending[type],hasPending(type),feedback[type])}
+       </div>)}
+     </>}
+    {requests.length>0&&!closed&&<section className="client-status client-experience-status">
+     <div className="section-heading"><h2>Suas solicitações</h2>
+      <button type="button" className="text-button" onClick={()=>void load()}><RefreshCw size={16}/> Atualizar</button>
+     </div>
+     <div className="client-experience-status-list">
+      {requests.map(r=><div className="status-line" key={r.id}>
+       <span>{r.type==='BILL'?'Conta':'Garçom'}</span>
+       <span className={`status-chip ${r.status.toLowerCase()}`}>{r.status==='PENDING'?'Aguardando':r.status==='ATTENDED'?'Atendido':'Encerrado'}</span>
+      </div>)}
+     </div>
+    </section>}
+   </main>
+   <footer className="client-footer client-experience-footer">Uma experiência simples, criada pela <strong>TOORU</strong>.</footer>
+  </div>
+ </div>;
 }
