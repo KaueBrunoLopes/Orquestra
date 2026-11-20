@@ -478,7 +478,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    if(soundUpdate&&(typeof body.soundEnabled!=='boolean'||!['soft','classic','discreet'].includes(String(body.soundId))))fail(422,'INVALID_SETTINGS');
    if(viewUpdate&&!['AUTO','COMFORTABLE','COMPACT'].includes(body.tableViewMode))fail(422,'INVALID_SETTINGS');
    if(soundUpdate)await exec(db,'INSERT INTO restaurant_settings(restaurant_id,sound_enabled,sound_id,updated_at) VALUES(?,?,?,?) ON CONFLICT(restaurant_id) DO UPDATE SET sound_enabled=excluded.sound_enabled,sound_id=excluded.sound_id,updated_at=excluded.updated_at',auth.restaurant_id,body.soundEnabled?1:0,body.soundId,now());
-   if(viewUpdate)await exec(db,'INSERT INTO restaurant_settings(restaurant_id,table_view_mode,updated_at) VALUES(?,?,?) ON CONFLICT(restaurant_id) DO UPDATE SET table_view_mode=excluded.table_view_mode,updated_at=excluded.updated_at',auth.restaurant_id,body.tableViewMode,now());
+   if(viewUpdate)await exec(db,'INSERT INTO restaurant_settings(restaurant_id,table_view_mode,updated_at) VALUES(?,?,?) ON CONFLICT(restaurant_id) DO UPDATE SET table_view_mode=excluded.table_view_mode,updated_at=excluded.updated_at',auth.restaurant_id,String(body.tableViewMode),now());
    return json({saved:true});
  }
  if(m==='GET'&&(p==='/api/v1/restaurant/history'||p==='/api/v1/restaurant/history/export.csv')){
