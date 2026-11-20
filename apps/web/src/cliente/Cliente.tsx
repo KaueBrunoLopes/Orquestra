@@ -121,16 +121,18 @@ export function Cliente({publicTagId}:{publicTagId:string}){
    }finally{metadataSync.current=false;}
   };
   const onResume=()=>void syncMetadata();
-  const interval=setInterval(onResume,10_000);
+  // Frequência normal preservada (20s); durante bloqueio testar recuperação a cada 10s.
+  const interval=setInterval(onResume,20_000);
+  const blockedInterval=setInterval(()=>{if(blockedRef.current)onResume();},10_000);
   window.addEventListener('online',onResume);
   document.addEventListener('visibilitychange',onResume);
-  return()=>{active=false;clearInterval(interval);window.removeEventListener('online',onResume);document.removeEventListener('visibilitychange',onResume);};
+  return()=>{active=false;clearInterval(interval);clearInterval(blockedInterval);window.removeEventListener('online',onResume);document.removeEventListener('visibilitychange',onResume);};
  },[publicTagId]);
  useEffect(()=>{
   const connection=()=>setOnline(navigator.onLine);
   const refresh=()=>{if(document.visibilityState==='visible'&&ready&&navigator.onLine)void load();};
   window.addEventListener('online',connection);window.addEventListener('offline',connection);document.addEventListener('visibilitychange',refresh);
-  const interval=setInterval(refresh,8_000);
+  const interval=setInterval(refresh,10_000);
   return()=>{clearInterval(interval);window.removeEventListener('online',connection);window.removeEventListener('offline',connection);document.removeEventListener('visibilitychange',refresh);};
  },[ready]);
  async function request(type:'BILL'|'WAITER'){
