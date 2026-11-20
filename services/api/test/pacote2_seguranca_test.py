@@ -9,7 +9,7 @@ SOURCE=(ROOT/"services/api/src/index.ts").read_text(encoding="utf-8")
 def quoted(marker,name):
  i=SOURCE.find(marker)
  assert i>=0, f"sql real ausente: {name}"
- q=marker[-1]
+ q="'" if marker.startswith("db.prepare('") else '"'
  end=SOURCE.find(q,i+len(marker))
  assert end>=0,name
  return SOURCE[i+len(marker):end]
