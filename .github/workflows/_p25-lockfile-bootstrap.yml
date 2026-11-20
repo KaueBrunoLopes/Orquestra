@@ -1,0 +1,37 @@
+# Temporário: gera lockfile exclusivamente na branch P2.5.
+# Remover este workflow após gravar package-lock.json.
+name: P2.5 - gerar lockfile revisavel
+on:
+  push:
+    branches:
+      - fix/pacote-2-5-robustez-core
+    paths:
+      - '.github/workflows/_p25-lockfile-bootstrap.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  bootstrap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Gerar lockfile sem executar scripts de dependencias
+        run: |
+          set -euo pipefail
+          test "$(git branch --show-current)" = "fix/pacote-2-5-robustez-core"
+          test ! -e package-lock.json
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          test -s package-lock.json
+          git add -- package-lock.json
+          git diff --cached --quiet && exit 1
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "build(p2.5): registrar resolucoes verificadas no package-lock"
+          git push origin HEAD:fix/pacote-2-5-robustez-core
