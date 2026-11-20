@@ -25,10 +25,20 @@ function RestaurantBrand({name,logoUrl}:{name:string;logoUrl?:string|null}){
    :<span className="restaurant-brand-wordmark">{name}</span>}
  </span>;
 }
+function RestaurantDashboardSkeleton(){
+ return <div className="restaurant-loading-content" aria-hidden="true">
+  <div className="restaurant-shimmer heading"/>
+  <div className="restaurant-loading-kpis">{Array.from({length:4},(_,i)=><div className="restaurant-shimmer kpi" key={i}/>)}</div>
+  <div className="restaurant-loading-columns">
+   <div className="restaurant-loading-room">{Array.from({length:9},(_,i)=><div className="restaurant-shimmer table" key={i}/>)}</div>
+   <div className="restaurant-loading-calls">{Array.from({length:4},(_,i)=><div className="restaurant-shimmer call" key={i}/>)}</div>
+  </div>
+ </div>;
+}
 function RestaurantLoading(){
  return <div className="portal restaurant-portal restaurant-panel-loading" role="status" aria-label="Carregando painel do restaurante">
   <div className="restaurant-loading-rail" aria-hidden="true"><div className="restaurant-shimmer large"/><div className="restaurant-shimmer"/><div className="restaurant-shimmer"/><div className="restaurant-shimmer"/></div>
-  <main className="restaurant-shell" aria-hidden="true"><div className="restaurant-shimmer heading"/><div className="restaurant-loading-kpis">{Array.from({length:4},(_,i)=><div className="restaurant-shimmer kpi" key={i}/>)}</div><div className="restaurant-loading-columns"><div className="restaurant-loading-room">{Array.from({length:9},(_,i)=><div className="restaurant-shimmer table" key={i}/>)}</div><div className="restaurant-loading-calls">{Array.from({length:4},(_,i)=><div className="restaurant-shimmer call" key={i}/>)}</div></div></main>
+  <main className="restaurant-shell"><RestaurantDashboardSkeleton/></main>
   <span className="sr-only">Preparando o atendimento em tempo real…</span>
  </div>;
 }
@@ -326,7 +336,7 @@ export function Restaurante(){
    {minutes>0&&minutes<=15&&<div className="notice warning"><Clock3 size={18}/> Sua sessão expira em aproximadamente {minutes} minutos. Será necessário entrar novamente.</div>}
    {error&&<div className="notice error" role="alert">{error}</div>}
    {actionNotice&&<div className="notice success" role="status">{actionNotice}</div>}
-   {tab==='dashboard'&&(!data?<section className="restaurant-inline-loading" role="status" aria-label="Carregando mesas e chamados"><RestaurantLoading/></section>:<>
+   {tab==='dashboard'&&(!data?<section className="restaurant-inline-loading restaurant-panel-loading" role="status" aria-label="Carregando mesas e chamados"><RestaurantDashboardSkeleton/></section>:<>
     <section className="restaurant-kpis" aria-label="Indicadores da operação">
      <div className="restaurant-kpi"><span className="restaurant-kpi-icon"><LayoutGrid size={21}/></span><div><strong>{data.tables.length}</strong><span>Mesas cadastradas</span></div></div>
      <div className="restaurant-kpi"><span className="restaurant-kpi-icon free"><Armchair size={22}/></span><div><strong>{freeCount}</strong><span>Mesas livres</span></div></div>
