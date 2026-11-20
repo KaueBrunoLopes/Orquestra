@@ -44,7 +44,7 @@ test('três modos acessíveis em Mesas e Configurações, salvos por restaurante
  assert.match(api,/SELECT sound_enabled,sound_id,table_view_mode FROM restaurant_settings WHERE restaurant_id=\?/);
  assert.match(api,/tableViewMode:settings\?\.table_view_mode\|\|'AUTO'/);
  assert.match(api,/const auth=await restaurantAuth\(req,db\),body=await readBody\(req\)/);
- assert.match(api,/if\(viewUpdate&&!.*\.includes\(body\.tableViewMode\)\)fail\(422,'INVALID_SETTINGS'\)/);
+ assert.ok(api.includes("if(viewUpdate&&!(typeof body.tableViewMode==='string'&&['AUTO','COMFORTABLE','COMPACT'].includes(body.tableViewMode)))fail(422,'INVALID_SETTINGS')"));
  assert.match(api,/INSERT INTO restaurant_settings\(restaurant_id,table_view_mode,updated_at\)/);
  assert.match(api,/ON CONFLICT\(restaurant_id\) DO UPDATE SET table_view_mode=excluded\.table_view_mode/);
  assert.match(api,/if\(soundUpdate\)await exec/);
