@@ -11,7 +11,7 @@ def sql(pattern,label):
  return x.group(1)
 
 MENU_PRED=sql(r"const validCurrentVisit=\x60(EXISTS\(.*?\))\x60;", "predicado menu-view")
-MENU_SELECT=sql(r"const menuRows=await all\(db,\x60(SELECT json_extract\(payload.*?GROUP BY json_extract\(payload,'\$\.payload\.occupancyId'\))\x60", "consulta menu da outbox")
+MENU_SELECT=sql(r"const menuRows=await all\(db,\x60(SELECT json_extract\(e\.payload.*?GROUP BY json_extract\(e\.payload,'\$\.payload\.occupancyId'\))\x60", "consulta menu da outbox")
 BILL_ATTENDED=sql(r"const operations:Prepared\[\]=\[db\.prepare\(\x60(UPDATE service_requests SET status='ATTENDED'.*?)\x60\)\.bind\(at,auth\.id", "bill attended")
 BILL_CLOSE=sql(r"operations\.push\(db\.prepare\(\x60(UPDATE service_requests SET status='CLOSED'.*?close_reason='BILL_COMPLETED'.*?)\x60\)\s*\.bind\(at,request\.table_session_id", "bill closes pending")
 BILL_LOG=sql(r"operations\.push\(db\.prepare\(\x60(INSERT INTO request_events\(id,restaurant_id,request_id,action,occurred_at,actor_type,actor_ref\).*?close_reason='BILL_COMPLETED')\x60\)\s*\.bind\(at,'BILL_COMPLETED'", "bill logs closed pending")
@@ -76,6 +76,38 @@ assert len(rows)==1 and rows[0]["occupancy_id"]=="occ_a" and rows[0]["menu_viewe
 assert not db.execute(MENU_SELECT,("rst_a","2026-11-20T12:03:00.000Z")).fetchall(), "TTL 120 s"
 assert not db.execute(MENU_SELECT,("rst_b","2026-11-20T11:59:00.000Z")).fetchall(), "other restaurant"
 assert db.execute("SELECT COUNT(*) FROM service_requests").fetchone()[0]==0, "menu is not a service request"
+
+# Regressão real: quando garçom é chamado e atendido, o indicador não reaparece.
+MENU_START="2026-11-20T12:03:00.000Z"
+CALL_START="2026-11-20T12:03:20.000Z"
+ATTEND_AT="2026-11-20T12:03:30.000Z"
+MENU_AGAIN="2026-11-20T12:03:40.000Z"
+def menu_shown(occ,since="2026-11-20T12:02:59.000Z"):
+ return [row["menu_viewed_at"] for row in db.execute(MENU_SELECT,("rst_a",since)) if row["occupancy_id"]==occ]
+
+assert menu_click("occ_other","rst_a","cli_other",MENU_START)==1
+assert menu_shown("occ_other")==[MENU_START]
+db.execute("INSERT INTO service_requests(id,restaurant_id,table_session_id,type,status,retention_month,created_at) VALUES(?,?,?,?,?,?,?)",
+  ("req_menu_waiter","rst_a","occ_other","WAITER","PENDING","2026-11",CALL_START))
+assert not menu_shown("occ_other"), "chamar garçom encerra o indicador"
+db.execute("UPDATE service_requests SET status='ATTENDED',completed_at=? WHERE id='req_menu_waiter'",(ATTEND_AT,))
+assert not menu_shown("occ_other"), "chamado atendido NÃO pode reexibir menu"
+assert menu_click("occ_other","rst_a","cli_other",MENU_AGAIN)==1
+assert menu_shown("occ_other")==[MENU_AGAIN], "novo clique explícito pode exibir novamente"
+
+# Mesmo quando o cliente clica no menu enquanto o garçom ainda está pendente,
+# a conclusão posterior encerra a atividade anterior.
+CALL_2="2026-11-20T12:04:00.000Z"
+MENU_DURING="2026-11-20T12:04:10.000Z"
+ATTEND_2="2026-11-20T12:04:20.000Z"
+db.execute("INSERT INTO service_requests(id,restaurant_id,table_session_id,type,status,retention_month,created_at) VALUES(?,?,?,?,?,?,?)",
+  ("req_menu_waiter_2","rst_a","occ_other","WAITER","PENDING","2026-11",CALL_2))
+assert not menu_shown("occ_other"), "novo chamado invalida a visualização anterior"
+assert menu_click("occ_other","rst_a","cli_other",MENU_DURING)==1
+assert menu_shown("occ_other")==[MENU_DURING], "evento temporário permanece somente enquanto não ocorrer atendimento posterior"
+db.execute("UPDATE service_requests SET status='ATTENDED',completed_at=? WHERE id='req_menu_waiter_2'",(ATTEND_2,))
+assert not menu_shown("occ_other"), "atendimento posterior ao clique também apaga indicador"
+assert not db.execute(MENU_SELECT,("rst_b","2026-11-20T12:02:59.000Z")).fetchall(), "sem vazamento entre restaurantes"
 
 for rid,typ,occ,tenant in (("req_a_w","WAITER","occ_a","rst_a"),("req_a_b","BILL","occ_a","rst_a"),("req_b_w","WAITER","occ_b","rst_b")):
  db.execute("INSERT INTO service_requests(id,restaurant_id,table_session_id,type,status,retention_month,created_at) VALUES(?,?,?,?,?,?,?)",(rid,tenant,occ,typ,"PENDING","2026-11",AT))
