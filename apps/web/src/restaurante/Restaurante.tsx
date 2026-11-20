@@ -55,12 +55,50 @@ export function Restaurante(){
   if(!auth)return;
   const socketUrl=`${location.protocol==='https:'?'wss:':'ws:'}//${location.host}/api/v1/restaurant/stream`;
   let active=true,retry=0;let reconnect:ReturnType<typeof setTimeout>|undefined;
+  let breakCurrent:(()=>void)|null=null,pingCurrent:(()=>void)|null=null;
+  const scheduleReconnect=()=>{
+   if(!active||!navigator.onLine||reconnect!==undefined)return;
+   const delay=Math.min(12000,1000*2**Math.min(retry++,4));
+   reconnect=setTimeout(()=>{reconnect=undefined;connect();},delay);
+  };
   const connect=()=>{
-   if(!active)return;
-   const socket=new WebSocket(socketUrl);ws.current=socket;
-   socket.onopen=()=>{if(!active)return;setConnected(true);retry=0;void refresh();};
+   if(!active||!navigator.onLine||ws.current)return;
+   let socket:WebSocket;
+   try{socket=new WebSocket(socketUrl);}catch{scheduleReconnect();return;}
+   ws.current=socket;
+   let heartbeat:ReturnType<typeof setInterval>|undefined,pongDeadline:ReturnType<typeof setTimeout>|undefined;
+   const stopHeartbeat=()=>{
+    if(heartbeat!==undefined){clearInterval(heartbeat);heartbeat=undefined;}
+    if(pongDeadline!==undefined){clearTimeout(pongDeadline);pongDeadline=undefined;}
+   };
+   const disconnect=()=>{
+    stopHeartbeat();
+    if(ws.current!==socket)return;
+    ws.current=null;breakCurrent=null;pingCurrent=null;
+    setConnected(false);
+    try{socket.close();}catch{/* Socket já encerrado */}
+    scheduleReconnect();
+   };
+   breakCurrent=disconnect;
+   const ping=()=>{
+    if(!active||ws.current!==socket||socket.readyState!==WebSocket.OPEN||pongDeadline!==undefined)return;
+    try{
+     socket.send('ping');
+     pongDeadline=setTimeout(()=>{pongDeadline=undefined;disconnect();},10_000);
+    }catch{disconnect();}
+   };
+   socket.onopen=()=>{
+    if(!active||ws.current!==socket)return;
+    setConnected(true);retry=0;void refresh();
+    pingCurrent=ping;ping();
+    heartbeat=setInterval(ping,15_000);
+   };
    socket.onmessage=e=>{
-    if(!active||e.data==='pong')return;
+    if(!active||ws.current!==socket)return;
+    if(e.data==='pong'){
+     if(pongDeadline!==undefined){clearTimeout(pongDeadline);pongDeadline=undefined;}
+     return;
+    }
     try{
      const event=parseStreamEvent(JSON.parse(e.data));
      if(!event){scheduleSync();return;}
@@ -71,27 +109,37 @@ export function Restaurante(){
      if(result.newRequest&&audioPrefs.current.unlocked&&audioPrefs.current.enabled)playTone(audioPrefs.current.soundId);
     }catch{scheduleSync();}
    };
-   socket.onclose=()=>{if(!active)return;setConnected(false);scheduleSync();reconnect=setTimeout(connect,Math.min(12000,1000*2**Math.min(retry++,4)));};
-   socket.onerror=()=>{socket.close();};
+   socket.onclose=disconnect;
+   socket.onerror=disconnect;
   };
   connect();
   const keepFresh=()=>{
    if(shouldRefreshSnapshot(ws.current?.readyState===WebSocket.OPEN,document.visibilityState==='visible',Date.now()-lastSnapshotAt.current))void refresh();
   };
-  const onVisibility=()=>{if(document.visibilityState==='visible')void refresh();};
-  const onOnline=()=>void refresh();
-  const onPageShow=()=>void refresh();
-  // 60s apenas para verificar; rede usada a cada 5 min conectado ou 60s desconectado.
+  const onVisibility=()=>{if(document.visibilityState==='visible'){pingCurrent?.();void refresh();if(!ws.current)connect();}};
+  const onOffline=()=>{
+   if(reconnect!==undefined){clearTimeout(reconnect);reconnect=undefined;}
+   breakCurrent?.();setConnected(false);
+  };
+  const onOnline=()=>{
+   breakCurrent?.();
+   if(reconnect!==undefined){clearTimeout(reconnect);reconnect=undefined;}
+   connect();void refresh();
+  };
+  const onPageShow=()=>{pingCurrent?.();void refresh();};
   const interval=setInterval(keepFresh,60_000);
   document.addEventListener('visibilitychange',onVisibility);
   window.addEventListener('online',onOnline);
+  window.addEventListener('offline',onOffline);
   window.addEventListener('pageshow',onPageShow);
   return()=>{
-   active=false;clearInterval(interval);clearTimeout(reconnect);
+   active=false;clearInterval(interval);
+   if(reconnect!==undefined)clearTimeout(reconnect);
    document.removeEventListener('visibilitychange',onVisibility);
    window.removeEventListener('online',onOnline);
+   window.removeEventListener('offline',onOffline);
    window.removeEventListener('pageshow',onPageShow);
-   ws.current?.close();ws.current=null;setConnected(false);
+   breakCurrent?.();ws.current=null;setConnected(false);
    if(syncTimer.current){clearTimeout(syncTimer.current);syncTimer.current=null;}
   };
  },[auth,refresh,scheduleSync]);
@@ -115,8 +163,9 @@ export function Restaurante(){
  if(auth===null)return <div className="loading-app">Carregando painel…</div>;
  if(!auth)return <div className="auth-screen"><div className="auth-card"><div className="brand"><img src="/tooru-mark.svg" alt=""/> TOORU</div><p className="eyebrow">PAINEL DO RESTAURANTE</p><h1>Bem-vindo de volta.</h1><p>Acesse o atendimento da sua equipe em tempo real.</p><form onSubmit={login}><label>Identificador do restaurante<input autoComplete="username" value={slug} onChange={e=>setSlug(e.target.value)} placeholder="ex.: restaurante-centro" required/></label><label>Senha<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required/></label><button className="btn" disabled={busy}>Entrar no painel</button></form>{error&&<div className="notice error">{error}</div>}</div></div>;
  return <div className="portal"><aside className="sidebar"><div className="brand"><img src="/tooru-mark.svg" alt=""/> TOORU</div><div className="sidebar-caption">ATENDIMENTO</div><nav className="nav">{([['dashboard','Visão geral',Monitor],['history','Histórico',Clock3],['settings','Configurações',Settings2],['devices','Dispositivos',LockKeyhole]] as const).map(([key,label,Icon])=><button key={key} className={tab===key?'active':''} onClick={()=>{setTab(key);if(key==='history')void loadHistory();if(key==='devices')void loadSessions();}}><Icon size={19}/>{label}</button>)}</nav><button className="logout" onClick={()=>void logout()}><LogOut size={18}/> Sair</button></aside>
-  <main className="portal-main"><div className="portal-top"><div><div className="eyebrow">PAINEL OPERACIONAL</div><h1>{data?.restaurant||'Restaurante'}</h1></div><div className="top-actions"><span className={`connection ${connected?'on':'off'}`}>{connected?<Wifi size={16}/>:<WifiOff size={16}/>} {connected?'Tempo real conectado':'Sincronização de segurança'}</span><button className="icon-button" title="Atualizar" onClick={()=>void refresh()}><RefreshCcw size={19}/></button></div></div>
+  <main className="portal-main"><div className="portal-top"><div><div className="eyebrow">PAINEL OPERACIONAL</div><h1>{data?.restaurant||'Restaurante'}</h1></div><div className="top-actions"><span className={`connection ${connected?'on':'off'}`} role="status">{connected?<Wifi size={16}/>:<WifiOff size={16}/>} {connected?'Tempo real conectado':'Sem conexão em tempo real'}</span><button className="icon-button" title="Atualizar" onClick={()=>void refresh()}><RefreshCcw size={19}/></button></div></div>
   {minutes>0&&minutes<=15&&<div className="notice warning"><Clock3 size={18}/> Sua sessão expira em aproximadamente {minutes} minutos. Será necessário entrar novamente.</div>}
+  {!connected&&<div className="notice error" role="alert"><WifiOff size={18}/> Conexão de tempo real indisponível. Novos chamados podem não chegar até que a conexão seja restabelecida. Reconexão automática em andamento.</div>}
   {error&&<div className="notice error" role="alert">{error}</div>}
   {tab==='dashboard'&&<><div className="stats"><div className="stat"><span>MESAS CADASTRADAS</span><strong>{data?.tables.length||0}</strong></div><div className="stat"><span>OCUPADAS</span><strong>{data?.tables.filter(t=>t.occupancy_id).length||0}</strong></div><div className="stat important"><span>CHAMADOS PENDENTES</span><strong>{data?.pendingRequests.length||0}</strong></div></div>
    <div className="section-heading"><div><div className="eyebrow">ATENDIMENTO AGORA</div><h2>Fila de solicitações</h2></div><button className="text-button" onClick={()=>{setAudioUnlocked(true);playTone(settings.soundId);}}>{audioUnlocked?<Volume2 size={18}/>:<VolumeX size={18}/>} {audioUnlocked?'Som liberado':'Ativar som neste dispositivo'}</button></div>
