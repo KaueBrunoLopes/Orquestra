@@ -412,7 +412,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
   await throttle(db,'bulk-release',auth.restaurant_id+':'+auth.id,5,60_000);
   const at=now(),marker='TABLES_BULK_RELEASED:'+randomId('op_');
   const sameBatch="restaurant_id=? AND closed_at=? AND close_reason=?";
-  const operations:Prepared=[
+  const operations:Prepared[]=[
    db.prepare(`UPDATE table_sessions SET closed_at=?,close_reason=?
      WHERE restaurant_id=? AND closed_at IS NULL`).bind(at,marker,auth.restaurant_id),
    db.prepare(`UPDATE service_requests SET status='CLOSED',closed_at=?,close_reason='TABLES_BULK_RELEASED'
