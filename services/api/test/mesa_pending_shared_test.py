@@ -77,8 +77,14 @@ assert insert_request("rst_a","occ_tbl_a","req_waiter_new")==1
 assert pending("rst_a","occ_tbl_a")=={"WAITER","BILL"}
 db.execute("UPDATE service_requests SET status='ATTENDED',completed_at=? WHERE id='req_bill'",(AT,))
 assert pending("rst_a","occ_tbl_a")=={"WAITER"}
-assert insert_request("rst_a","occ_tbl_a","req_bill_new","BILL")==1
-assert pending("rst_a","occ_tbl_a")=={"WAITER","BILL"}
+# Em producao, concluir BILL encerra a ocupacao e as pendencias restantes.
+db.execute("UPDATE service_requests SET status='CLOSED',closed_at=?,close_reason='BILL_COMPLETED' WHERE table_session_id=? AND status='PENDING'",(AT,"occ_tbl_a"))
+db.execute("UPDATE table_sessions SET closed_at=?,close_reason='BILL_COMPLETED' WHERE id=?",(AT,"occ_tbl_a"))
+assert pending("rst_a","occ_tbl_a")==set()
+db.execute("INSERT INTO table_sessions(id,restaurant_id,table_id,opened_at) VALUES('occ_tbl_a_new','rst_a','tbl_a',?)",(AT,))
+assert pending("rst_a","occ_tbl_a_new")==set()
+assert insert_request("rst_a","occ_tbl_a_new","req_bill_next_visit","BILL")==1
+assert pending("rst_a","occ_tbl_a_new")=={"BILL"}
 assert not db.execute("PRAGMA foreign_key_check").fetchall()
 assert db.execute("PRAGMA integrity_check").fetchone()[0]=="ok"
 print("P1.2 WAITER/BILL: PASS — bloqueio por tipo, pendencias independentes, deduplicacao, isolamento e privacidade.")
