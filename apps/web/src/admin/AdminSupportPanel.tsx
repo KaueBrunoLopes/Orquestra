@@ -19,6 +19,13 @@ const eventLabels:Record<string,string>={
  CREDENTIALS_RESET:'Credenciais redefinidas',
  TABLE_RENAMED:'Mesa renomeada',
  TABLE_DISABLED:'Mesa desativada',
+ TABLE_BLOCK:'Mesa bloqueada',
+ TABLE_UNBLOCK:'Mesa desbloqueada',
+ TABLE_ENABLE:'Mesa reativada',
+ 'TABLE_RESET-ACCESS':'Acesso da mesa redefinido',
+ TAG_BLOCK:'Tag NFC bloqueada',
+ TAG_UNBLOCK:'Tag NFC desbloqueada',
+ 'TAG_RESET-ACCESS':'Acesso da tag NFC redefinido',
  TABLES_BULK_RELEASED:'Mesas liberadas em conjunto',
  TAG_CREATED:'Tag NFC criada',
  TAG_REPLACED:'Tag NFC substituída',
@@ -52,12 +59,12 @@ export function AdminSupportPanel({events,loading,loaded,error,onRefresh,onOpenA
      <span className="admin-support-event-icon"><ClipboardList size={16}/></span>
      <div className="admin-support-event-detail">
       <strong>{displayAdminAuditAction(event.action)}</strong>
-      <p>{event.restaurant_name||'TOORU / geral'} · {event.actor_type==='ADMIN'?'Administrador TOORU':event.actor_type==='RESTAURANT'?'Restaurante':'Sistema'}</p>
+      <p>{event.restaurant_name||'TOORU / geral'} · {event.actor_type==='ADMIN'?'Administrador TOORU':event.actor_type==='RESTAURANT'?'Restaurante':event.actor_type==='SYSTEM'?'Sistema':event.actor_type}</p>
      </div>
      <time dateTime={event.occurred_at}>{eventWhen(event.occurred_at)}</time>
     </li>)}
    </ol>}
-   <button type="button" className="admin-support-text-action" onClick={onOpenAudit}>Ver auditoria completa <ArrowRight size={16}/></button>
+   <button type="button" className="admin-support-text-action" onClick={onOpenAudit}>Abrir consulta detalhada <ArrowRight size={16}/></button>
    <p className="admin-support-note">Consulta pontual aos registros disponíveis. Não é um indicador de disponibilidade do serviço.</p>
   </article>
   <aside className="admin-support-card admin-support-aside" aria-labelledby="admin-support-tools-title">
