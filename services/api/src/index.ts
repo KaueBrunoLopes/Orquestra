@@ -1,6 +1,7 @@
 import {RestaurantHub} from './hub';
 import {BodyReadError,parseBoundedJson} from './body';
 import {ADMIN_OVERVIEW_SQL,adminOverviewDayWindow,overviewCounts} from './adminOverview';
+import {ADMIN_CATALOG_COUNT_SQL,ADMIN_CATALOG_ROWS_SQL,adminCatalogFilters,adminCatalogTotal} from './adminCatalog';
 import {validOperatorPassword} from './operatorPassword';
 import {canPurge, clientSessionRevocationCode, csvRows, immutableTagUrl, monthKey, purgeCutoff, safeMonth} from './domain';
 import {DEFAULT_BRAND,normalizedColor,validBrandColors,validBrandUrl,validWelcomeMessage,validTimezone} from './branding';
@@ -569,6 +570,16 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
        period.start,period.end,period.start,period.end));
      return json({...counts,day:period.day,timezone:period.timezone,
        periodStart:period.start,periodEnd:period.end,computedAt:now()});
+   }
+   // A3: listagem independente do menu lateral, paginada no D1 e protegida por MFA.
+   if(m==='GET'&&p==='/api/v1/admin/restaurants/catalog'){
+     let filters:ReturnType<typeof adminCatalogFilters>;
+     try{filters=adminCatalogFilters(new URL(req.url).searchParams);}
+     catch{fail(422,'INVALID_CATALOG_FILTER');}
+     const total=adminCatalogTotal(await one(db,ADMIN_CATALOG_COUNT_SQL,...filters.binds));
+     const restaurants=await all(db,ADMIN_CATALOG_ROWS_SQL,...filters.binds,filters.pageSize,filters.offset);
+     return json({restaurants,total,page:filters.page,pageSize:filters.pageSize,
+       totalPages:Math.ceil(total/filters.pageSize)});
    }
    if(m==='GET'&&p==='/api/v1/admin/restaurants'){
      return json({restaurants:await all(db,'SELECT id,slug,name,status,timezone,menu_url,logo_url,cover_url,primary_color,accent_color,welcome_message FROM restaurants ORDER BY name LIMIT 200')});
