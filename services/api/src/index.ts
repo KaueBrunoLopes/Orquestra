@@ -438,15 +438,30 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
        const readiness=await one(db,`SELECT
         (SELECT COUNT(*) FROM tables WHERE restaurant_id=? AND status='ACTIVE') AS tables_count,
         (SELECT COUNT(*) FROM restaurant_accounts WHERE restaurant_id=?) AS account_count,
-        (SELECT COUNT(*) FROM nfc_tags WHERE restaurant_id=? AND status='ACTIVE') AS tags_count`,id,id,id);
+        (SELECT COUNT(*) FROM nfc_tags n JOIN tables t ON t.id=n.table_id AND t.restaurant_id=n.restaurant_id WHERE n.restaurant_id=? AND n.status='ACTIVE' AND n.retired_at IS NULL AND t.status='ACTIVE') AS tags_count`,id,id,id);
        if(!Number(readiness?.tables_count)||!Number(readiness?.account_count)||!Number(readiness?.tags_count))fail(409,'RESTAURANT_SETUP_INCOMPLETE');
      }
-     const at=now();await db.batch([
-       db.prepare('UPDATE restaurants SET name=?,status=?,timezone=?,menu_url=?,logo_url=?,cover_url=?,primary_color=?,accent_color=?,welcome_message=? WHERE id=?')
-        .bind(name,status,tz,menu,logo,cover,primary,accent,welcome.trim(),id),
-       db.prepare('INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at) VALUES(?,?,?,?,?,?,?,?)').bind(randomId('aud_'),id,'ADMIN',admin.admin_id,'RESTAURANT_UPDATED','RESTAURANT',id,at)
-     ]);
-     return json({saved:true});
+     const at=now(),suspending=r.status==='ACTIVE'&&status==='SUSPENDED';
+     const updates:Prepared[]=[
+      db.prepare("UPDATE restaurants SET name=?,status=?,timezone=?,menu_url=?,logo_url=?,cover_url=?,primary_color=?,accent_color=?,welcome_message=? WHERE id=?")
+       .bind(name,status,tz,menu,logo,cover,primary,accent,welcome.trim(),id)
+     ];
+     if(suspending){
+      // Suspensao revoga acesso e encerra TODAS as ocupacoes/pendencias sem apagar cadastro, tags nem historico.
+      updates.push(
+       db.prepare("UPDATE table_sessions SET closed_at=?,close_reason='RESTAURANT_SUSPENDED' WHERE restaurant_id=? AND closed_at IS NULL").bind(at,id),
+       db.prepare("UPDATE service_requests SET status='CLOSED',closed_at=?,close_reason='RESTAURANT_SUSPENDED' WHERE restaurant_id=? AND status='PENDING' AND table_session_id IN (SELECT id FROM table_sessions WHERE restaurant_id=? AND closed_at=? AND close_reason='RESTAURANT_SUSPENDED')").bind(at,id,id,at),
+       db.prepare("INSERT INTO request_events(id,restaurant_id,request_id,action,occurred_at,actor_type,actor_ref) SELECT 'rev_'||lower(hex(randomblob(16))),restaurant_id,id,'CLOSED',?,'SYSTEM',? FROM service_requests WHERE restaurant_id=? AND status='CLOSED' AND closed_at=? AND close_reason='RESTAURANT_SUSPENDED'").bind(at,'admin_'+admin.admin_id,id,at),
+       db.prepare("UPDATE client_sessions SET revoked_at=? WHERE restaurant_id=? AND revoked_at IS NULL").bind(at,id),
+       db.prepare("UPDATE auth_sessions SET revoked_at=? WHERE restaurant_id=? AND revoked_at IS NULL").bind(at,id),
+       ...newEvent(db,id,'sync.required',{reason:'RESTAURANT_SUSPENDED'},at)
+      );
+     }
+     updates.push(db.prepare("INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at) VALUES(?,?,?,?,?,?,?,?)")
+       .bind(randomId('aud_'),id,'ADMIN',admin.admin_id,suspending?'RESTAURANT_SUSPENDED':r.status==='SUSPENDED'&&status==='ACTIVE'?'RESTAURANT_REACTIVATED':'RESTAURANT_UPDATED','RESTAURANT',id,at));
+     await db.batch(updates);
+     if(suspending)ctx.waitUntil(drainEvents(env,id));
+     return json({saved:true,sessionsRevoked:suspending});
    }
    matched=p.match(/^\/api\/v1\/admin\/restaurants\/(rst_[a-f0-9-]+)\/credentials\/reset$/);
    if(m==='POST'&&matched){
@@ -465,8 +480,8 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    if(m==='GET'&&matched){
      const target=await one(db,'SELECT id FROM restaurants WHERE id=?',matched[1]);if(!target)fail(404,'RESTAURANT_NOT_FOUND');
      const account=await one(db,'SELECT id FROM restaurant_accounts WHERE restaurant_id=?',matched[1]);
-     const tables=await all(db,'SELECT id,label,status,access_epoch FROM tables WHERE restaurant_id=? ORDER BY label',matched[1]);
-     const tags=await all(db,'SELECT id,table_id,public_tag_id,status FROM nfc_tags WHERE restaurant_id=? ORDER BY created_at',matched[1]);
+     const tables=await all(db,'SELECT id,label,status,access_epoch,disabled_at FROM tables WHERE restaurant_id=? ORDER BY label',matched[1]);
+     const tags=await all(db,'SELECT id,table_id,public_tag_id,status,retired_at,disabled_at,access_epoch FROM nfc_tags WHERE restaurant_id=? ORDER BY created_at',matched[1]);
      return json({tables,hasOperationalAccount:!!account,tags:tags.map((t:Row)=>({...t,url:env.PUBLIC_TAG_ORIGIN?immutableTagUrl(env.PUBLIC_TAG_ORIGIN,t.public_tag_id):null}))});
    }
    matched=p.match(/^\/api\/v1\/admin\/restaurants\/(rst_[a-f0-9-]+)\/tables$/);
@@ -477,6 +492,57 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
      await exec(db,'INSERT INTO tables(id,restaurant_id,label,created_at) VALUES(?,?,?,?)',id,matched[1],label,at);
      return json({id,label},201);
    }
+
+   // Pacote 1: identidade historica da mesa preservada; nenhuma remocao fisica.
+   matched=p.match(/^\/api\/v1\/admin\/tables\/(tbl_[a-f0-9-]+)$/);
+   if(m==='PATCH'&&matched){
+     const body=await readBody(req),label=String(body.label??'').trim();
+     if(label.length<1||label.length>30)fail(422,'INVALID_TABLE_LABEL');
+     const table=await one(db,"SELECT id,restaurant_id,label FROM tables WHERE id=?",matched[1]);
+     if(!table)fail(404,'TABLE_NOT_FOUND');
+     if(table.label===label)return json({saved:true,unchanged:true});
+     const at=now(),results=await db.batch([
+       db.prepare("UPDATE tables SET label=? WHERE id=? AND restaurant_id=? AND NOT EXISTS(SELECT 1 FROM tables WHERE restaurant_id=? AND label=? AND id<>?)")
+         .bind(label,table.id,table.restaurant_id,table.restaurant_id,label,table.id),
+       db.prepare("INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at,metadata) SELECT ?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM tables WHERE id=? AND restaurant_id=? AND label=?)")
+         .bind(randomId('aud_'),table.restaurant_id,'ADMIN',admin.admin_id,'TABLE_RENAMED','TABLE',table.id,at,JSON.stringify({previousLabel:table.label,newLabel:label}),table.id,table.restaurant_id,label),
+       ...newEvent(db,table.restaurant_id,'sync.required',{tableId:table.id,reason:'TABLE_RENAMED'},at,
+         'EXISTS(SELECT 1 FROM tables WHERE id=? AND restaurant_id=? AND label=?)',[table.id,table.restaurant_id,label])
+     ]);
+     if(!changes(results[0]))fail(409,'TABLE_LABEL_EXISTS');
+     ctx.waitUntil(drainEvents(env,table.restaurant_id));
+     return json({saved:true,label});
+   }
+   matched=p.match(/^\/api\/v1\/admin\/tables\/(tbl_[a-f0-9-]+)\/(block|unblock|disable|enable)$/);
+   if(m==='POST'&&matched){
+     const table=await one(db,"SELECT id,restaurant_id,status,disabled_at FROM tables WHERE id=?",matched[1]);
+     if(!table)fail(404,'TABLE_NOT_FOUND');
+     const action=matched[2],at=now();
+     if(action==='block'&& (table.status!=='ACTIVE'||table.disabled_at))fail(409,'TABLE_NOT_ACTIVE');
+     if(action==='unblock'&& (table.status!=='BLOCKED'||table.disabled_at))fail(409,'TABLE_NOT_BLOCKED');
+     if(action==='disable'&&table.disabled_at)fail(409,'TABLE_ALREADY_DISABLED');
+     if(action==='enable'&&!table.disabled_at)fail(409,'TABLE_NOT_DISABLED');
+     const deactivating=action==='block'||action==='disable';
+     const reason=action==='disable'?'TABLE_DISABLED':'TABLE_BLOCKED';
+     const statements:Prepared[]=deactivating
+       ?closeTableStatements(db,table.restaurant_id,table.id,reason,'admin_'+admin.admin_id,at)
+       :[];
+     if(action==='block')statements.push(db.prepare("UPDATE tables SET status='BLOCKED',access_epoch=access_epoch+1 WHERE id=? AND restaurant_id=? AND status='ACTIVE' AND disabled_at IS NULL").bind(table.id,table.restaurant_id));
+     if(action==='unblock')statements.push(db.prepare("UPDATE tables SET status='ACTIVE' WHERE id=? AND restaurant_id=? AND status='BLOCKED' AND disabled_at IS NULL").bind(table.id,table.restaurant_id));
+     if(action==='disable')statements.push(db.prepare("UPDATE tables SET status='BLOCKED',disabled_at=?,access_epoch=access_epoch+1 WHERE id=? AND restaurant_id=? AND disabled_at IS NULL").bind(at,table.id,table.restaurant_id));
+     if(action==='enable')statements.push(db.prepare("UPDATE tables SET status='ACTIVE',disabled_at=NULL WHERE id=? AND restaurant_id=? AND disabled_at IS NOT NULL").bind(table.id,table.restaurant_id));
+     // Preserva status de CADA tag. Ativacao da mesa nao reativa tags bloqueadas/retiradas.
+     statements.push(
+       ...newEvent(db,table.restaurant_id,'sync.required',{tableId:table.id,reason:'TABLE_'+action.toUpperCase()},at),
+       db.prepare("INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at) VALUES(?,?,?,?,?,?,?,?)")
+         .bind(randomId('aud_'),table.restaurant_id,'ADMIN',admin.admin_id,'TABLE_'+action.toUpperCase(),'TABLE',table.id,at)
+     );
+     const results=await db.batch(statements);
+     if(!changes(results[deactivating?7:0]))fail(409,'TABLE_STATE_CONFLICT');
+     ctx.waitUntil(drainEvents(env,table.restaurant_id));
+     return json({saved:true,action,tableStatus:action==='block'||action==='disable'?'BLOCKED':'ACTIVE',urlChanged:false});
+   }
+
    matched=p.match(/^\/api\/v1\/admin\/tables\/(tbl_[a-f0-9-]+)\/tags$/);
    if(m==='POST'&&matched){
      if(!env.PUBLIC_TAG_ORIGIN||!isValidUrl(env.PUBLIC_TAG_ORIGIN)||new URL(env.PUBLIC_TAG_ORIGIN).hostname.endsWith('.invalid'))fail(503,'CANONICAL_DOMAIN_NOT_CONFIGURED');
