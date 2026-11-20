@@ -2,6 +2,7 @@ import {useEffect,useRef,useState,type CSSProperties} from 'react';
 import {ShieldCheck,LogOut,House,Store,UserRound,PlusCircle,Building2,Nfc,LockKeyhole,Copy,ShieldAlert,RotateCcw,CheckCircle2,BellRing,Receipt,UtensilsCrossed,Eye,ArrowLeft} from 'lucide-react';
 import {api,post,patch,humanError} from '../shared/api';
 import {AdminOverview,type AdminOverviewData} from './AdminOverview';
+import {AdminSystemStatus} from './AdminSystemStatus';
 import {AdminRestaurantCatalog,type CatalogResult,type CatalogRestaurant} from './AdminRestaurantCatalog';
 import {AdminSupportPanel,type AdminAuditEvent} from './AdminSupportPanel';
 import {AdminRestaurantTabs,type RestaurantTab} from './AdminRestaurantTabs';
@@ -233,7 +234,7 @@ export function Admin(){
     </div>
    </header>
    <div className="admin-content">
-   <AdminOverview data={overview} loading={overviewLoading} error={overviewError} onRefresh={()=>void loadOverview()}/>
+   {!selected&&<AdminOverview data={overview} loading={overviewLoading} error={overviewError} onRefresh={()=>void loadOverview()}/>}
    {!selected&&<div className="admin-home-manage-grid">
     <AdminRestaurantCatalog data={catalogData} loading={catalogLoading} error={catalogError}
     query={catalogQuery} status={catalogStatus}
@@ -247,7 +248,7 @@ export function Admin(){
     }}/>
     <section className="panel admin-home-registration" id="admin-create-restaurant"><div className="eyebrow">NOVO ESTABELECIMENTO</div><h2>Cadastrar restaurante</h2><form onSubmit={createRestaurant}><label>Nome do restaurante<input value={name} onChange={e=>setName(e.target.value)} required placeholder="Ex.: Restaurante do Centro"/></label><label>Identificador de acesso<input value={slug} onChange={e=>setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g,''))} required placeholder="restaurante-centro"/></label><label>Fuso horário do estabelecimento<select value={creationTz} onChange={e=>setCreationTz(e.target.value)}><option value="America/Sao_Paulo">Brasília / São Paulo</option><option value="America/Campo_Grande">Mato Grosso do Sul</option><option value="America/Cuiaba">Mato Grosso</option><option value="America/Manaus">Amazonas</option><option value="America/Rio_Branco">Acre</option><option value="America/Belem">Pará</option><option value="America/Recife">Recife</option></select></label><p className="hint">O restaurante será criado suspenso para configuração antes da ativação.</p><button disabled={busy} className="btn"><PlusCircle size={17}/> Criar em preparação</button></form></section>
    </div>}
-   {!selected&&<AdminSupportPanel events={recentEvents} loading={recentLoading}
+   {!selected&&<AdminSupportPanel statusPanel={<AdminSystemStatus/>} events={recentEvents} loading={recentLoading}
     loaded={recentLoaded} error={recentError}
     onRefresh={()=>setRecentReload(value=>value+1)}
     onOpenAudit={()=>openAdminDetail(auditDetailsRef)}
