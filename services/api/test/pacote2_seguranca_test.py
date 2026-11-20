@@ -49,12 +49,12 @@ assert db.execute("SELECT COUNT(*) FROM auth_sessions WHERE restaurant_id='rst_a
 assert db.execute("SELECT COUNT(*) FROM auth_sessions WHERE restaurant_id='rst_b' AND revoked_at IS NULL").fetchone()[0]==1
 # Restaura sessoes somente no banco de testes para isolar o caso revoke-others.
 db.execute("UPDATE auth_sessions SET revoked_at=NULL WHERE restaurant_id='rst_a'")
-assert db.execute(REVOKE_OTHERS,(NOW,"rst_a","rs_a1",FUTURE)).rowcount==2
+assert db.execute(REVOKE_OTHERS,(NOW,"rst_a","rs_a1",NOW)).rowcount==2
 assert db.execute("SELECT revoked_at FROM auth_sessions WHERE id='rs_a1'").fetchone()[0] is None
 assert db.execute("SELECT COUNT(*) FROM auth_sessions WHERE restaurant_id='rst_b' AND revoked_at IS NULL").fetchone()[0]==1
-assert db.execute(REVOKE_ONE,(NOW,"rs_b1","rst_a",FUTURE)).rowcount==0, "Tenant nao pode encerrar sessao de outro"
-assert db.execute(REVOKE_ONE,(NOW,"rs_a1","rst_a",FUTURE)).rowcount==1
-assert db.execute(REVOKE_ONE,(NOW,"rs_a1","rst_a",FUTURE)).rowcount==0
+assert db.execute(REVOKE_ONE,(NOW,"rs_b1","rst_a",NOW)).rowcount==0, "Tenant nao pode encerrar sessao de outro"
+assert db.execute(REVOKE_ONE,(NOW,"rs_a1","rst_a",NOW)).rowcount==1
+assert db.execute(REVOKE_ONE,(NOW,"rs_a1","rst_a",NOW)).rowcount==0
 # Insere auditoria ficticia para exercitar a SELECT real com filtro e paginacao.
 for i,(rid,action,actor) in enumerate([
  ("rst_a","OPERATOR_PASSWORD_CHANGED","RESTAURANT"),
