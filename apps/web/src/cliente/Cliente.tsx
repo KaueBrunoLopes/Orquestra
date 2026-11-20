@@ -1,49 +1,67 @@
 import {useEffect,useRef,useState,type CSSProperties} from 'react';
 import {BellRing,CheckCircle2,Receipt,UtensilsCrossed,ExternalLink,WifiOff,RefreshCw} from 'lucide-react';
 import {api,post,humanError,makeIdempotency,ApiError} from '../shared/api';
+import {waiterStatusMessage} from './waiterFeedback';
 
 type PublicInfo={restaurant:string;logoUrl:string|null;coverUrl:string|null;menuUrl:string|null;table:string;primaryColor:string;accentColor:string;welcomeMessage:string};
 type MyRequest={id:string;type:'BILL'|'WAITER';status:'PENDING'|'ATTENDED'|'CLOSED'};
 export function Cliente({publicTagId}:{publicTagId:string}){
  const started=useRef(false);const opening=useRef(false);
  const blockedRef=useRef(false),closedRef=useRef(false),metadataSync=useRef(false);
+ const loadVersion=useRef(0),sessionGeneration=useRef(0);
  const [restaurant,setRestaurant]=useState<PublicInfo|null>(null);
  const [requests,setRequests]=useState<MyRequest[]>([]);
+ const [tableWaiterPending,setTableWaiterPending]=useState(false);
+ const [waiterFeedback,setWaiterFeedback]=useState('');
  const [error,setError]=useState('');const [busy,setBusy]=useState<string|null>(null);
  const [ready,setReady]=useState(false);const [closed,setClosed]=useState(false);
  const [unavailable,setUnavailable]=useState(false);
  const [online,setOnline]=useState(navigator.onLine);
  async function load(){
-  try{const result=await api<{requests:MyRequest[]}>(`/public/tags/${encodeURIComponent(publicTagId)}/requests`);setRequests(result.requests);setError('');}
+  const version=++loadVersion.current,generation=sessionGeneration.current;
+  try{
+   const result=await api<{requests:MyRequest[];tableWaiterPending:boolean}>(`/public/tags/${encodeURIComponent(publicTagId)}/requests`);
+   if(version!==loadVersion.current||generation!==sessionGeneration.current)return;
+   setRequests(result.requests);setTableWaiterPending(result.tableWaiterPending);
+   if(!result.tableWaiterPending)setWaiterFeedback('');
+   setError('');
+  }
   catch(e){
+   if(version!==loadVersion.current||generation!==sessionGeneration.current)return;
    if(e instanceof ApiError&&e.code==='CLIENT_SESSION_TAG_BLOCKED'){
     // Bloqueio temporário não pode ser confundido com liberação definitiva da mesa.
     blockedRef.current=true;closedRef.current=false;opening.current=false;
-    setClosed(false);setUnavailable(true);setReady(false);setRequests([]);
+    setClosed(false);setUnavailable(true);setReady(false);setRequests([]);setTableWaiterPending(false);setWaiterFeedback('');
     setError('Esta mesa está temporariamente indisponível.');
    }
    else if(e instanceof ApiError&&e.status===410){
-    closedRef.current=true;setClosed(true);setReady(false);
+    closedRef.current=true;setClosed(true);setReady(false);setTableWaiterPending(false);setWaiterFeedback('');
     setError('Atendimento encerrado. Aproxime novamente o celular da tag NFC para iniciar uma nova visita.');
    }
-   else if(e instanceof ApiError&&e.code==='TABLE_BLOCKED'){blockedRef.current=true;opening.current=false;setUnavailable(true);setReady(false);setError('Esta mesa está temporariamente indisponível.');}
+   else if(e instanceof ApiError&&e.code==='TABLE_BLOCKED'){blockedRef.current=true;closedRef.current=false;opening.current=false;setUnavailable(true);setReady(false);setTableWaiterPending(false);setWaiterFeedback('');setError('Esta mesa está temporariamente indisponível.');}
    else setError(humanError(e));
   }
  }
  useEffect(()=>{
   if(started.current)return;started.current=true;
-  let mounted=true,metadataReady=false;
+  let mounted=true,metadataReady=false,initialOpened=false;
   const openWhenVisible=async()=>{
-    if(!mounted||!metadataReady||opening.current||document.visibilityState!=='visible')return;
+    if(!mounted||!metadataReady||initialOpened||opening.current||document.visibilityState!=='visible')return;
     opening.current=true;
     try{
       await post(`/public/tags/${encodeURIComponent(publicTagId)}/open`,{});
-      if(mounted){setReady(true);await load();}
+      if(mounted){
+       initialOpened=true;blockedRef.current=false;closedRef.current=false;sessionGeneration.current++;
+       setUnavailable(false);setClosed(false);setReady(true);setError('');
+       await load();
+      }
     }catch(e){
      if(mounted){
-      if(e instanceof ApiError&&e.code==='TABLE_BLOCKED'){blockedRef.current=true;setUnavailable(true);setReady(false);}
+      if(e instanceof ApiError&&e.code==='TABLE_BLOCKED'){initialOpened=true;blockedRef.current=true;closedRef.current=false;setUnavailable(true);setReady(false);}
       setError(humanError(e));
      }
+    }finally{
+     // Nao deixar a abertura marcada como pendente: ela impede recuperacao apos suspensao.
      opening.current=false;
     }
   };
@@ -81,8 +99,9 @@ export function Cliente({publicTagId}:{publicTagId:string}){
      try{
       await post(`/public/tags/${encodeURIComponent(publicTagId)}/open`,{});
       if(active){
-       blockedRef.current=false;
-       setUnavailable(false);setClosed(false);setRequests([]);setReady(true);setError('');
+       blockedRef.current=false;closedRef.current=false;sessionGeneration.current++;
+       setUnavailable(false);setClosed(false);setRequests([]);setTableWaiterPending(false);setWaiterFeedback('');
+       setReady(true);setError('');
        await load();
       }
      }catch(e){
@@ -102,23 +121,28 @@ export function Cliente({publicTagId}:{publicTagId:string}){
    }finally{metadataSync.current=false;}
   };
   const onResume=()=>void syncMetadata();
+  // Frequência normal preservada (20s); durante bloqueio testar recuperação a cada 10s.
   const interval=setInterval(onResume,20_000);
+  const blockedInterval=setInterval(()=>{if(blockedRef.current)onResume();},10_000);
   window.addEventListener('online',onResume);
   document.addEventListener('visibilitychange',onResume);
-  return()=>{active=false;clearInterval(interval);window.removeEventListener('online',onResume);document.removeEventListener('visibilitychange',onResume);};
+  return()=>{active=false;clearInterval(interval);clearInterval(blockedInterval);window.removeEventListener('online',onResume);document.removeEventListener('visibilitychange',onResume);};
  },[publicTagId]);
  useEffect(()=>{
   const connection=()=>setOnline(navigator.onLine);
   const refresh=()=>{if(document.visibilityState==='visible'&&ready&&navigator.onLine)void load();};
   window.addEventListener('online',connection);window.addEventListener('offline',connection);document.addEventListener('visibilitychange',refresh);
-  const interval=setInterval(refresh,12000);
+  const interval=setInterval(refresh,10_000);
   return()=>{clearInterval(interval);window.removeEventListener('online',connection);window.removeEventListener('offline',connection);document.removeEventListener('visibilitychange',refresh);};
  },[ready]);
  async function request(type:'BILL'|'WAITER'){
   setBusy(type);setError('');
   try{
-    await post(`/public/tags/${encodeURIComponent(publicTagId)}/requests`,{type},{'Idempotency-Key':makeIdempotency()});
+    const result=await post<{sharedOperationalRequest:boolean}>(`/public/tags/${encodeURIComponent(publicTagId)}/requests`,{type},{'Idempotency-Key':makeIdempotency()});
     await load();
+    if(type==='WAITER')setWaiterFeedback(result.sharedOperationalRequest
+     ?'Esta mesa já chamou o garçom. Nossa equipe foi avisada e logo irá até vocês.'
+     :'Garçom solicitado! Nossa equipe já foi avisada e logo irá até a mesa.');
   }catch(e){setError(humanError(e));}finally{setBusy(null);}
  }
  const hasPending=(type:'BILL'|'WAITER')=>requests.some(r=>r.type===type&&r.status==='PENDING');
@@ -131,10 +155,12 @@ export function Cliente({publicTagId}:{publicTagId:string}){
    {error&&<div className="notice error" role="alert">{error}</div>}
    {unavailable?<div className="card centered"><WifiOff size={36}/><h2>Mesa indisponível</h2><p>Assim que o restaurante reativar a tag, esta página será atualizada automaticamente.</p></div>:
    closed?<div className="card centered"><CheckCircle2 size={36}/><h2>Atendimento encerrado</h2><p>Para uma nova visita, aproxime o celular da tag NFC.</p></div>:
+   <>
+   {ready&&tableWaiterPending&&<div className="notice success" role="status">{waiterStatusMessage(tableWaiterPending,hasPending('WAITER'),waiterFeedback)}</div>}
    <div className="client-options">
-    <button className="service-tile" disabled={!ready||!online||!!busy||hasPending('WAITER')} onClick={()=>request('WAITER')}><span className="service-icon"><BellRing size={30}/></span><strong>Chamar garçom</strong><span>{hasPending('WAITER')?'Solicitação enviada':'Precisando de ajuda? Estamos aqui.'}</span></button>
+    <button className="service-tile" disabled={!ready||!online||!!busy||hasPending('WAITER')} onClick={()=>request('WAITER')}><span className="service-icon"><BellRing size={30}/></span><strong>Chamar garçom</strong><span>{hasPending('WAITER')?'Solicitação enviada':tableWaiterPending?'Garçom já solicitado por esta mesa':'Precisando de ajuda? Estamos aqui.'}</span></button>
     <button className="service-tile" disabled={!ready||!online||!!busy||hasPending('BILL')} onClick={()=>request('BILL')}><span className="service-icon"><Receipt size={30}/></span><strong>Pedir a conta</strong><span>{hasPending('BILL')?'Solicitação enviada':'Avise a equipe quando desejar fechar.'}</span></button>
-   </div>}
+   </div></>}
    {!unavailable&&!closed&&restaurant?.menuUrl&&<a className="menu-link" href={restaurant.menuUrl} target="_blank" rel="noopener noreferrer"><UtensilsCrossed size={19}/> Ver cardápio <ExternalLink size={15}/></a>}
    {requests.length>0&&!closed&&<section className="client-status"><div className="section-heading"><h2>Suas solicitações</h2><button className="text-button" onClick={()=>void load()}><RefreshCw size={16}/> Atualizar</button></div>{requests.map(r=><div className="status-line" key={r.id}><span>{r.type==='BILL'?'Conta':'Garçom'}</span><span className={`status-chip ${r.status.toLowerCase()}`}>{r.status==='PENDING'?'Aguardando':r.status==='ATTENDED'?'Atendido':'Encerrado'}</span></div>)}</section>}
    <div className="client-footer">Uma experiência simples, criada pela <strong>TOORU</strong>.</div>

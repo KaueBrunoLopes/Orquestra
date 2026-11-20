@@ -22,5 +22,6 @@ jobs:
       - run: python services/api/test/tenant_isolation_test.py
       - run: python services/api/test/concurrency_critical_test.py
       - run: python services/api/test/mesa_nfc_pacote1_test.py
+      - run: python services/api/test/mesa_pending_shared_test.py
       - run: python services/api/test/branding_schema_test.py
       - run: npm run build -w apps/web

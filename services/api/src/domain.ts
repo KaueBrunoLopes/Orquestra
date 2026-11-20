@@ -44,5 +44,6 @@ export function immutableTagUrl(origin:string, publicTagId:string) {
  * O bloqueio da tag permite nova sessão após a reativação; liberação da mesa não.
  */
 export function clientSessionRevocationCode(closeReason:string|null|undefined){
- return closeReason==='TABLE_BLOCKED'?'CLIENT_SESSION_TAG_BLOCKED':'CLIENT_SESSION_REVOKED';
+ return ['TABLE_BLOCKED','TABLE_DISABLED','RESTAURANT_SUSPENDED'].includes(closeReason||'')
+  ?'CLIENT_SESSION_TAG_BLOCKED':'CLIENT_SESSION_REVOKED';
 }

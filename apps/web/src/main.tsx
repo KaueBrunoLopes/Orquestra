@@ -1,4 +1,4 @@
-import React from 'react';
+import React, {useEffect} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Cliente} from './cliente/Cliente';
 import {Restaurante} from './restaurante/Restaurante';
@@ -7,6 +7,12 @@ import './style.css';
 
 function App(){
  const path=window.location.pathname;
+ useEffect(()=>{
+  document.title=path.startsWith('/admin')?'Orquestra | Administração TOORU'
+   :path.startsWith('/restaurante')?'Orquestra | Portal do Restaurante'
+   :path.startsWith('/t/')?'Orquestra | Atendimento'
+   :'Orquestra | NFC para Restaurantes';
+ },[path]);
  if(path.startsWith('/t/'))return <Cliente publicTagId={decodeURIComponent(path.slice(3).split('/')[0])}/>;
  if(path.startsWith('/restaurante'))return <Restaurante/>;
  if(path.startsWith('/admin'))return <Admin/>;
