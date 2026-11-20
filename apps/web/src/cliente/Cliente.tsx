@@ -188,8 +188,8 @@ export function Cliente({publicTagId}:{publicTagId:string}){
  if(!restaurant)return <div className="client-app client-experience client-load-error">
   <main className="client-load-error-content" role="alert">
    <img src="/tooru-mark.svg" alt="" width={44} height={44}/>
-   <h1>Não foi possível abrir a mesa</h1>
-   <p>{error||'Confira sua conexão e tente novamente.'}</p>
+   <h1>{unavailable?'Mesa indisponível':'Não foi possível abrir a mesa'}</h1>
+   <p>{unavailable?'Esta mesa está temporariamente indisponível. Tente novamente após a reativação.':error||'Confira sua conexão e tente novamente.'}</p>
    <button type="button" onClick={()=>window.location.reload()}><RefreshCw size={17}/> Tentar novamente</button>
   </main>
  </div>;
