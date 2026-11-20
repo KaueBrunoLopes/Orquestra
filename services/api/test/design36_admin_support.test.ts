@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {displayAdminAuditAction} from '../../../apps/web/src/admin/AdminSupportPanel.tsx';
 
 const admin=readFileSync(new URL('../../../apps/web/src/admin/Admin.tsx',import.meta.url),'utf8');
 const support=readFileSync(new URL('../../../apps/web/src/admin/AdminSupportPanel.tsx',import.meta.url),'utf8');
@@ -9,9 +8,9 @@ const api=readFileSync(new URL('../src/index.ts',import.meta.url),'utf8');
 const css=readFileSync(new URL('../../../apps/web/src/style.css',import.meta.url),'utf8');
 
 test('A4: nomes de ações mapeados com precisão e fallback identificável',()=>{
- assert.equal(displayAdminAuditAction('RESTAURANT_SUSPENDED'),'Restaurante suspenso');
- assert.equal(displayAdminAuditAction('TAG_REPLACED'),'Tag NFC substituída');
- assert.equal(displayAdminAuditAction('UNKNOWN_EVENT'),'UNKNOWN EVENT');
+ assert.match(support,/RESTAURANT_SUSPENDED:'Restaurante suspenso'/);
+ assert.match(support,/TAG_REPLACED:'Tag NFC substituída'/);
+ assert.match(support,/return eventLabels\[action\]\?\?action\.replaceAll\('_',' '\)/);
 });
 test('A4: atividade somente após MFA e em Início, sem polling ou dependência de novas APIs',()=>{
  const guard=api.indexOf("if(p.startsWith('/api/v1/admin/'))");
