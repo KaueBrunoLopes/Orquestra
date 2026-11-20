@@ -128,8 +128,8 @@ assert old2["tag_access_epoch"]!=old2["current_tag_epoch"]
 assert one("SELECT public_tag_id FROM nfc_tags WHERE id='nfc_a2'")[0]==TAG_A2
 
 # Substituir A1 de forma definitiva; A2 permanece.
-assert db.execute(REPLACE_TAG,(NOW,NOW,"nfc_a1","rst_a")).rowcount==1
-assert db.execute(ISSUE_REPLACEMENT,("nfc_a3","tag-dddddddddddddddddddddddddddd",NOW,"nfc_a1","rst_a",NOW)).rowcount==1
+assert db.execute(REPLACE_TAG,(NOW,NOW,"nfc_a3","nfc_a1","rst_a")).rowcount==1
+assert db.execute(ISSUE_REPLACEMENT,("nfc_a3","tag-dddddddddddddddddddddddddddd",NOW,"nfc_a1","rst_a",NOW,"nfc_a3")).rowcount==1
 assert tuple(one("SELECT status,retired_at FROM nfc_tags WHERE id='nfc_a1'"))==("BLOCKED",NOW)
 assert one("SELECT public_tag_id FROM nfc_tags WHERE id='nfc_a1'")[0]==TAG_A1
 assert tuple(one("SELECT status,retired_at FROM nfc_tags WHERE id='nfc_a3'"))==("ACTIVE",None)
