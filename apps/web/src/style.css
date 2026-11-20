@@ -213,6 +213,7 @@
 .admin-portal .admin-catalog-business{display:flex;align-items:center;gap:11px;min-width:0}
 .admin-portal .admin-catalog-business strong{font:800 12px/1.35 Manrope,system-ui,sans-serif;color:#342C31;overflow-wrap:anywhere}
 .admin-portal .admin-catalog-business-icon{flex:none;width:34px;height:34px;border-radius:10px;background:#FBEFF1;color:#8B0F14;display:grid;place-items:center}
+.admin-portal .admin-catalog-business-logo{display:block;width:100%;height:100%;object-fit:contain;box-sizing:border-box;padding:2px;border-radius:9px;background:#fff;border:1px solid #EFE7EA}
 .admin-portal .admin-catalog-slug{font-size:11px;color:#7B7278;overflow-wrap:anywhere}
 .admin-portal .admin-catalog-pill{display:inline-flex;align-items:center;border-radius:100px;padding:6px 10px;font-size:11px;font-weight:800}
 .admin-portal .admin-catalog-pill.is-active{background:#E7F5EC;color:#246D44}
