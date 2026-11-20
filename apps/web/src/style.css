@@ -145,3 +145,40 @@
 @media(prefers-reduced-motion:reduce){
  .admin-portal .admin-quick-nav button,.admin-portal .admin-quick-nav a{transition:none}
 }
+
+/* ORQUESTRA 3.6-A2 — indicadores reais, somente no Portal do Admin. */
+.admin-portal .admin-overview{margin:0 0 25px;min-width:0}
+.admin-portal .admin-overview-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;margin-bottom:16px}
+.admin-portal .admin-overview-heading .eyebrow{margin:0 0 5px;font-size:10px;color:#98414D}
+.admin-portal .admin-overview-heading h2{font:800 clamp(18px,2vw,22px)/1.3 Manrope,system-ui,sans-serif;margin:0;color:#282327;letter-spacing:-.035em}
+.admin-portal .admin-overview-subtitle{margin:4px 0 0;color:#7A7178;font-size:12px}
+.admin-portal .admin-kpi-refresh{border:1px solid #EAE2E4;background:white;color:#7E1829;display:inline-flex;gap:7px;align-items:center;justify-content:center;padding:9px 12px;border-radius:9px;font-weight:700;font-size:12px;min-height:38px}
+.admin-portal .admin-kpi-refresh:hover:not(:disabled){background:#F9EFF1;border-color:#CFA2AC}
+.admin-portal .admin-kpi-refresh:focus-visible{outline:3px solid #B75A63;outline-offset:2px}
+.admin-portal .admin-kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:15px}
+.admin-portal .admin-kpi-card{display:flex;align-items:flex-start;gap:15px;min-width:0;min-height:132px;padding:20px 18px;background:#FFF;border:1px solid #EBE7E9;border-radius:15px;box-shadow:0 4px 16px rgba(44,31,35,.05)}
+.admin-portal .admin-kpi-icon{width:53px;height:53px;flex:none;display:grid;place-items:center;background:#FCEFF1;color:#890D21;border-radius:12px}
+.admin-portal .admin-kpi-details{min-width:0;flex:1}
+.admin-portal .admin-kpi-details h3{font:700 12px/1.4 'DM Sans',system-ui,sans-serif;color:#61555C;margin:0 0 6px;letter-spacing:0}
+.admin-portal .admin-kpi-details strong{font:800 clamp(25px,2.6vw,34px)/1.13 Manrope,system-ui,sans-serif;letter-spacing:-.045em;color:#262126;display:block;font-variant-numeric:tabular-nums;white-space:nowrap}
+.admin-portal .admin-kpi-details p{font-size:11px;line-height:1.4;color:#81767B;margin:7px 0 0}
+.admin-portal .admin-kpi-footnote{color:#776D73;font-size:11px;line-height:1.6;margin:11px 2px 0}
+.admin-portal .admin-kpi-footnote strong{font-family:inherit;color:#585158}
+@media(max-width:1350px){
+ .admin-portal .admin-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .admin-portal .admin-kpi-card{min-height:112px}
+}
+@media(max-width:620px){
+ .admin-portal .admin-kpi-grid{gap:10px}
+ .admin-portal .admin-kpi-card{flex-direction:column;gap:10px;padding:15px 13px;min-height:159px}
+ .admin-portal .admin-kpi-icon{width:41px;height:41px;border-radius:10px}
+ .admin-portal .admin-kpi-details h3{font-size:11px}
+ .admin-portal .admin-kpi-details strong{font-size:25px}
+ .admin-portal .admin-overview-heading{align-items:flex-start}
+ .admin-portal .admin-kpi-refresh{padding:8px;min-width:38px}
+ .admin-portal .admin-kpi-refresh span{display:none}
+}
+@media(max-width:350px){
+ .admin-portal .admin-kpi-grid{grid-template-columns:1fr}
+ .admin-portal .admin-kpi-card{flex-direction:row;min-height:95px}
+}
