@@ -902,3 +902,49 @@
  .restaurant-portal,.restaurant-portal .restaurant-table-tile,.restaurant-portal .restaurant-attend{transition:none}
  .restaurant-panel-loading .restaurant-shimmer{animation:none}
 }
+
+
+/* ORQUESTRA 3.7-B1 ajuste de densidade: cabeçalho lateralizado e mapa sem título duplicado. */
+.restaurant-portal .restaurant-topbar{
+ min-height:66px;padding:1px 0 16px;margin-bottom:18px;gap:16px;
+}
+.restaurant-portal .restaurant-title-row{gap:13px;flex:1;min-width:0}
+.restaurant-portal .restaurant-page-heading{flex:1;min-width:0}
+.restaurant-portal .restaurant-heading-inline{
+ display:flex;align-items:baseline;flex-wrap:wrap;column-gap:15px;row-gap:5px;min-width:0;
+}
+.restaurant-portal .restaurant-heading-inline h1{
+ margin:0;flex:none;font-size:clamp(23px,2vw,30px);letter-spacing:-.048em;
+}
+.restaurant-portal .restaurant-heading-context{
+ min-width:0;max-width:100%;overflow-wrap:anywhere;
+ font-size:9px;font-weight:850;line-height:1.5;letter-spacing:.11em;color:var(--restaurant-primary);
+ text-transform:uppercase;
+}
+.restaurant-portal .restaurant-heading-context span{color:#aba1a7;margin:0 4px}
+.restaurant-portal .restaurant-heading-inline p{
+ margin:0;line-height:1.5;font-size:11px;color:var(--rest-muted);
+}
+.restaurant-portal .restaurant-map-header{align-items:center;margin-bottom:12px;gap:12px}
+.restaurant-portal .restaurant-map-intro{
+ display:flex;align-items:baseline;flex-wrap:wrap;column-gap:12px;row-gap:3px;min-width:0;
+}
+.restaurant-portal .restaurant-map-intro h2{
+ margin:0;flex:none;font-size:11px;letter-spacing:.14em;text-transform:uppercase;
+ font-weight:850;color:var(--restaurant-primary);white-space:nowrap;
+}
+.restaurant-portal .restaurant-map-intro p{margin:0;color:#807477;font-size:11px;line-height:1.4}
+.restaurant-portal .restaurant-map-header .btn{margin-top:0}
+@media(max-width:1100px){
+ .restaurant-portal .restaurant-heading-inline{column-gap:11px}
+ .restaurant-portal .restaurant-heading-inline h1{font-size:26px}
+}
+@media(max-width:590px){
+ .restaurant-portal .restaurant-topbar{gap:10px;padding-bottom:14px;margin-bottom:16px}
+ .restaurant-portal .restaurant-title-row{gap:10px}
+ .restaurant-portal .restaurant-heading-inline{column-gap:9px;row-gap:4px}
+ .restaurant-portal .restaurant-heading-inline h1{font-size:23px}
+ .restaurant-portal .restaurant-heading-context{font-size:8px;letter-spacing:.08em}
+ .restaurant-portal .restaurant-heading-inline p{font-size:10px}
+ .restaurant-portal .restaurant-map-header{align-items:flex-start}
+}
