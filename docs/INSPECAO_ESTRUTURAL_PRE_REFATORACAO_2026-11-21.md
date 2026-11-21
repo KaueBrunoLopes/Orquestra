@@ -5,6 +5,15 @@
 **Referência verificada:** `06fad0b7248946e9483505ed13d7c038e7e423ba`; o commit deve ser reconfirmado antes da execução.  
 **Importante:** este documento é uma **pré-auditoria focalizada**, não substitui inventário completo, testes E2E, verificação em Cloudflare nem revisão externa de segurança.
 
+## Comparação com auditoria histórica PR #26 (não reabrir achados corrigidos)
+
+A auditoria `audit/pre-p3-security-performance-structure` é útil como histórico, mas sua base era anterior à expansão 3.8. Dois achados antigos foram **superados no código atual de homologação**:
+
+- **Tamanho do corpo JSON:** o Worker usa `parseBoundedJson()` de `services/api/src/body.ts`, que percorre os chunks e interrompe a leitura acima de **8 KiB**, mesmo sem `Content-Length`. Isto corrige a característica apontada na auditoria antiga; testes adversariais de runtime continuam necessários.
+- **Build reproduzível e auditoria de dependências:** há `package-lock.json` versão 3, e `.github/workflows/ci.yml` executa `npm ci`, `npm audit --omit=dev --audit-level=high`, typecheck, testes SQL/Node e build. A ausência de lockfile e de auditoria apontada na revisão antiga não corresponde mais à branch atual.
+
+**Método obrigatório:** conferir cada achado antigo contra o SHA mais recente antes de propor correção. Uma falha histórica resolvida não autoriza reescrever o código correspondente.
+
 ## Candidatos e decisão provisória
 
 | Arquivo | Caracteres / linhas | Observação | Diretriz |
