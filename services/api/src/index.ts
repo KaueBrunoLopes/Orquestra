@@ -125,6 +125,13 @@ function closeTableStatements(db:Database,restaurantId:string,tableId:string,rea
  SELECT 'rev_'||lower(hex(randomblob(16))),restaurant_id,id,'CLOSED',?,'SYSTEM',? FROM service_requests
  WHERE restaurant_id=? AND status='CLOSED' AND closed_at=? AND close_reason=? AND table_session_id IN
  (SELECT id FROM table_sessions WHERE restaurant_id=? AND table_id=?)`).bind(at,reason,restaurantId,at,reason,restaurantId,tableId),
+ db.prepare(`UPDATE quick_requests SET status='CLOSED',closed_at=?,close_reason=? WHERE restaurant_id=? AND status='PENDING'
+ AND table_session_id IN(SELECT id FROM table_sessions WHERE restaurant_id=? AND table_id=? AND closed_at=? AND close_reason=?)`)
+ .bind(at,reason,restaurantId,restaurantId,tableId,at,reason),
+ db.prepare(`INSERT INTO quick_request_events(id,restaurant_id,request_id,action,occurred_at,actor_type,actor_ref)
+ SELECT 'qev_'||lower(hex(randomblob(16))),restaurant_id,id,'CLOSED',?,'SYSTEM',? FROM quick_requests
+ WHERE restaurant_id=? AND status='CLOSED' AND closed_at=? AND close_reason=? AND table_session_id IN
+ (SELECT id FROM table_sessions WHERE restaurant_id=? AND table_id=?)`).bind(at,reason,restaurantId,at,reason,restaurantId,tableId),
  db.prepare(`UPDATE client_sessions SET revoked_at=? WHERE revoked_at IS NULL AND restaurant_id=? AND table_session_id IN
  (SELECT id FROM table_sessions WHERE restaurant_id=? AND table_id=? AND closed_at=? AND close_reason=?)`).bind(at,restaurantId,restaurantId,tableId,at,reason),
  db.prepare(`INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at)
@@ -483,6 +490,14 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
       WHERE table_session_id=? AND restaurant_id=? AND id<>? AND status='CLOSED'
        AND closed_at=? AND close_reason='BILL_COMPLETED'`)
       .bind(at,'BILL_COMPLETED',request.table_session_id,auth.restaurant_id,request.id,at));
+    operations.push(db.prepare(`UPDATE quick_requests SET status='CLOSED',closed_at=?,close_reason='BILL_COMPLETED'
+     WHERE table_session_id=? AND restaurant_id=? AND status='PENDING' AND EXISTS
+     (SELECT 1 FROM service_requests WHERE id=? AND status='ATTENDED' AND completed_by_session_id=? AND completed_at=?)`)
+     .bind(at,request.table_session_id,auth.restaurant_id,request.id,auth.id,at));
+    operations.push(db.prepare(`INSERT INTO quick_request_events(id,restaurant_id,request_id,action,occurred_at,actor_type,actor_ref)
+     SELECT 'qev_'||lower(hex(randomblob(16))),restaurant_id,id,'CLOSED',?,'SYSTEM',? FROM quick_requests
+     WHERE table_session_id=? AND restaurant_id=? AND status='CLOSED' AND closed_at=? AND close_reason='BILL_COMPLETED'`)
+     .bind(at,'BILL_COMPLETED',request.table_session_id,auth.restaurant_id,at));
     operations.push(db.prepare(`UPDATE table_sessions SET closed_at=?,close_reason='BILL_COMPLETED' WHERE id=? AND restaurant_id=? AND closed_at IS NULL
       AND EXISTS(SELECT 1 FROM service_requests WHERE id=? AND status='ATTENDED' AND completed_by_session_id=? AND completed_at=?)`)
       .bind(at,request.table_session_id,auth.restaurant_id,request.id,auth.id,at));
@@ -520,6 +535,15 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
      SELECT 'rev_'||lower(hex(randomblob(16))),restaurant_id,id,'CLOSED',?,'SYSTEM',?
      FROM service_requests WHERE restaurant_id=? AND status='CLOSED'
        AND closed_at=? AND close_reason='TABLES_BULK_RELEASED'
+       AND table_session_id IN(SELECT id FROM table_sessions WHERE ${sameBatch})`)
+     .bind(at,'TABLES_BULK_RELEASED',auth.restaurant_id,at,auth.restaurant_id,at,marker),
+   db.prepare(`UPDATE quick_requests SET status='CLOSED',closed_at=?,close_reason='TABLES_BULK_RELEASED'
+     WHERE restaurant_id=? AND status='PENDING' AND table_session_id IN(
+       SELECT id FROM table_sessions WHERE ${sameBatch})`)
+     .bind(at,auth.restaurant_id,auth.restaurant_id,at,marker),
+   db.prepare(`INSERT INTO quick_request_events(id,restaurant_id,request_id,action,occurred_at,actor_type,actor_ref)
+     SELECT 'qev_'||lower(hex(randomblob(16))),restaurant_id,id,'CLOSED',?,'SYSTEM',? FROM quick_requests
+     WHERE restaurant_id=? AND status='CLOSED' AND closed_at=? AND close_reason='TABLES_BULK_RELEASED'
        AND table_session_id IN(SELECT id FROM table_sessions WHERE ${sameBatch})`)
      .bind(at,'TABLES_BULK_RELEASED',auth.restaurant_id,at,auth.restaurant_id,at,marker),
    db.prepare(`UPDATE client_sessions SET revoked_at=? WHERE revoked_at IS NULL
@@ -805,6 +829,8 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
        db.prepare("UPDATE table_sessions SET closed_at=?,close_reason='RESTAURANT_SUSPENDED' WHERE restaurant_id=? AND closed_at IS NULL").bind(at,id),
        db.prepare("UPDATE service_requests SET status='CLOSED',closed_at=?,close_reason='RESTAURANT_SUSPENDED' WHERE restaurant_id=? AND status='PENDING' AND table_session_id IN (SELECT id FROM table_sessions WHERE restaurant_id=? AND closed_at=? AND close_reason='RESTAURANT_SUSPENDED')").bind(at,id,id,at),
        db.prepare("INSERT INTO request_events(id,restaurant_id,request_id,action,occurred_at,actor_type,actor_ref) SELECT 'rev_'||lower(hex(randomblob(16))),restaurant_id,id,'CLOSED',?,'SYSTEM',? FROM service_requests WHERE restaurant_id=? AND status='CLOSED' AND closed_at=? AND close_reason='RESTAURANT_SUSPENDED'").bind(at,'admin_'+admin.admin_id,id,at),
+       db.prepare("UPDATE quick_requests SET status='CLOSED',closed_at=?,close_reason='RESTAURANT_SUSPENDED' WHERE restaurant_id=? AND status='PENDING' AND table_session_id IN (SELECT id FROM table_sessions WHERE restaurant_id=? AND closed_at=? AND close_reason='RESTAURANT_SUSPENDED')").bind(at,id,id,at),
+       db.prepare("INSERT INTO quick_request_events(id,restaurant_id,request_id,action,occurred_at,actor_type,actor_ref) SELECT 'qev_'||lower(hex(randomblob(16))),restaurant_id,id,'CLOSED',?,'SYSTEM',? FROM quick_requests WHERE restaurant_id=? AND status='CLOSED' AND closed_at=? AND close_reason='RESTAURANT_SUSPENDED'").bind(at,'admin_'+admin.admin_id,id,at),
        db.prepare("UPDATE client_sessions SET revoked_at=? WHERE restaurant_id=? AND revoked_at IS NULL").bind(at,id),
        db.prepare("UPDATE auth_sessions SET revoked_at=? WHERE restaurant_id=? AND revoked_at IS NULL").bind(at,id),
        ...newEvent(db,id,'sync.required',{reason:'RESTAURANT_SUSPENDED'},at)
