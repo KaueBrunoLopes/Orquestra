@@ -47,6 +47,11 @@ jobs:
       - run: node --test scripts/homolog_readonly_smoke.test.mjs
       # R03: prova que a sonda D1 não pode executar restore/export/SQL e nem mudar o alvo.
       - run: node --test scripts/homolog_d1_readonly42d.test.mjs
+      # R05/R06: API Cloudflare e GraphQL totalmente simulados no CI.
+      - run: node --test scripts/homolog_r05_r06_readonly42d.test.mjs
+      - run: node --test scripts/release_gate42d.test.mjs
+      # Gate informativo, esperado BLOQUEADO enquanto houver P0 pendente.
+      - run: node scripts/release_gate42d.mjs --report-only
       - run: python services/api/test/pacote3_fluxo_test.py
       - run: python services/api/test/pacote35_bulk_release_test.py
       - run: python services/api/test/design36_overview_sql_test.py
