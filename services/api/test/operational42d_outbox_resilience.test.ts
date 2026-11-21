@@ -1,6 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {drainEvents} from '../src/index.ts';
+import {build} from 'esbuild';
+
+// O Worker usa imports TS internos sem extensão e alguns recursos de TS
+// compiláveis por esbuild, por isso testamos o MESMO código compilado que o CI.
+const compiled=await build({
+ entryPoints:[new URL('../src/index.ts',import.meta.url).pathname],
+ bundle:true,platform:'node',format:'esm',target:'node22',write:false,logLevel:'silent'
+});
+assert.equal(compiled.outputFiles?.length,1);
+const worker=(await import('data:text/javascript;base64,'+
+ Buffer.from(compiled.outputFiles![0].text).toString('base64'))) as {
+  drainEvents:(env:Env,restaurantId?:string)=>Promise<void>
+ };
+const {drainEvents}=worker;
 import type {Database,Prepared,Env} from '../src/platform.ts';
 
 type OutboxRow={
