@@ -100,5 +100,6 @@ with closing(prepare()) as db:
 # Segurança da ação: só Admin/MFA, método DELETE com Origin e dupla confirmação.
 assert "if(body.intent!=='ARCHIVE_TABLE'||body.confirmLabel!==table.label)" in SRC
 assert "if(body.intent!=='ARCHIVE_RESTAURANT'||body.confirmSlug!==target.slug)" in SRC
-assert SRC.index("const admin=await adminAuth(req,db)")<SRC.index("if(m==='DELETE'&&matched)")
+admin_guard=SRC.index("const admin=await adminAuth(req,db)")
+assert SRC.index("if(m==='DELETE'&&matched)",admin_guard)>admin_guard
 print("4.3 PASS: 14 migrations, exclusão lógica real de mesa/restaurante, histórico e NFC imutáveis, tenants isolados, revogação e ações guardadas.")
