@@ -1,23 +1,27 @@
 import type {Env} from './platform';
 
-/** Indicadores de CONTA Cloudflare. Nenhum evento individual, nome de
- * restaurante, cookie, tag NFC ou segredo é devolvido ao navegador. */
+/** Métricas agregadas da conta Cloudflare. Não retorna tags, contas de clientes,
+ * IPs, cookies, mensagens brutas da API nem segredos ao navegador. */
 export const FREE_CAPACITY_LIMITS={
  workersRequestsDaily:100000,
  d1RowsReadDaily:5000000,
  d1RowsWrittenDaily:100000
 } as const;
+
 export type CapacityLevel='ok'|'review'|'decision'|'unknown';
 export type CapacityMetric={
  value:number|null;limit:number;percentage:number|null;level:CapacityLevel;
 };
+export type CapacityDiagnosticCode='ok'|'not-configured'|'invalid-account-id'|
+ 'authentication'|'permission'|'rate-limit'|'invalid-query'|'account-unavailable'|
+ 'provider-error'|'timeout'|'network-error'|'invalid-response'|'truncated';
 export type CapacitySnapshot={
  source:'cloudflare-graphql'|'not-configured'|'unavailable';
- checkedAt:string;
- windowStartUtc:string;
+ checkedAt:string;windowStartUtc:string;
  workerRequests:CapacityMetric;
  d1RowsRead:CapacityMetric;
  d1RowsWritten:CapacityMetric;
+ diagnostics:{workers:CapacityDiagnosticCode;d1:CapacityDiagnosticCode};
  note:string;
 };
 
@@ -28,89 +32,142 @@ export function capacityMetric(value:unknown,limit:number):CapacityMetric{
  const count=validCount(value);
  if(count===null)return {value:null,limit,percentage:null,level:'unknown'};
  const rawPercentage=count/limit*100;
- const percentage=Math.floor(rawPercentage*10)/10;
- return {value:count,limit,percentage,
+ return {value:count,limit,percentage:Math.floor(rawPercentage*10)/10,
   level:rawPercentage>=85?'decision':rawPercentage>=70?'review':'ok'};
 }
-function empty(source:CapacitySnapshot['source'],at:Date):CapacitySnapshot{
- const date=at.toISOString();
- return {source,checkedAt:date,windowStartUtc:date.slice(0,10)+'T00:00:00.000Z',
+function unavailable(reason:CapacityDiagnosticCode,at:Date):CapacitySnapshot{
+ const iso=at.toISOString();
+ return {
+  source:reason==='not-configured'?'not-configured':'unavailable',
+  checkedAt:iso,windowStartUtc:iso.slice(0,10)+'T00:00:00.000Z',
   workerRequests:capacityMetric(null,FREE_CAPACITY_LIMITS.workersRequestsDaily),
   d1RowsRead:capacityMetric(null,FREE_CAPACITY_LIMITS.d1RowsReadDaily),
   d1RowsWritten:capacityMetric(null,FREE_CAPACITY_LIMITS.d1RowsWrittenDaily),
-  note:source==='not-configured'
-    ?'Configure credenciais Cloudflare Analytics somente leitura para consultar consumos da conta.'
-    :'Não foi possível confirmar os consumos na Cloudflare; valores ausentes não são zero.'};
+  diagnostics:{workers:reason,d1:reason},
+  note:'Sem medição confirmada; valores ausentes não representam consumo zero.'
+ };
 }
-export const CAPACITY_GQL=`query AccountFreeCapacity($accountTag: string, $start: string, $end: string, $date: Date) {
- viewer {
-  accounts(filter: {accountTag: $accountTag}) {
-   workersInvocationsAdaptive(limit: 10000, filter: {datetime_geq: $start, datetime_lt: $end}) {
-    sum { requests }
-   }
-   d1AnalyticsAdaptiveGroups(limit: 10000, filter: {date_geq: $date, date_leq: $date}) {
-    sum { rowsRead rowsWritten }
-   }
-  }
- }
-}`;
-type ResponseShape={
- data?:{viewer?:{accounts?:Array<{
-  workersInvocationsAdaptive?:Array<{sum?:{requests?:unknown}}>;
-  d1AnalyticsAdaptiveGroups?:Array<{sum?:{rowsRead?:unknown;rowsWritten?:unknown}}>;
- }>}};
- errors?:unknown[];
+
+/* Consultas separadas: falha de Workers não impede a leitura do D1 (e vice-versa).
+ * Variáveis e tipos seguem exemplos oficiais da Cloudflare Analytics GraphQL. */
+export const WORKERS_CAPACITY_GQL=[
+ 'query WorkersCapacity($accountTag: string!, $start: Time, $end: Time) {',
+ 'viewer { accounts(filter: {accountTag: $accountTag}) {',
+ 'workersInvocationsAdaptive(limit: 10000,',
+ 'filter: {datetime_geq: $start, datetime_lt: $end}) { sum { requests } }',
+ '} } }'
+].join(' ');
+export const D1_CAPACITY_GQL=[
+ 'query D1Capacity($accountTag: string!, $date: Date) {',
+ 'viewer { accounts(filter: {accountTag: $accountTag}) {',
+ 'd1AnalyticsAdaptiveGroups(limit: 10000,',
+ 'filter: {date_geq: $date, date_leq: $date}) { sum { rowsRead rowsWritten } }',
+ '} } }'
+].join(' ');
+
+type RawResponse={
+ data?:{viewer?:{accounts?:Array<Record<string,unknown>>}};
+ errors?:Array<{message?:string;extensions?:{code?:string}}> | null;
 };
+type DatasetOutcome={rows:unknown;code:CapacityDiagnosticCode};
+
+function reasonFromStatus(status:number):CapacityDiagnosticCode{
+ if(status===401)return 'authentication';
+ if(status===403)return 'permission';
+ if(status===429)return 'rate-limit';
+ if(status===400)return 'invalid-query';
+ return 'provider-error';
+}
+/** Only classify error messages; never return them to browsers or console.
+ * An account-scoped token may show errors as HTTP 200 in GraphQL. */
+export function safeGraphqlErrorCode(errors:unknown):CapacityDiagnosticCode{
+ if(!Array.isArray(errors)||!errors.length)return 'provider-error';
+ const data=errors.map(error=>{
+  if(!error||typeof error!=='object')return '';
+  const item=error as {message?:unknown;extensions?:{code?:unknown}};
+  return [
+   typeof item.message==='string'?item.message:'',
+   typeof item.extensions?.code==='string'?item.extensions.code:''
+  ].join(' ');
+ }).join(' ').toLowerCase();
+ if(/permission|not authorized|unauthorized|access denied|forbidden|scope/.test(data))return 'permission';
+ if(/token.*invalid|invalid.*token|authentication/.test(data))return 'authentication';
+ if(/limit exceeded|rate limit|too many requests|quota/.test(data))return 'rate-limit';
+ if(/cannot query field|unknown argument|unknown type|variable .*not|syntax error|validation|invalid query/.test(data))
+  return 'invalid-query';
+ return 'provider-error';
+}
+
+async function queryDataset(
+ token:string,accountTag:string,query:string,variables:Record<string,string>,
+ dataset:'workersInvocationsAdaptive'|'d1AnalyticsAdaptiveGroups',transport:typeof fetch
+):Promise<DatasetOutcome>{
+ try{
+  const response=await transport('https://api.cloudflare.com/client/v4/graphql',{
+   method:'POST',
+   headers:{Authorization:'Bearer '+token,'Content-Type':'application/json','Accept':'application/json'},
+   body:JSON.stringify({query,variables:{accountTag,...variables}}),
+   signal:AbortSignal.timeout(8000)
+  });
+  if(!response.ok)return {rows:null,code:reasonFromStatus(response.status)};
+  const raw=await response.json() as RawResponse;
+  if(Array.isArray(raw?.errors)&&raw.errors.length)
+   return {rows:null,code:safeGraphqlErrorCode(raw.errors)};
+  const accounts=raw?.data?.viewer?.accounts;
+  if(!Array.isArray(accounts)||accounts.length!==1)return {rows:null,code:'account-unavailable'};
+  const rows=accounts[0]?.[dataset];
+  if(!Array.isArray(rows))return {rows:null,code:'invalid-response'};
+  if(rows.length>=10000)return {rows:null,code:'truncated'};
+  return {rows,code:'ok'};
+ }catch(error){
+  return {rows:null,code:error instanceof Error&&error.name==='TimeoutError'?'timeout':'network-error'};
+ }
+}
 function sumMetric(rows:unknown,key:'requests'|'rowsRead'|'rowsWritten'):number|null{
- if(!Array.isArray(rows)||rows.length>=10000)return null; // resultado truncado ou não disponível
+ if(!Array.isArray(rows)||rows.length>=10000)return null;
  let total=0;
  for(const row of rows){
   if(!row||typeof row!=='object'||!('sum' in row))return null;
   const sum=(row as {sum?:Record<string,unknown>}).sum;
-  const value=validCount(sum?.[key]);if(value===null)return null;
+  const value=validCount(sum?.[key]);
+  if(value===null)return null;
   total+=value;if(!Number.isSafeInteger(total))return null;
  }
  return total;
 }
-/** Nunca presume sucesso com erros GraphQL, 401, timeout ou dados parciais.
- * Limites Free referem-se à conta inteira, nunca só a um restaurante. */
 export async function getCapacitySnapshot(
  env:Pick<Env,'CF_ANALYTICS_ACCOUNT_ID'|'CF_ANALYTICS_READ_TOKEN'>,
  clock:()=>Date=()=>new Date(),
  transport:typeof fetch=fetch
 ):Promise<CapacitySnapshot>{
- const at=clock(),unknown=empty('unavailable',at);
- const account=env.CF_ANALYTICS_ACCOUNT_ID,token=env.CF_ANALYTICS_READ_TOKEN;
- if(!account||!token)return empty('not-configured',at);
- if(!/^[a-f0-9]{32}$/i.test(account))return unknown;
+ const at=clock();
+ const accountTag=env.CF_ANALYTICS_ACCOUNT_ID?.trim(),token=env.CF_ANALYTICS_READ_TOKEN;
+ if(!accountTag||!token)return unavailable('not-configured',at);
+ if(!/^[a-f0-9]{32}$/i.test(accountTag))return unavailable('invalid-account-id',at);
  const start=at.toISOString().slice(0,10)+'T00:00:00.000Z';
- try{
-  const response=await transport('https://api.cloudflare.com/client/v4/graphql',{
-   method:'POST',
-   headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},
-   body:JSON.stringify({query:CAPACITY_GQL,variables:{
-    accountTag:account,start,end:at.toISOString(),date:start.slice(0,10)
-   }}),
-   signal:AbortSignal.timeout(3500)
-  });
-  if(!response.ok)return unknown;
-  const raw=await response.json() as ResponseShape;
-  if(!raw||!Array.isArray(raw.data?.viewer?.accounts)||raw.data.viewer.accounts.length!==1||
-     (Array.isArray(raw.errors)&&raw.errors.length))return unknown;
-  const data=raw.data.viewer.accounts[0];
-  const workers=sumMetric(data.workersInvocationsAdaptive,'requests');
-  const read=sumMetric(data.d1AnalyticsAdaptiveGroups,'rowsRead');
-  const written=sumMetric(data.d1AnalyticsAdaptiveGroups,'rowsWritten');
-  const result:CapacitySnapshot={
-   source:'cloudflare-graphql',checkedAt:at.toISOString(),windowStartUtc:start,
-   workerRequests:capacityMetric(workers,FREE_CAPACITY_LIMITS.workersRequestsDaily),
-   d1RowsRead:capacityMetric(read,FREE_CAPACITY_LIMITS.d1RowsReadDaily),
-   d1RowsWritten:capacityMetric(written,FREE_CAPACITY_LIMITS.d1RowsWrittenDaily),
-   note:'Métricas agregadas de toda a conta, dia UTC, sujeitas a atraso/amostragem. Não representam cobrança nem plano contratado. CPU, DO e armazenamento devem ser conferidos na Cloudflare.'
-  };
-  // Todos ausentes = consulta inconclusiva, não um painel saudável.
-  if([result.workerRequests,result.d1RowsRead,result.d1RowsWritten].every(m=>m.value===null))
-   return unknown;
-  return result;
- }catch{return unknown;} // Nunca registrar resposta ou token de terceiros.
+ const [workers,d1]=await Promise.all([
+  queryDataset(token,accountTag,WORKERS_CAPACITY_GQL,{start,end:at.toISOString()},
+   'workersInvocationsAdaptive',transport),
+  queryDataset(token,accountTag,D1_CAPACITY_GQL,{date:start.slice(0,10)},
+   'd1AnalyticsAdaptiveGroups',transport)
+ ]);
+ const workerRequests=sumMetric(workers.rows,'requests');
+ const d1RowsRead=sumMetric(d1.rows,'rowsRead');
+ const d1RowsWritten=sumMetric(d1.rows,'rowsWritten');
+ const diagnostics={
+  workers:workers.code==='ok'&&workerRequests===null?'invalid-response':workers.code,
+  d1:d1.code==='ok'&&(d1RowsRead===null||d1RowsWritten===null)?'invalid-response':d1.code
+ };
+ const anyValid=workerRequests!==null||d1RowsRead!==null||d1RowsWritten!==null;
+ return {
+  source:anyValid?'cloudflare-graphql':'unavailable',checkedAt:at.toISOString(),
+  windowStartUtc:start,
+  workerRequests:capacityMetric(workerRequests,FREE_CAPACITY_LIMITS.workersRequestsDaily),
+  d1RowsRead:capacityMetric(d1RowsRead,FREE_CAPACITY_LIMITS.d1RowsReadDaily),
+  d1RowsWritten:capacityMetric(d1RowsWritten,FREE_CAPACITY_LIMITS.d1RowsWrittenDaily),
+  diagnostics,
+  note:anyValid
+   ?'Dados agregados da conta, dia UTC, sujeitos a atraso e amostragem. Cotas são referências Free, não cobrança real.'
+   :'Nenhuma métrica confirmada. Consulte o motivo de cada indicador; não presumir consumo zero.'
+ };
 }
