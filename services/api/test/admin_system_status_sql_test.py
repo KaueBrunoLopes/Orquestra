@@ -28,7 +28,7 @@ db.execute("INSERT INTO service_requests(id,restaurant_id,table_session_id,type,
            ("req_a","rst_a","sess_a","WAITER","PENDING","2026-11",at))
 def probe():
  return dict(db.execute(sql).fetchone())
-expected={"orphan_tables":0,"mismatched_tags":0,"mismatched_sessions":0,"mismatched_requests":0}
+expected={"orphan_tables":0,"mismatched_tags":0,"mismatched_sessions":0,"mismatched_requests":0,"mismatched_quick_requests":0,"mismatched_quick_participants":0,"orphan_quick_catalog":0}
 assert probe()==expected,probe()
 
 # Somente no banco de ensaio: inserir vínculo de tag com tenant incompatível,
@@ -44,5 +44,9 @@ assert row["orphan_tables"]==0,row
 db.execute("INSERT INTO service_requests(id,restaurant_id,table_session_id,type,status,retention_month,created_at) VALUES(?,?,?,?,?,?,?)",
            ("req_wrong","rst_b","sess_a","BILL","PENDING","2026-11",at))
 assert probe()["mismatched_requests"]==1
+db.execute("INSERT INTO quick_requests(id,restaurant_id,table_session_id,item_id,item_label,retention_month,created_at) VALUES(?,?,?,?,?,?,?)",
+           ("qreq_wrong","rst_b","sess_a","qi_water","Água","2026-11",at))
+assert probe()["mismatched_quick_requests"]==1
+
 db.close()
 print("OK: consultas reais com vínculos íntegros e divergências detectadas (SQLite descartável)")
