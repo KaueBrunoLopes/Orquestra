@@ -3,6 +3,7 @@ import {BookOpen,ShieldCheck,LogOut,House,Store,UserRound,PlusCircle,Building2,N
 import {api,post,patch,humanError} from '../shared/api';
 import {AdminOverview,type AdminOverviewData} from './AdminOverview';
 import {AdminSystemStatus} from './AdminSystemStatus';
+import {AdminCapacityUsage} from './AdminCapacityUsage';
 import {AdminRestaurantCatalog,type CatalogResult,type CatalogRestaurant} from './AdminRestaurantCatalog';
 import {AdminRecentActivity,AdminSupportTools,type AdminAuditEvent} from './AdminSupportPanel';
 import {AdminRestaurantTabs,type RestaurantTab} from './AdminRestaurantTabs';
@@ -332,6 +333,7 @@ export function Admin(){
      setRestaurants(previous=>previous.some(r=>r.id===restaurant.id)?previous:[...previous,restaurant]);
      selectRestaurant(restaurant.id);
     }}/>
+    <section className="panel admin-home-registration" id="admin-create-restaurant"><div className="eyebrow">NOVO ESTABELECIMENTO</div><h2>Cadastrar restaurante</h2><form onSubmit={createRestaurant}><label>Nome do restaurante<input value={name} onChange={e=>setName(e.target.value)} required placeholder="Ex.: Restaurante do Centro"/></label><label>Identificador de acesso<input value={slug} onChange={e=>setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g,''))} required placeholder="restaurante-centro"/></label><label>Fuso horário do estabelecimento<select value={creationTz} onChange={e=>setCreationTz(e.target.value)}><option value="America/Sao_Paulo">Brasília / São Paulo</option><option value="America/Campo_Grande">Mato Grosso do Sul</option><option value="America/Cuiaba">Mato Grosso</option><option value="America/Manaus">Amazonas</option><option value="America/Rio_Branco">Acre</option><option value="America/Belem">Pará</option><option value="America/Recife">Recife</option></select></label><p className="hint">O restaurante será criado suspenso para configuração antes da ativação.</p><button disabled={busy} className="btn"><PlusCircle size={17}/> Criar em preparação</button></form></section>
    </section>}
    {!selected&&adminSection==='analytics'&&<section className="admin-page admin-page-analytics" aria-label="System Analytics">
     <div className="admin-analytics-columns">
@@ -339,12 +341,13 @@ export function Admin(){
      <AdminRecentActivity events={recentEvents} loading={recentLoading} loaded={recentLoaded}
       error={recentError} onRefresh={()=>setRecentReload(value=>value+1)}
       onOpenAudit={openAuditPage}/>
-    </div>
+    </div>    <AdminCapacityUsage/>
+
    </section>}
    {!selected&&adminSection==='settings'&&<section className="admin-page admin-page-settings" aria-label="Configurações da plataforma">
     <div className="admin-settings-columns">
      <div className="admin-settings-primary">
-      <section className="panel admin-home-registration" id="admin-create-restaurant"><div className="eyebrow">NOVO ESTABELECIMENTO</div><h2>Cadastrar restaurante</h2><form onSubmit={createRestaurant}><label>Nome do restaurante<input value={name} onChange={e=>setName(e.target.value)} required placeholder="Ex.: Restaurante do Centro"/></label><label>Identificador de acesso<input value={slug} onChange={e=>setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g,''))} required placeholder="restaurante-centro"/></label><label>Fuso horário do estabelecimento<select value={creationTz} onChange={e=>setCreationTz(e.target.value)}><option value="America/Sao_Paulo">Brasília / São Paulo</option><option value="America/Campo_Grande">Mato Grosso do Sul</option><option value="America/Cuiaba">Mato Grosso</option><option value="America/Manaus">Amazonas</option><option value="America/Rio_Branco">Acre</option><option value="America/Belem">Pará</option><option value="America/Recife">Recife</option></select></label><p className="hint">O restaurante será criado suspenso para configuração antes da ativação.</p><button disabled={busy} className="btn"><PlusCircle size={17}/> Criar em preparação</button></form></section>
+
       <AdminTooruContactEditor onDirtyChange={setTooruContactDirty}/>
      </div>
      <div className="admin-settings-secondary">
