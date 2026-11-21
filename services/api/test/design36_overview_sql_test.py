@@ -8,7 +8,7 @@ source=(root/"services/api/src/adminOverview.ts").read_text(encoding="utf8")
 match=re.search(r"export const ADMIN_OVERVIEW_SQL=String.raw\x60(.+?)\x60;",source,re.S)
 assert match,"SQL da implementação não encontrado"
 sql=match.group(1)
-assert sql.count("?")==4
+assert sql.count("?")==8
 db=sqlite3.connect(":memory:")
 db.execute("PRAGMA foreign_keys=ON")
 for path in sorted((root/"database/migrations").glob("*.sql")):
@@ -39,14 +39,15 @@ for rid,tenant,visit,status,created in (
  db.execute("""INSERT INTO service_requests(
  id,restaurant_id,table_session_id,type,status,retention_month,created_at)
  VALUES(?,?,?,?,?,?,?)""",(rid,tenant,visit,"WAITER",status,"2026-11",created))
-row=db.execute(sql,(date,end,date,end)).fetchone()
-assert row==(3,3,3,1),row
+db.execute("INSERT INTO quick_requests(id,restaurant_id,table_session_id,item_id,item_label,status,retention_month,created_at) VALUES(?,?,?,?,?,?,?,?)",
+ ("qreq_new","r_a","v_a","qi_water","Água","ATTENDED","2026-11",date))
+row=db.execute(sql,(date,end,date,end,date,end,date,end)).fetchone()
+assert row==(3,3,4,2),row
 # Os suspensos contam como RESTAURANTES cadastrados, mas suas mesas não estão ativas.
 db.execute("UPDATE restaurants SET status='SUSPENDED' WHERE id='r_b'")
-assert db.execute(sql,(date,end,date,end)).fetchone()==(3,2,3,1)
+assert db.execute(sql,(date,end,date,end,date,end,date,end)).fetchone()==(3,2,4,2)
 # Nenhum chamado no período deve levar a taxa “—”, e não zero sem denominador.
-tomorrow=db.execute(sql,("2026-11-22T03:00:00.000Z","2026-11-23T03:00:00.000Z",
- "2026-11-22T03:00:00.000Z","2026-11-23T03:00:00.000Z")).fetchone()
+tomorrow=db.execute(sql,("2026-11-22T03:00:00.000Z","2026-11-23T03:00:00.000Z")*4).fetchone()
 assert tomorrow[2:]==(0,0)
 assert db.execute("PRAGMA integrity_check").fetchone()[0]=="ok"
 assert not db.execute("PRAGMA foreign_key_check").fetchall()
