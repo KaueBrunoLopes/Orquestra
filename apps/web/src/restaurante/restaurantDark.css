@@ -1,0 +1,298 @@
+/*
+ * ORQUESTRA 4.2 — Modo escuro somente no painel autenticado /restaurante.
+ * Não modifica o Admin TOORU, o tema público NFC, nem a identidade de marca
+ * dinâmica da sidebar do restaurante (logo e primaryColor do estabelecimento).
+ */
+.restaurant-portal[data-restaurant-theme="dark"]{
+ --rest-ink:#f3edf2;
+ --rest-muted:#bcb4c1;
+ --rest-border:#444451;
+ --rest-shadow:0 5px 18px rgba(0,0,0,.17),0 19px 48px rgba(0,0,0,.14);
+ --rest-glass:rgba(29,32,43,.97);
+ --rest-dark-surface:#1d202a;
+ --rest-dark-raised:#292d39;
+ --rest-dark-control:#181c26;
+ --rest-dark-line:#414250;
+ --rest-dark-text:#f3edf2;
+ --rest-dark-sub:#c3bbc7;
+ --rest-dark-accent:color-mix(in srgb,var(--restaurant-primary) 24%,#f1bcca);
+ --rest-dark-green:#a1e2b6;
+ --rest-dark-blue:#a3d7f4;
+ --rest-dark-amber:#f5cc91;
+ --rest-dark-rose:#ffc0cd;
+ color-scheme:dark;
+ color:var(--rest-dark-text);
+ background:
+  radial-gradient(ellipse 68% 45% at 95% -15%,rgba(102,55,87,.20),transparent 81%),
+  radial-gradient(ellipse 65% 50% at 0% 110%,rgba(66,62,99,.12),transparent 78%),
+  #11141b;
+}
+/* A sidebar continua usando a cor de marca já configurada pelo restaurante. */
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-sidebar{
+ box-shadow:4px 0 36px rgba(0,0,0,.22);
+}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-topbar{border-bottom-color:var(--rest-dark-line);}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-page-heading h1{color:var(--rest-dark-text);}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-page-heading p{color:var(--rest-dark-sub);}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-eyebrow,
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-heading-context,
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-map-intro h2,
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-guest-card-title,
+.restaurant-portal[data-restaurant-theme="dark"] .eyebrow{color:var(--rest-dark-accent);}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-heading-context span{color:#948996;}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-live-indicator{
+ background:#2d2934;border-color:#4e454d;color:var(--rest-dark-amber);
+}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-live-indicator.connected{
+ background:#1c352b;border-color:#436a55;color:#b6edc7;
+}
+/* Ações do topo: alternância independente de atualização, som e WebSocket. */
+.restaurant-portal .restaurant-theme-toggle{
+ display:inline-flex;align-items:center;justify-content:center;gap:8px;
+ min-height:44px;padding:10px 12px;border-radius:13px;
+ border:1px solid rgba(98,69,79,.19);
+ background:rgba(255,255,255,.72);box-shadow:var(--rest-shadow);
+ color:var(--restaurant-primary);font-size:11px;font-weight:800;
+ white-space:nowrap;flex:none;
+ transition:background-color .16s,border-color .16s;
+}
+.restaurant-portal .restaurant-theme-toggle:hover{background:rgba(255,255,255,.95);}
+.restaurant-portal .restaurant-theme-toggle:focus-visible{
+ outline:3px solid #d995ae;outline-offset:3px;
+}
+.restaurant-portal[data-restaurant-theme="dark"] :is(.restaurant-theme-toggle,.restaurant-refresh,.restaurant-menu-trigger){
+ color:var(--rest-dark-accent);
+ background:var(--rest-dark-raised);border:1px solid #504653;
+ box-shadow:var(--rest-shadow);
+}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-theme-toggle:hover{
+ background:#3b3040;border-color:#8c6476;
+}
+.restaurant-portal[data-restaurant-theme="dark"] :is(.restaurant-refresh,.restaurant-menu-trigger):hover{
+ background:#38303f;color:#ffe0e8;
+}
+/* Vidros, painéis e visão geral em superfícies opacas e contrastantes. */
+.restaurant-portal[data-restaurant-theme="dark"] :is(
+ .restaurant-kpi,.restaurant-rooms-glass,.restaurant-calls-glass,
+ .panel,.restaurant-table-dialog,
+ .restaurant-guest-heading,.restaurant-guest-card,.restaurant-guest-form-footer,
+ .restaurant-quick-content,.restaurant-nfc-order-content,
+ .restaurant-google-review-panel
+){
+ background:var(--rest-dark-surface);
+ color:var(--rest-dark-text);
+ border:1px solid var(--rest-dark-line);
+ box-shadow:var(--rest-shadow);
+}
+.restaurant-portal[data-restaurant-theme="dark"] :is(.restaurant-rooms-glass,.restaurant-calls-glass)::before{
+ background:linear-gradient(to bottom,rgba(255,255,255,.035),transparent);
+}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-kpi strong,
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-section-header h2,
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-guest-heading h2,
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-guest-card-title h3,
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-modal-heading h2,
+.restaurant-portal[data-restaurant-theme="dark"] .panel h2,
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-quick-content h2,
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-nfc-order-content h2{
+ color:var(--rest-dark-text);
+}
+.restaurant-portal[data-restaurant-theme="dark"] :is(
+ .restaurant-kpi div span,.restaurant-map-intro p,.restaurant-section-header p,
+ .restaurant-map-legend span,.restaurant-guest-heading p,.restaurant-guest-social-panel p,
+ .restaurant-guest-form-footer>span,.restaurant-quick-hint,.restaurant-nfc-order-note,
+ .restaurant-call-duration,.restaurant-call-item p,.restaurant-modal-request span,
+ .restaurant-modal-empty,.restaurant-modal-state small,.restaurant-density-hint,
+ .hint,.restaurant-guest-card p,.restaurant-table-preferences p
+){color:var(--rest-dark-sub);}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-kpi-icon{
+ color:var(--rest-dark-accent);background:#392b3d;
+}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-kpi-icon.free{color:var(--rest-dark-green);background:#203d2d;}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-kpi-icon.occupied{color:var(--rest-dark-blue);background:#20374a;}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-kpi-icon.pending{color:var(--rest-dark-amber);background:#3b301f;}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-map-legend,
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-density-modes{
+ background:#252832;border:1px solid var(--rest-dark-line);
+}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-density-modes button{
+ color:#d6cbd7;
+}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-density-modes button.active{
+ background:#403044;border-color:#725365;color:#ffe3eb;
+}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-call-count{
+ background:#403046;color:#f3c4d2;
+}
+.restaurant-portal[data-restaurant-theme="dark"] :is(.restaurant-sound,.restaurant-dialog-close){
+ background:var(--rest-dark-raised);border-color:var(--rest-dark-line);color:var(--rest-dark-accent);
+}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-section-header .btn{
+ background:#30303c;border-color:#554a56;color:#f9c8d6;
+}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-section-header .btn:hover:not(:disabled){
+ background:#42323f;color:#ffe6ec;
+}
+/* Mesas: cores semânticas não dependem da preferência de densidade. */
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-table-tile{
+ background:#262a35;border:1px solid #494451;color:var(--rest-dark-text);
+ box-shadow:0 5px 15px rgba(0,0,0,.14),inset 0 1px 0 rgba(255,255,255,.035);
+}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-table-tile:hover{
+ border-color:#9b8290;box-shadow:0 8px 22px rgba(0,0,0,.23);
+}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-table-tile.free{
+ background:linear-gradient(145deg,#1b3629,#1b2b28);color:#b8eed1;border-color:#335a47;
+}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-table-tile.occupied{
+ background:linear-gradient(145deg,#203547,#1d2b39);color:#b5dcf4;border-color:#3b5e74;
+}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-table-tile.waiter{
+ background:linear-gradient(145deg,#3c3022,#2b2926);color:#fbd8a4;border-color:#725433;
+}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-table-tile.bill{
+ background:linear-gradient(145deg,#432a36,#35242c);color:#ffc4d0;border-color:#864b64;
+}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-table-tile.quick{
+ background:linear-gradient(145deg,#343047,#292738);color:#e0d0fa;border-color:#64557d;
+}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-table-tile.blocked{
+ background:linear-gradient(145deg,#303139,#242630);color:#d5d2db;border-color:#454650;
+}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-tile-number{color:inherit;}
+.restaurant-portal[data-restaurant-theme="dark"] :is(.restaurant-tile-symbol,.restaurant-compact-icon){
+ background:rgba(255,255,255,.075);
+}
+.restaurant-portal[data-restaurant-theme="dark"] :is(
+ .restaurant-table-tile.free,.restaurant-table-tile.occupied,.restaurant-table-tile.waiter,
+ .restaurant-table-tile.bill,.restaurant-table-tile.quick,.restaurant-table-tile.blocked
+) .restaurant-tile-symbol{background:rgba(255,255,255,.09);}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-tile-arrow{opacity:.7;}
+/* Chamados em tempo real: alerta de conta mantém prioridade visual. */
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-call-item{
+ background:#2a2b35;border:1px solid var(--rest-dark-line);
+ box-shadow:0 4px 16px rgba(0,0,0,.11);
+}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-call-item.waiter{
+ background:#342e26;border-color:#6e5536;
+}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-call-item.bill{
+ background:#3d2931;border-color:#835061;
+}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-call-item.quick{
+ background:#302a40;border-color:#62517d;
+}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-call-item strong{color:var(--rest-dark-text);}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-call-item .restaurant-call-type{
+ color:#fbd49d;
+}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-call-item.bill .restaurant-call-type{
+ color:#ffbaca;
+}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-call-item.quick .restaurant-call-type{
+ color:#dbcbff;
+}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-quick-call-label{color:#e3d4ff!important;}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-call-empty,
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-empty{
+ color:#bbf0cd;background:#203128;
+}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-call-empty strong{color:#d6f4e0;}
+.restaurant-portal[data-restaurant-theme="dark"] :is(.restaurant-call-empty p,.restaurant-empty p){color:#c3dfca;}
+/* Formulários, inputs e editores multi-etapas. */
+.restaurant-portal[data-restaurant-theme="dark"] :is(
+ input:not([type="checkbox"]):not([type="color"]),select,textarea
+){
+ color:var(--rest-dark-text);background:var(--rest-dark-control);
+ border:1px solid #53505e;color-scheme:dark;
+}
+.restaurant-portal[data-restaurant-theme="dark"] :is(input,textarea)::placeholder{
+ color:#aaa3b3;opacity:1;
+}
+.restaurant-portal[data-restaurant-theme="dark"] label{color:#e8dfe8;}
+.restaurant-portal[data-restaurant-theme="dark"] :is(input,select,textarea):focus-visible{
+ border-color:#d9a4bc;outline:2px solid #b97891;outline-offset:1px;
+ box-shadow:0 0 0 3px rgba(218,145,174,.18);
+}
+.restaurant-portal[data-restaurant-theme="dark"] .btn.secondary{
+ background:#2c2835;color:#ffcfda;border-color:#5f4556;
+}
+.restaurant-portal[data-restaurant-theme="dark"] .btn.secondary:hover:not(:disabled){background:#3b303e;}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-guest-security,
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-quick-warning{
+ background:#453722;color:#fce0ae;border-color:#755d39;
+}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-quick-editor-row,
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-nfc-order-row{
+ background:#272b36;color:var(--rest-dark-text);border-color:var(--rest-dark-line);
+}
+.restaurant-portal[data-restaurant-theme="dark"] :is(
+ .restaurant-quick-item-actions button,.restaurant-quick-add,
+ .restaurant-nfc-order-controls button,.restaurant-google-review-test
+){
+ background:var(--rest-dark-raised);border-color:#615266;color:var(--rest-dark-accent);
+}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-nfc-order-number{
+ background:#433040;color:#f8c7d8;
+}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-quick-name input{background:var(--rest-dark-control);}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-guest-card .toggle{
+ color:var(--rest-dark-text);
+}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-guest-card :is(textarea,input,select){
+ background:var(--rest-dark-control);
+}
+/* Modais e histórico legíveis, sem transformar texto operacional em contraste baixo. */
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-modal-state,
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-modal-request,
+.restaurant-portal[data-restaurant-theme="dark"] .history-row,
+.restaurant-portal[data-restaurant-theme="dark"] .device-row{
+ border-color:var(--rest-dark-line);
+}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-modal-state span{
+ background:#413041;color:#ffe0e9;
+}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-modal-request{
+ background:#292b36;color:var(--rest-dark-text);
+}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-modal-request.bill{
+ background:#3b2933;border-color:#765264;
+}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-modal-request.quick{
+ background:#312b40;border-color:#68587f;
+}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-dialog-release{
+ background:#322b36;border-color:#75576b;color:#f8c5d2;
+}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-table-dialog .restaurant-eyebrow{color:var(--rest-dark-accent);}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-modal-empty{color:var(--rest-dark-sub);}
+/* Notificações visíveis devem continuar distinguíveis no modo escuro. */
+.restaurant-portal[data-restaurant-theme="dark"] .notice.warning{
+ color:#ffe6b7;background:#3c3326;border-color:#715d40;
+}
+.restaurant-portal[data-restaurant-theme="dark"] .notice.error{
+ color:#ffc9d2;background:#3b252c;border-color:#7e4d61;
+}
+.restaurant-portal[data-restaurant-theme="dark"] .notice.success{
+ color:#c9f6d9;background:#20382c;border-color:#426b55;
+}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-action-toast{
+ background:#1d382b;color:#d6f3e0;border-color:#4b8061;
+}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-action-toast-symbol{
+ background:#315742;color:#c5f3d7;
+}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-action-toast-close{color:#d1f2de;}
+/* Mobile conserva os três controles (status, tema e atualizar), sem overflow. */
+@media(max-width:680px){
+ .restaurant-portal .restaurant-toolbar{gap:9px;flex-wrap:wrap;}
+ .restaurant-portal .restaurant-theme-toggle{min-width:44px;width:44px;padding:10px;}
+ .restaurant-portal .restaurant-theme-toggle span{display:none;}
+}
+@media(max-width:380px){
+ .restaurant-portal .restaurant-live-indicator{padding:9px 10px;}
+ .restaurant-portal .restaurant-toolbar{gap:7px;}
+}
+@media(prefers-reduced-motion:reduce){
+ .restaurant-portal .restaurant-theme-toggle{transition:none;}
+}
