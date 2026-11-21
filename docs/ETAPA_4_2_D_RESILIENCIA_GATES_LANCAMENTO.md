@@ -1,5 +1,14 @@
 # ORQUESTRA — 4.2-D | Resiliência, carga e decisão de lançamento
 
+> **Atualização de evidências (21/11/2026):** este é o plano inicial e suas
+> células “A confirmar no CI” representam o estado na criação do documento.
+> Os resultados atuais estão em `docs/ETAPA_4_2_D_RELATORIO_CONSOLIDADO.md`
+> e no GitHub Actions `44959311990`: R03 Time Travel read-only aprovado,
+> R04 histórico Worker (10 deploys), R05 1,8%/2,8%/2,0% da conta UTC,
+> R06 Access `APP_NOT_CONFIRMED` e WAF `UNKNOWN` (P0 pendentes).
+> Nenhum restore/rollback remoto foi executado. Lançamento continua BLOQUEADO.
+
+
 **Escopo:** somente homologação e fixtures locais em CI. **Produção `main` intacta.**
 **Política:** Free-first; nunca provisionar recursos, cobrar, exportar dados reais,
 desativar proteções, restaurar D1 ou gerar grande volume de tráfego automaticamente.

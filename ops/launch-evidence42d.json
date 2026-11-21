@@ -31,20 +31,91 @@
       "status": "passed_synthetic",
       "reference": "https://github.com/KaueBrunoLopes/Orquestra/pull/83",
       "scope": "Previous queries compatible with current SQLite schema on isolated clone"
+    },
+    "R04_worker_deployment_inventory": {
+      "status": "passed_remote_readonly",
+      "reference": "https://github.com/KaueBrunoLopes/Orquestra/actions/runs/44959311990",
+      "scope": "10 deployments reported; no rollback executed",
+      "deploymentsSeen": 10
+    },
+    "R05_account_daily_capacity": {
+      "status": "passed_remote_readonly",
+      "reference": "https://github.com/KaueBrunoLopes/Orquestra/actions/runs/44959311990",
+      "scope": "Cloudflare account-wide UTC, not restaurant-specific",
+      "percentages": {
+        "workersRequests": 1.8,
+        "d1RowsRead": 2.8,
+        "d1RowsWritten": 2
+      },
+      "classification": "BELOW_70"
+    },
+    "R06_access_app_configuration": {
+      "status": "not_verified",
+      "reference": "https://github.com/KaueBrunoLopes/Orquestra/actions/runs/44959311990",
+      "scope": "Access APP_NOT_CONFIRMED via account-level API; must validate app, wildcard, path/zone and policies"
+    },
+    "R06_waf_configuration": {
+      "status": "not_verified",
+      "reference": "https://github.com/KaueBrunoLopes/Orquestra/actions/runs/44959311990",
+      "scope": "Account rulesets UNKNOWN; zone WAF not checked; must validate in Cloudflare"
     }
   },
   "launchGates": {
-    "auth_http_and_ws_remote": {"approved": false, "owner": "Technical", "evidence": null},
-    "websocket_remote_reconnect_and_revocation": {"approved": false, "owner": "Technical", "evidence": null},
-    "real_http_latency_p95_and_error_budget": {"approved": false, "owner": "Technical", "evidence": null},
-    "d1_remote_restore_in_isolated_fixture": {"approved": false, "owner": "Technical", "evidence": null},
-    "worker_rollback_live_homolog": {"approved": false, "owner": "Technical", "evidence": null},
-    "cloudflare_account_and_zone_security_review": {"approved": false, "owner": "Security", "evidence": null},
-    "access_mfa_secrets_and_waf_review": {"approved": false, "owner": "Security", "evidence": null},
-    "cpu_do_cron_outbox_real_observability": {"approved": false, "owner": "Operations", "evidence": null},
-    "legal_lgpd_contracts_retention_and_backup": {"approved": false, "owner": "Legal", "evidence": null},
-    "physical_nfc_and_commercial_onboarding": {"approved": false, "owner": "Commercial", "evidence": null},
-    "explicit_owner_go_live_approval": {"approved": false, "owner": "Owner", "evidence": null}
+    "auth_http_and_ws_remote": {
+      "approved": false,
+      "owner": "Technical",
+      "evidence": null
+    },
+    "websocket_remote_reconnect_and_revocation": {
+      "approved": false,
+      "owner": "Technical",
+      "evidence": null
+    },
+    "real_http_latency_p95_and_error_budget": {
+      "approved": false,
+      "owner": "Technical",
+      "evidence": null
+    },
+    "d1_remote_restore_in_isolated_fixture": {
+      "approved": false,
+      "owner": "Technical",
+      "evidence": null
+    },
+    "worker_rollback_live_homolog": {
+      "approved": false,
+      "owner": "Technical",
+      "evidence": null
+    },
+    "cloudflare_account_and_zone_security_review": {
+      "approved": false,
+      "owner": "Security",
+      "evidence": null
+    },
+    "access_mfa_secrets_and_waf_review": {
+      "approved": false,
+      "owner": "Security",
+      "evidence": null
+    },
+    "cpu_do_cron_outbox_real_observability": {
+      "approved": false,
+      "owner": "Operations",
+      "evidence": null
+    },
+    "legal_lgpd_contracts_retention_and_backup": {
+      "approved": false,
+      "owner": "Legal",
+      "evidence": null
+    },
+    "physical_nfc_and_commercial_onboarding": {
+      "approved": false,
+      "owner": "Commercial",
+      "evidence": null
+    },
+    "explicit_owner_go_live_approval": {
+      "approved": false,
+      "owner": "Owner",
+      "evidence": null
+    }
   },
   "exclusions": [
     "No production deployments",

@@ -21,8 +21,11 @@ test('4.2-D: liberação comercial continua bloqueada mesmo com CI e Time Travel
 test('4.2-D: evidencia sintética, relato e bookmark não aprovam automaticamente outros P0',()=>{
  const x=structuredClone(manifest);
  for(const record of Object.values(x.evidence))
-  assert.match(record.status,/^(passed_remote_edge|passed_user_reported|passed_synthetic|passed_remote_readonly)$/);
+  assert.match(record.status,/^(passed_remote_edge|passed_user_reported|passed_synthetic|passed_remote_readonly|not_verified)$/);
  assert.ok(x.evidence.R03_d1_time_travel_readonly);
+ assert.equal(x.evidence.R05_account_daily_capacity.classification,'BELOW_70');
+ assert.equal(x.evidence.R06_access_app_configuration.status,'not_verified');
+ assert.equal(x.evidence.R06_waf_configuration.status,'not_verified');
  assert.equal(x.launchGates.d1_remote_restore_in_isolated_fixture.approved,false);
  assert.equal(x.launchGates.websocket_remote_reconnect_and_revocation.approved,false);
  assert.equal(evaluateLaunch(x).ready,false);

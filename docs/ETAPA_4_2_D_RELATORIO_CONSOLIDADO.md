@@ -16,8 +16,8 @@ A palavra “aprovado” não deve ser transferida de um tipo de teste para outr
 | R02 WebSocket | Durable Object e outbox testados com falhas; frontend real executado em rede simulada (PR #82, 214 testes Node em CI) | **Reconexão remota autenticada PENDENTE** |
 | R03 D1 Time Travel | Endpoint de informações do D1 de homologação e bookmark **confirmados remotamente** no run #44958020117 | **Restore remoto em base isolada NÃO EXECUTADO** |
 | R04 Rollback | Worker anterior com SQL compatível com 13 migrations atuais em SQLite isolado, PR #83 | **Rollback do Worker remoto NÃO EXECUTADO**; histórico de versões será consultado read-only |
-| R05 Capacidade | Painel Admin integra GraphQL conta inteira. Sonda read-only de Workers/D1, thresholds 70/85%, execução pós-deploy | Métricas de CPU, DO, p95 HTTP e latência de reconexão não aferidas remotamente |
-| R06 Segurança | Testes de autenticação/MFA/limites e 7 APIs sensíveis sem cookie no Worker real compilado; revisão read-only Account Access/WAF | Políticas Access, WAF da zona, permissões de secrets e revogação remota **exigem revisão real** |
+| R05 Capacidade | **Medido remotamente:** Workers 1,8%, D1 leitura 2,8%, gravação 2,0%, conta UTC | Abaixo de 70%; CPU/DO/p95 HTTP/reconexão ainda não aferidos remotamente |
+| R06 Segurança | Testes locais das 7 APIs anônimas passaram; auditoria API retornou Access `APP_NOT_CONFIRMED`, WAF `UNKNOWN` | **P0 em aberto:** Access, WAF da zona, secrets e revogação remota precisam de comprovação real |
 | R07 LGPD e comercial | Limpeza limitada por Cron, retenção técnica, políticas e avisos implementados em testes | **Parecer jurídico, acordos, backup contratual e NFC físico não homologados** |
 
 ### Evidência anterior já verificada
@@ -30,6 +30,36 @@ A palavra “aprovado” não deve ser transferida de um tipo de teste para outr
   linha `Resultado: PASS | motivo: METADATA_AND_BOOKMARK_AVAILABLE`.
 - **R01** — o proprietário informou que A/B receberam o mesmo chamado uma vez,
   C não recebeu e a conclusão sincronizou sem recarregar; não é medição p95.
+
+## Evidência remota efetivamente coletada — GitHub Actions #44959311990
+
+A execução de homologação publicou e rodou o smoke anônimo, Time Travel
+read-only, Analytics da conta, Access/WAF e inventário Worker.
+Link: https://github.com/KaueBrunoLopes/Orquestra/actions/runs/44959311990
+
+| Checagem | Resultado real nos logs | Interpretação |
+|---|---|---|
+| R00 GET anônimo | `Reachability/access gate: PASS` | Bordas protegidas, autorização interna ainda inconclusiva |
+| R03 Time Travel | `METADATA_AND_BOOKMARK_AVAILABLE` | Banco correto e bookmark consultável; nenhum restore |
+| R04 deployments | `HISTORY_AVAILABLE`, **10** implantações | Histórico disponível; não foi feito rollback |
+| R05 Workers | **1,8%** da referência Free diária UTC | Abaixo de 70% |
+| R05 D1 rowsRead | **2,8%** da referência Free diária UTC | Abaixo de 70% |
+| R05 D1 rowsWritten | **2,0%** da referência Free diária UTC | Abaixo de 70% |
+| R06 Access Apps | `APP_NOT_CONFIRMED` | **P0 EM ABERTO:** app exato não encontrado/confirmado no escopo pesquisado; revisar Access, paths, wildcard e zona |
+| R06 WAF account | `UNKNOWN` | **P0 EM ABERTO:** não é possível confirmar WAF de conta nem da zona pelo token/resultado atual |
+
+**Importante:** `APP_NOT_CONFIRMED` não significa automaticamente Access
+desativado, e `UNKNOWN` não significa WAF desativado. Podem existir outras
+configurações/escopos ou permissão insuficiente. Entretanto, **não há
+evidência suficiente para liberar clientes**. Os códigos HTTP de bloqueio
+podem ser de Cloudflare Access e não provam MFA/autorização interna.
+
+O novo teste de segurança executou o Worker compilado e verificou que
+7 rotas protegidas sem cookies não consultam D1, que o upgrade WebSocket
+anônimo retorna 401 e que POST com Origin inválido é negado. A suíte
+completa do PR #85 aprovou **218 testes Node, 0 falhas**.
+Esse teste local não substitui a verificação de configuração Cloudflare
+e os testes com operadores autenticados remotos.
 
 ## R05 — capacidade e falhas observáveis
 
