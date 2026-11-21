@@ -1005,6 +1005,37 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
      if(suspending)ctx.waitUntil(drainEvents(env,id));
      return json({saved:true,sessionsRevoked:suspending});
    }
+
+   // Exclusão lógica: primeiro suspender, depois confirmar o slug exato.
+   // Slug, URLs NFC e chaves históricas permanecem reservados (sem DELETE físico).
+   matched=p.match(/^\/api\/v1\/admin\/restaurants\/(rst_[a-f0-9-]+)\/archive$/);
+   if(m==='POST'&&matched){
+     const body=await readBody(req),id=matched[1];
+     const rest=await one(db,'SELECT id,slug,name,status,archived_at FROM restaurants WHERE id=?',id);
+     if(!rest||rest.archived_at)fail(404,'RESTAURANT_NOT_FOUND');
+     if(typeof body.confirmSlug!=='string'||body.confirmSlug!==rest.slug)fail(422,'ARCHIVE_CONFIRMATION_REQUIRED');
+     if(rest.status!=='SUSPENDED')fail(409,'RESTAURANT_MUST_BE_SUSPENDED');
+     await throttle(db,'admin-archive-restaurant',admin.admin_id,5,60_000);
+     const at=now();
+     const results=await db.batch([
+       db.prepare("UPDATE restaurants SET archived_at=? WHERE id=? AND slug=? AND status='SUSPENDED' AND archived_at IS NULL").bind(at,id,rest.slug),
+       db.prepare("UPDATE table_sessions SET closed_at=?,close_reason='RESTAURANT_ARCHIVED' WHERE restaurant_id=? AND closed_at IS NULL AND EXISTS(SELECT 1 FROM restaurants WHERE id=? AND archived_at=?)").bind(at,id,id,at),
+       db.prepare("UPDATE service_requests SET status='CLOSED',closed_at=?,close_reason='RESTAURANT_ARCHIVED' WHERE restaurant_id=? AND status='PENDING' AND EXISTS(SELECT 1 FROM restaurants WHERE id=? AND archived_at=?)").bind(at,id,id,at),
+       db.prepare("INSERT INTO request_events(id,restaurant_id,request_id,action,occurred_at,actor_type,actor_ref) SELECT 'rev_'||lower(hex(randomblob(16))),restaurant_id,id,'CLOSED',?,'SYSTEM',? FROM service_requests WHERE restaurant_id=? AND closed_at=? AND close_reason='RESTAURANT_ARCHIVED'").bind(at,'admin_'+admin.admin_id,id,at),
+       db.prepare("UPDATE quick_requests SET status='CLOSED',closed_at=?,close_reason='RESTAURANT_ARCHIVED' WHERE restaurant_id=? AND status='PENDING' AND EXISTS(SELECT 1 FROM restaurants WHERE id=? AND archived_at=?)").bind(at,id,id,at),
+       db.prepare("INSERT INTO quick_request_events(id,restaurant_id,request_id,action,occurred_at,actor_type,actor_ref) SELECT 'qev_'||lower(hex(randomblob(16))),restaurant_id,id,'CLOSED',?,'SYSTEM',? FROM quick_requests WHERE restaurant_id=? AND closed_at=? AND close_reason='RESTAURANT_ARCHIVED'").bind(at,'admin_'+admin.admin_id,id,at),
+       db.prepare("UPDATE client_sessions SET revoked_at=? WHERE restaurant_id=? AND revoked_at IS NULL AND EXISTS(SELECT 1 FROM restaurants WHERE id=? AND archived_at=?)").bind(at,id,id,at),
+       db.prepare("UPDATE auth_sessions SET revoked_at=? WHERE restaurant_id=? AND revoked_at IS NULL AND EXISTS(SELECT 1 FROM restaurants WHERE id=? AND archived_at=?)").bind(at,id,id,at),
+       db.prepare("UPDATE tables SET status='BLOCKED',disabled_at=COALESCE(disabled_at,?),access_epoch=access_epoch+1 WHERE restaurant_id=? AND archived_at IS NULL AND EXISTS(SELECT 1 FROM restaurants WHERE id=? AND archived_at=?)").bind(at,id,id,at),
+       db.prepare("UPDATE nfc_tags SET status='BLOCKED',disabled_at=COALESCE(disabled_at,?),retired_at=?,access_epoch=access_epoch+1 WHERE restaurant_id=? AND retired_at IS NULL AND EXISTS(SELECT 1 FROM restaurants WHERE id=? AND archived_at=?)").bind(at,at,id,id,at),
+       ...newEvent(db,id,'sync.required',{reason:'RESTAURANT_ARCHIVED'},at,'EXISTS(SELECT 1 FROM restaurants WHERE id=? AND archived_at=?)',[id,at]),
+       db.prepare("INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at,metadata) SELECT ?,?,'ADMIN',?,'RESTAURANT_ARCHIVED','RESTAURANT',?,?,? WHERE EXISTS(SELECT 1 FROM restaurants WHERE id=? AND archived_at=?)")
+        .bind(randomId('aud_'),id,admin.admin_id,id,at,JSON.stringify({slug:rest.slug,name:rest.name}),id,at)
+     ]);
+     if(changes(results[0])!==1)fail(409,'RESTAURANT_ARCHIVE_CONFLICT');
+     ctx.waitUntil(drainEvents(env,id));
+     return json({archived:true,preservedHistory:true,slugReserved:true});
+   }
    matched=p.match(/^\/api\/v1\/admin\/restaurants\/(rst_[a-f0-9-]+)\/credentials\/reset$/);
    if(m==='POST'&&matched){
      const target=await one(db,'SELECT id FROM restaurants WHERE id=? AND archived_at IS NULL',matched[1]);if(!target)fail(404,'RESTAURANT_NOT_FOUND');
@@ -1035,6 +1066,31 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
      return json({id,label},201);
    }
 
+
+   // Arquivar libera a identificação para uma nova mesa, sem apagar histórico.
+   // O rótulo original fica em archived_label e em table_label_snapshot.
+   matched=p.match(/^\/api\/v1\/admin\/tables\/(tbl_[a-f0-9-]+)\/archive$/);
+   if(m==='POST'&&matched){
+     const body=await readBody(req);
+     const table=await one(db,"SELECT t.id,t.restaurant_id,t.label FROM tables t JOIN restaurants r ON r.id=t.restaurant_id WHERE t.id=? AND t.archived_at IS NULL AND r.archived_at IS NULL",matched[1]);
+     if(!table)fail(404,'TABLE_NOT_FOUND');
+     if(typeof body.confirmLabel!=='string'||body.confirmLabel!==table.label)fail(422,'ARCHIVE_CONFIRMATION_REQUIRED');
+     await throttle(db,'admin-archive-table',admin.admin_id,10,60_000);
+     const at=now();
+     const results=await db.batch([
+       db.prepare("UPDATE tables SET label=?,archived_label=label,archived_at=?,status='BLOCKED',disabled_at=COALESCE(disabled_at,?),access_epoch=access_epoch+1 WHERE id=? AND restaurant_id=? AND label=? AND archived_at IS NULL AND EXISTS(SELECT 1 FROM restaurants WHERE id=? AND archived_at IS NULL)")
+        .bind('__archived__'+table.id,at,at,table.id,table.restaurant_id,table.label,table.restaurant_id),
+       ...closeTableStatements(db,table.restaurant_id,table.id,'TABLE_ARCHIVED','admin_'+admin.admin_id,at),
+       db.prepare("UPDATE nfc_tags SET status='BLOCKED',disabled_at=COALESCE(disabled_at,?),retired_at=?,access_epoch=access_epoch+1 WHERE restaurant_id=? AND table_id=? AND retired_at IS NULL AND EXISTS(SELECT 1 FROM tables WHERE id=? AND archived_at=?)")
+        .bind(at,at,table.restaurant_id,table.id,table.id,at),
+       ...newEvent(db,table.restaurant_id,'sync.required',{tableId:table.id,reason:'TABLE_ARCHIVED'},at,'EXISTS(SELECT 1 FROM tables WHERE id=? AND archived_at=?)',[table.id,at]),
+       db.prepare("INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at,metadata) SELECT ?,?,'ADMIN',?,'TABLE_ARCHIVED','TABLE',?,?,? WHERE EXISTS(SELECT 1 FROM tables WHERE id=? AND archived_at=?)")
+        .bind(randomId('aud_'),table.restaurant_id,admin.admin_id,table.id,at,JSON.stringify({label:table.label}),table.id,at)
+     ]);
+     if(changes(results[0])!==1)fail(409,'TABLE_ARCHIVE_CONFLICT');
+     ctx.waitUntil(drainEvents(env,table.restaurant_id));
+     return json({archived:true,preservedHistory:true,oldTagUrlsRevoked:true});
+   }
    // Pacote 1: identidade historica da mesa preservada; nenhuma remocao fisica.
    matched=p.match(/^\/api\/v1\/admin\/tables\/(tbl_[a-f0-9-]+)$/);
    if(m==='PATCH'&&matched){
