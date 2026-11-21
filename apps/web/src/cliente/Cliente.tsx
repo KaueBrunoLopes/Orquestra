@@ -268,11 +268,11 @@ async function load(){
     <span className="client-experience-caption">ATENDIMENTO DIGITAL</span>
    </header>
    <main className="client-experience-main" id="client-main">
-    <section className="client-experience-intro" aria-labelledby="client-welcome">
+    {!closed&&!billThankYouOpen&&<section className="client-experience-intro" aria-labelledby="client-welcome">
      <span className="client-table-chip">MESA {restaurant?.table||'—'}</span>
      <h1 id="client-welcome">{restaurant?.welcomeMessage||'Como podemos ajudar?'}</h1>
      {restaurant.welcomeSubtitle?.trim()&&<p className="client-experience-lead">{restaurant.welcomeSubtitle}</p>}
-    </section>
+    </section>}
     {!online&&<div className="notice warning client-experience-notice" role="status"><WifiOff size={18}/> Sem internet. Aguarde a reconexão antes de solicitar.</div>}
     {error&&<div className="notice error client-experience-notice" role="alert">{error}</div>}
     {unavailable?<div className="card centered client-experience-state" role="status"><WifiOff size={32}/><h2>Mesa indisponível</h2><p>Assim que o restaurante reativar a tag, esta página será atualizada automaticamente.</p></div>:
