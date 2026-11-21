@@ -25,13 +25,21 @@ const empty=():GuestContent=>({
  hours:{enabled:false,text:''},accessibility:{enabled:false,text:''},notice:{enabled:false,text:''},
  social:{instagram:{enabled:false,url:''},facebook:{enabled:false,url:''},tiktok:{enabled:false,url:''},whatsapp:{enabled:false,url:''},website:{enabled:false,url:''}}
 });
-export function GuestContentEditor(){
+export function GuestContentEditor({onDirtyChange}:{onDirtyChange:(dirty:boolean)=>void}){
  const [draft,setDraft]=useState<GuestContent>(empty);
  const [saved,setSaved]=useState<GuestContent>(empty);
  const [version,setVersion]=useState(0);
  const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false);
  const [error,setError]=useState(''),[message,setMessage]=useState('');
  const dirty=JSON.stringify(draft)!==JSON.stringify(saved);
+ useEffect(()=>{onDirtyChange(dirty);},[dirty,onDirtyChange]);
+ useEffect(()=>()=>onDirtyChange(false),[onDirtyChange]);
+ useEffect(()=>{
+  if(!dirty)return;
+  const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue='';};
+  window.addEventListener('beforeunload',warn);
+  return()=>window.removeEventListener('beforeunload',warn);
+ },[dirty]);
  const load=async(allowDiscard=false)=>{
   if(!allowDiscard&&dirty&&!window.confirm('Descartar as alterações não salvas e carregar os dados atuais?'))return;
   setLoading(true);setError('');setMessage('');
