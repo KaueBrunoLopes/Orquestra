@@ -23,7 +23,7 @@ test('A2: cálculo de atendimento e ausência de denominador não inventam perce
 });
 test('A2: query agrega dados da plataforma, evita restaurantes suspensos em mesas ativas',()=>{
  assert.match(ADMIN_OVERVIEW_SQL,/COUNT\(\*\) FROM restaurants/);
- assert.match(ADMIN_OVERVIEW_SQL,/r.status='ACTIVE' AND t.status='ACTIVE' AND t.disabled_at IS NULL/);
+ assert.match(ADMIN_OVERVIEW_SQL,/r.status='ACTIVE' AND r.archived_at IS NULL AND t.status='ACTIVE' AND t.archived_at IS NULL AND t.disabled_at IS NULL/);
  assert.match(ADMIN_OVERVIEW_SQL,/created_at>=\? AND created_at<\?/);
  assert.match(ADMIN_OVERVIEW_SQL,/status='ATTENDED'/);
 });
