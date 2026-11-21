@@ -108,7 +108,7 @@ function newEvent(db:Database,restaurantId:string,type:string,payload:unknown,at
  ];
 }
 
-async function drainEvents(env:Env,restaurantId?:string){
+export async function drainEvents(env:Env,restaurantId?:string){
  const entries=restaurantId
    ?await all(env.DB,'SELECT * FROM event_outbox WHERE delivered_at IS NULL AND restaurant_id=? ORDER BY created_at,event_version LIMIT 40',restaurantId)
    :await all(env.DB,'SELECT * FROM event_outbox WHERE delivered_at IS NULL ORDER BY created_at,event_version LIMIT 40');
