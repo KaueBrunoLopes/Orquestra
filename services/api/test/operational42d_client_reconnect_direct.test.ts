@@ -71,7 +71,8 @@ function harness(){
   onmessage:((event:{data:string})=>void)|null=null;
   onclose:(()=>void)|null=null;
   onerror:(()=>void)|null=null;
-  constructor(readonly url:string){sockets.push(this);}
+  readonly url:string;
+  constructor(url:string){this.url=url;sockets.push(this);}
   open(){this.readyState=1;this.onopen?.();}
   receive(data:string){if(this.readyState===1)this.onmessage?.({data});}
   send(payload:string){assert.equal(this.readyState,1);this.sent.push(payload);}
