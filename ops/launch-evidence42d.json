@@ -70,6 +70,21 @@
       "reference": "https://github.com/KaueBrunoLopes/Orquestra/pull/86#issuecomment-7070648398",
       "scope": "Physical NFC validation declared approved by responsible owner on 2026-11-21; no device/model test logs independently inspected",
       "evidenceLevel": "owner_attestation"
+    },
+    "R01_auth_http_ws_router_local": {
+      "status": "passed_synthetic",
+      "reference": "https://github.com/KaueBrunoLopes/Orquestra/actions/runs/44961941313",
+      "scope": "Compiled real Worker with mocked D1/Hub: two tenants and four operator sessions; dashboard isolation, WS handoff, MFA, revocation and 100 local HTTP requests; not remote Cloudflare"
+    },
+    "R03_recovery_crisis_local": {
+      "status": "passed_synthetic",
+      "reference": "https://github.com/KaueBrunoLopes/Orquestra/actions/runs/44961941313",
+      "scope": "SQLite WAL crash and checksum, restored to separate synthetic file, tenant isolation, NFC tags and idempotent outbox replay; not Cloudflare Time Travel restore"
+    },
+    "R04_worker_bundle_dry_run": {
+      "status": "passed_synthetic",
+      "reference": "https://github.com/KaueBrunoLopes/Orquestra/actions/runs/44961941313",
+      "scope": "Wrangler deploy --dry-run packaged homologation Worker without publishing; not live rollback or previous-version deployment"
     }
   },
   "launchGates": {
