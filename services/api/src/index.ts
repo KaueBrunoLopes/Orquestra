@@ -422,7 +422,8 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
  if(m==='GET'&&p==='/api/v1/restaurant/dashboard'){
   const auth=await restaurantAuth(req,db);
   const tables=await all(db,`SELECT t.id,t.label,t.status,ts.id AS occupancy_id,ts.opened_at,
-     (SELECT COUNT(*) FROM service_requests r WHERE r.table_session_id=ts.id AND r.status='PENDING') AS pending_count
+     ((SELECT COUNT(*) FROM service_requests r WHERE r.table_session_id=ts.id AND r.status='PENDING')
+      +(SELECT COUNT(*) FROM quick_requests q WHERE q.table_session_id=ts.id AND q.status='PENDING')) AS pending_count
      FROM tables t LEFT JOIN table_sessions ts ON ts.table_id=t.id AND ts.closed_at IS NULL
      WHERE t.restaurant_id=? ORDER BY t.label`,auth.restaurant_id);
   // Indicador só permanece até o primeiro chamado/atendimento posterior ao clique.
@@ -437,6 +438,12 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
           AND r.table_session_id=json_extract(e.payload,'$.payload.occupancyId')
           AND (r.created_at>=e.created_at OR r.completed_at>=e.created_at OR r.closed_at>=e.created_at)
       )
+      AND NOT EXISTS(
+        SELECT 1 FROM quick_requests q
+        WHERE q.restaurant_id=e.restaurant_id
+          AND q.table_session_id=json_extract(e.payload,'$.payload.occupancyId')
+          AND (q.created_at>=e.created_at OR q.completed_at>=e.created_at OR q.closed_at>=e.created_at)
+      )
     GROUP BY json_extract(e.payload,'$.payload.occupancyId')`,
     auth.restaurant_id,new Date(today()-120_000).toISOString());
   const activityByVisit=new Map(menuRows.map(row=>[row.occupancy_id,row.menu_viewed_at]));
@@ -446,8 +453,15 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
     JOIN table_sessions ts ON ts.id=r.table_session_id JOIN tables t ON t.id=ts.table_id
     WHERE r.restaurant_id=? AND r.status='PENDING'
     ORDER BY CASE WHEN r.type='BILL' THEN 0 ELSE 1 END,r.created_at LIMIT 250`,auth.restaurant_id);
+  const quickPending=await all(db,`SELECT q.id,q.table_session_id,'QUICK' AS type,q.item_id AS itemId,q.item_label AS itemLabel,q.created_at,
+    t.id AS table_id,t.label AS table_label FROM quick_requests q
+    JOIN table_sessions ts ON ts.id=q.table_session_id AND ts.restaurant_id=q.restaurant_id
+    JOIN tables t ON t.id=ts.table_id AND t.restaurant_id=q.restaurant_id
+    WHERE q.restaurant_id=? AND q.status='PENDING'
+    ORDER BY q.created_at LIMIT 250`,auth.restaurant_id);
+  const orderedRequests=sortedOperationalRequests([...requests,...quickPending]).slice(0,250);
   const version=await one(db,'SELECT last_version FROM restaurant_event_counters WHERE restaurant_id=?',auth.restaurant_id);
-  return json({restaurant:auth.name,logoUrl:auth.logo_url,primaryColor:auth.primary_color,accentColor:auth.accent_color,tables:withMenuActivity,pendingRequests:requests,serverTime:now(),snapshotVersion:version?.last_version??0,expiresAt:auth.expires_at});
+  return json({restaurant:auth.name,logoUrl:auth.logo_url,primaryColor:auth.primary_color,accentColor:auth.accent_color,tables:withMenuActivity,pendingRequests:orderedRequests,serverTime:now(),snapshotVersion:version?.last_version??0,expiresAt:auth.expires_at});
  }
  matched=p.match(/^\/api\/v1\/restaurant\/requests\/(req_[a-f0-9-]+)\/complete$/);
  if(m==='POST'&&matched){
