@@ -85,6 +85,10 @@ jobs:
       - run: node --test scripts/reconcile-homolog-0005.test.mjs
       - run: python scripts/reconcile-homolog-0005-sql-test.py
       - run: npm run build -w apps/web
+      # Pacote 4.2-D: HTTP autenticado, WS reconexão, carga, recuperação
+      # e bundle do Worker em DRY-RUN. Sem rede do cliente nem deploy adicional.
+      - name: Concluir etapas operacionais e recuperação 4.2-D (somente local)
+        run: node scripts/finish_42d.mjs --ci
       - name: Verificar destino exclusivamente de homologacao
         shell: bash
         run: |
