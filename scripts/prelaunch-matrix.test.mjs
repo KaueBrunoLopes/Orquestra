@@ -9,10 +9,9 @@ import {readFileSync} from 'node:fs';
 
 const matrix=readFileSync(new URL('../docs/MATRIZ_REGRESSAO_PRE_PUBLICACAO_2026-11-21.md',import.meta.url),'utf8');
 function row(id){
- const pattern=new RegExp('^\\\\|\\\\s*'+id+'\\\\s*\\\\|','gm');
- const matches=[...matrix.matchAll(pattern)];
+ const matches=matrix.split('\n').filter(line=>line.startsWith('|')&&line.split('|')[1]?.trim()===id);
  assert.equal(matches.length,1,`A matriz deve conter exatamente uma linha ${id}`);
- return matrix.split('\n').find(line=>new RegExp('^\\\\|\\\\s*'+id+'\\\\s*\\\\|').test(line))||'';
+ return matches[0];
 }
 
 test('mantém 20 jornadas de regressão e 10 gates documentados, sem duplicação',()=>{
