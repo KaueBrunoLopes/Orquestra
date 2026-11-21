@@ -82,7 +82,7 @@ test('GET público NFC: contato global é opcional e sai apenas após validaçã
 
 test('Admin: editor global no início, evita sair com alterações e não impõe link padrão',()=>{
  assert.match(admin,/import \{AdminTooruContactEditor\} from '\.\/AdminTooruContactEditor'/);
- assert.match(admin,/!selected&&<div className="admin-home-columns"/);
+ assert.match(admin,/!selected&&adminSection==='settings'/);
  assert.match(admin,/<AdminTooruContactEditor onDirtyChange=\{setTooruContactDirty\}\/>/);
  assert.match(admin,/tooruContactDirty&&!confirm/);
  assert.match(editor,/\/admin\/tooru-contact/);
