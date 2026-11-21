@@ -1,0 +1,131 @@
+# ORQUESTRA — Etapa 4.2-D | Relatório consolidado de testes e decisão de lançamento
+
+**Data-base:** 21/11/2026. **Ambiente:** `chore/homolog-cloudflare`, Worker `orquestra-homolog`.
+**Plano:** Free-first, sem novos recursos pagos, bancos, exports ou serviços.
+**Produção `main`: intocada.** **Decisão comercial: BLOQUEADA** até os gates P0.
+
+Este relatório distingue evidência real, prova sintética e exigência externa.
+A palavra “aprovado” não deve ser transferida de um tipo de teste para outro.
+
+## Resumo executivo por área
+
+| Gate | Prova já obtida | Situação remota/operacional |
+|---|---|---|
+| R00 Proteção básica | 5 GET anônimos pós-deploy passam; Edge pode interceptar via Access | Aprovado na borda; **autorização interna não comprovada** |
+| R01 Concorrência | Confirmação do responsável de 2 operadores A/B sincronizados e C isolado; carga SQLite 8 restaurantes, 48 mesas, 576 chamados e 192 rápidos | A/B/C validado por relato; p95 HTTP de produção **não medido** |
+| R02 WebSocket | Durable Object e outbox testados com falhas; frontend real executado em rede simulada (PR #82, 214 testes Node em CI) | **Reconexão remota autenticada PENDENTE** |
+| R03 D1 Time Travel | Endpoint de informações do D1 de homologação e bookmark **confirmados remotamente** no run #44958020117 | **Restore remoto em base isolada NÃO EXECUTADO** |
+| R04 Rollback | Worker anterior com SQL compatível com 13 migrations atuais em SQLite isolado, PR #83 | **Rollback do Worker remoto NÃO EXECUTADO**; histórico de versões será consultado read-only |
+| R05 Capacidade | Painel Admin integra GraphQL conta inteira. Sonda read-only de Workers/D1, thresholds 70/85%, execução pós-deploy | Métricas de CPU, DO, p95 HTTP e latência de reconexão não aferidas remotamente |
+| R06 Segurança | Testes de autenticação/MFA/limites e 7 APIs sensíveis sem cookie no Worker real compilado; revisão read-only Account Access/WAF | Políticas Access, WAF da zona, permissões de secrets e revogação remota **exigem revisão real** |
+| R07 LGPD e comercial | Limpeza limitada por Cron, retenção técnica, políticas e avisos implementados em testes | **Parecer jurídico, acordos, backup contratual e NFC físico não homologados** |
+
+### Evidência anterior já verificada
+
+- **PR #80** — CI de carga, isolamento, outbox, Hub e snapshot SQLite.
+- **PR #81 / PR #82** — smoke remoto e reconexão frontend local.
+- **PR #83** — SQL de rollback local com duas organizações e 13 migrations.
+- **PR #84** — validação remota D1:
+  `https://github.com/KaueBrunoLopes/Orquestra/actions/runs/44958020117`;
+  linha `Resultado: PASS | motivo: METADATA_AND_BOOKMARK_AVAILABLE`.
+- **R01** — o proprietário informou que A/B receberam o mesmo chamado uma vez,
+  C não recebeu e a conclusão sincronizou sem recarregar; não é medição p95.
+
+## R05 — capacidade e falhas observáveis
+
+A rotina `scripts/homolog_r05_r06_readonly42d.mjs` executa somente quando
+o deploy de homologação já passou pelos gates e a configuração existe.
+
+- **Workers/D1:** reaproveita `getCapacitySnapshot` real, sem expor conta,
+  token, nomes de restaurantes ou payloads. Duas consultas GraphQL agregadas
+  e limitadas; se falta permissão ou o conjunto é parcial, sinal **NOT_VERIFIED**.
+- **Atenção a 70%** e decisão interna a **85%**. Um limite não autoriza
+  upgrade e consumo da conta inteira não equivale à conta de um restaurante.
+- **Cron e outbox:** estados de `platform_job_health` e `event_outbox`
+  consultados pelo System Analytics com MFA; a leitura real autenticada
+  requer acesso ao Admin. Silêncio do Worker ou indicador desconhecido
+  NÃO é sinal verde.
+- **Lacunas:** CPU do Worker, uso Durable Objects/WebSocket, storage/billing,
+  alarmes com Admin fechado, p95 HTTP real e disponibilidade externa.
+  Não imputar valores numéricos sem coleta verificada.
+
+### Condições de parada
+
+Qualquer cruzamento de tenants, dados confirmados perdidos, HTTP 5xx persistente,
+429, fila sem progresso, autorização bypass, WAF desativado ou consumo que
+supere 85% sem deliberação mantém **bloqueio de lançamento**.
+Não desabilitar proteções para fazer um teste passar.
+
+## R06 — segurança e Cloudflare
+
+A auditoria remota read-only consulta no máximo três rotas Cloudflare REST:
+`GET /accounts/{id}/access/apps`, policies do **aplicativo exato de homolog**
+(se encontrado) e `GET /accounts/{id}/rulesets`.
+Limites da prova:
+- Encontrar aplicativo Access e política explícita **não prova** MFA,
+  autenticação interna, regra HTTP aplicada em todas as rotas ou todos os
+  operadores autorizados.
+- Um ruleset no **nível de conta** **não prova** que a zona/domínio usa WAF.
+  Workers.dev e domínios customizados podem ter controles diferentes.
+- Token sem `Access Apps Read`/`Policies Read`/`Account Rulesets Read`
+  mantém sinal **UNKNOWN**, sem tentar conceder novas permissões.
+- Política `bypass`, `everyone`, múltiplos apps com mesmo host ou
+  paginação não verificada exigem inspeção manual; nenhum ID ou regra
+  é revelado nos logs.
+- O Worker exige cookie assinado/validado em DB para operador e admin,
+  MFA no Admin e Origin nas rotas mutantes. Prova de código/testes
+  não substitui inspeção de configuração Cloudflare.
+
+## R03 e R04 — recuperação em incidente
+
+**Cópia isolada de SQLite fictício:** já passou por checksum SHA-256,
+interrupção de transação, FK, isolamento e tags NFC permanentes.
+**D1 remoto:** bookmark read-only existe, mas o comando
+`d1 time-travel restore` **modifica a base no lugar** e jamais será
+rodado no banco de homologação ativo como "teste". Restauração em outra
+base precisaria ser desenhada como provisionamento isolado e autorizada
+com dados fictícios — a política atual proíbe banco remoto extra.
+**Worker:** histórico de deployments pode ser consultado; reverter um
+Worker não reverte migrations D1. Sem execução de `wrangler rollback`
+ou `wrangler versions deploy` nesta etapa.
+
+Plano P0 autorizado futuramente: interromper novas publicações, preservar
+logs sem PII, confirmar versão/compatibilidade da schema, validar restore
+isolado, preparar PR de reversão e obter aprovação expressa do proprietário
+para janela e impacto. Depois verificar /admin MFA, /restaurante, NFC,
+fila, outbox, Cron, sessões, e métricas antes de reabrir.
+
+## R07 — checklist de entrega comercial e jurídico
+
+| Necessidade | Responsável | Gate |
+|---|---|---|
+| Aviso de privacidade, bases legais, controlador/operador, DPA | Jurídico + TOORU | Não aprovado |
+| Retenção e eliminação, direitos dos titulares e evidência de consentimento quando aplicável | Jurídico + TOORU | Não aprovado |
+| Backup e restauração, RPO/RTO contratual e resolução de incidente | Técnico + Jurídico | Não aprovado |
+| SLA mensurável, plano de suporte, faturamento/implantação e cancelamento | Comercial + Técnico | Não aprovado |
+| NFC físico, placa, telefone Android/iOS e navegação em rede móvel | Operação | Não aprovado |
+| MFA, WAF, Access, segredos, permissões e revogação remotos | Segurança | Não aprovado |
+| Go-live e aceitação de riscos documentados | Responsável TOORU | Não aprovado |
+
+## Prova de não liberação
+
+O manifesto `ops/launch-evidence42d.json` registra provas já verificadas
+com **status que explicita o escopo**. Cada P0 em `launchGates` inicia como
+`approved:false` e exige uma evidência própria e aceite explícito.
+`node scripts/release_gate42d.mjs --report-only` imprime os bloqueios
+no CI sem falhar o build; `--enforce` reprova quando faltar qualquer gate
+(caso de uso futuro, nunca no deploy atual).
+
+**Estado atual: NÃO AUTORIZADO PARA COMERCIALIZAÇÃO/PRODUÇÃO.**
+Não há falta de teste local a repetir apenas por repetição; restam
+provas remotas com contas fictícias, restaurar D1 em base separada
+com aprovação, rollback real controlado e decisões jurídicas/comerciais.
+
+### Referências oficiais
+
+- https://developers.cloudflare.com/d1/reference/time-travel/
+- https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/
+- https://developers.cloudflare.com/api/resources/zero_trust/subresources/access/subresources/applications/methods/list/
+- https://developers.cloudflare.com/api/resources/rulesets/methods/list/
+- `docs/ETAPA_4_2_D_RESILIENCIA_GATES_LANCAMENTO.md`
+- `docs/ETAPA_4_2_D_R03_R04_D1_ROLLBACK.md`
