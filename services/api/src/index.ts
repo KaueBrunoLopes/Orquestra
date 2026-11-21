@@ -470,6 +470,30 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
   const version=await one(db,'SELECT last_version FROM restaurant_event_counters WHERE restaurant_id=?',auth.restaurant_id);
   return json({restaurant:auth.name,logoUrl:auth.logo_url,primaryColor:auth.primary_color,accentColor:auth.accent_color,tables:withMenuActivity,pendingRequests:orderedRequests,serverTime:now(),snapshotVersion:version?.last_version??0,expiresAt:auth.expires_at});
  }
+ matched=p.match(/^\/api\/v1\/restaurant\/quick-requests\/(qreq_[a-f0-9-]+)\/complete$/);
+ if(m==='POST'&&matched){
+  const auth=await restaurantAuth(req,db);
+  const request=await one(db,`SELECT q.*,ts.table_id,ts.closed_at AS table_closed FROM quick_requests q
+   JOIN table_sessions ts ON ts.id=q.table_session_id AND ts.restaurant_id=q.restaurant_id
+   WHERE q.id=? AND q.restaurant_id=?`,matched[1],auth.restaurant_id);
+  if(!request)fail(404,'REQUEST_NOT_FOUND');
+  if(request.status!=='PENDING'||request.table_closed)fail(409,'REQUEST_STATE_CONFLICT');
+  const at=now();
+  const results=await db.batch([
+   db.prepare(`UPDATE quick_requests SET status='ATTENDED',completed_at=?,completed_by_session_id=?
+    WHERE id=? AND restaurant_id=? AND status='PENDING'
+      AND EXISTS(SELECT 1 FROM table_sessions WHERE id=? AND restaurant_id=? AND closed_at IS NULL)`)
+    .bind(at,auth.id,request.id,auth.restaurant_id,request.table_session_id,auth.restaurant_id),
+   db.prepare(`INSERT INTO quick_request_events(id,restaurant_id,request_id,action,occurred_at,actor_type,actor_ref)
+    SELECT ?,restaurant_id,id,'ATTENDED',?,'RESTAURANT',? FROM quick_requests
+    WHERE id=? AND completed_at=? AND completed_by_session_id=?`).bind(randomId('qev_'),at,auth.id,request.id,at,auth.id),
+   ...newEvent(db,auth.restaurant_id,'sync.required',{requestId:request.id,tableId:request.table_id},at,
+    'EXISTS(SELECT 1 FROM quick_requests WHERE id=? AND completed_at=? AND completed_by_session_id=?)',[request.id,at,auth.id])
+  ]);
+  if(!changes(results[0]))fail(409,'REQUEST_STATE_CONFLICT');
+  ctx.waitUntil(drainEvents(env,auth.restaurant_id));
+  return json({status:'ATTENDED',tableReleased:false});
+ }
  matched=p.match(/^\/api\/v1\/restaurant\/requests\/(req_[a-f0-9-]+)\/complete$/);
  if(m==='POST'&&matched){
   const auth=await restaurantAuth(req,db);
@@ -652,14 +676,20 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    if(!safeMonth(month))fail(422,'INVALID_MONTH');
    const cutoff=purgeCutoff(new Date(),auth.timezone);
    if(month<cutoff)fail(410,'HISTORY_EXPIRED');
-   const rows=await all(db,`SELECT r.id AS id_chamado,COALESCE(ts.table_label_snapshot,t.label) AS mesa,r.type AS tipo,r.created_at AS criado_em,r.status AS status,
+   const standardRows=await all(db,`SELECT r.id AS id_chamado,COALESCE(ts.table_label_snapshot,t.label) AS mesa,r.type AS tipo,NULL AS item,r.created_at AS criado_em,r.status AS status,
    COALESCE(r.completed_at,r.closed_at) AS encerrado_em,r.close_reason AS motivo_encerramento
    FROM service_requests r JOIN table_sessions ts ON ts.id=r.table_session_id JOIN tables t ON t.id=ts.table_id
    WHERE r.restaurant_id=? AND r.retention_month=? AND r.status<>'PENDING' ORDER BY r.created_at DESC LIMIT 10001`,auth.restaurant_id,month);
-   if(rows.length>10000)fail(413,'EXPORT_TOO_LARGE');
+   const quickRows=await all(db,`SELECT q.id AS id_chamado,COALESCE(ts.table_label_snapshot,t.label) AS mesa,'QUICK' AS tipo,q.item_label AS item,q.created_at AS criado_em,q.status AS status,
+   COALESCE(q.completed_at,q.closed_at) AS encerrado_em,q.close_reason AS motivo_encerramento
+   FROM quick_requests q JOIN table_sessions ts ON ts.id=q.table_session_id AND ts.restaurant_id=q.restaurant_id
+   JOIN tables t ON t.id=ts.table_id AND t.restaurant_id=q.restaurant_id
+   WHERE q.restaurant_id=? AND q.retention_month=? AND q.status<>'PENDING' ORDER BY q.created_at DESC LIMIT 10001`,auth.restaurant_id,month);
+   const rows=[...standardRows,...quickRows].sort((a,b)=>b.criado_em.localeCompare(a.criado_em)).slice(0,10001);
+   if(standardRows.length+quickRows.length>10000)fail(413,'EXPORT_TOO_LARGE');
    if(p.endsWith('.csv')){
     const mapped=rows.map(row=>({...row,duracao_segundos:Math.max(0,Math.floor((Date.parse(row.encerrado_em)-Date.parse(row.criado_em))/1000))}));
-    return new Response(csvRows(mapped,['mesa','tipo','criado_em','status','encerrado_em','duracao_segundos','motivo_encerramento','id_chamado']),{headers:{'content-type':'text/csv; charset=utf-8','content-disposition':`attachment; filename="chamados-${month}.csv"`,'cache-control':'no-store','x-content-type-options':'nosniff'}});
+    return new Response(csvRows(mapped,['mesa','tipo','criado_em','status','encerrado_em','duracao_segundos','motivo_encerramento','id_chamado','item']),{headers:{'content-type':'text/csv; charset=utf-8','content-disposition':`attachment; filename="chamados-${month}.csv"`,'cache-control':'no-store','x-content-type-options':'nosniff'}});
    }
    const nextMonth=new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5)),4));
    return json({month,requests:rows,availableUntil:`04/${String(nextMonth.getUTCMonth()+1).padStart(2,'0')}/${nextMonth.getUTCFullYear()}`});
