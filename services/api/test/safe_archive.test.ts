@@ -37,7 +37,7 @@ test('URLs NFC são revogadas sem reutilizar identidade nem cruzar restaurantes'
  assert.match(api,/oldTagUrlsRevoked:true/);
  assert.match(api,/slugReserved:true/);
  assert.match(api,/WHERE restaurant_id=\? AND table_id=\? AND retired_at IS NULL AND EXISTS/);
- assert.match(api,/WHERE r.id=t.restaurant_id/); // Leitura tenant no Worker.
+ assert.match(api,/JOIN restaurants r ON r.id=t.restaurant_id/); // Leitura tenant no Worker.
  assert.match(api,/r.archived_at IS NULL/);
  assert.match(api,/t.archived_at IS NULL/);
 });
