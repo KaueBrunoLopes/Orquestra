@@ -100,6 +100,17 @@ assert values(CLIENT_REQUESTS,("cli_a_owner","rst_b"),"id") == []
 assert values(CLIENT_REQUESTS,("cli_b","rst_b"),"id") == ["req_b1"]
 assert values(CLIENT_REQUESTS,("cli_b","rst_a"),"id") == []
 
+# Consultas rápidas integradas não podem enxergar outro tenant, mesmo com mesmo item_id.
+for qid,rest,occ,status in (
+    ("qreq_a1","rst_a","occ_a1","ATTENDED"),("qreq_b1","rst_b","occ_b1","PENDING")
+):
+ db.execute("INSERT INTO quick_requests(id,restaurant_id,table_session_id,item_id,item_label,status,retention_month,created_at,completed_at) VALUES(?,?,?,?,?,?,?,?,?)",
+            (qid,rest,occ,"qi_water","Água",status,"2026-11",AT,AT if status=="ATTENDED" else None))
+assert values(QUICK_HISTORY,("rst_a","2026-11"),"id_chamado")==["qreq_a1"]
+assert values(QUICK_HISTORY,("rst_b","2026-11"),"id_chamado")==[]
+assert values(QUICK_DASH,("rst_a",),"id")==[]
+assert values(QUICK_DASH,("rst_b",),"id")==["qreq_b1"]
+
 # Uma tag de B nao autoriza cookie de A nem vice-versa.
 assert values(AUTH_TAG,("tag-a-aaaaaaaaaaaaaaaaaaaaaaaaa","tbl_a1","rst_a"),"id") == ["nfc_a1"]
 assert values(AUTH_TAG,("tag-b-bbbbbbbbbbbbbbbbbbbbbbbbb","tbl_a1","rst_a"),"id") == []
