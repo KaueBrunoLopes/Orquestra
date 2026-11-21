@@ -40,7 +40,7 @@ test('3.7-A1: cardápio opcional, chamado garçom e conta com as mesmas operaç�
  assert.match(client,/setRequests\(result.requests\)/);
  assert.match(client,/role="status" key=\{type\}/);
  assert.match(client,/unavailable\?<div/);
- assert.match(client,/closed\?<div/);
+ assert.match(client,/closed\?<BillThankYou restaurantName=\{restaurantName\} reviewUrl=\{reviewUrl\} completed/);
 });
 test('3.7-A1: estilos mobile-first, sem corte e sem interferência no painel operacional',()=>{
  assert.match(css,/\.client-app\.client-experience\{/);
