@@ -3,6 +3,63 @@
  */
 .admin-portal .admin-page{min-width:0;display:block;}
 .admin-portal .admin-page-home .admin-catalog{margin-top:19px;}
+/* Cadastro intencionalmente abaixo de toda a tabela, sem alinhamento de altura. */
+.admin-portal .admin-page-home > .admin-home-registration{
+ margin:22px 0 0;
+ padding:24px;
+ width:100%;max-width:none;min-width:0;
+ box-sizing:border-box;
+}
+.admin-portal .admin-page-home > .admin-home-registration form{
+ display:grid;
+ grid-template-columns:repeat(3,minmax(0,1fr));
+ align-items:end;gap:14px 18px;
+}
+.admin-portal .admin-page-home > .admin-home-registration form label{
+ margin:0;min-width:0;
+}
+.admin-portal .admin-page-home > .admin-home-registration form .hint{
+ margin:0;grid-column:1 / 3;align-self:center;
+}
+.admin-portal .admin-page-home > .admin-home-registration form .btn{
+ grid-column:3;min-height:44px;margin:0;justify-content:center;
+}
+/* Consumo Cloudflare deixa de ser um bloco interno colado às verificações:
+   cartão independente, ocupando toda a largura de System Analytics. */
+.admin-portal .admin-page-analytics > .admin-capacity-panel{
+ width:100%;max-width:none;min-width:0;box-sizing:border-box;
+ margin:26px 0 22px;padding:24px 26px;
+ background:#fff;border:1px solid #eae3e7;border-radius:16px;
+ box-shadow:0 6px 24px rgba(44,31,35,.065);
+}
+.admin-portal .admin-page-analytics > .admin-capacity-panel .admin-capacity-grid{
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;
+}
+.admin-portal .admin-page-analytics > .admin-capacity-panel .admin-capacity-metric{
+ padding:16px;min-width:0;
+}
+.admin-portal[data-admin-theme="dark"] .admin-page-analytics > .admin-capacity-panel{
+ background:#1b1e28;border-color:#3b3b49;
+ box-shadow:0 8px 28px rgba(0,0,0,.20);
+}
+@media(max-width:1180px){
+ .admin-portal .admin-page-analytics > .admin-capacity-panel .admin-capacity-grid{
+  grid-template-columns:minmax(0,1fr);
+ }
+ .admin-portal .admin-page-home > .admin-home-registration form{
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+ }
+ .admin-portal .admin-page-home > .admin-home-registration form .hint{grid-column:1;}
+ .admin-portal .admin-page-home > .admin-home-registration form .btn{grid-column:2;}
+}
+@media(max-width:750px){
+ .admin-portal .admin-page-home > .admin-home-registration{padding:18px 16px;}
+ .admin-portal .admin-page-home > .admin-home-registration form{grid-template-columns:minmax(0,1fr);}
+ .admin-portal .admin-page-home > .admin-home-registration form .hint,
+ .admin-portal .admin-page-home > .admin-home-registration form .btn{grid-column:1;}
+ .admin-portal .admin-page-analytics > .admin-capacity-panel{padding:18px 16px;margin-top:20px;}
+}
+
 .admin-portal .admin-analytics-columns,
 .admin-portal .admin-settings-columns{
  display:grid;
