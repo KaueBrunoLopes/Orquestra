@@ -1,6 +1,6 @@
 # ORQUESTRA — Entrega 3.8-C: convite opcional para avaliação no Google
 
-**Decisão:** convite voluntário, **exclusivamente depois que a equipe CONCLUI a conta (BILL)**. Solicitar a conta ainda PENDING não exibe convite. Não há avaliações, estrelas, texto, incentivos, filtragem por satisfação ou contas Google armazenados no ORQUESTRA.
+**Atualização 3.8-C2:** o convite voluntário passa a ser exibido **assim que o POST de solicitar a conta (BILL) for confirmado com sucesso**, mesmo com o chamado ainda PENDING. A tela substitui os cartões por uma transição animada de agradecimento. **Isso não representa pagamento, atendimento concluído ou mesa encerrada.** A equipe continua responsável por concluir a conta. Não há estrelas, comentários, incentivos, filtragem por satisfação ou contas Google armazenados no ORQUESTRA.
 
 ## Configuração
 
@@ -11,11 +11,24 @@ Em `/restaurante` → **Configurações → Convite para avaliar no Google**, op
 - A URL nunca aparece no GET público `/api/v1/public/tags/{publicTagId}`, nem em WebSocket ou eventos operacionais. Histórico de auditoria registra apenas `enabled` e número de versão, não o link nem dados de visitantes.
 - Desabilitar oculta o convite para consultas posteriores. Sem link configurado, nada aparece.
 
+## Experiência imediata (3.8-C2 — fluxo principal)
+
+Quando o cliente toca em **Pedir a Conta**:
+
+1. O mesmo `POST /api/v1/public/tags/{publicTagId}/requests` continua validando sessão, deduplicando o chamado BILL e registrando o pedido como PENDING. **Não há nova alteração no fechamento da mesa.**
+2. Só após o POST responder com sucesso o navegador mostra, com animação suave, uma tela de agradecimento: “Obrigado pela sua presença!” e “Sua conta foi solicitada!”. A tela deixa claro que a equipe recebeu o pedido; não afirma que a conta já foi paga.
+3. `GET /api/v1/public/tags/{publicTagId}/requests` retorna opcionalmente `reviewUrl`, **somente quando a sessão autenticada possui participação em um BILL PENDING/ATTENDED na própria ocupação**, o link do próprio restaurante está habilitado e foi validado. O endpoint público de metadados NFC continua sem esse link.
+4. Se há link, um cartão de destaque pergunta **“Como foi a sua experiência?”**, com CTA **“Avaliar no Google”**. A avaliação continua voluntária, sem incentivos nem filtros de satisfação. Se não há link configurado, somente o agradecimento é mostrado.
+5. Enquanto a conta permanece pendente, um controle secundário **“Voltar às opções de atendimento”** permite acessar as ações normais. O botão “Rever agradecimento e avaliação” reabre a tela. A leitura periódica não força o retorno ao agradecimento após o cliente dispensá-lo.
+6. Se a página for recarregada durante BILL PENDING, o GET autenticado recupera a tela para aquele participante. Após a equipe concluir o BILL, o fluxo anterior de `410` e leitura `after-visit` continua como **fallback**, sem reativar a sessão revogada.
+
+**Animações:** entrada do cartão, ícone e convite com movimento suave; respeito a `prefers-reduced-motion`, navegação por teclado, responsividade e contraste. A aparência deve ser revisada em dispositivo real antes do aceite.
+
 ## Gatilho de encerramento real
 
-A conclusão normal de `BILL` **já** marca o chamado como ATTENDED, encerra `table_sessions` com `close_reason='BILL_COMPLETED'` e revoga `client_sessions`. O PR 3.8-C **não altera esse fluxo nem os direitos das sessões revogadas**.
+A conclusão posterior do `BILL` pela equipe **já** marca o chamado como ATTENDED, encerra `table_sessions` com `close_reason='BILL_COMPLETED'` e revoga `client_sessions`. O PR 3.8-C **não altera esse fluxo nem os direitos das sessões revogadas**.
 
-Quando uma página NFC **já aberta** recebe `410` na consulta periódica de chamados, mantém o estado encerrado e chama uma única leitura auxiliar:
+Depois que a equipe concluir a conta, quando a página NFC **já aberta** recebe `410` na consulta periódica, ela mantém o estado encerrado e utiliza a seguinte leitura auxiliar **apenas como fallback pós-encerramento**:
 
 `GET /api/v1/public/tags/{publicTagId}/after-visit`
 
@@ -46,7 +59,7 @@ Se qualquer requisito falhar, responde `{eligible:false,reviewUrl:null}`; nenhum
 - SQLite: migração 0011, tenant A/B, concorrência de versão, FK/CHECK, exclusão de links entre tenants, cookie/tag e solicitação de conta PENDING não habilita convite; suspensão/tag bloqueada interrompe leitura; URL NFC preservada.
 - Estáticos: GET público não revela URL, endpoint não chama `clientAuth` das sessões ativas nem `/open`, UI só apresenta convite no estado fechado.
 - CI de homologação: Node, SQLite, typecheck e build.
-- **Pendente aceite manual em homologação:** a) conta apenas solicitada → sem convite; b) conta concluída → com convite se configurado; c) sem link/desativado → sem convite; d) liberação manual → sem convite; e) cliente abriu outra mesa → sem link cruzado; f) encerramento antigo → sem convite; g) iPhone/Android, navegador, acessibilidade, link real do Perfil da Empresa; h) confirmar publicação da migração 0011 e do Worker.
+- **Pendente aceite manual em homologação:** a) conta apenas solicitada → **agradecimento com convite quando configurado**, sem concluir mesa; b) conta concluída → agradecimento e convite quando configurado; c) sem link/desativado → sem convite; d) liberação manual → sem convite; e) cliente abriu outra mesa → sem link cruzado; f) encerramento antigo → sem convite; g) iPhone/Android, navegador, acessibilidade, link real do Perfil da Empresa; h) confirmar publicação da migração 0011 e do Worker.
 
 ## Proteções do ambiente
 
