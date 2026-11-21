@@ -14,6 +14,9 @@ AT="2026-11-21T21:45:00.000Z"
 STATEMENTS=re.findall(r'db\.prepare\("([^"\n]+)"\)',SRC)
 def query(starts,contains=""):
     candidates=sorted(set(s for s in STATEMENTS if s.startswith(starts) and contains in s))
+    if len(candidates)>1:
+        shortest=min(candidates,key=len)
+        if all(sql.startswith(shortest) for sql in candidates):candidates=[shortest]
     assert len(candidates)==1,(starts,contains,len(candidates))
     return candidates[0]
 def prepare():
