@@ -269,7 +269,7 @@ export function Restaurante(){
   return()=>{clearInterval(id);document.removeEventListener('visibilitychange',tick);};
  },[auth,tab]);
  async function login(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');try{await post('/auth/login',{restaurantSlug:slug,password});setPassword('');authGeneration.current++;setAuth(true);await refresh();}catch(e){setError(humanError(e));}finally{setBusy(false);}}
- async function logout(){try{await post('/auth/logout',{});}finally{setActionNotice(null);clearPasswordFields();authGeneration.current++;snapshot.current=null;setAuth(false);setData(null);}}
+ async function logout(){try{await post('/auth/logout',{});}finally{clearPasswordFields();setActionNotice(null);authGeneration.current++;snapshot.current=null;setAuth(false);setData(null);}}
  async function complete(id:string){
   const item=data?.pendingRequests.find(r=>r.id===id);
   if(item?.type==='BILL'&&!confirm('Concluir a conta libera a mesa, encerra os outros chamados pendentes e invalida os acessos NFC anteriores. Confirmar?'))return;
