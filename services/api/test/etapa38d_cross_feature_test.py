@@ -18,7 +18,7 @@ attend=re.search(r"const operations:Prepared\[\]=\[db\.prepare\(\x60([^\x60]+)\x
 assert attend,"SQL que atende BILL não localizado"
 sql_attend=attend.group(1)
 sql_wait=sql("UPDATE service_requests SET status='CLOSED'")
-sql_log_wait=sql("INSERT INTO request_events")
+sql_log_wait=sql("SELECT 'rev_'||")
 sql_quick=sql("UPDATE quick_requests SET status='CLOSED'")
 sql_log_quick=sql("INSERT INTO quick_request_events")
 sql_close=sql("UPDATE table_sessions SET closed_at=?")
