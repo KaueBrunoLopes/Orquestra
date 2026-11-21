@@ -1046,6 +1046,9 @@ async function purge(env:Env){
    const candidates=await all(db,`SELECT id,retention_month,status FROM service_requests WHERE restaurant_id=? AND retention_month<? AND status<>'PENDING' LIMIT 100`,restaurant.id,cutoff);
    const ids=candidates.filter(r=>canPurge(r.retention_month,r.status,cutoff)).map(r=>r.id);
    if(ids.length)await db.batch(ids.map((id:string)=>db.prepare(`DELETE FROM service_requests WHERE id=? AND restaurant_id=? AND status<>'PENDING' AND retention_month<?`).bind(id,restaurant.id,cutoff)));
+   const quickCandidates=await all(db,`SELECT id,retention_month,status FROM quick_requests WHERE restaurant_id=? AND retention_month<? AND status<>'PENDING' LIMIT 100`,restaurant.id,cutoff);
+   const quickIds=quickCandidates.filter(r=>canPurge(r.retention_month,r.status,cutoff)).map(r=>r.id);
+   if(quickIds.length)await db.batch(quickIds.map((id:string)=>db.prepare(`DELETE FROM quick_requests WHERE id=? AND restaurant_id=? AND status<>'PENDING' AND retention_month<?`).bind(id,restaurant.id,cutoff)));
  }
  const auditCutoff=new Date(today()-30*86400000).toISOString();
  await exec(db,'DELETE FROM audit_logs WHERE occurred_at<?',auditCutoff);
