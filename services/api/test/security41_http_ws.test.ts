@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import worker from '../src/index.ts';
+import {build} from 'esbuild';
 import type {Database,Env,Prepared,RoomsNamespace} from '../src/platform.ts';
 
 /**
@@ -11,6 +11,15 @@ import type {Database,Env,Prepared,RoomsNamespace} from '../src/platform.ts';
  * tocar em dados remotos. Os testes SQL reais das migrations continuam no CI.
  * O proxy do upgrade WS é observado; o handshake WS real é de Cloudflare.
  */
+// O Worker utiliza TypeScript com propriedades em construtores. Node strip-only
+// não compila esse recurso; bundling igual ao deploy evita alterar código do Worker.
+const bundled=await build({entryPoints:[new URL('../src/index.ts',import.meta.url).pathname],
+ bundle:true,platform:'node',format:'esm',target:'node22',write:false,logLevel:'silent'});
+assert.ok(bundled.outputFiles?.length===1);
+const worker=(await import('data:text/javascript;base64,'+
+ Buffer.from(bundled.outputFiles![0].text).toString('base64'))).default as
+ {fetch:(request:Request,env:Env,ctx:{waitUntil(p:Promise<unknown>):void})=>Promise<Response>};
+
 const ORIGIN='https://orquestra-homolog.test';
 const publicA='tag_a_abcdefghijklmnopqrstuv';
 const publicB='tag_b_abcdefghijklmnopqrstuv';
