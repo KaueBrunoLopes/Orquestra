@@ -40,7 +40,7 @@ test('parser NUL de diff distingue A/M/D e nomes literais seguros',()=>{
  assert.deepEqual(parseNameStatus('M\0app/a.ts\0A\0app/b.ts\0D\0services/api/test/a.test.ts\0'),[
   {status:'M',path:'app/a.ts'}, {status:'A',path:'app/b.ts'},{status:'D',path:'services/api/test/a.test.ts'}
  ]);
- assert.deepEqual(parseNumstat('2\t3\tapp/a.ts\01\t0\tapp/b.ts\0'),[
+ assert.deepEqual(parseNumstat('2\t3\tapp/a.ts\0'+'1\t0\tapp/b.ts\0'),[
   {added:2,deleted:3,path:'app/a.ts'},{added:1,deleted:0,path:'app/b.ts'}
  ]);
  assert.deepEqual(nulFields(''),[]);
