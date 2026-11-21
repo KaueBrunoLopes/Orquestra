@@ -21,12 +21,14 @@ TENANTS=8
 TABLES=6
 WAVES=12
 EXPECTED=TENANTS*TABLES*WAVES
+EXPECTED_QUICK=TENANTS*TABLES*len(range(0,WAVES,3))
 def extract(pattern,label):
     match=re.search(pattern,API,re.S)
     assert match,"SQL do Worker não encontrado: "+label
     return match.group(1)
 DASH_TABLES=extract(r"const tables=await all\(db,\x60([^\x60]+)\x60,auth\.restaurant_id\)","mapa de mesas")
 DASH_REQUESTS=extract(r"const requests=await all\(db,\x60([^\x60]+)\x60,auth\.restaurant_id\)","chamados operacionais")
+DASH_QUICK=extract(r"const quickPending=await all\(db,\x60([^\x60]+)\x60,auth\.restaurant_id\)","solicitações rápidas")
 def connect(path):
     db=sqlite3.connect(path,timeout=15,check_same_thread=False)
     db.execute("PRAGMA foreign_keys=ON")
@@ -65,11 +67,19 @@ def run_tenant(path,tenant):
                 # Transactional write, status change and dashboard read.
                 with db:
                     db.execute("INSERT INTO service_requests(id,restaurant_id,table_session_id,type,status,retention_month,created_at) VALUES(?,?,?,?,?,?,?)",
-                               (reqid,rid,visit,"WAITER","PENDING","2026-11",AT))
+                               (reqid,rid,visit,"BILL" if wave%4==0 else "WAITER","PENDING","2026-11",AT))
                     pending=db.execute(DASH_REQUESTS,(rid,)).fetchall()
                     assert any(row[0]==reqid for row in pending)
                     db.execute("UPDATE service_requests SET status='ATTENDED',completed_at=? WHERE id=? AND restaurant_id=?",
                                (AT,reqid,rid))
+                    if wave%3==0:
+                        quickid=f"quick_load_{tenant}_{idx}_{wave}"
+                        db.execute("INSERT INTO quick_requests(id,restaurant_id,table_session_id,item_id,item_label,status,retention_month,created_at) VALUES(?,?,?,?,?,?,?,?)",
+                                   (quickid,rid,visit,"qi_water","Água","PENDING","2026-11",AT))
+                        quick=db.execute(DASH_QUICK,(rid,)).fetchall()
+                        assert any(row[0]==quickid for row in quick)
+                        db.execute("UPDATE quick_requests SET status='ATTENDED',completed_at=? WHERE id=? AND restaurant_id=?",
+                                   (AT,quickid,rid))
                     rows=db.execute(DASH_TABLES,(rid,)).fetchall()
                     assert len(rows)==TABLES
                 measurements.append((perf_counter()-start)*1000)
@@ -110,18 +120,21 @@ def main():
         with connect(path) as db:
             count=db.execute("SELECT COUNT(*) FROM service_requests").fetchone()[0]
             assert count==EXPECTED,(count,EXPECTED)
+            assert db.execute("SELECT COUNT(*) FROM quick_requests").fetchone()[0]==EXPECTED_QUICK
             assert db.execute("SELECT COUNT(*) FROM service_requests WHERE status='PENDING'").fetchone()[0]==0
+            assert db.execute("SELECT COUNT(*) FROM quick_requests WHERE status='PENDING'").fetchone()[0]==0
             assert db.execute("PRAGMA integrity_check").fetchone()[0]=="ok"
             assert not db.execute("PRAGMA foreign_key_check").fetchall()
             assert db.execute("SELECT COUNT(*) FROM nfc_tags").fetchone()[0]==TENANTS*TABLES
             assert db.execute("SELECT COUNT(DISTINCT restaurant_id) FROM service_requests").fetchone()[0]==TENANTS
         samples=[x for group in groups for x in group]
         print(f"4.2-D PASS: {TENANTS} restaurantes, {TENANTS*TABLES} mesas, "
-              f"{EXPECTED} chamados, {TENANTS} operadores SQL concorrentes.")
+              f"{EXPECTED} chamados, {EXPECTED_QUICK} solicitações rápidas, "+
+              f"{TENANTS} operadores SQL concorrentes.")
         print(f"Medidas SOMENTE SQLite local: p50={median(samples):.2f} ms; "
               f"p95={percentile(samples,.95):.2f} ms; "
               f"{EXPECTED/max(elapsed,.0001):.1f} transações/s.")
-        print("PASS: reconexão, rollback intencional, isolamento, tag imutável, FKs; "
+        print("PASS: garçom/conta/solicitação rápida, reconexão, rollback intencional, isolamento, tag imutável, FKs; "
               "sem chamadas de rede, D1 remoto, navegação nem WebSocket.")
         print("PENDENTE: carga HTTP+WS+Cloudflare, métricas da conta, p95 real, RPO/RTO e rollback remoto.")
 if __name__=="__main__":
