@@ -793,6 +793,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
      // Dados somente agregados da plataforma; nenhuma identidade de cliente.
      const period=adminOverviewDayWindow();
      const counts=overviewCounts(await one(db,ADMIN_OVERVIEW_SQL,
+       period.start,period.end,period.start,period.end,
        period.start,period.end,period.start,period.end));
      return json({...counts,day:period.day,timezone:period.timezone,
        periodStart:period.start,periodEnd:period.end,computedAt:now()});
