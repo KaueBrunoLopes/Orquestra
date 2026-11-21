@@ -477,7 +477,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
      ((SELECT COUNT(*) FROM service_requests r WHERE r.table_session_id=ts.id AND r.status='PENDING')
       +(SELECT COUNT(*) FROM quick_requests q WHERE q.table_session_id=ts.id AND q.status='PENDING')) AS pending_count
      FROM tables t LEFT JOIN table_sessions ts ON ts.table_id=t.id AND ts.closed_at IS NULL
-     WHERE t.restaurant_id=? ORDER BY t.label`,auth.restaurant_id);
+     WHERE t.restaurant_id=? AND t.archived_at IS NULL ORDER BY t.label`,auth.restaurant_id);
   // Indicador só permanece até o primeiro chamado/atendimento posterior ao clique.
   // Se o garçom foi atendido, pending_count zera, mas o menu não deve reaparecer.
   // Correlacionar pela mesma ocupação e tenant, sem migrar o banco.
@@ -956,7 +956,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    matched=p.match(/^\/api\/v1\/admin\/restaurants\/(rst_[a-f0-9-]+)$/);
    if(m==='PATCH'&&matched){
      const body=await readBody(req),id=matched[1];
-     const r=await one(db,'SELECT * FROM restaurants WHERE id=?',id);if(!r)fail(404,'RESTAURANT_NOT_FOUND');
+     const r=await one(db,'SELECT * FROM restaurants WHERE id=?',id);if(!r||r.archived_at)fail(404,'RESTAURANT_NOT_FOUND');
      const name=body.name===undefined?r.name:String(body.name).trim();const status=body.status===undefined?r.status:String(body.status);
      const tz=body.timezone===undefined?r.timezone:body.timezone;
      const menu=body.menuUrl===undefined?r.menu_url:body.menuUrl;
@@ -1007,7 +1007,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    }
    matched=p.match(/^\/api\/v1\/admin\/restaurants\/(rst_[a-f0-9-]+)\/credentials\/reset$/);
    if(m==='POST'&&matched){
-     const target=await one(db,'SELECT id FROM restaurants WHERE id=?',matched[1]);if(!target)fail(404,'RESTAURANT_NOT_FOUND');
+     const target=await one(db,'SELECT id FROM restaurants WHERE id=? AND archived_at IS NULL',matched[1]);if(!target)fail(404,'RESTAURANT_NOT_FOUND');
      const tempPassword=randomToken().slice(0,24);const passwordHash=await hashPassword(tempPassword),at=now();
      const old=await one(db,'SELECT id FROM restaurant_accounts WHERE restaurant_id=?',matched[1]);
      await db.batch([
@@ -1020,17 +1020,17 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    }
    matched=p.match(/^\/api\/v1\/admin\/restaurants\/(rst_[a-f0-9-]+)\/tables$/);
    if(m==='GET'&&matched){
-     const target=await one(db,'SELECT id FROM restaurants WHERE id=?',matched[1]);if(!target)fail(404,'RESTAURANT_NOT_FOUND');
+     const target=await one(db,'SELECT id FROM restaurants WHERE id=? AND archived_at IS NULL',matched[1]);if(!target)fail(404,'RESTAURANT_NOT_FOUND');
      const account=await one(db,'SELECT id FROM restaurant_accounts WHERE restaurant_id=?',matched[1]);
-     const tables=await all(db,'SELECT id,label,status,access_epoch,disabled_at FROM tables WHERE restaurant_id=? ORDER BY label',matched[1]);
-     const tags=await all(db,'SELECT id,table_id,public_tag_id,status,retired_at,replaced_by_tag_id,disabled_at,access_epoch FROM nfc_tags WHERE restaurant_id=? ORDER BY created_at',matched[1]);
+     const tables=await all(db,'SELECT id,label,status,access_epoch,disabled_at FROM tables WHERE restaurant_id=? AND archived_at IS NULL ORDER BY label',matched[1]);
+     const tags=await all(db,'SELECT n.id,n.table_id,n.public_tag_id,n.status,n.retired_at,n.replaced_by_tag_id,n.disabled_at,n.access_epoch FROM nfc_tags n JOIN tables t ON t.id=n.table_id AND t.restaurant_id=n.restaurant_id WHERE n.restaurant_id=? AND t.archived_at IS NULL ORDER BY n.created_at',matched[1]);
      return json({tables,hasOperationalAccount:!!account,tags:tags.map((t:Row)=>({...t,url:env.PUBLIC_TAG_ORIGIN?immutableTagUrl(env.PUBLIC_TAG_ORIGIN,t.public_tag_id):null}))});
    }
    matched=p.match(/^\/api\/v1\/admin\/restaurants\/(rst_[a-f0-9-]+)\/tables$/);
    if(m==='POST'&&matched){
      const body=await readBody(req),label=String(body.label||'').trim(),id=randomId('tbl_'),at=now();
      if(label.length<1||label.length>30)fail(422,'INVALID_TABLE_LABEL');
-     const rest=await one(db,'SELECT id FROM restaurants WHERE id=?',matched[1]);if(!rest)fail(404,'RESTAURANT_NOT_FOUND');
+     const rest=await one(db,'SELECT id FROM restaurants WHERE id=? AND archived_at IS NULL',matched[1]);if(!rest)fail(404,'RESTAURANT_NOT_FOUND');
      await exec(db,'INSERT INTO tables(id,restaurant_id,label,created_at) VALUES(?,?,?,?)',id,matched[1],label,at);
      return json({id,label},201);
    }
@@ -1040,7 +1040,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    if(m==='PATCH'&&matched){
      const body=await readBody(req),label=String(body.label??'').trim();
      if(label.length<1||label.length>30)fail(422,'INVALID_TABLE_LABEL');
-     const table=await one(db,"SELECT id,restaurant_id,label FROM tables WHERE id=?",matched[1]);
+     const table=await one(db,"SELECT t.id,t.restaurant_id,t.label FROM tables t JOIN restaurants r ON r.id=t.restaurant_id WHERE t.id=? AND t.archived_at IS NULL AND r.archived_at IS NULL",matched[1]);
      if(!table)fail(404,'TABLE_NOT_FOUND');
      if(table.label===label)return json({saved:true,unchanged:true});
      const at=now(),results=await db.batch([
@@ -1057,7 +1057,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    }
    matched=p.match(/^\/api\/v1\/admin\/tables\/(tbl_[a-f0-9-]+)\/(block|unblock|disable|enable)$/);
    if(m==='POST'&&matched){
-     const table=await one(db,"SELECT id,restaurant_id,status,disabled_at FROM tables WHERE id=?",matched[1]);
+     const table=await one(db,"SELECT t.id,t.restaurant_id,t.status,t.disabled_at FROM tables t JOIN restaurants r ON r.id=t.restaurant_id WHERE t.id=? AND t.archived_at IS NULL AND r.archived_at IS NULL",matched[1]);
      if(!table)fail(404,'TABLE_NOT_FOUND');
      const action=matched[2],at=now();
      if(action==='block'&& (table.status!=='ACTIVE'||table.disabled_at))fail(409,'TABLE_NOT_ACTIVE');
@@ -1088,7 +1088,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    matched=p.match(/^\/api\/v1\/admin\/tables\/(tbl_[a-f0-9-]+)\/tags$/);
    if(m==='POST'&&matched){
      if(!env.PUBLIC_TAG_ORIGIN||!isValidUrl(env.PUBLIC_TAG_ORIGIN)||new URL(env.PUBLIC_TAG_ORIGIN).hostname.endsWith('.invalid'))fail(503,'CANONICAL_DOMAIN_NOT_CONFIGURED');
-     const table=await one(db,'SELECT * FROM tables WHERE id=?',matched[1]);if(!table)fail(404,'TABLE_NOT_FOUND');
+     const table=await one(db,'SELECT t.* FROM tables t JOIN restaurants r ON r.id=t.restaurant_id WHERE t.id=? AND t.archived_at IS NULL AND r.archived_at IS NULL',matched[1]);if(!table)fail(404,'TABLE_NOT_FOUND');
      const at=now(),id=randomId('nfc_'),publicTagId=randomToken();
      await db.batch([
        db.prepare('INSERT INTO nfc_tags(id,restaurant_id,table_id,public_tag_id,created_at) VALUES(?,?,?,?,?)').bind(id,table.restaurant_id,table.id,publicTagId,at),
@@ -1098,7 +1098,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    }
    matched=p.match(/^\/api\/v1\/admin\/tags\/(nfc_[a-f0-9-]+)\/(reset-access|block|unblock|replace)$/);
    if(m==='POST'&&matched){
-     const tag=await one(db,"SELECT * FROM nfc_tags WHERE id=?",matched[1]);
+     const tag=await one(db,"SELECT n.* FROM nfc_tags n JOIN tables t ON t.id=n.table_id AND t.restaurant_id=n.restaurant_id JOIN restaurants r ON r.id=n.restaurant_id WHERE n.id=? AND t.archived_at IS NULL AND r.archived_at IS NULL",matched[1]);
      if(!tag)fail(404,'TAG_NOT_FOUND');
      if(tag.retired_at)fail(409,'TAG_RETIRED');
      const action=matched[2],at=now();
