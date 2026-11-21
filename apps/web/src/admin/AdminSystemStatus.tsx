@@ -1,6 +1,7 @@
-import {useEffect,useRef,useState} from 'react';
-import {Activity,Clock3,Database,HelpCircle,ListChecks,RefreshCw,ShieldCheck,ShieldQuestion,TriangleAlert} from 'lucide-react';
+import {useEffect,useMemo,useRef,useState} from 'react';
+import {Activity,Bell,BellOff,Clock3,Database,HelpCircle,ListChecks,RefreshCw,ShieldCheck,ShieldQuestion,TriangleAlert} from 'lucide-react';
 import {api} from '../shared/api';
+import {newlyActiveAlertIds,operationalAlerts} from './operationalAlertRules';
 
 /** A verificação ocorre enquanto o Início do Admin permanece aberto/visível.
  * NÃO é monitoramento 24h, não consulta Worker DO/WS nem atesta LGPD/segurança global.
@@ -35,6 +36,42 @@ export function AdminSystemStatus(){
  const [loading,setLoading]=useState(false),[error,setError]=useState('');
  const [reload,setReload]=useState(0);
  const request=useRef(0);
+ const [notifications,setNotifications]=useState<'off'|'enabled'|'blocked'|'unsupported'>(
+  ()=>typeof window==='undefined'||!('Notification' in window)?'unsupported':'off'
+ );
+ const notified=useRef<Set<string>>(new Set());
+ const alerts=useMemo(()=>operationalAlerts(data,error),[data,error]);
+ useEffect(()=>{
+  const activeIds=new Set<string>(alerts.map(a=>a.id));
+  // Quando a ocorrência é resolvida, uma futura ocorrência deve poder notificar.
+  for(const id of notified.current)if(!activeIds.has(id))notified.current.delete(id);
+  if(notifications!=='enabled'||typeof Notification==='undefined'||
+     Notification.permission!=='granted'||document.visibilityState==='hidden')return;
+  const unseen=newlyActiveAlertIds(alerts,notified.current);
+  for(const id of unseen){
+   const alert=alerts.find(a=>a.id===id);
+   if(!alert)continue;
+   try{
+    const notice=new Notification('ORQUESTRA · '+alert.title,{
+     body:alert.action,tag:'orquestra-ops-'+id
+    });
+    notice.onclick=()=>window.focus();
+    notified.current.add(id);
+   }catch{
+    // Permissões/suporte variam por navegador; o aviso visível permanece.
+    setNotifications('blocked');
+    break;
+   }
+  }
+ },[alerts,notifications]);
+ async function toggleNotifications(){
+  if(notifications==='enabled'){setNotifications('off');return;}
+  if(typeof Notification==='undefined'){setNotifications('unsupported');return;}
+  try{
+   const permission=await Notification.requestPermission();
+   setNotifications(permission==='granted'?'enabled':'blocked');
+  }catch{setNotifications('blocked');}
+ }
  useEffect(()=>{
   let active=true;
   async function check(){
@@ -98,11 +135,39 @@ export function AdminSystemStatus(){
     description="Conformidade legal demanda avaliação jurídica, procedimentos, contratos e provas técnicas; não é certificada por este diagnóstico."/>
   </div>
   {data?.operations&&<p className="admin-ops-meta">Última manutenção concluída: {lastSuccessLabel}. Valores calculados a partir do D1, sem dados pessoais.</p>}
+  <section className="admin-op-alert-panel" aria-label="Alertas operacionais">
+   <div className="admin-op-alert-toolbar">
+    <div className="admin-op-alert-summary" aria-live="polite">
+     {alerts.length>0
+      ?<><TriangleAlert size={15} aria-hidden="true"/><strong>{alerts.length} {alerts.length===1?'alerta requer':'alertas requerem'} atenção</strong></>
+      :<><ShieldCheck size={15} aria-hidden="true"/><span>{data&&!error?'Nenhum alerta crítico detectado nesta verificação.':'Aguardando verificação para avaliar os alertas.'}</span></>}
+    </div>
+    {notifications!=='unsupported'&&
+     <button type="button" className="admin-op-notification-toggle"
+      disabled={notifications==='blocked'} onClick={()=>void toggleNotifications()}
+      aria-pressed={notifications==='enabled'}>
+      {notifications==='enabled'?<BellOff size={15} aria-hidden="true"/>:<Bell size={15} aria-hidden="true"/>}
+      {notifications==='enabled'?'Desativar avisos':'Notificações do navegador'}
+     </button>}
+   </div>
+   {alerts.length>0&&<div className="admin-op-alert-list">
+    {alerts.map(alert=><div key={alert.id} className={'admin-op-alert-item severity-'+alert.severity}>
+     <strong>{alert.title}</strong><p>{alert.action}</p>
+    </div>)}
+   </div>}
+   <p className="admin-op-alert-limits">
+    {notifications==='enabled'?'Avisos do navegador ativados para esta sessão. ':
+     notifications==='blocked'?'Permissão de notificações negada ou bloqueada pelo navegador. ':
+     notifications==='unsupported'?'Este navegador não oferece notificações desta página. ':
+     'Notificações desligadas por padrão; ative somente se desejar. '}
+    A verificação acontece a cada 5 minutos enquanto este painel estiver aberto e visível; não envia e-mails nem alertas com o navegador fechado.
+   </p>
+  </section>
   {error&&<p className="admin-system-error" role="alert"><TriangleAlert size={15}/>{error}</p>}
   <footer className="admin-system-footnote">
    <span>{loading?'Verificando…':'Última verificação: '+dateLabel}</span>
    <span>Reconsulta a cada 5 min enquanto o painel está aberto e visível.</span>
-   <span>Diagnóstico parcial: não verifica backups, restauração, uptime externo ou WebSocket real; não envia alertas 24h.</span>
+   <span>Diagnóstico parcial: alertas locais e opcionais; não verifica backups, restauração, uptime externo ou WebSocket real; não envia alertas 24h.</span>
   </footer>
  </section>;
 }

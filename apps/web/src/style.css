@@ -1657,3 +1657,58 @@
  margin:8px 0 3px;font-size:11px;line-height:1.55;
  color:var(--muted,#81757b);overflow-wrap:anywhere;
 }
+
+/* 4.2-C: alertas operacionais gratuitos do Admin, com notificações opcionais
+   apenas no navegador e enquanto a página estiver aberta. */
+.admin-portal .admin-op-alert-panel{
+ margin:14px 18px 16px;padding:14px 15px;
+ border:1px solid #ebdfe4;border-radius:12px;background:#fff;
+}
+.admin-portal .admin-op-alert-toolbar{
+ display:flex;align-items:center;justify-content:space-between;
+ flex-wrap:wrap;gap:11px;
+}
+.admin-portal .admin-op-alert-summary{
+ display:flex;align-items:center;gap:8px;
+ font-size:11px;line-height:1.5;color:#62515a;
+}
+.admin-portal .admin-op-alert-summary svg{color:#92613d;flex:none}
+.admin-portal .admin-op-alert-summary strong{color:#5c3340;font-weight:800}
+.admin-portal .admin-op-notification-toggle{
+ display:inline-flex;align-items:center;justify-content:center;
+ gap:7px;min-height:38px;padding:8px 11px;border-radius:8px;
+ border:1px solid #e6dce1;background:transparent;
+ font:750 10px/1.3 Manrope,system-ui,sans-serif;color:#6b3142;
+ cursor:pointer;transition:background-color .16s,border-color .16s;
+}
+.admin-portal .admin-op-notification-toggle:hover:not(:disabled){
+ background:#fbf5f7;border-color:#d0adb9;
+}
+.admin-portal .admin-op-notification-toggle:disabled{cursor:not-allowed;opacity:.62}
+.admin-portal .admin-op-alert-list{display:flex;flex-direction:column;gap:10px;margin-top:14px}
+.admin-portal .admin-op-alert-item{
+ padding:10px 11px;border-left:3px solid #bd8b5b;
+ background:#fcf9f6;border-radius:0 7px 7px 0;
+}
+.admin-portal .admin-op-alert-item.severity-critical{
+ border-left-color:#a53f51;background:#fdf8f9;
+}
+.admin-portal .admin-op-alert-item strong{
+ display:block;font-size:11px;font-weight:850;color:#49343d;
+}
+.admin-portal .admin-op-alert-item p{
+ margin:4px 0 0;font-size:10px;line-height:1.6;color:#70636b;
+}
+.admin-portal .admin-op-alert-limits{
+ margin:11px 0 0;font-size:10px;line-height:1.65;color:#877a80;
+}
+.admin-portal .admin-op-alert-panel button:focus-visible{
+ outline:3px solid #b75a63;outline-offset:3px;
+}
+@media(max-width:440px){
+ .admin-portal .admin-op-alert-panel{margin:12px 13px;padding:12px}
+ .admin-portal .admin-op-notification-toggle{width:100%}
+}
+@media(prefers-reduced-motion:reduce){
+ .admin-portal .admin-op-notification-toggle{transition:none}
+}
