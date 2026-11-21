@@ -91,3 +91,24 @@ test('Admin: editor global no início, evita sair com alterações e não impõe
  assert.match(editor,/safeTooruContactUrl\(draft\.url\.trim\(\)\)/);
  assert.doesNotMatch(editor,/useState\('https:\/\/toorusolucoes\.com\.br'\)/);
 });
+
+test('Fale conosco exibe só texto, mas mantém alvo invisível de toque acessível',()=>{
+ const anchor=client.indexOf('className="client-tooru-contact"');
+ assert.ok(anchor>0);
+ const footerLink=client.slice(anchor,client.indexOf('</a>',anchor));
+ assert.match(footerLink,/Fale conosco/);
+ assert.doesNotMatch(footerLink,/<ExternalLink|<svg|<icon/);
+ assert.match(footerLink,/href=\{restaurant\.tooruContactUrl\}/);
+ assert.match(footerLink,/target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"/);
+ const styleStart=css.indexOf('.client-experience .client-tooru-contact{');
+ const styleEnd=css.indexOf('}',styleStart);
+ assert.ok(styleStart>0&&styleEnd>styleStart);
+ const style=css.slice(styleStart,styleEnd);
+ assert.match(style,/min-height:44px/);
+ assert.match(style,/min-width:110px/);
+ assert.match(style,/padding:12px 16px/);
+ assert.match(style,/border:0/);
+ assert.match(style,/background:transparent/);
+ assert.match(style,/box-shadow:none/);
+ assert.match(css,/\.client-experience \.client-tooru-contact:focus-visible\{[\s\S]*?outline:3px solid #fff/);
+});
