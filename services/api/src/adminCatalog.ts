@@ -20,7 +20,7 @@ export function adminCatalogFilters(params:URLSearchParams){
   binds:[query,searchLike,searchLike,status,status] as const};
 }
 const ADMIN_CATALOG_WHERE=String.raw`WHERE (? = '' OR (r.name LIKE ? ESCAPE '\' OR r.slug LIKE ? ESCAPE '\'))
- AND (? = 'ALL' OR r.status = ?)`;
+ AND (? = 'ALL' OR r.status = ?) AND r.archived_at IS NULL`;
 export const ADMIN_CATALOG_COUNT_SQL='SELECT COUNT(*) AS total FROM restaurants r '+ADMIN_CATALOG_WHERE;
 export const ADMIN_CATALOG_ROWS_SQL=String.raw`SELECT r.id,r.name,r.slug,r.status,r.timezone,r.menu_url,r.logo_url,r.cover_url,
  r.primary_color,r.accent_color,r.welcome_message,r.welcome_subtitle,
