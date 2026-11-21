@@ -211,7 +211,13 @@ async function load(){
   setBusy(type);setError('');
   try{
     const result=await post<{sharedOperationalRequest:boolean}>(`/public/tags/${encodeURIComponent(publicTagId)}/requests`,{type},{'Idempotency-Key':makeIdempotency()});
-    await load();
+    // Só o POST confirmado da conta aciona o agradecimento.
+    // A sessão e os chamados permanecem ativos até a equipe efetivamente encerrar.
+    if(type==='BILL'){
+     billThanksDismissed.current=false;setBillThankYouOpen(true);
+     setGuestOpen(false);setQuickOpen(false);
+     void load(); // O link configurado vem da leitura autenticada da própria sessão.
+    }else await load();
     setFeedback(previous=>({...previous,[type]:serviceStatusMessage(type,true,!result.sharedOperationalRequest)}));
   }catch(e){setError(humanError(e));}finally{setBusy(null);}
  }
