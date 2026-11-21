@@ -43,13 +43,14 @@ test('Monitor: atualização periódica só com Início visível e sem afirmaç�
  assert.match(panel,/Conformidade LGPD/);
  assert.match(panel,/badge="Não avaliada"/);
  assert.match(panel,/Não é monitoramento 24h|não é certificação de segurança/i);
- assert.match(admin,/statusPanel=\{<AdminSystemStatus\/>\}/);
+ assert.match(admin,/!selected&&<div className="admin-home-columns"/);
+ assert.match(admin,/<AdminSystemStatus\/>/);
  assert.match(css,/\.admin-portal \.admin-system-card/);
  assert.match(css,/\.admin-portal \.admin-support-right/);
 });
 test('Admin: Visão Geral apenas no Início, sem CTA duplicado no catálogo',()=>{
  assert.match(admin,/\{!selected&&<AdminOverview data=\{overview\}/);
- assert.match(admin,/\{!selected&&<div className="admin-home-manage-grid"/);
+ assert.match(admin,/\{!selected&&<div className="admin-home-columns"/);
  assert.match(admin,/id="admin-create-restaurant"/);
  assert.doesNotMatch(catalog,/className="admin-catalog-create"|href="#admin-create-restaurant"/);
  assert.match(catalog,/onSelect\(restaurant\)/);

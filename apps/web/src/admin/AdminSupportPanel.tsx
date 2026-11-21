@@ -42,9 +42,13 @@ function eventWhen(value:string){
   ?date.toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})
   :'Data não disponível';
 }
-export function AdminSupportPanel({events,loading,loaded,error,onRefresh,onOpenAudit,onOpenRecovery,statusPanel}:Props){
- return <section className="admin-support-layout" aria-label="Auditoria e suporte TOORU">
-  <article className="admin-support-card admin-support-activity" aria-labelledby="admin-support-audit-title">
+
+type ActivityProps=Pick<Props,'events'|'loading'|'loaded'|'error'|'onRefresh'|'onOpenAudit'>;
+type ToolsProps=Pick<Props,'onOpenAudit'|'onOpenRecovery'>;
+
+/** Card independente para permitir colunas sem linhas de altura acoplada. */
+export function AdminRecentActivity({events,loading,loaded,error,onRefresh,onOpenAudit}:ActivityProps){
+ return   <article className="admin-support-card admin-support-activity" aria-labelledby="admin-support-audit-title">
    <header className="admin-support-head">
     <div><p className="eyebrow">AUDITORIA ADMINISTRATIVA</p>
      <h2 id="admin-support-audit-title">Atividade recente</h2>
@@ -68,10 +72,10 @@ export function AdminSupportPanel({events,loading,loaded,error,onRefresh,onOpenA
    </ol>}
    <button type="button" className="admin-support-text-action" onClick={onOpenAudit}>Abrir consulta detalhada <ArrowRight size={16}/></button>
    <p className="admin-support-note">Consulta pontual aos registros disponíveis. Não é um indicador de disponibilidade do serviço.</p>
-  </article>
-  <div className="admin-support-right">
-   {statusPanel}
-   <aside className="admin-support-card admin-support-aside" aria-labelledby="admin-support-tools-title">
+  </article>;
+}
+export function AdminSupportTools({onOpenAudit,onOpenRecovery}:ToolsProps){
+ return    <aside className="admin-support-card admin-support-aside" aria-labelledby="admin-support-tools-title">
    <div className="admin-support-head"><div><p className="eyebrow">CENTRAL DE SUPORTE</p>
     <h2 id="admin-support-tools-title">Acessos e ferramentas</h2>
     <p>Atalhos para operações já disponíveis na TOORU.</p>
@@ -89,7 +93,16 @@ export function AdminSupportPanel({events,loading,loaded,error,onRefresh,onOpenA
      <Store size={19}/><span><strong>Portal do Restaurante</strong><small>Abrir operação em nova aba</small></span><ExternalLink size={17}/></a>
    </div>
    <p className="admin-support-disclaimer">Status de WAF, backups, conformidade LGPD e disponibilidade de infraestrutura não são aferidos por este painel.</p>
-   </aside>
+   </aside>;
+}
+
+/** Composição legada mantida para outros usos sem duplicar a lógica dos cards. */
+export function AdminSupportPanel({statusPanel,...props}:Props){
+ return <section className="admin-support-layout" aria-label="Auditoria e suporte TOORU">
+  <AdminRecentActivity {...props}/>
+  <div className="admin-support-right">
+   {statusPanel}
+   <AdminSupportTools onOpenAudit={props.onOpenAudit} onOpenRecovery={props.onOpenRecovery}/>
   </div>
  </section>;
 }

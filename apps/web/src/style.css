@@ -1731,3 +1731,73 @@
 .admin-portal .admin-capacity-metric.level-unknown progress{accent-color:#999}
 .admin-portal .admin-capacity-metric p{margin:0;font-size:.76rem;line-height:1.4}
 @media(max-width:960px){.admin-portal .admin-capacity-grid{grid-template-columns:1fr}}
+
+/* ORQUESTRA Admin Home — independent masonry-like columns.
+ * Scoped to Admin Início; selected restaurant, NFC and operator portal unchanged. */
+.admin-portal .admin-home-columns{
+ display:grid;
+ grid-template-columns:minmax(0,1.55fr) minmax(360px,.94fr);
+ gap:18px;
+ align-items:start;
+ min-width:0;
+ margin:0 0 24px;
+}
+.admin-portal .admin-home-columns>.admin-home-primary,
+.admin-portal .admin-home-columns>.admin-home-secondary{
+ display:flex;
+ flex-direction:column;
+ gap:18px;
+ min-width:0;
+}
+.admin-portal .admin-home-columns :is(
+ .admin-catalog,.admin-home-registration,.admin-support-card,
+ .admin-system-card,.admin-tooru-contact-card
+){box-sizing:border-box;align-self:stretch;margin:0;min-width:0;width:100%;height:auto;}
+.admin-portal .admin-home-columns .admin-support-activity{
+ display:flex;flex-direction:column;
+}
+.admin-portal .admin-home-columns .admin-support-activity .admin-support-note{margin-top:auto;}
+.admin-portal .admin-home-columns .admin-tooru-contact-card{
+ background:#fff;padding:20px;box-shadow:0 4px 18px rgba(44,31,35,.045);
+}
+.admin-portal .admin-home-columns .admin-tooru-contact-heading{margin-bottom:15px;}
+.admin-portal .admin-home-columns .admin-tooru-contact-heading h2{font-size:18px;}
+.admin-portal .admin-home-columns .admin-tooru-contact-form{padding:14px;}
+.admin-portal .admin-home-columns .admin-tooru-contact-bottom{gap:10px;padding-top:12px;}
+.admin-portal .admin-home-columns .admin-tooru-contact-bottom>span{flex-basis:100%;}
+.admin-portal .admin-home-columns .admin-capacity-grid{
+ grid-template-columns:minmax(0,1fr);gap:8px;margin-top:12px;
+}
+.admin-portal .admin-home-columns .admin-capacity-metric{padding:10px 12px;}
+.admin-portal .admin-home-columns .admin-capacity-metric progress{margin:8px 0 6px;}
+.admin-portal .admin-home-columns .admin-system-heading{padding:18px 18px 12px;}
+.admin-portal .admin-home-columns .admin-system-rows{padding:0 18px;}
+.admin-portal .admin-home-columns .admin-system-row{padding:11px 0;}
+.admin-portal .admin-home-columns .admin-capacity-panel{padding:15px;margin:12px 0;}
+.admin-portal .admin-home-columns :is(a,button,input,select,summary):focus-visible{
+ outline:3px solid #b75a63;outline-offset:2px;
+}
+/* A narrower viewport uses one readable stack in purposeful order,
+ * without coupled grid-row heights, horizontal clipping or repeated cards. */
+@media(max-width:1350px){
+ .admin-portal .admin-home-columns{grid-template-columns:minmax(0,1fr);gap:16px;}
+ .admin-portal .admin-home-columns>.admin-home-primary,
+ .admin-portal .admin-home-columns>.admin-home-secondary{display:contents;}
+ .admin-portal .admin-home-columns .admin-catalog{order:1;}
+ .admin-portal .admin-home-columns .admin-home-registration{order:2;}
+ .admin-portal .admin-home-columns .admin-support-activity{order:3;}
+ .admin-portal .admin-home-columns .admin-system-card{order:4;}
+ .admin-portal .admin-home-columns .admin-support-aside{order:5;}
+ .admin-portal .admin-home-columns .admin-tooru-contact-card{order:6;}
+ .admin-portal .admin-home-columns .admin-capacity-grid{
+  grid-template-columns:repeat(3,minmax(0,1fr));
+ }
+}
+@media(max-width:760px){
+ .admin-portal .admin-home-columns .admin-capacity-grid{grid-template-columns:minmax(0,1fr);}
+ .admin-portal .admin-home-columns .admin-tooru-contact-card{padding:16px;}
+ .admin-portal .admin-home-columns .admin-catalog-table-wrap{overflow-x:auto;}
+}
+@media(prefers-reduced-motion:reduce){
+ .admin-portal .admin-home-columns *{scroll-behavior:auto;}
+}

@@ -4,7 +4,7 @@ import {api,post,patch,humanError} from '../shared/api';
 import {AdminOverview,type AdminOverviewData} from './AdminOverview';
 import {AdminSystemStatus} from './AdminSystemStatus';
 import {AdminRestaurantCatalog,type CatalogResult,type CatalogRestaurant} from './AdminRestaurantCatalog';
-import {AdminSupportPanel,type AdminAuditEvent} from './AdminSupportPanel';
+import {AdminRecentActivity,AdminSupportTools,type AdminAuditEvent} from './AdminSupportPanel';
 import {AdminRestaurantTabs,type RestaurantTab} from './AdminRestaurantTabs';
 import {AdminRestaurantAudit} from './AdminRestaurantAudit';
 import {AdminTooruContactEditor} from './AdminTooruContactEditor';
@@ -240,8 +240,9 @@ export function Admin(){
    </header>
    <div className="admin-content">
    {!selected&&<AdminOverview data={overview} loading={overviewLoading} error={overviewError} onRefresh={()=>void loadOverview()}/>}
-   {!selected&&<div className="admin-home-manage-grid">
-    <AdminRestaurantCatalog data={catalogData} loading={catalogLoading} error={catalogError}
+   {!selected&&<div className="admin-home-columns" aria-label="Painel inicial da administração">
+    <div className="admin-home-primary">
+     <AdminRestaurantCatalog data={catalogData} loading={catalogLoading} error={catalogError}
     query={catalogQuery} status={catalogStatus}
     onQuery={value=>{setCatalogQuery(value);setCatalogPage(0);}}
     onStatus={value=>{setCatalogStatus(value);setCatalogPage(0);}}
@@ -251,14 +252,18 @@ export function Admin(){
      setRestaurants(previous=>previous.some(r=>r.id===restaurant.id)?previous:[...previous,restaurant]);
      selectRestaurant(restaurant.id);
     }}/>
-    <section className="panel admin-home-registration" id="admin-create-restaurant"><div className="eyebrow">NOVO ESTABELECIMENTO</div><h2>Cadastrar restaurante</h2><form onSubmit={createRestaurant}><label>Nome do restaurante<input value={name} onChange={e=>setName(e.target.value)} required placeholder="Ex.: Restaurante do Centro"/></label><label>Identificador de acesso<input value={slug} onChange={e=>setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g,''))} required placeholder="restaurante-centro"/></label><label>Fuso horário do estabelecimento<select value={creationTz} onChange={e=>setCreationTz(e.target.value)}><option value="America/Sao_Paulo">Brasília / São Paulo</option><option value="America/Campo_Grande">Mato Grosso do Sul</option><option value="America/Cuiaba">Mato Grosso</option><option value="America/Manaus">Amazonas</option><option value="America/Rio_Branco">Acre</option><option value="America/Belem">Pará</option><option value="America/Recife">Recife</option></select></label><p className="hint">O restaurante será criado suspenso para configuração antes da ativação.</p><button disabled={busy} className="btn"><PlusCircle size={17}/> Criar em preparação</button></form></section>
+     <AdminRecentActivity events={recentEvents} loading={recentLoading} loaded={recentLoaded}
+      error={recentError} onRefresh={()=>setRecentReload(value=>value+1)}
+      onOpenAudit={()=>openAdminDetail(auditDetailsRef)}/>
+     <AdminTooruContactEditor onDirtyChange={setTooruContactDirty}/>
+    </div>
+    <div className="admin-home-secondary">
+     <section className="panel admin-home-registration" id="admin-create-restaurant"><div className="eyebrow">NOVO ESTABELECIMENTO</div><h2>Cadastrar restaurante</h2><form onSubmit={createRestaurant}><label>Nome do restaurante<input value={name} onChange={e=>setName(e.target.value)} required placeholder="Ex.: Restaurante do Centro"/></label><label>Identificador de acesso<input value={slug} onChange={e=>setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g,''))} required placeholder="restaurante-centro"/></label><label>Fuso horário do estabelecimento<select value={creationTz} onChange={e=>setCreationTz(e.target.value)}><option value="America/Sao_Paulo">Brasília / São Paulo</option><option value="America/Campo_Grande">Mato Grosso do Sul</option><option value="America/Cuiaba">Mato Grosso</option><option value="America/Manaus">Amazonas</option><option value="America/Rio_Branco">Acre</option><option value="America/Belem">Pará</option><option value="America/Recife">Recife</option></select></label><p className="hint">O restaurante será criado suspenso para configuração antes da ativação.</p><button disabled={busy} className="btn"><PlusCircle size={17}/> Criar em preparação</button></form></section>
+     <AdminSystemStatus/>
+     <AdminSupportTools onOpenAudit={()=>openAdminDetail(auditDetailsRef)}
+      onOpenRecovery={()=>openAdminDetail(recoveryDetailsRef)}/>
+    </div>
    </div>}
-   {!selected&&<AdminSupportPanel statusPanel={<AdminSystemStatus/>} events={recentEvents} loading={recentLoading}
-    loaded={recentLoaded} error={recentError}
-    onRefresh={()=>setRecentReload(value=>value+1)}
-    onOpenAudit={()=>openAdminDetail(auditDetailsRef)}
-    onOpenRecovery={()=>openAdminDetail(recoveryDetailsRef)}/>}
-   {!selected&&<AdminTooruContactEditor onDirtyChange={setTooruContactDirty}/>}
 
   {error&&<div className="notice error" role="alert">{error}</div>}{message&&<div className="notice success"><CheckCircle2 size={17}/>{message}</div>}
   <details id="admin-audit-details" ref={auditDetailsRef} className="panel admin-support-details admin-global-tools" hidden={!!selected} style={{marginBottom:20}} onToggle={e=>{if(e.currentTarget.open)void loadAudit(0);}}>

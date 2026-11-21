@@ -26,7 +26,9 @@ test('A4: atividade somente após MFA e em Início, sem polling ou dependência 
  assert.match(admin,/api<\{logs:AdminAuditEvent\[\];page:number;hasMore:boolean\}>\('\/admin\/audit-logs\?page=0'\)/);
  assert.match(admin,/setRecentEvents\(result.logs.slice\(0,5\)\)/);
  assert.match(admin,/recentRequest.current\+\+/);
- assert.match(admin,/!selected&&<AdminSupportPanel/);
+ assert.match(admin,/!selected&&<div className="admin-home-columns"/);
+ assert.match(admin,/<AdminRecentActivity events=\{recentEvents\}/);
+ assert.match(admin,/<AdminSupportTools onOpenAudit=/);
  assert.match(admin,/onRefresh=\{\(\)=>setRecentReload\(value=>value\+1\)\}/);
  assert.doesNotMatch(admin,/setInterval\(/);
 });
