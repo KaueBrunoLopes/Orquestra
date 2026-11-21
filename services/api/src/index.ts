@@ -268,6 +268,82 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
   return json({requestId:selected.id,type,status:selected.status,sharedOperationalRequest:selected.id!==id},changes(results[0])?201:200);
  }
 
+ // Chamados rápidos: somente itens habilitados no catálogo do mesmo restaurante;
+ // deduplicação por item/ocupação, participantes por celular e idempotência por POST.
+ const scopedQuick=p.match(/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})\/quick-requests$/);
+ if(m==='GET'&&scopedQuick){
+  const client=await clientAuth(req,db,scopedQuick[1]);
+  const requests=await all(db,`SELECT q.id,q.item_id AS itemId,q.item_label AS label,q.status,q.created_at
+    FROM quick_requests q JOIN quick_request_participants qp ON qp.request_id=q.id AND qp.restaurant_id=q.restaurant_id
+    WHERE qp.client_session_id=? AND q.restaurant_id=? ORDER BY q.created_at DESC LIMIT 50`,client.id,client.restaurant_id);
+  const pending=await all(db,`SELECT item_id AS itemId FROM quick_requests
+    WHERE restaurant_id=? AND table_session_id=? AND status='PENDING'`,client.restaurant_id,client.table_session_id);
+  return json({requests,pendingItems:pending.map(p=>p.itemId)});
+ }
+ if(m==='POST'&&scopedQuick){
+  const client=await clientAuth(req,db,scopedQuick[1]),body=await readBody(req);
+  const itemId=body.itemId;
+  if(typeof itemId!=='string'||!/^qi_[A-Za-z0-9_-]{3,64}$/.test(itemId))fail(422,'INVALID_QUICK_ITEM');
+  await throttlePublic(env,db,'client-requests',client.id,12,60_000);
+  const key=req.headers.get('idempotency-key');if(!key||key.length<12||key.length>128)fail(400,'IDEMPOTENCY_KEY_REQUIRED');
+  const catalogRow=await one(db,'SELECT content_json FROM restaurant_quick_catalog WHERE restaurant_id=?',client.restaurant_id);
+  const item=parseQuickCatalog(catalogRow?.content_json).find(i=>i.id===itemId&&i.enabled);
+  if(!item)fail(409,'QUICK_ITEM_UNAVAILABLE');
+  const keyDigest=await digest(key),bodyDigest=await digest(JSON.stringify({itemId})),scope=`client:${client.id}:quick`;
+  const existing=await one(db,'SELECT * FROM idempotency_records WHERE scope=? AND key_digest=?',scope,keyDigest);
+  if(existing){
+   if(existing.body_digest!==bodyDigest)fail(409,'IDEMPOTENCY_CONFLICT');
+   const previous=await one(db,'SELECT id,item_id AS itemId,status FROM quick_requests WHERE id=? AND restaurant_id=?',existing.request_id,client.restaurant_id);
+   if(previous)return json({requestId:previous.id,itemId:previous.itemId,status:previous.status,replayed:true});
+   fail(410,'REQUEST_EXPIRED');
+  }
+  const at=now(),id=randomId('qreq_');
+  const results=await db.batch([
+   db.prepare(`INSERT OR IGNORE INTO quick_requests(id,restaurant_id,table_session_id,item_id,item_label,status,retention_month,created_at)
+    SELECT ?,cs.restaurant_id,cs.table_session_id,?,?,'PENDING',?,? FROM client_sessions cs
+    JOIN table_sessions ts ON ts.id=cs.table_session_id AND ts.restaurant_id=cs.restaurant_id
+    JOIN tables t ON t.id=ts.table_id AND t.restaurant_id=cs.restaurant_id
+    JOIN restaurants rr ON rr.id=cs.restaurant_id
+    LEFT JOIN nfc_tags n ON n.id=cs.nfc_tag_id AND n.restaurant_id=cs.restaurant_id AND n.table_id=t.id
+    WHERE cs.id=? AND cs.revoked_at IS NULL AND cs.access_epoch=t.access_epoch AND ts.closed_at IS NULL
+      AND t.status='ACTIVE' AND rr.status='ACTIVE'
+      AND (cs.nfc_tag_id IS NULL OR (n.status='ACTIVE' AND n.retired_at IS NULL AND n.access_epoch=cs.tag_access_epoch))
+      AND EXISTS(SELECT 1 FROM restaurant_quick_catalog qc,json_each(qc.content_json) j
+       WHERE qc.restaurant_id=cs.restaurant_id AND json_extract(j.value,'$.id')=?
+         AND json_extract(j.value,'$.label')=? AND json_extract(j.value,'$.enabled')=1)`)
+      .bind(id,itemId,item.label,monthKey(new Date(at),client.timezone),at,client.id,itemId,item.label),
+   db.prepare(`INSERT OR IGNORE INTO quick_request_participants(restaurant_id,request_id,client_session_id,joined_at)
+    SELECT q.restaurant_id,q.id,cs.id,? FROM quick_requests q
+    JOIN client_sessions cs ON cs.table_session_id=q.table_session_id AND cs.restaurant_id=q.restaurant_id
+    JOIN table_sessions ts ON ts.id=q.table_session_id
+    JOIN tables t ON t.id=ts.table_id AND t.restaurant_id=q.restaurant_id
+    JOIN restaurants rr ON rr.id=q.restaurant_id
+    WHERE q.restaurant_id=? AND q.table_session_id=? AND q.item_id=? AND q.status='PENDING' AND cs.id=?
+      AND cs.revoked_at IS NULL AND ts.closed_at IS NULL AND t.status='ACTIVE' AND rr.status='ACTIVE'
+      AND cs.access_epoch=t.access_epoch
+      AND (cs.nfc_tag_id IS NULL OR EXISTS(SELECT 1 FROM nfc_tags n WHERE n.id=cs.nfc_tag_id AND n.restaurant_id=cs.restaurant_id AND n.table_id=t.id AND n.status='ACTIVE' AND n.retired_at IS NULL AND n.access_epoch=cs.tag_access_epoch)) LIMIT 1`)
+      .bind(at,client.restaurant_id,client.table_session_id,itemId,client.id),
+   db.prepare(`INSERT OR IGNORE INTO idempotency_records(scope,key_digest,body_digest,request_id,created_at,expires_at)
+    SELECT ?,?,?,q.id,?,? FROM quick_requests q JOIN quick_request_participants qp
+    ON qp.request_id=q.id AND qp.restaurant_id=q.restaurant_id
+    WHERE q.restaurant_id=? AND q.table_session_id=? AND q.item_id=? AND q.status='PENDING'
+     AND qp.client_session_id=? LIMIT 1`)
+      .bind(scope,keyDigest,bodyDigest,at,new Date(today()+35*86400000).toISOString(),client.restaurant_id,client.table_session_id,itemId,client.id),
+   db.prepare(`INSERT INTO quick_request_events(id,restaurant_id,request_id,action,occurred_at,actor_type,actor_ref)
+    SELECT ?,restaurant_id,id,'CREATED',?,'CLIENT',? FROM quick_requests WHERE id=?`)
+      .bind(randomId('qev_'),at,client.id,id),
+   ...newEvent(db,client.restaurant_id,'request.created',{requestId:id,type:'QUICK',itemId,itemLabel:item.label,tableId:client.table_id,tableLabel:client.table_label,createdAt:at},at,
+    'EXISTS(SELECT 1 FROM quick_requests WHERE id=? AND restaurant_id=?)',[id,client.restaurant_id])
+  ]);
+  const record=await one(db,'SELECT * FROM idempotency_records WHERE scope=? AND key_digest=?',scope,keyDigest);
+  if(!record)fail(409,'REQUEST_STATE_CONFLICT');
+  if(record.body_digest!==bodyDigest)fail(409,'IDEMPOTENCY_CONFLICT');
+  const selected=await one(db,'SELECT id,item_id AS itemId,status FROM quick_requests WHERE id=? AND restaurant_id=?',record.request_id,client.restaurant_id);
+  if(!selected)fail(409,'REQUEST_STATE_CONFLICT');
+  if(changes(results[0]))ctx.waitUntil(drainEvents(env,client.restaurant_id));
+  return json({requestId:selected.id,itemId:selected.itemId,status:selected.status,sharedOperationalRequest:selected.id!==id},changes(results[0])?201:200);
+ }
+
  // Restaurante: login e revogação de sessões
  if(m==='POST'&&p==='/api/v1/auth/login'){
   const body=await readBody(req),slug=String(body.restaurantSlug||'').toLowerCase(),password=String(body.password||'');
