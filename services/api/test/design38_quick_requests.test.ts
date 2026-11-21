@@ -84,7 +84,7 @@ test('3.8-B: encerramento conta, suspensões, liberação e retenção também e
 });
 test('3.8-B: NFC e painel mantêm botão principal, modal de mesa e feedback',()=>{
  assert.match(client,/quickItems\?:QuickPublicItem\[\]/);
- assert.match(client,/className="client-guest-launch client-quick-launch"/);
+ assert.match(client,/className="service-tile client-action client-action-light"\s+disabled=\{!ready\} onClick=\{\(\)=>setQuickOpen\(true\)\}/);
  assert.match(client,/quickStatusKnown/);
  assert.match(client,/makeIdempotency\(\)/);
  assert.match(client,/onClick=\{\(\)=>request\('WAITER'\)\}/);
@@ -98,4 +98,22 @@ test('3.8-B: NFC e painel mantêm botão principal, modal de mesa e feedback',()
  assert.match(restaurant,/Atender chamado/);
  assert.match(css,/ORQUESTRA 3.8-B/);
  assert.match(css,/restaurant-table-tile.quick/);
+});
+
+test('3.8-B: solicitações rápidas aparecem como quarto cartão principal com descrição',()=>{
+ const start=client.indexOf('<div className="client-experience-actions"');
+ const end=client.indexOf('</div>',start);
+ assert.ok(start>=0&&end>start);
+ const actions=client.slice(start,end);
+ assert.ok(actions.indexOf('Ver Cardápio')>=0);
+ assert.ok(actions.indexOf('Chamar Garçom')>actions.indexOf('Ver Cardápio'));
+ assert.ok(actions.indexOf('Pedir a Conta')>actions.indexOf('Chamar Garçom'));
+ assert.ok(actions.indexOf('Solicitações rápidas')>actions.indexOf('Pedir a Conta'));
+ assert.match(actions,/restaurant\.quickItems\?\.length&&<button/);
+ assert.match(actions,/<ClipboardList size=\{28\} aria-hidden="true"\/>/);
+ assert.match(actions,/<strong>Solicitações rápidas<\/strong><small>Peça água, guardanapos e outros itens à equipe\.<\/small>/);
+ assert.match(actions,/aria-haspopup="dialog" aria-expanded=\{quickOpen\}/);
+ assert.match(client,/className="client-guest-launch" onClick=\{\(\)=>setGuestOpen\(true\)\}/);
+ assert.doesNotMatch(client,/client-quick-launch/);
+ assert.doesNotMatch(css,/\.client-quick-launch\{/);
 });

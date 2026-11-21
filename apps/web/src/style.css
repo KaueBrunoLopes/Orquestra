@@ -1161,11 +1161,6 @@
 
 
 /* ORQUESTRA 3.8-B — Serviços rápidos: catálogo por restaurante e fluxo NFC. */
-.client-experience .client-quick-launch{
- margin-top:16px;margin-bottom:5px;
- background:rgba(255,255,255,.25);
- border-color:rgba(255,255,255,.68);
-}
 .client-experience .client-quick-intro{
  display:flex;align-items:flex-start;gap:8px;color:#6e5b62;font-size:12px;
  line-height:1.6;margin:12px 0 17px;

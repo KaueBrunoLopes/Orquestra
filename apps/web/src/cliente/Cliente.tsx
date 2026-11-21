@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useRef,useState,type CSSProperties} from 'react';
-import {BellRing,CheckCircle2,ChevronRight,Receipt,BookOpen,ExternalLink,WifiOff,RefreshCw,Info} from 'lucide-react';
+import {BellRing,CheckCircle2,ChevronRight,Receipt,BookOpen,ClipboardList,ExternalLink,WifiOff,RefreshCw,Info} from 'lucide-react';
 import {api,post,humanError,makeIdempotency,ApiError} from '../shared/api';
 import {serviceStatusMessage,type ServiceType} from './waiterFeedback';
 import {GuestInfoSheet,hasGuestInfo,type PublicGuestInfo} from './GuestInfoSheet';
@@ -268,9 +268,14 @@ export function Cliente({publicTagId}:{publicTagId:string}){
         <span className="client-action-copy"><strong>Pedir a Conta</strong><small>{busy==='BILL'?'Enviando solicitação…':hasPending('BILL')?'Solicitação enviada':tablePending.BILL?'Conta já solicitada por esta mesa':!statusKnown?'Consultando solicitações…':'Solicite o fechamento da sua conta.'}</small></span>
         <ChevronRight size={21} className="client-action-chevron" aria-hidden="true"/>
        </button>
+       {!!restaurant.quickItems?.length&&<button type="button" className="service-tile client-action client-action-light"
+        disabled={!ready} onClick={()=>setQuickOpen(true)}
+        aria-haspopup="dialog" aria-expanded={quickOpen}>
+        <span className="client-action-icon"><ClipboardList size={28} aria-hidden="true"/></span>
+        <span className="client-action-copy"><strong>Solicitações rápidas</strong><small>Peça água, guardanapos e outros itens à equipe.</small></span>
+        <ChevronRight size={21} className="client-action-chevron" aria-hidden="true"/>
+       </button>}
       </div>
-      {ready&&!!restaurant.quickItems?.length&&<button type="button" className="client-guest-launch client-quick-launch" onClick={()=>setQuickOpen(true)}
-       aria-haspopup="dialog" aria-expanded={quickOpen}><BellRing size={18} aria-hidden="true"/> Solicitações rápidas <ChevronRight size={17} aria-hidden="true"/></button>}
       {ready&&hasGuestInfo(restaurant.guestInfo)&&<button type="button" className="client-guest-launch" onClick={()=>setGuestOpen(true)}
        aria-haspopup="dialog" aria-expanded={guestOpen}>
        <Info size={18} aria-hidden="true"/> Informações e redes sociais <ChevronRight size={17} aria-hidden="true"/>
