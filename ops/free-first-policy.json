@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "description": "ORQUESTRA 4.2-B: politica declarativa de homologacao, nao e uma configuracao de faturamento da Cloudflare.",
+  "environment": "homologation",
+  "targetBranch": "chore/homolog-cloudflare",
+  "activePlan": "free",
+  "billingApprovalRequired": true,
+  "protections": {
+    "automaticRemoteExportEnabled": false,
+    "automaticExternalBackupEnabled": false,
+    "remoteRestoreEnabled": false,
+    "externalMonitoringEnabled": false,
+    "paidWorkersFeaturesEnabled": false,
+    "paidObservabilityEnabled": false,
+    "extraD1DatabasesEnabled": false
+  },
+  "freeReferenceLimits": {
+    "sourceCheckedOn": "2026-11-21",
+    "workersRequestsDaily": 100000,
+    "workersCpuMsPerRequest": 10,
+    "cronTriggersPerAccount": 5,
+    "d1RowsReadDaily": 5000000,
+    "d1RowsWrittenDaily": 100000,
+    "d1DatabasesPerAccount": 10,
+    "d1MaxSingleDatabaseMiB": 500,
+    "d1MaxAccountStorageMiB": 5120,
+    "d1TimeTravelDays": 7,
+    "d1QueriesPerWorkerInvocation": 50
+  },
+  "indicativeReviewThresholds": {
+    "review": 0.7,
+    "decision": 0.85
+  },
+  "futureUpgrade": {
+    "selectedPlan": null,
+    "plannedTimeTravelDaysPaid": 30,
+    "exportDestination": null,
+    "encryptionKeyConfigured": false,
+    "retentionPolicyApproved": false,
+    "restoreDrillApproved": false,
+    "authorizedByOwner": false
+  },
+  "localRestoreFixtureOnly": true
+}
