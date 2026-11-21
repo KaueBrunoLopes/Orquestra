@@ -13,9 +13,18 @@ export const ADMIN_TENANT_LINKS_SQL=String.raw`SELECT
   WHERE t.id IS NULL LIMIT 1) AS mismatched_sessions,
  EXISTS(SELECT 1 FROM service_requests q LEFT JOIN table_sessions s
   ON s.id=q.table_session_id AND s.restaurant_id=q.restaurant_id
-  WHERE s.id IS NULL LIMIT 1) AS mismatched_requests`;
+  WHERE s.id IS NULL LIMIT 1) AS mismatched_requests,
+ EXISTS(SELECT 1 FROM quick_requests q LEFT JOIN table_sessions s
+  ON s.id=q.table_session_id AND s.restaurant_id=q.restaurant_id
+  WHERE s.id IS NULL LIMIT 1) AS mismatched_quick_requests,
+ EXISTS(SELECT 1 FROM quick_request_participants p
+  LEFT JOIN quick_requests q ON q.id=p.request_id AND q.restaurant_id=p.restaurant_id
+  LEFT JOIN client_sessions c ON c.id=p.client_session_id AND c.restaurant_id=p.restaurant_id
+  WHERE q.id IS NULL OR c.id IS NULL OR q.table_session_id<>c.table_session_id LIMIT 1) AS mismatched_quick_participants,
+ EXISTS(SELECT 1 FROM restaurant_quick_catalog q LEFT JOIN restaurants r
+  ON r.id=q.restaurant_id WHERE r.id IS NULL LIMIT 1) AS orphan_quick_catalog`;
 
-const keys=['orphan_tables','mismatched_tags','mismatched_sessions','mismatched_requests'] as const;
+const keys=['orphan_tables','mismatched_tags','mismatched_sessions','mismatched_requests','mismatched_quick_requests','mismatched_quick_participants','orphan_quick_catalog'] as const;
 export type TenantLinkStatus='ok'|'mismatch'|'unknown';
 export function tenantLinkStatus(row:Record<string,unknown>|null):TenantLinkStatus{
  if(!row || keys.some(key=>row[key]!==0&&row[key]!==1))return 'unknown';
