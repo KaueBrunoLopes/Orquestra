@@ -293,9 +293,6 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
   if(typeof itemId!=='string'||!/^qi_[A-Za-z0-9_-]{3,64}$/.test(itemId))fail(422,'INVALID_QUICK_ITEM');
   await throttlePublic(env,db,'client-requests',client.id,12,60_000);
   const key=req.headers.get('idempotency-key');if(!key||key.length<12||key.length>128)fail(400,'IDEMPOTENCY_KEY_REQUIRED');
-  const catalogRow=await one(db,'SELECT content_json FROM restaurant_quick_catalog WHERE restaurant_id=?',client.restaurant_id);
-  const item=parseQuickCatalog(catalogRow?.content_json).find(i=>i.id===itemId&&i.enabled);
-  if(!item)fail(409,'QUICK_ITEM_UNAVAILABLE');
   const keyDigest=await digest(key),bodyDigest=await digest(JSON.stringify({itemId})),scope=`client:${client.id}:quick`;
   const existing=await one(db,'SELECT * FROM idempotency_records WHERE scope=? AND key_digest=?',scope,keyDigest);
   if(existing){
@@ -304,6 +301,9 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    if(previous)return json({requestId:previous.id,itemId:previous.itemId,status:previous.status,replayed:true});
    fail(410,'REQUEST_EXPIRED');
   }
+  const catalogRow=await one(db,'SELECT content_json FROM restaurant_quick_catalog WHERE restaurant_id=?',client.restaurant_id);
+  const item=parseQuickCatalog(catalogRow?.content_json).find(i=>i.id===itemId&&i.enabled);
+  if(!item)fail(409,'QUICK_ITEM_UNAVAILABLE');
   const at=now(),id=randomId('qreq_');
   const results=await db.batch([
    db.prepare(`INSERT OR IGNORE INTO quick_requests(id,restaurant_id,table_session_id,item_id,item_label,status,retention_month,created_at)
