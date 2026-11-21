@@ -473,22 +473,22 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
  matched=p.match(/^\/api\/v1\/restaurant\/quick-requests\/(qreq_[a-f0-9-]+)\/complete$/);
  if(m==='POST'&&matched){
   const auth=await restaurantAuth(req,db);
-  const request=await one(db,`SELECT q.*,ts.table_id,ts.closed_at AS table_closed FROM quick_requests q
+  const quickRequest=await one(db,`SELECT q.*,ts.table_id,ts.closed_at AS table_closed FROM quick_requests q
    JOIN table_sessions ts ON ts.id=q.table_session_id AND ts.restaurant_id=q.restaurant_id
    WHERE q.id=? AND q.restaurant_id=?`,matched[1],auth.restaurant_id);
-  if(!request)fail(404,'REQUEST_NOT_FOUND');
-  if(request.status!=='PENDING'||request.table_closed)fail(409,'REQUEST_STATE_CONFLICT');
+  if(!quickRequest)fail(404,'REQUEST_NOT_FOUND');
+  if(quickRequest.status!=='PENDING'||quickRequest.table_closed)fail(409,'REQUEST_STATE_CONFLICT');
   const at=now();
   const results=await db.batch([
    db.prepare(`UPDATE quick_requests SET status='ATTENDED',completed_at=?,completed_by_session_id=?
     WHERE id=? AND restaurant_id=? AND status='PENDING'
       AND EXISTS(SELECT 1 FROM table_sessions WHERE id=? AND restaurant_id=? AND closed_at IS NULL)`)
-    .bind(at,auth.id,request.id,auth.restaurant_id,request.table_session_id,auth.restaurant_id),
+    .bind(at,auth.id,quickRequest.id,auth.restaurant_id,quickRequest.table_session_id,auth.restaurant_id),
    db.prepare(`INSERT INTO quick_request_events(id,restaurant_id,request_id,action,occurred_at,actor_type,actor_ref)
     SELECT ?,restaurant_id,id,'ATTENDED',?,'RESTAURANT',? FROM quick_requests
-    WHERE id=? AND completed_at=? AND completed_by_session_id=?`).bind(randomId('qev_'),at,auth.id,request.id,at,auth.id),
-   ...newEvent(db,auth.restaurant_id,'sync.required',{requestId:request.id,tableId:request.table_id},at,
-    'EXISTS(SELECT 1 FROM quick_requests WHERE id=? AND completed_at=? AND completed_by_session_id=?)',[request.id,at,auth.id])
+    WHERE id=? AND completed_at=? AND completed_by_session_id=?`).bind(randomId('qev_'),at,auth.id,quickRequest.id,at,auth.id),
+   ...newEvent(db,auth.restaurant_id,'sync.required',{requestId:quickRequest.id,tableId:quickRequest.table_id},at,
+    'EXISTS(SELECT 1 FROM quick_requests WHERE id=? AND completed_at=? AND completed_by_session_id=?)',[quickRequest.id,at,auth.id])
   ]);
   if(!changes(results[0]))fail(409,'REQUEST_STATE_CONFLICT');
   ctx.waitUntil(drainEvents(env,auth.restaurant_id));
