@@ -341,13 +341,12 @@ export function Admin(){
      <AdminRecentActivity events={recentEvents} loading={recentLoading} loaded={recentLoaded}
       error={recentError} onRefresh={()=>setRecentReload(value=>value+1)}
       onOpenAudit={openAuditPage}/>
-    </div>    <AdminCapacityUsage/>
-
+    </div>
+    <AdminCapacityUsage/>
    </section>}
    {!selected&&adminSection==='settings'&&<section className="admin-page admin-page-settings" aria-label="Configurações da plataforma">
     <div className="admin-settings-columns">
      <div className="admin-settings-primary">
-
       <AdminTooruContactEditor onDirtyChange={setTooruContactDirty}/>
      </div>
      <div className="admin-settings-secondary">
