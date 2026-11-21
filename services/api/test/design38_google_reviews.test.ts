@@ -104,8 +104,10 @@ test('3.8-C2: transição animada só após POST positivo de BILL, sem fechar a 
  const requestCode=client.slice(requestStart,requestEnd);
  assert.ok(requestCode.indexOf('await post<')<requestCode.indexOf("if(type==='BILL')"));
  assert.match(requestCode,/if\(type==='BILL'\)\{/);
- assert.match(requestCode,/setBillThankYouOpen\(true\)/);
- assert.match(requestCode,/void load\(\)/);
+ // A tela só abre após a consulta autenticada trazer o status e o link juntos.
+ assert.doesNotMatch(requestCode,/setBillThankYouOpen\(true\)/);
+ assert.doesNotMatch(requestCode,/void load\(\)/);
+ assert.match(requestCode,/if\(type==='BILL'\)\{[\s\S]*?await load\(\);/);
  assert.match(requestCode,/else await load\(\)/);
  assert.match(client,/billThankYouOpen\?<BillThankYou/);
  assert.match(client,/billThanksDismissed\.current=true;setBillThankYouOpen\(false\)/);
@@ -114,6 +116,20 @@ test('3.8-C2: transição animada só após POST positivo de BILL, sem fechar a 
  assert.match(client,/!closed&&!billThankYouOpen&&<section className="client-experience-intro"/);
  assert.match(client,/Rever agradecimento e avaliação/);
  assert.match(client,/sessionGeneration\.current\+\+;reviewLookupVersion\.current\+\+;setReviewUrl\(null\);billThanksDismissed\.current=false;setBillThankYouOpen\(false\)/);
+});
+
+test('3.8-C2: entrada única do agradecimento e do convite Google, sem atraso em cascata',()=>{
+ const readStart=client.indexOf('async function load(){');
+ const readEnd=client.indexOf('useEffect(()=>{\n  if(started.current)',readStart);
+ assert.ok(readStart>=0&&readEnd>readStart);
+ const read=client.slice(readStart,readEnd);
+ const linkIndex=read.indexOf('setReviewUrl(ownsPendingBill&&result.reviewUrl');
+ const openIndex=read.indexOf('if(ownsPendingBill&&!billThanksDismissed.current)setBillThankYouOpen(true)');
+ assert.ok(linkIndex>0&&openIndex>linkIndex,'link validado antes da entrada animada');
+ const farewell=css.slice(css.indexOf('.client-experience .client-farewell-review{'),css.indexOf('.client-experience .client-farewell-review-icon{'));
+ assert.ok(farewell.includes('animation:none'),'cartão sem atraso próprio');
+ assert.doesNotMatch(farewell,/animation:orqFarewellReview|\.18s\s+both/);
+ assert.match(css,/\.client-experience \.client-farewell\{[\s\S]*?animation:orqFarewellEnter/);
 });
 
 test('3.8-C2: agradecimento acessível e avaliação voluntária sem confirmação falsa de pagamento',()=>{

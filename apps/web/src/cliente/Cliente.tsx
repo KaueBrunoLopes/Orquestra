@@ -83,8 +83,10 @@ async function load(){
    }
    setRequests(result.requests);setTablePending(result.tablePending);setStatusKnown(true);
    const ownsPendingBill=Array.isArray(result.requests)&&result.requests.some(item=>item.type==='BILL'&&item.status==='PENDING');
-   if(ownsPendingBill&&!billThanksDismissed.current)setBillThankYouOpen(true);
+   // Resolver o link na mesma resposta que autoriza o agradecimento.
+   // Ordem de estado preservada: primeiro o conteúdo, depois a tela animada.
    setReviewUrl(ownsPendingBill&&result.reviewUrl&&safeGoogleReviewUrl(result.reviewUrl)?result.reviewUrl:null);
+   if(ownsPendingBill&&!billThanksDismissed.current)setBillThankYouOpen(true);
    setFeedback(previous=>({
     WAITER:result.tablePending.WAITER?previous.WAITER:undefined,
     BILL:result.tablePending.BILL?previous.BILL:undefined
@@ -214,9 +216,11 @@ async function load(){
     // Só o POST confirmado da conta aciona o agradecimento.
     // A sessão e os chamados permanecem ativos até a equipe efetivamente encerrar.
     if(type==='BILL'){
-     billThanksDismissed.current=false;setBillThankYouOpen(true);
+     billThanksDismissed.current=false;
      setGuestOpen(false);setQuickOpen(false);
-     void load(); // O link configurado vem da leitura autenticada da própria sessão.
+     // Aguarda link + status do próprio BILL; ambos entram na MESMA renderização.
+     // Não aguarda a equipe concluir a conta e não reabre a mesa.
+     await load();
     }else await load();
     setFeedback(previous=>({...previous,[type]:serviceStatusMessage(type,true,!result.sharedOperationalRequest)}));
   }catch(e){setError(humanError(e));}finally{setBusy(null);}
