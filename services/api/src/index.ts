@@ -6,6 +6,7 @@ import {ADMIN_CATALOG_COUNT_SQL,ADMIN_CATALOG_ROWS_SQL,adminCatalogFilters,admin
 import {validOperatorPassword} from './operatorPassword';
 import {emptyGuestContent,normalizeGuestContent,parseGuestContent,publicGuestInfo} from './guestContent';
 import {DEFAULT_QUICK_ITEMS,normalizeQuickCatalog,parseQuickCatalog,publicQuickItems,sortedOperationalRequests} from './quickCatalog';
+import {DEFAULT_NFC_BUTTON_ORDER,normalizeNfcButtonOrder,parseNfcButtonOrder} from './nfcButtonOrder';
 import {canPurge, clientSessionRevocationCode, csvRows, immutableTagUrl, monthKey, purgeCutoff, safeMonth} from './domain';
 import {DEFAULT_BRAND,normalizedColor,validBrandColors,validBrandUrl,validWelcomeMessage,validWelcomeSubtitle,validTimezone} from './branding';
 import {createRecoveryCodes,decryptTotp,digest,hashPassword,normalizeRecoveryCode,randomId,randomToken,verifyPassword,verifyTotp} from './crypto';
@@ -149,14 +150,15 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
 
  let matched=p.match(/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})$/);
  if(m==='GET'&&matched){
-  const tag=await one(db,`SELECT n.public_tag_id,n.status AS tag_status,n.retired_at AS tag_retired_at,t.id AS table_id,t.label,t.status AS table_status,r.name,r.logo_url,r.cover_url,r.menu_url,r.primary_color,r.accent_color,r.welcome_message,r.welcome_subtitle,r.status AS restaurant_status,gc.content_json AS guest_content_json,qc.content_json AS quick_catalog_json
+  const tag=await one(db,`SELECT n.public_tag_id,n.status AS tag_status,n.retired_at AS tag_retired_at,t.id AS table_id,t.label,t.status AS table_status,r.name,r.logo_url,r.cover_url,r.menu_url,r.primary_color,r.accent_color,r.welcome_message,r.welcome_subtitle,r.status AS restaurant_status,gc.content_json AS guest_content_json,qc.content_json AS quick_catalog_json,bo.order_json AS nfc_button_order_json
    FROM nfc_tags n JOIN tables t ON t.id=n.table_id AND t.restaurant_id=n.restaurant_id JOIN restaurants r ON r.id=n.restaurant_id
    LEFT JOIN restaurant_guest_content gc ON gc.restaurant_id=n.restaurant_id
    LEFT JOIN restaurant_quick_catalog qc ON qc.restaurant_id=n.restaurant_id
+   LEFT JOIN restaurant_nfc_button_order bo ON bo.restaurant_id=n.restaurant_id
    WHERE n.public_tag_id=?`,matched[1]);
   if(!tag)fail(404,'TAG_INVALID');
   if(tag.tag_status!=='ACTIVE'||tag.tag_retired_at||tag.table_status!=='ACTIVE'||tag.restaurant_status!=='ACTIVE')fail(403,'TABLE_BLOCKED');
-  return json({restaurant:tag.name,logoUrl:tag.logo_url,coverUrl:tag.cover_url,menuUrl:tag.menu_url,primaryColor:tag.primary_color,accentColor:tag.accent_color,welcomeMessage:tag.welcome_message,welcomeSubtitle:tag.welcome_subtitle,table:tag.label,guestInfo:publicGuestInfo(parseGuestContent(tag.guest_content_json)),quickItems:publicQuickItems(parseQuickCatalog(tag.quick_catalog_json))});
+  return json({restaurant:tag.name,logoUrl:tag.logo_url,coverUrl:tag.cover_url,menuUrl:tag.menu_url,primaryColor:tag.primary_color,accentColor:tag.accent_color,welcomeMessage:tag.welcome_message,welcomeSubtitle:tag.welcome_subtitle,table:tag.label,guestInfo:publicGuestInfo(parseGuestContent(tag.guest_content_json)),quickItems:publicQuickItems(parseQuickCatalog(tag.quick_catalog_json)),buttonOrder:parseNfcButtonOrder(tag.nfc_button_order_json)});
  }
  matched=p.match(/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})\/open$/);
  if(m==='POST'&&matched){
@@ -605,6 +607,29 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
     .bind(randomId('aud_'),auth.restaurant_id,'RESTAURANT',auth.id,'MANUAL_RELEASE_REASON','TABLE',matched[1],at,JSON.stringify({reason}),auth.restaurant_id,matched[1],at));
   const results=await db.batch(operations);if(!changes(results[0]))fail(409,'TABLE_NOT_OCCUPIED');
   ctx.waitUntil(drainEvents(env,auth.restaurant_id));return json({tableReleased:true});
+ }
+ // Apenas preferência visual da tela NFC, sem alterar a ordem de prioridade da fila.
+ if(m==='GET'&&p==='/api/v1/restaurant/nfc-button-order'){
+  const auth=await restaurantAuth(req,db);
+  const row=await one(db,'SELECT order_json,version FROM restaurant_nfc_button_order WHERE restaurant_id=?',auth.restaurant_id);
+  return json({order:row?parseNfcButtonOrder(row.order_json):[...DEFAULT_NFC_BUTTON_ORDER],version:Number(row?.version??0)});
+ }
+ if(m==='PUT'&&p==='/api/v1/restaurant/nfc-button-order'){
+  const auth=await restaurantAuth(req,db),body=await readBody(req);
+  const order=normalizeNfcButtonOrder(body.order),version=body.version;
+  if(!order||typeof version!=='number'||!Number.isSafeInteger(version)||version<0)fail(422,'INVALID_NFC_BUTTON_ORDER');
+  await throttle(db,'nfc-button-order-update',auth.restaurant_id+':'+auth.id,20,60_000);
+  const stored=await one(db,'SELECT version FROM restaurant_nfc_button_order WHERE restaurant_id=?',auth.restaurant_id);
+  if(Number(stored?.version??0)!==version)fail(409,'NFC_BUTTON_ORDER_CONFLICT');
+  const result=await exec(db,`INSERT INTO restaurant_nfc_button_order(restaurant_id,order_json,version,updated_at)
+    VALUES(?,?,1,?) ON CONFLICT(restaurant_id) DO UPDATE
+    SET order_json=excluded.order_json,version=restaurant_nfc_button_order.version+1,updated_at=excluded.updated_at
+    WHERE restaurant_nfc_button_order.version=?`,auth.restaurant_id,JSON.stringify(order),now(),version);
+  if(changes(result)!==1)fail(409,'NFC_BUTTON_ORDER_CONFLICT');
+  const updated=await one(db,'SELECT version FROM restaurant_nfc_button_order WHERE restaurant_id=?',auth.restaurant_id);
+  await exec(db,'INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at,metadata) VALUES(?,?,?,?,?,?,?,?,?)',
+   randomId('aud_'),auth.restaurant_id,'RESTAURANT',auth.id,'NFC_BUTTON_ORDER_UPDATED','RESTAURANT',auth.restaurant_id,now(),JSON.stringify({version:updated?.version,order}));
+  return json({saved:true,version:Number(updated?.version),order});
  }
  // Catálogo de itens simples, sem preço, com escopo de tenant e edição otimista.
  if(m==='GET'&&p==='/api/v1/restaurant/quick-catalog'){
