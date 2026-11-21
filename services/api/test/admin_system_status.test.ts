@@ -8,7 +8,7 @@ const admin=readFileSync(new URL('../../../apps/web/src/admin/Admin.tsx',import.
 const panel=readFileSync(new URL('../../../apps/web/src/admin/AdminSystemStatus.tsx',import.meta.url),'utf8');
 const catalog=readFileSync(new URL('../../../apps/web/src/admin/AdminRestaurantCatalog.tsx',import.meta.url),'utf8');
 const css=readFileSync(new URL('../../../apps/web/src/style.css',import.meta.url),'utf8');
-const row={orphan_tables:0,mismatched_tags:0,mismatched_sessions:0,mismatched_requests:0};
+const row={orphan_tables:0,mismatched_tags:0,mismatched_sessions:0,mismatched_requests:0,mismatched_quick_requests:0,mismatched_quick_participants:0,orphan_quick_catalog:0};
 
 test('Monitor: resultado desconhecido nunca é convertido em aprovação de isolamento',()=>{
  assert.equal(tenantLinkStatus(row),'ok');
@@ -18,6 +18,7 @@ test('Monitor: resultado desconhecido nunca é convertido em aprovação de isol
  assert.equal(tenantLinkStatus({...row,orphan_tables:'0'}),'unknown');
  assert.match(ADMIN_TENANT_LINKS_SQL,/FROM nfc_tags n LEFT JOIN tables t/);
  assert.match(ADMIN_TENANT_LINKS_SQL,/FROM service_requests q LEFT JOIN table_sessions s/);
+ assert.match(ADMIN_TENANT_LINKS_SQL,/FROM quick_requests q LEFT JOIN table_sessions s/);
 });
 test('Monitor: endpoint atrás do MFA, consultas read-only e dados sem identificação',()=>{
  const guard=api.indexOf("if(p.startsWith('/api/v1/admin/'))");
