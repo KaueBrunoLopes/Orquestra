@@ -58,6 +58,18 @@
       "status": "not_verified",
       "reference": "https://github.com/KaueBrunoLopes/Orquestra/actions/runs/44959311990",
       "scope": "Account rulesets UNKNOWN; zone WAF not checked; must validate in Cloudflare"
+    },
+    "R07_lgpd_owner_approval": {
+      "status": "passed_user_reported",
+      "reference": "https://github.com/KaueBrunoLopes/Orquestra/pull/86#issuecomment-7070648398",
+      "scope": "LGPD declared approved by the responsible owner on 2026-11-21; no supporting legal assessment attached or independently inspected",
+      "evidenceLevel": "owner_attestation"
+    },
+    "R07_physical_nfc_owner_approval": {
+      "status": "passed_user_reported",
+      "reference": "https://github.com/KaueBrunoLopes/Orquestra/pull/86#issuecomment-7070648398",
+      "scope": "Physical NFC validation declared approved by responsible owner on 2026-11-21; no device/model test logs independently inspected",
+      "evidenceLevel": "owner_attestation"
     }
   },
   "launchGates": {
@@ -101,15 +113,31 @@
       "owner": "Operations",
       "evidence": null
     },
-    "legal_lgpd_contracts_retention_and_backup": {
-      "approved": false,
-      "owner": "Legal",
-      "evidence": null
+    "lgpd_owner_signoff": {
+      "approved": true,
+      "owner": "TOORU Owner / Legal",
+      "evidence": "https://github.com/KaueBrunoLopes/Orquestra/pull/86#issuecomment-7070648398",
+      "evidenceLevel": "owner_attestation",
+      "scope": "LGPD approval reported; not an independent legal audit"
     },
-    "physical_nfc_and_commercial_onboarding": {
+    "contracts_retention_backup_and_incident_terms": {
       "approved": false,
-      "owner": "Commercial",
-      "evidence": null
+      "owner": "Legal / Operations",
+      "evidence": null,
+      "scope": "Contract terms, backup/RPO/RTO policy, operational retention and incident procedures"
+    },
+    "physical_nfc_field_validation": {
+      "approved": true,
+      "owner": "TOORU Owner / Operations",
+      "evidence": "https://github.com/KaueBrunoLopes/Orquestra/pull/86#issuecomment-7070648398",
+      "evidenceLevel": "owner_attestation",
+      "scope": "Physical NFC test approved by owner; device-by-device proof not independently inspected"
+    },
+    "commercial_onboarding_and_support": {
+      "approved": false,
+      "owner": "Commercial / Operations",
+      "evidence": null,
+      "scope": "Customer onboarding, support, SLA, commercial invoicing and activation"
     },
     "explicit_owner_go_live_approval": {
       "approved": false,
