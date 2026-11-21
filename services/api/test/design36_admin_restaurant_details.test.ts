@@ -55,7 +55,7 @@ test('A5: auditoria isolada pelo restaurante e autenticada pelo mesmo MFA existe
  assert.match(audit,/setRows\(data.logs\)/);
  assert.match(audit,/request.current\+\+/);
  assert.match(admin,/restaurantId=\{selected\}/);
- assert.match(admin,/hidden=\{!!selected\}/);
+ assert.match(admin,/hidden=\{!!selected\|\|adminSection!=='analytics'\}/);
 });
 test('A5: rascunho, ID permanente e compatibilidade mobile preservados',()=>{
  assert.match(admin,/editMenu!==\(current.menu_url\|\|''\)/);
