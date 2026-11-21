@@ -1158,3 +1158,106 @@
 @media(prefers-reduced-motion:reduce){
  .client-experience .client-guest-launch{transition:none}
 }
+
+
+/* ORQUESTRA 3.8-B — Serviços rápidos: catálogo por restaurante e fluxo NFC. */
+.client-experience .client-quick-launch{
+ margin-top:16px;margin-bottom:5px;
+ background:rgba(255,255,255,.25);
+ border-color:rgba(255,255,255,.68);
+}
+.client-experience .client-quick-intro{
+ display:flex;align-items:flex-start;gap:8px;color:#6e5b62;font-size:12px;
+ line-height:1.6;margin:12px 0 17px;
+}
+.client-experience .client-quick-intro svg{flex:none;color:var(--restaurant-primary);margin-top:2px}
+.client-experience .client-quick-items{display:grid;gap:9px;padding-bottom:12px}
+.client-experience .client-quick-item{
+ display:flex;align-items:center;gap:12px;width:100%;min-height:67px;padding:11px 13px;
+ border-radius:14px;border:1px solid rgba(96,57,68,.12);
+ background:rgba(255,255,255,.9);color:#372831;text-align:left;
+ box-shadow:0 2px 5px rgba(51,24,34,.035),0 10px 21px rgba(44,24,32,.055);
+ transition:transform .16s ease,border-color .16s ease;
+}
+.client-experience .client-quick-item:hover:not(:disabled){transform:translateY(-2px);border-color:var(--restaurant-primary)}
+.client-experience .client-quick-item:disabled{opacity:.70;cursor:default}
+.client-experience .client-quick-item.is-pending{background:#f2f7f1;border-color:#c8ddcd}
+.client-experience .client-quick-item-icon{
+ display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:11px;
+ background:color-mix(in srgb,var(--restaurant-primary) 10%,white);color:var(--restaurant-primary);
+}
+.client-experience .client-quick-item-copy{display:grid;flex:1;min-width:0;gap:4px}
+.client-experience .client-quick-item-copy strong{font-size:13px;line-height:1.3;overflow-wrap:anywhere}
+.client-experience .client-quick-item-copy small{font-size:10px;line-height:1.5;color:#7e6d73}
+.client-experience .client-quick-item:focus-visible{outline:3px solid var(--restaurant-primary);outline-offset:2px}
+.restaurant-portal .restaurant-legend-dot.quick{background:#9080c5}
+.restaurant-portal .restaurant-table-tile.quick{
+ background:linear-gradient(147deg,rgba(236,232,251,.96),rgba(219,209,247,.55));
+ color:#65509a;
+}
+.restaurant-portal .restaurant-table-tile.quick .restaurant-tile-symbol{background:#e3daf9}
+.restaurant-portal .restaurant-call-item.quick{
+ background:linear-gradient(155deg,rgba(243,239,255,.96),rgba(255,255,255,.92));
+ border-color:rgba(132,104,193,.24);
+}
+.restaurant-portal .restaurant-call-item.quick .restaurant-call-type{color:#7155ad}
+.restaurant-portal .restaurant-quick-call-label{
+ color:#624c95!important;font-size:12px!important;letter-spacing:0;line-height:1.4;
+ overflow-wrap:anywhere;
+}
+.restaurant-portal .restaurant-modal-request.quick{border-color:#d9cfee;background:#f8f4ff}
+.restaurant-portal .restaurant-quick-config{display:grid;gap:16px;max-width:1120px}
+.restaurant-portal .restaurant-quick-content{
+ background:rgba(255,255,255,.83);border:1px solid rgba(255,255,255,.9);
+ -webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);
+ box-shadow:var(--rest-shadow);border-radius:20px;padding:20px;
+ display:grid;gap:16px;
+}
+.restaurant-portal .restaurant-quick-hint{
+ display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;
+ color:#756970;font-size:11px;font-weight:650;
+}
+.restaurant-portal .restaurant-quick-list{display:grid;gap:10px}
+.restaurant-portal .restaurant-quick-editor-row{
+ display:grid;grid-template-columns:93px minmax(0,1fr) 134px;align-items:end;
+ gap:13px;padding:14px;border:1px solid #eee5e8;border-radius:15px;
+ background:rgba(249,247,247,.75);min-width:0;
+}
+.restaurant-portal .restaurant-quick-enable{
+ display:flex;align-items:center;gap:8px;min-height:44px;font-size:11px;font-weight:800;cursor:pointer;
+}
+.restaurant-portal .restaurant-quick-enable input{width:17px;height:17px;accent-color:var(--restaurant-primary)}
+.restaurant-portal .restaurant-quick-name{margin:0;font-size:11px;font-weight:750}
+.restaurant-portal .restaurant-quick-name input{
+ width:100%;min-width:0;margin-top:6px;min-height:43px;padding:10px 12px;
+ font-size:13px;border:1px solid #e2d8db;background:#fff;border-radius:10px;
+}
+.restaurant-portal .restaurant-quick-item-actions{display:flex;align-items:center;justify-content:flex-end;gap:5px;padding-bottom:1px}
+.restaurant-portal .restaurant-quick-item-actions button{
+ display:grid;place-items:center;width:39px;height:41px;border:1px solid #e5dadd;border-radius:11px;
+ background:rgba(255,255,255,.86);color:var(--restaurant-primary);
+}
+.restaurant-portal .restaurant-quick-item-actions button:disabled{opacity:.35}
+.restaurant-portal .restaurant-quick-add{
+ display:flex;align-items:center;justify-content:center;gap:8px;min-height:45px;
+ width:fit-content;padding:10px 17px;border:1px solid #d6cbd0;border-radius:12px;
+ background:#fff;color:var(--restaurant-primary);font-size:12px;font-weight:850;
+}
+.restaurant-portal .restaurant-quick-add:disabled{opacity:.4}
+.restaurant-portal .restaurant-quick-warning{
+ margin:0;color:#81737b;font-size:11px;line-height:1.5;
+}
+@media(max-width:770px){
+ .restaurant-portal .restaurant-quick-editor-row{grid-template-columns:1fr auto;gap:10px}
+ .restaurant-portal .restaurant-quick-enable{grid-column:1 / -1;min-height:30px}
+ .restaurant-portal .restaurant-quick-item-actions{align-self:end}
+}
+@media(max-width:450px){
+ .restaurant-portal .restaurant-quick-content{padding:14px}
+ .restaurant-portal .restaurant-quick-editor-row{padding:11px}
+ .restaurant-portal .restaurant-quick-item-actions button{width:35px}
+ .restaurant-portal .restaurant-quick-name input{font-size:12px}
+}
+@media(prefers-reduced-motion:reduce){
+ .client-experience .client-quick-item{transition:none}
+}
