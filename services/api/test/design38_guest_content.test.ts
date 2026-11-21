@@ -64,7 +64,7 @@ test('3.8-A: API de leitura pública filtra campos e alteração exige sessão r
  assert.match(api,/WHERE restaurant_guest_content.version=\?/);
  assert.match(api,/if\(changes\(result\)!==1\)fail\(409,'GUEST_CONTENT_CONFLICT'\)/);
  assert.match(api,/GUEST_CONTENT_UPDATED/);
- assert.match(api,/if\(m==='GET'&&p==='\/api\/v1\/public\/tags/);
+ assert.match(api,/let matched=p\.match\(\/\^\\\/api\\\/v1\\\/public\\\/tags/);
  assert.doesNotMatch(api,/GUEST_CONTENT_UPDATED[^\n]*JSON.stringify\(content\)/);
 });
 test('3.8-A: cliente tem um único acesso contextual sem substituir WAITER/BILL',()=>{
