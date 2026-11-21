@@ -37,12 +37,16 @@ jobs:
       - run: python scripts/free_first_restore_drill.py
       # 4.2-D: falha transacional, checksum adulterado, snapshot WAL e restauração em banco isolado.
       - run: python scripts/resilience_restore42d.py
+      # R04: contrato SQL de Worker anterior sobre migrations atuais; somente clone local.
+      - run: python scripts/rollback_compat42d.py
       # 4.2-D: carga/rollback em SQLite efêmero; não gera tráfego Cloudflare.
       - run: python scripts/controlled_load42d.py
       - run: node scripts/check_free_first.mjs
       - run: node --test scripts/check_free_first.test.mjs
       # 4.2-D: verificação da sonda remota SOMENTE COM transporte sintético; sem rede em CI.
       - run: node --test scripts/homolog_readonly_smoke.test.mjs
+      # R03: prova que a sonda D1 não pode executar restore/export/SQL e nem mudar o alvo.
+      - run: node --test scripts/homolog_d1_readonly42d.test.mjs
       - run: python services/api/test/pacote3_fluxo_test.py
       - run: python services/api/test/pacote35_bulk_release_test.py
       - run: python services/api/test/design36_overview_sql_test.py
