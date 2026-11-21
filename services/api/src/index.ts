@@ -4,6 +4,7 @@ import {ADMIN_OVERVIEW_SQL,adminOverviewDayWindow,overviewCounts} from './adminO
 import {ADMIN_TENANT_LINKS_SQL,tenantLinkStatus,type TenantLinkStatus} from './adminSystemStatus';
 import {ADMIN_CATALOG_COUNT_SQL,ADMIN_CATALOG_ROWS_SQL,adminCatalogFilters,adminCatalogTotal} from './adminCatalog';
 import {validOperatorPassword} from './operatorPassword';
+import {emptyGuestContent,normalizeGuestContent,parseGuestContent,publicGuestInfo} from './guestContent';
 import {canPurge, clientSessionRevocationCode, csvRows, immutableTagUrl, monthKey, purgeCutoff, safeMonth} from './domain';
 import {DEFAULT_BRAND,normalizedColor,validBrandColors,validBrandUrl,validWelcomeMessage,validWelcomeSubtitle,validTimezone} from './branding';
 import {createRecoveryCodes,decryptTotp,digest,hashPassword,normalizeRecoveryCode,randomId,randomToken,verifyPassword,verifyTotp} from './crypto';
@@ -140,12 +141,13 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
 
  let matched=p.match(/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})$/);
  if(m==='GET'&&matched){
-  const tag=await one(db,`SELECT n.public_tag_id,n.status AS tag_status,n.retired_at AS tag_retired_at,t.id AS table_id,t.label,t.status AS table_status,r.name,r.logo_url,r.cover_url,r.menu_url,r.primary_color,r.accent_color,r.welcome_message,r.welcome_subtitle,r.status AS restaurant_status
+  const tag=await one(db,`SELECT n.public_tag_id,n.status AS tag_status,n.retired_at AS tag_retired_at,t.id AS table_id,t.label,t.status AS table_status,r.name,r.logo_url,r.cover_url,r.menu_url,r.primary_color,r.accent_color,r.welcome_message,r.welcome_subtitle,r.status AS restaurant_status,gc.content_json AS guest_content_json
    FROM nfc_tags n JOIN tables t ON t.id=n.table_id AND t.restaurant_id=n.restaurant_id JOIN restaurants r ON r.id=n.restaurant_id
+   LEFT JOIN restaurant_guest_content gc ON gc.restaurant_id=n.restaurant_id
    WHERE n.public_tag_id=?`,matched[1]);
   if(!tag)fail(404,'TAG_INVALID');
   if(tag.tag_status!=='ACTIVE'||tag.tag_retired_at||tag.table_status!=='ACTIVE'||tag.restaurant_status!=='ACTIVE')fail(403,'TABLE_BLOCKED');
-  return json({restaurant:tag.name,logoUrl:tag.logo_url,coverUrl:tag.cover_url,menuUrl:tag.menu_url,primaryColor:tag.primary_color,accentColor:tag.accent_color,welcomeMessage:tag.welcome_message,welcomeSubtitle:tag.welcome_subtitle,table:tag.label});
+  return json({restaurant:tag.name,logoUrl:tag.logo_url,coverUrl:tag.cover_url,menuUrl:tag.menu_url,primaryColor:tag.primary_color,accentColor:tag.accent_color,welcomeMessage:tag.welcome_message,welcomeSubtitle:tag.welcome_subtitle,table:tag.label,guestInfo:publicGuestInfo(parseGuestContent(tag.guest_content_json))});
  }
  matched=p.match(/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})\/open$/);
  if(m==='POST'&&matched){
@@ -463,6 +465,30 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
     .bind(randomId('aud_'),auth.restaurant_id,'RESTAURANT',auth.id,'MANUAL_RELEASE_REASON','TABLE',matched[1],at,JSON.stringify({reason}),auth.restaurant_id,matched[1],at));
   const results=await db.batch(operations);if(!changes(results[0]))fail(409,'TABLE_NOT_OCCUPIED');
   ctx.waitUntil(drainEvents(env,auth.restaurant_id));return json({tableReleased:true});
+ }
+ // Conteúdo público: operadores editam somente o próprio restaurante.
+ // Edição versionada para não sobrescrever alterações feitas em outra sessão.
+ if(m==='GET'&&p==='/api/v1/restaurant/guest-content'){
+  const auth=await restaurantAuth(req,db);
+  const row=await one(db,'SELECT content_json,version FROM restaurant_guest_content WHERE restaurant_id=?',auth.restaurant_id);
+  return json({content:row?parseGuestContent(row.content_json):emptyGuestContent(),version:Number(row?.version??0)});
+ }
+ if(m==='PUT'&&p==='/api/v1/restaurant/guest-content'){
+  const auth=await restaurantAuth(req,db),body=await readBody(req);
+  const content=normalizeGuestContent(body.content),version=body.version;
+  if(!content||typeof version!=='number'||!Number.isSafeInteger(version)||version<0)fail(422,'INVALID_GUEST_CONTENT');
+  const stored=await one(db,'SELECT version FROM restaurant_guest_content WHERE restaurant_id=?',auth.restaurant_id);
+  if((stored?Number(stored.version):0)!==version)fail(409,'GUEST_CONTENT_CONFLICT');
+  const result=await exec(db,`INSERT INTO restaurant_guest_content(restaurant_id,content_json,version,updated_at)
+   VALUES(?,?,1,?) ON CONFLICT(restaurant_id) DO UPDATE
+   SET content_json=excluded.content_json,version=restaurant_guest_content.version+1,updated_at=excluded.updated_at
+   WHERE restaurant_guest_content.version=?`,auth.restaurant_id,JSON.stringify(content),now(),version);
+  if(changes(result)!==1)fail(409,'GUEST_CONTENT_CONFLICT');
+  const updated=await one(db,'SELECT version FROM restaurant_guest_content WHERE restaurant_id=?',auth.restaurant_id);
+  await exec(db,'INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at,metadata) VALUES(?,?,?,?,?,?,?,?,?)',
+   randomId('aud_'),auth.restaurant_id,'RESTAURANT',auth.id,'GUEST_CONTENT_UPDATED','RESTAURANT',auth.restaurant_id,now(),
+   JSON.stringify({version:updated?.version,enabledFields:[...['wifi','hours','accessibility','notice'].filter(k=>content[k as 'wifi'|'hours'|'accessibility'|'notice'].enabled),...Object.keys(content.social).filter(k=>content.social[k as keyof typeof content.social].enabled)]}));
+  return json({saved:true,version:Number(updated?.version),content});
  }
  if(m==='GET'&&p==='/api/v1/restaurant/settings'){
    const auth=await restaurantAuth(req,db);const settings=await one(db,'SELECT sound_enabled,sound_id,table_view_mode FROM restaurant_settings WHERE restaurant_id=?',auth.restaurant_id);

@@ -1,9 +1,10 @@
-import {useEffect,useRef,useState,type CSSProperties} from 'react';
-import {BellRing,CheckCircle2,ChevronRight,Receipt,BookOpen,ExternalLink,WifiOff,RefreshCw} from 'lucide-react';
+import {useCallback,useEffect,useRef,useState,type CSSProperties} from 'react';
+import {BellRing,CheckCircle2,ChevronRight,Receipt,BookOpen,ExternalLink,WifiOff,RefreshCw,Info} from 'lucide-react';
 import {api,post,humanError,makeIdempotency,ApiError} from '../shared/api';
 import {serviceStatusMessage,type ServiceType} from './waiterFeedback';
+import {GuestInfoSheet,hasGuestInfo,type PublicGuestInfo} from './GuestInfoSheet';
 
-type PublicInfo={restaurant:string;logoUrl:string|null;coverUrl:string|null;menuUrl:string|null;table:string;primaryColor:string;accentColor:string;welcomeMessage:string;welcomeSubtitle:string};
+type PublicInfo={restaurant:string;logoUrl:string|null;coverUrl:string|null;menuUrl:string|null;table:string;primaryColor:string;accentColor:string;welcomeMessage:string;welcomeSubtitle:string;guestInfo?:PublicGuestInfo};
 type MyRequest={id:string;type:ServiceType;status:'PENDING'|'ATTENDED'|'CLOSED'};
 type TablePending=Record<ServiceType,boolean>;
 
@@ -31,6 +32,9 @@ export function Cliente({publicTagId}:{publicTagId:string}){
  const [unavailable,setUnavailable]=useState(false);
  const [online,setOnline]=useState(navigator.onLine);
  const [initialLoading,setInitialLoading]=useState(true);
+ const [guestOpen,setGuestOpen]=useState(false);
+ const closeGuestInfo=useCallback(()=>setGuestOpen(false),[]);
+ useEffect(()=>{if(closed||unavailable)setGuestOpen(false);},[closed,unavailable]);
  async function load(){
   const version=++loadVersion.current,generation=sessionGeneration.current;
   try{
@@ -236,6 +240,10 @@ export function Cliente({publicTagId}:{publicTagId:string}){
         <ChevronRight size={21} className="client-action-chevron" aria-hidden="true"/>
        </button>
       </div>
+      {ready&&hasGuestInfo(restaurant.guestInfo)&&<button type="button" className="client-guest-launch" onClick={()=>setGuestOpen(true)}
+       aria-haspopup="dialog" aria-expanded={guestOpen}>
+       <Info size={18} aria-hidden="true"/> Informações e redes sociais <ChevronRight size={17} aria-hidden="true"/>
+      </button>}
       {ready&&statusKnown&&(['WAITER','BILL'] as const).filter(type=>tablePending[type]).map(type=>
        <div className="notice success client-experience-notice" role="status" key={type}>
         {serviceStatusMessage(type,tablePending[type],hasPending(type),feedback[type])}
@@ -243,6 +251,7 @@ export function Cliente({publicTagId}:{publicTagId:string}){
      </>}
 
    </main>
+   {guestOpen&&restaurant.guestInfo&&hasGuestInfo(restaurant.guestInfo)&&!closed&&!unavailable&&<GuestInfoSheet info={restaurant.guestInfo} onClose={closeGuestInfo}/>}
    <footer className="client-footer client-experience-footer"><img src="/tooru-mark.svg" alt="" width={27} height={27}/><span>Uma experiência, criada pela <strong>TOORU</strong></span></footer>
   </div>
  </div>;
