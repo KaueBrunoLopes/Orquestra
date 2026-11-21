@@ -257,8 +257,16 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    WAITER:pending.some(item=>item.type==='WAITER'),
    BILL:pending.some(item=>item.type==='BILL')
   };
+  // Convite somente a quem tem pedido BILL em sua lista de participação.
+  // O GET público da tag permanece sem link. Não é necessário atender o chamado.
+  let reviewUrl:string|null=null;
+  if(rows.some(r=>r.type==='BILL'&&(r.status==='PENDING'||r.status==='ATTENDED'))){
+   const review=await one(db,'SELECT enabled,review_url FROM restaurant_google_review_settings WHERE restaurant_id=?',client.restaurant_id);
+   const settings=parseGoogleReviewSettings(review?.enabled,review?.review_url);
+   reviewUrl=settings.enabled?settings.url:null;
+  }
   // Alias conservado para compatibilidade com paginas ja abertas em outra versao.
-  return json({requests:rows,tablePending,tableWaiterPending:tablePending.WAITER});
+  return json({requests:rows,tablePending,tableWaiterPending:tablePending.WAITER,reviewUrl});
  }
  if(m==='POST'&&scopedRequests){
   const client=await clientAuth(req,db,scopedRequests[1]),body=await readBody(req),type=body.type;
