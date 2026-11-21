@@ -9,6 +9,7 @@ import {AdminRestaurantTabs,type RestaurantTab} from './AdminRestaurantTabs';
 import {AdminRestaurantAudit} from './AdminRestaurantAudit';
 import {AdminTooruContactEditor} from './AdminTooruContactEditor';
 import './adminDark.css';
+import './adminSections.css';
 
 type AdminColorMode='light'|'dark';
 type AdminSection='home'|'analytics'|'settings';
