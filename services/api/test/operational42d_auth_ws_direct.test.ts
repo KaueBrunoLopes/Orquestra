@@ -51,7 +51,7 @@ class AuthDb implements Database {
     throw Error('Fixture: unexpected FIRST SQL '+q.slice(0,140));
    },
    async all<T>(){
-    if(q.includes('WHERE t.restaurant_id=? ORDER BY t.label')){
+    if(q.includes('WHERE t.restaurant_id=? AND t.archived_at IS NULL ORDER BY t.label')){
      const tenant=String(args[0]);db.queryTenants.push({sql:'tables',tenant});
      return {results:[{id:'tbl_'+tenant.slice(-1),label:'Mesa '+tenant.slice(-1),
       status:'ACTIVE',occupancy_id:'visit_'+tenant.slice(-1),opened_at:NOW,
@@ -69,7 +69,7 @@ class AuthDb implements Database {
      db.queryTenants.push({sql:'quick',tenant:String(args[0])});
      return {results:[] as T[]};
     }
-    if(q.includes('FROM restaurants ORDER BY name LIMIT 200')){
+    if(q.includes('FROM restaurants WHERE archived_at IS NULL ORDER BY name LIMIT 200')){
      return {results:[{id:'rst_a',name:'Synthetic A'},{id:'rst_b',name:'Synthetic B'}] as T[]};
     }
     throw Error('Fixture: unexpected ALL SQL '+q.slice(0,140));
