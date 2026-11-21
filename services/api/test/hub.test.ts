@@ -26,3 +26,35 @@ test('broadcast vazio não consulta D1; payload inválido é rejeitado',async()=
  assert.equal((await hub.fetch(new Request('https://internal/broadcast',{method:'POST',body:'x'}))).status,400);
  assert.equal((await hub.fetch(new Request('https://internal/broadcast',{method:'POST',body:'null'}))).status,400);
 });
+
+test('4.1-A: broadcast confirma tenant e revalida sessão no D1 após revogação',async()=>{
+ const own=fakeSocket('rs_a','rst_a');
+ const foreign=fakeSocket('rs_b','rst_b');
+ let authorized=true,reads=0;
+ const db={prepare:(sql:string)=>{
+  assert.match(sql,/s\.restaurant_id=\?/);
+  assert.match(sql,/s\.revoked_at IS NULL AND s\.expires_at>\?/);
+  return {bind:(...params:unknown[])=>{
+   assert.equal(params[0],'rst_a');
+   assert.deepEqual(params.slice(2),['rs_a']);
+   return {all:async()=>{reads++;return {results:authorized?[{id:'rs_a'}]:[]};}};
+  }};
+ }} as unknown as Env['DB'];
+ const state={getWebSockets:()=>[own.socket,foreign.socket],acceptWebSocket:()=>{}};
+ const hub=new RestaurantHub(state,{DB:db} as Env);
+ const deliver=async(n:number)=>hub.fetch(new Request('https://internal/broadcast',{
+  method:'POST',body:JSON.stringify({restaurantId:'rst_a',eventId:'e'+n,version:n})
+ }));
+ const first=await deliver(1);
+ assert.equal(first.status,200);
+ assert.deepEqual(await first.json(),{delivered:1});
+ assert.equal(own.sent.length,1);
+ assert.equal(foreign.sent.length,0);
+ assert.equal(foreign.closed[0].code,1008);
+ authorized=false; // Revogação feita entre eventos, sem reiniciar Durable Object.
+ const second=await deliver(2);
+ assert.deepEqual(await second.json(),{delivered:0});
+ assert.equal(own.sent.length,1,'socket revogado não deve receber eventos novos');
+ assert.equal(own.closed[0].code,1008);
+ assert.equal(reads,2,'cada broadcast revalida a sessão no D1');
+});
