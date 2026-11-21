@@ -1,0 +1,230 @@
+/*
+ * ORQUESTRA — tema escuro opcional, EXCLUSIVO para /admin.
+ * Todas as regras exigem o atributo do container administrativo; não afetam
+ * /restaurante, /t/{tag}, landing page nem preview NFC do estabelecimento.
+ * Paleta preserva a assinatura bordô/creme da TOORU e indicadores semânticos.
+ */
+.admin-portal[data-admin-theme="dark"]{
+ --admin-canvas:#11141b;
+ --admin-ink:#f4eff2;
+ --admin-hairline:#34313e;
+ --admin-muted:#b8afbc;
+ --admin-burgundy:#f2a2b1;
+ --dark-surface:#1b1e28;
+ --dark-raised:#242733;
+ --dark-control:#1a1c25;
+ --dark-ink:#f4eff2;
+ --dark-muted:#b5afbd;
+ --dark-subtle:#a59cab;
+ --dark-line:#3b3b49;
+ --dark-accent:#f0a5b2;
+ --dark-accent-soft:#39242e;
+ --dark-hover:#2d2732;
+ --dark-green:#a6edc3;
+ --dark-yellow:#f6d08d;
+ color-scheme:dark;
+ background:var(--admin-canvas);
+ color:var(--dark-ink);
+}
+/* Shell, navegação, cabeçalho e ação de alternância */
+.admin-portal[data-admin-theme="dark"] .admin-main{background:var(--admin-canvas);}
+.admin-portal[data-admin-theme="dark"] .admin-sidebar{
+ background:linear-gradient(166deg,#171820 0%,#1a1a23 65%,#201b24 100%);
+ border-color:var(--dark-line);
+}
+.admin-portal[data-admin-theme="dark"] .admin-brand-wordmark strong,
+.admin-portal[data-admin-theme="dark"] .admin-sidebar-footer strong{color:var(--dark-ink);}
+.admin-portal[data-admin-theme="dark"] .admin-brand-wordmark small,
+.admin-portal[data-admin-theme="dark"] .eyebrow{color:var(--dark-accent);}
+.admin-portal[data-admin-theme="dark"] .admin-sidebar-caption,
+.admin-portal[data-admin-theme="dark"] .admin-sidebar-content .eyebrow,
+.admin-portal[data-admin-theme="dark"] .admin-sidebar-footer span{color:var(--dark-muted);}
+.admin-portal[data-admin-theme="dark"] .admin-quick-nav :is(button,a),
+.admin-portal[data-admin-theme="dark"] .restaurant-nav{color:#ddd4dd;}
+.admin-portal[data-admin-theme="dark"] .admin-quick-nav :is(button:hover:not(.active),a:hover),
+.admin-portal[data-admin-theme="dark"] .restaurant-nav:hover,
+.admin-portal[data-admin-theme="dark"] .logout:hover{background:var(--dark-hover);color:var(--dark-accent);}
+.admin-portal[data-admin-theme="dark"] .admin-quick-nav button.active{
+ background:linear-gradient(110deg,#9e344e,#6a2238);color:#fff5f5;
+}
+.admin-portal[data-admin-theme="dark"] .admin-sidebar-content .restaurant-nav.active{
+ color:#ffc1cd;background:#39222f;box-shadow:inset 3px 0 0 #dc6f87;
+}
+.admin-portal[data-admin-theme="dark"] .logout{color:var(--dark-accent);}
+.admin-portal[data-admin-theme="dark"] .admin-topbar{
+ background:#1b1d27;border-color:var(--dark-line);
+}
+.admin-portal[data-admin-theme="dark"] .admin-heading h1,
+.admin-portal[data-admin-theme="dark"] .admin-profile-name{color:var(--dark-ink);}
+.admin-portal[data-admin-theme="dark"] .admin-heading p{color:var(--dark-muted);}
+.admin-portal[data-admin-theme="dark"] .admin-auth-chip{
+ background:#18342b;border-color:#305847;color:#bbf1d2;
+}
+.admin-portal[data-admin-theme="dark"] .admin-avatar{
+ background:#2b2a36;color:#e8d9e0;border-color:var(--dark-line);
+}
+.admin-portal .admin-top-actions{display:flex;align-items:center;gap:14px;min-width:0;}
+.admin-portal .admin-theme-toggle{
+ display:inline-flex;align-items:center;justify-content:center;gap:8px;
+ min-height:40px;padding:9px 12px;border-radius:10px;
+ background:#fff;border:1px solid #e2d7db;color:#7c263c;
+ font-size:12px;font-weight:800;white-space:nowrap;
+ transition:background-color .15s ease,border-color .15s ease;
+}
+.admin-portal .admin-theme-toggle:hover{background:#f8edef;}
+.admin-portal .admin-theme-toggle:focus-visible{outline:3px solid #d7869b;outline-offset:3px;}
+.admin-portal[data-admin-theme="dark"] .admin-theme-toggle{
+ color:#ffcad4;background:#2b2632;border-color:#604252;
+}
+.admin-portal[data-admin-theme="dark"] .admin-theme-toggle:hover{
+ color:#fff;background:#3b2a3b;border-color:#9e566c;
+}
+/* Principais superfícies. Evitar filtros globais para manter gráficos e cores fiéis. */
+.admin-portal[data-admin-theme="dark"] :is(
+ .panel,.admin-kpi-card,.admin-catalog,.admin-home-registration,.admin-support-card,
+ .admin-system-card,.admin-restaurant-hero,.admin-restaurant-audit,
+ .admin-tooru-contact-card,.admin-op-alert-panel,.admin-capacity-panel,
+ .admin-capacity-metric
+){
+ color:var(--dark-ink);
+ background:var(--dark-surface);
+ border-color:var(--dark-line);
+ box-shadow:0 7px 22px rgba(0,0,0,.15);
+}
+.admin-portal[data-admin-theme="dark"] .admin-home-columns .admin-tooru-contact-card,
+.admin-portal[data-admin-theme="dark"] .admin-tooru-contact-form{
+ background:var(--dark-raised);border-color:var(--dark-line);
+}
+.admin-portal[data-admin-theme="dark"] :is(
+ .admin-overview-heading h2,.admin-catalog-head h2,.admin-home-registration h2,
+ .admin-support-head h2,.admin-system-heading h2,.admin-capacity-head h3,
+ .admin-tooru-contact-heading h2,.admin-restaurant-identity h2,
+ .admin-restaurant-audit-header h2,.admin-restaurant-pane>.panel h2
+){color:var(--dark-ink);}
+.admin-portal[data-admin-theme="dark"] :is(
+ .admin-overview-subtitle,.admin-kpi-footnote,.admin-kpi-details p,.admin-kpi-details h3,
+ .admin-catalog-head p:not(.eyebrow),.admin-catalog-slug,.admin-catalog-empty,
+ .admin-catalog-footer,.admin-support-head p:not(.eyebrow),.admin-support-event-detail p,
+ .admin-support-events time,.admin-support-note,.admin-support-empty,
+ .admin-support-disclaimer,.admin-support-links small,.admin-ops-meta,
+ .admin-system-footnote,.admin-restaurant-identity p:not(.eyebrow),
+ .admin-restaurant-summary,.admin-restaurant-tab-note,.admin-restaurant-audit-row p,
+ .admin-restaurant-audit-row time,.admin-restaurant-audit-pager,
+ .admin-tooru-contact-heading p,.admin-tooru-contact-bottom>span,
+ .admin-capacity-explanation,.admin-capacity-footnote,.admin-op-alert-limits,
+ .hint
+){color:var(--dark-muted);}
+.admin-portal[data-admin-theme="dark"] :is(
+ .admin-kpi-details strong,.admin-catalog-business strong,.admin-support-event-detail strong,
+ .admin-support-links strong,.admin-system-row-label,.admin-restaurant-summary strong,
+ .admin-restaurant-audit-row strong,.admin-op-alert-item strong
+){color:var(--dark-ink);}
+.admin-portal[data-admin-theme="dark"] :is(.admin-restaurant-pane>.panel p,.admin-home-registration p,.admin-restaurant-hero p:not(.eyebrow)){
+ color:var(--dark-muted);
+}
+/* Controles de formulário e botões (inclusive editores de restaurantes). */
+.admin-portal[data-admin-theme="dark"] :is(input:not([type="checkbox"]):not([type="color"]),select,textarea){
+ color:var(--dark-ink);background:var(--dark-control);border-color:#514956;
+ color-scheme:dark;
+}
+.admin-portal[data-admin-theme="dark"] :is(input,textarea)::placeholder{color:#b1a9b8;opacity:1;}
+.admin-portal[data-admin-theme="dark"] label{color:#e6dce4;}
+.admin-portal[data-admin-theme="dark"] :is(input,select,textarea):focus-visible{
+ border-color:#e1a2b5;outline:2px solid #b96f82;outline-offset:1px;
+ box-shadow:0 0 0 3px rgba(195,102,131,.19);
+}
+.admin-portal[data-admin-theme="dark"] .btn:not(.secondary){background:#9e314a;color:#fff;border-color:#bb6078;}
+.admin-portal[data-admin-theme="dark"] .btn:not(.secondary):hover:not(:disabled){background:#b1405b;}
+.admin-portal[data-admin-theme="dark"] .btn.secondary{
+ background:#292532;border-color:#6a4657;color:#ffd0d9;
+}
+.admin-portal[data-admin-theme="dark"] .btn.secondary:hover:not(:disabled){background:#3d2a38;}
+.admin-portal[data-admin-theme="dark"] :is(
+ .admin-kpi-refresh,.admin-catalog-reload,.admin-catalog-open,
+ .admin-catalog-footer button,.admin-support-reload,.admin-system-refresh,
+ .admin-capacity-head button,.admin-restaurant-audit-pager button
+){
+ background:var(--dark-raised);color:var(--dark-accent);border-color:var(--dark-line);
+}
+.admin-portal[data-admin-theme="dark"] :is(
+ .admin-kpi-refresh,.admin-catalog-reload,.admin-catalog-open,
+ .admin-catalog-footer button,.admin-support-reload,.admin-system-refresh,
+ .admin-restaurant-audit-pager button
+):hover:not(:disabled){background:#392c39;color:#ffd6de;}
+.admin-portal[data-admin-theme="dark"] :is(
+ .text-button,.admin-support-text-action,.admin-restaurant-back,
+ .admin-op-notification-toggle,.admin-tooru-contact-heading h2 svg
+){color:var(--dark-accent);}
+.admin-portal[data-admin-theme="dark"] .admin-op-notification-toggle{border-color:var(--dark-line);}
+.admin-portal[data-admin-theme="dark"] .admin-op-notification-toggle:hover:not(:disabled){background:var(--dark-hover);border-color:#80576a;}
+/* Cartões de KPIs, tabelas, estados e divisores. */
+.admin-portal[data-admin-theme="dark"] :is(
+ .admin-kpi-icon,.admin-catalog-business-icon,.admin-support-event-icon,
+ .admin-restaurant-symbol
+){background:var(--dark-accent-soft);color:#ffc0ce;}
+.admin-portal[data-admin-theme="dark"] .admin-catalog-business-logo{background:#f8f4f4;border-color:#584854;}
+.admin-portal[data-admin-theme="dark"] .admin-catalog-table thead,
+.admin-portal[data-admin-theme="dark"] .admin-system-footnote{background:#24232e;color:var(--dark-muted);}
+.admin-portal[data-admin-theme="dark"] .admin-catalog-table tbody tr:hover,
+.admin-portal[data-admin-theme="dark"] .admin-support-links :is(a,button):hover{background:#27232f;}
+.admin-portal[data-admin-theme="dark"] .admin-catalog-table :is(th,td){color:#e3dbe4;border-color:var(--dark-line);}
+.admin-portal[data-admin-theme="dark"] :is(
+ .admin-support-events li,.admin-support-links>a,.admin-support-links>button,
+ .admin-support-note,.admin-support-disclaimer,.admin-catalog-footer,
+ .admin-system-row,.admin-restaurant-summary,.admin-restaurant-tabs,
+ .admin-restaurant-audit-row,.admin-restaurant-audit-pager,
+ .admin-tooru-contact-bottom,.device-row,.admin-table,.tag-row
+){border-color:var(--dark-line);}
+.admin-portal[data-admin-theme="dark"] .admin-support-links :is(a,button){background:transparent;color:var(--dark-accent);}
+.admin-portal[data-admin-theme="dark"] .admin-catalog-pill.is-active,
+.admin-portal[data-admin-theme="dark"] .admin-system-pill.is-ok{background:#193a2d;color:#bbf1d2;}
+.admin-portal[data-admin-theme="dark"] .admin-catalog-pill.is-suspended,
+.admin-portal[data-admin-theme="dark"] .admin-system-pill.is-unknown{background:#34303e;color:#ddd3de;}
+.admin-portal[data-admin-theme="dark"] .admin-system-pill.is-warning,
+.admin-portal[data-admin-theme="dark"] .admin-system-error{background:#49351f;color:#ffdda6;}
+.admin-portal[data-admin-theme="dark"] .admin-system-row-icon,
+.admin-portal[data-admin-theme="dark"] .admin-system-info{color:#c9bed0;}
+.admin-portal[data-admin-theme="dark"] .admin-support-session{background:#1b352c;border-color:#3e6754;color:var(--dark-green);}
+.admin-portal[data-admin-theme="dark"] .admin-support-session :is(strong,span){color:#c0eccc;}
+.admin-portal[data-admin-theme="dark"] .admin-restaurant-tabs button{color:#bdb1bf;}
+.admin-portal[data-admin-theme="dark"] .admin-restaurant-tabs button:hover:not(.active){background:var(--dark-hover);color:#ffd3dd;}
+.admin-portal[data-admin-theme="dark"] .admin-restaurant-tabs button.active{
+ background:var(--dark-raised);color:#ffd1dd;border-bottom-color:#e789a2;
+}
+.admin-portal[data-admin-theme="dark"] .admin-restaurant-tabs button small{background:#4b3041;color:#f8c0cd;}
+.admin-portal[data-admin-theme="dark"] .admin-support-details summary{color:#f6d4de;}
+.admin-portal[data-admin-theme="dark"] :is(.admin-restaurant-pane .admin-table-title,.tag-value code,.credential code){color:var(--dark-ink);}
+.admin-portal[data-admin-theme="dark"] :is(.admin-table,.tag-row,.device-row){background:transparent;}
+/* Contato, diagnósticos, alertas e capacidade do Free. */
+.admin-portal[data-admin-theme="dark"] .admin-tooru-contact-toggle{color:var(--dark-ink);}
+.admin-portal[data-admin-theme="dark"] .admin-tooru-contact-bottom>span svg{color:#9cdebb;}
+.admin-portal[data-admin-theme="dark"] .admin-tooru-contact-validation{color:#ffb3c3;}
+.admin-portal[data-admin-theme="dark"] .admin-op-alert-summary,
+.admin-portal[data-admin-theme="dark"] .admin-op-alert-summary strong{color:#edd7df;}
+.admin-portal[data-admin-theme="dark"] .admin-op-alert-item{background:#302921;border-left-color:#c99962;}
+.admin-portal[data-admin-theme="dark"] .admin-op-alert-item.severity-critical{background:#3b252e;border-color:#e18a9a;}
+.admin-portal[data-admin-theme="dark"] .admin-op-alert-item p{color:#e1ced5;}
+.admin-portal[data-admin-theme="dark"] .admin-capacity-metric{background:var(--dark-raised);}
+.admin-portal[data-admin-theme="dark"] .admin-capacity-metric :is(strong,.admin-capacity-value){color:var(--dark-ink);}
+.admin-portal[data-admin-theme="dark"] .admin-capacity-metric p{color:var(--dark-muted);}
+.admin-portal[data-admin-theme="dark"] .admin-capacity-notice,
+.admin-portal[data-admin-theme="dark"] .notice.warning{background:#403322;color:#ffe1a9;border-color:#76562e;}
+.admin-portal[data-admin-theme="dark"] .notice.error,
+.admin-portal[data-admin-theme="dark"] .admin-support-error,
+.admin-portal[data-admin-theme="dark"] .admin-catalog-error{background:#3e242d;color:#ffc6cf;border-color:#754250;}
+.admin-portal[data-admin-theme="dark"] .notice.success{background:#20372c;color:#c8f1d5;border-color:#48745b;}
+.admin-portal[data-admin-theme="dark"] .admin-capacity-metric progress{accent-color:#78d6a0;}
+/* Table/preview isolation: preview em .client-experience mantém as cores do restaurante. */
+.admin-portal[data-admin-theme="dark"] .client-experience{
+ color:#fff;color-scheme:light;
+}
+/* Mobile: botão sempre acessível; barra compacta sem sobrepor título/perfil. */
+@media(max-width:650px){
+ .admin-portal .admin-topbar{gap:12px;flex-wrap:wrap;}
+ .admin-portal .admin-top-actions{justify-content:space-between;flex:1 1 100%;gap:10px;}
+ .admin-portal .admin-theme-toggle{min-height:44px;}
+}
+@media(max-width:380px){.admin-portal .admin-theme-toggle span{display:none;}}
+@media(prefers-reduced-motion:reduce){
+ .admin-portal .admin-theme-toggle{transition:none;}
+}
