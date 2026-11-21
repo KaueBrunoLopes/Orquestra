@@ -58,3 +58,16 @@ Registre apenas `PASSOU`, `FALHOU`, `NÃO EXECUTADO` ou `BLOQUEADO`, com SHA, di
 | Preparação comercial | Gate separado 4.1–4.4, ainda não liberado |
 
 **Resultados finais:** preencher após o CI e os três ensaios manuais. Não declarar 3.8-D concluída com base apenas em testes estáticos ou SQLite.
+
+## Atualização de aceite — 21/11/2026, após testes do proprietário
+
+| Teste | Evidência | Resultado |
+|---|---|---|
+| **D-M01 — Atendimento integrado** | Proprietário confirmou duas solicitações individuais, pedidos reunidos no cartão e conta encerrando para todos da mesma mesa | **APROVADO pelo proprietário (manual, homologação)** |
+| **D-M02 — Concorrência/reconexão** | Proprietário confirmou funcionamento do ensaio com dois operadores, chamado único e atualização após reconexão | **APROVADO pelo proprietário (manual, homologação)** |
+| **D-M03 — Isolamento A/B no SQL** | Simulação automática `services/api/test/etapa38d_tenant_simulation_test.py` usando SQL do Worker, todas as migrations reais e SQLite em memória; CI `44926211600`, sucesso | **APROVADO na simulação automatizada** |
+| **D-M03 — Isolamento HTTP/WS com duas sessões reais** | Nenhum ensaio autenticado com dois estabelecimentos distintos em Cloudflare nesta atualização | **NÃO EXECUTADO — permanece pendente** |
+
+O teste automatizado de isolamento cobre dashboards e consultas rápidas, fechamento da conta, sessões, histórico, preferências, tentativas de acesso e escrita cruzadas, encerramento de pendências do A preservando o B e integridade das FKs.
+
+**Conclusão responsável:** o fluxo funcional central está validado manualmente e o isolamento do banco está validado automaticamente. **Não afirmar que o gate de segurança HTTP/WebSocket entre tenants foi testado ao vivo**; deve permanecer no roteiro da **Etapa 4.1 — Segurança e isolamento em runtime**, antes do lançamento comercial. Esta distinção permite prosseguir com os próximos controles sem confundir simulação com prova completa de produção.
