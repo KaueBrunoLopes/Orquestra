@@ -7,10 +7,12 @@ SOURCE=(ROOT/"services/api/src/index.ts").read_text(encoding="utf-8")
 CATALOG=(ROOT/"services/api/src/adminCatalog.ts").read_text(encoding="utf-8")
 NOW="2026-11-21T23:55:00.000Z"
 
-def sql_from_worker(prefix):
+def sql_from_worker(prefix, occurrence=0):
     needle='db.prepare("'+prefix
-    start=SOURCE.index(needle)+len('db.prepare("')
-    return SOURCE[start:SOURCE.index('").bind(',start)]
+    offset=0
+    for _ in range(occurrence+1):
+        offset=SOURCE.index(needle,offset)+len('db.prepare("')
+    return SOURCE[offset:SOURCE.index('").bind(',offset)]
 
 db=sqlite3.connect(":memory:")
 db.execute("PRAGMA foreign_keys=ON")
@@ -37,7 +39,7 @@ for rid,tid,occ,session,req in (("rst_a","tbl_a","occ_a","cli_a","req_a"),("rst_
 
 # As duas atualizações executadas vêm das strings SQL reais do Worker.
 archive_table=sql_from_worker("UPDATE tables SET label=?,archived_label=label,archived_at=?")
-archive_tag=sql_from_worker("UPDATE nfc_tags SET status='BLOCKED',disabled_at=COALESCE(disabled_at,?),retired_at=?")
+archive_tag=sql_from_worker("UPDATE nfc_tags SET status='BLOCKED',disabled_at=COALESCE(disabled_at,?),retired_at=?",1)
 assert "closeTableStatements(db,table.restaurant_id,table.id,'TABLE_ARCHIVED'" in SOURCE
 assert "if(typeof body.confirmLabel!=='string'||body.confirmLabel!==table.label)" in SOURCE
 assert "if(changes(results[0])!==1)fail(409,'TABLE_ARCHIVE_CONFLICT')" in SOURCE
