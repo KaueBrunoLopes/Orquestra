@@ -22,6 +22,7 @@ type State={
  retiredTags:Set<string>;
  revokedAuth:Set<string>;
  statements:string[];
+ auditActions:string[];
 };
 
 function fixture(mfa=true){
@@ -34,7 +35,7 @@ function fixture(mfa=true){
    tbl_a:{restaurant_id:'rst_a',label:'01',deleted_at:null,status:'ACTIVE'},
    tbl_b:{restaurant_id:'rst_b',label:'02',deleted_at:null,status:'ACTIVE'}
   },
-  retiredTags:new Set(),revokedAuth:new Set(),statements:[]
+  retiredTags:new Set(),revokedAuth:new Set(),statements:[],auditActions:[]
  };
  let adminDigest='';
  const db:Database={
@@ -68,6 +69,10 @@ function fixture(mfa=true){
     },
     async run(){
      state.statements.push(q);
+     if(q.startsWith('INSERT INTO audit_logs')){
+      const action=args.find(value=>value==='TABLE_ARCHIVED'||value==='RESTAURANT_ARCHIVED');
+      if(typeof action==='string')state.auditActions.push(action);
+     }
      if(q.startsWith("UPDATE restaurants SET status='SUSPENDED',deleted_at=?")){
       const [at,id,slug]=args.map(String),r=state.restaurants[id];
       if(!r||r.deleted_at||r.slug!==slug)return {meta:{changes:0}};
@@ -144,7 +149,7 @@ test('Admin DELETE mesa: arquiva só a mesa A, revoga NFC, fecha ocupação e ma
  assert.ok(f.state.retiredTags.has('tbl_a'));
  assert.ok(f.state.statements.some(q=>q.includes('UPDATE service_requests SET status=\'CLOSED\'')));
  assert.ok(f.state.statements.some(q=>q.includes('UPDATE quick_requests SET status=\'CLOSED\'')));
- assert.ok(f.state.statements.some(q=>q.includes("TABLE_ARCHIVED")));
+ assert.ok(f.state.auditActions.includes('TABLE_ARCHIVED'));
  const repeat=await f.request('/api/v1/admin/tables/tbl_a',{intent:'ARCHIVE_TABLE',confirmLabel:'01'});
  assert.equal(repeat.status,404);
 });
@@ -164,7 +169,7 @@ test('Admin DELETE restaurante: arquiva A sem atingir B, revoga sessões, mesas 
  assert.equal(f.state.tables.tbl_b.deleted_at,null);
  assert.ok(f.state.revokedAuth.has('rst_a'));
  assert.ok(f.state.retiredTags.has('rst_a'));
- assert.ok(f.state.statements.some(q=>q.includes("RESTAURANT_ARCHIVED")));
+ assert.ok(f.state.auditActions.includes('RESTAURANT_ARCHIVED'));
  assert.ok(f.state.statements.every(q=>!/^DELETE\s+FROM\s+/i.test(q)));
  assert.equal((await f.request('/api/v1/admin/restaurants/rst_a',
   {intent:'ARCHIVE_RESTAURANT',confirmSlug:'restaurante-a'})).status,404);
