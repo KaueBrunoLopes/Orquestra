@@ -337,7 +337,7 @@ async function load(){
     <div className="client-footer-brand"><img src="/tooru-mark.svg" alt="" width={27} height={27}/><span>Uma experiência, criada pela <strong>TOORU</strong></span></div>
     {restaurant.tooruContactUrl&&safeTooruContactUrl(restaurant.tooruContactUrl)&&<a className="client-tooru-contact" href={restaurant.tooruContactUrl}
      target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">
-     Fale conosco <ExternalLink size={13} aria-hidden="true"/>
+     Fale conosco
     </a>}
    </footer>
   </div>
