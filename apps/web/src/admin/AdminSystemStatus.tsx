@@ -2,9 +2,9 @@ import {useEffect,useMemo,useRef,useState} from 'react';
 import {Activity,Bell,BellOff,Clock3,Database,HelpCircle,ListChecks,RefreshCw,ShieldCheck,ShieldQuestion,TriangleAlert} from 'lucide-react';
 import {api} from '../shared/api';
 import {newlyActiveAlertIds,operationalAlerts} from './operationalAlertRules';
-import {AdminCapacityUsage} from './AdminCapacityUsage';
 
-/** A verificação ocorre enquanto o Início do Admin permanece aberto/visível.
+
+/** A verificação ocorre enquanto System Analytics permanece aberto/visível.
  * NÃO é monitoramento 24h, não consulta Worker DO/WS nem atesta LGPD/segurança global.
  */
 export type AdminSystemStatusData={
@@ -136,7 +136,7 @@ export function AdminSystemStatus(){
     description="Conformidade legal demanda avaliação jurídica, procedimentos, contratos e provas técnicas; não é certificada por este diagnóstico."/>
   </div>
   {data?.operations&&<p className="admin-ops-meta">Última manutenção concluída: {lastSuccessLabel}. Valores calculados a partir do D1, sem dados pessoais.</p>}
-  <AdminCapacityUsage/>
+
   <section className="admin-op-alert-panel" aria-label="Alertas operacionais">
    <div className="admin-op-alert-toolbar">
     <div className="admin-op-alert-summary" aria-live="polite">
