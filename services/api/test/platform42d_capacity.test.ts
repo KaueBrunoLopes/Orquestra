@@ -126,6 +126,42 @@ test('Analytics: resultados truncados e campos ausentes não são estimados',asy
  assert.equal(result.diagnostics.workers,'truncated');
  assert.equal(result.d1RowsRead.value,4200000);
 });
+
+test('Analytics: erros GraphQL documentados viram categorias seguras e úteis',()=>{
+ assert.equal(safeGraphqlErrorCode([{message:'rate limiter budget depleted, try again after 5 minutes'}]),'rate-limit');
+ assert.equal(safeGraphqlErrorCode([{message:'query consumed excessive resources, please try running smaller queries'}]),'rate-limit');
+ assert.equal(safeGraphqlErrorCode([{message:'limit must be positive number and not greater than 1000'}]),'dataset-limit');
+ assert.equal(safeGraphqlErrorCode([{message:'unable to execute query, please try again later'}]),'provider-unavailable');
+ assert.equal(safeGraphqlErrorCode([{message:'query contains error, please review it and retry'}]),'invalid-query');
+ const unknown='PRIVATE_CLOUDFLARE_ERROR_SECRET_DO_NOT_EXPOSE';
+ assert.equal(safeGraphqlErrorCode([{message:unknown}]),'graphql-error');
+});
+test('Analytics: status HTTP e erros 400 não divulgam payload do provedor',async()=>{
+ const limited=await getCapacitySnapshot(cfg,()=>at,fake(
+  {errors:[{message:'limit must be positive number and not greater than 1000, token private'}]},
+  {errors:[{message:'unknown field'}]},400,400
+ ));
+ assert.equal(limited.source,'unavailable');
+ assert.deepEqual(limited.diagnostics,{workers:'dataset-limit',d1:'invalid-query'});
+ const outage=await getCapacitySnapshot(cfg,()=>at,fake({}, {},503,503));
+ assert.deepEqual(outage.diagnostics,{workers:'provider-unavailable',d1:'provider-unavailable'});
+ const unknown=await getCapacitySnapshot(cfg,()=>at,fake(
+  {errors:[{message:'unknown internal error SECRET_DO_NOT_LEAK'}]},d1Data
+ ));
+ assert.equal(unknown.diagnostics.workers,'graphql-error');
+ assert.equal(unknown.d1RowsRead.value,4200000);
+ assert.equal(JSON.stringify(unknown).includes('SECRET_DO_NOT_LEAK'),false);
+});
+test('Analytics: limite moderado de linhas Workers não exibe soma incompleta',async()=>{
+ assert.match(WORKERS_CAPACITY_GQL,/workersInvocationsAdaptive\\(limit: 1000/);
+ const thousand={data:{viewer:{accounts:[{
+  workersInvocationsAdaptive:Array.from({length:1000},()=>({sum:{requests:1}}))
+ }]}}};
+ const result=await getCapacitySnapshot(cfg,()=>at,fake(thousand,d1Data));
+ assert.equal(result.workerRequests.value,null);
+ assert.equal(result.diagnostics.workers,'truncated');
+ assert.equal(result.d1RowsWritten.value,87000);
+});
 test('Analytics: endpoint somente Admin+MFA e mensagens seguras na interface',()=>{
  const worker=readFileSync(new URL('../src/index.ts',import.meta.url),'utf8');
  const panel=readFileSync(new URL('../../../apps/web/src/admin/AdminCapacityUsage.tsx',import.meta.url),'utf8');
