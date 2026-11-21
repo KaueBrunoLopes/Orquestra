@@ -1062,6 +1062,26 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
      return json({id,label},201);
    }
 
+   // "Excluir" a mesa significa arquivar: guarda identidade NFC e histórico.
+   matched=p.match(/^\/api\/v1\/admin\/tables\/(tbl_[a-f0-9-]+)$/);
+   if(m==='DELETE'&&matched){
+     const id=matched[1],body=await readBody(req);
+     const table=await one(db,"SELECT t.id,t.restaurant_id,t.label,t.deleted_at,r.deleted_at AS restaurant_deleted FROM tables t JOIN restaurants r ON r.id=t.restaurant_id WHERE t.id=?",id);
+     if(!table||table.deleted_at||table.restaurant_deleted)fail(404,'TABLE_NOT_FOUND');
+     if(body.intent!=='ARCHIVE_TABLE'||body.confirmLabel!==table.label)fail(422,'TABLE_DELETE_CONFIRMATION');
+     const at=now(),results=await db.batch([
+       db.prepare("UPDATE tables SET status='BLOCKED',disabled_at=COALESCE(disabled_at,?),deleted_at=?,access_epoch=access_epoch+1 WHERE id=? AND restaurant_id=? AND deleted_at IS NULL").bind(at,at,id,table.restaurant_id),
+       ...closeTableStatements(db,table.restaurant_id,id,'TABLE_REMOVED','admin_'+admin.admin_id,at),
+       db.prepare("UPDATE nfc_tags SET status='BLOCKED',disabled_at=COALESCE(disabled_at,?),retired_at=COALESCE(retired_at,?),access_epoch=access_epoch+1 WHERE table_id=? AND restaurant_id=? AND retired_at IS NULL").bind(at,at,id,table.restaurant_id),
+       ...newEvent(db,table.restaurant_id,'sync.required',{tableId:id,reason:'TABLE_REMOVED'},at,
+         'EXISTS(SELECT 1 FROM tables WHERE id=? AND restaurant_id=? AND deleted_at=?)',[id,table.restaurant_id,at]),
+       db.prepare("INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at,metadata) SELECT ?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM tables WHERE id=? AND restaurant_id=? AND deleted_at=?)")
+         .bind(randomId('aud_'),table.restaurant_id,'ADMIN',admin.admin_id,'TABLE_ARCHIVED','TABLE',id,at,JSON.stringify({label:table.label,method:'logical_archive'}),id,table.restaurant_id,at)
+     ]);
+     if(!changes(results[0]))fail(409,'TABLE_STATE_CONFLICT');
+     ctx.waitUntil(drainEvents(env,table.restaurant_id));
+     return json({archived:true,historyPreserved:true,nfcRetired:true});
+   }
    // Pacote 1: identidade historica da mesa preservada; nenhuma remocao fisica.
    matched=p.match(/^\/api\/v1\/admin\/tables\/(tbl_[a-f0-9-]+)$/);
    if(m==='PATCH'&&matched){
