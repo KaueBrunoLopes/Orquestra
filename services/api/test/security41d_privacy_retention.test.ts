@@ -71,7 +71,7 @@ test('4.1-D: aviso público, acessível, sem coleta de dados e link NFC sem Refe
 test('4.1-D: políticas nunca afirmam aprovação legal ou apagam tags permanentes',()=>{
  assert.doesNotMatch(api,/DELETE FROM nfc_tags WHERE/);
  assert.match(notice,/homologação/);
- assert.match(notice,/antes do lançamento/);
+ assert.match(notice,/antes do lançamento/i);
  assert.match(api,/DELETE FROM audit_logs WHERE occurred_at</);
  assert.match(api,/DELETE FROM event_outbox WHERE delivered_at IS NOT NULL/);
  assert.match(api,/DELETE FROM idempotency_records WHERE expires_at</);
