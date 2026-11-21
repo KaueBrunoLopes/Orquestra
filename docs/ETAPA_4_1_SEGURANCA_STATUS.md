@@ -33,12 +33,17 @@ Execução CI `44927031282`: **149 testes Node aprovados, 0 falhas**, além dos 
 - Registrar somente status, códigos HTTP e resultado; nunca copiar para evidência cookies, senhas, tokens, tags permanentes ou códigos MFA.
 - Exige ambiente controlado com duas contas de teste. **Não executar contra dados de restaurantes reais.**
 
-### 4.1-C — Controles de autenticação e abuso (P0, pendente)
+### 4.1-C — Controles de autenticação e abuso (P0, testes automatizados concluídos; infraestrutura pendente)
 
 - Revisar MFA do Admin, códigos de recuperação, expiração e troca de senhas, limite de dispositivos e invalidação de sessões.
 - Revisar CSRF/origem, `SameSite`, `HttpOnly`, `Secure`, `CSP`, `frame-ancestors`, `Referrer-Policy` e uso de URLs externas.
 - Verificar rate limits de aberturas NFC, solicitações rápidas, logins, MFA e endpoints administrativos; exercitar falhas seguras.
 - Conferir escopo e rotação de credenciais de infraestrutura; sem exibir nem copiar secrets.
+
+
+**Atualização 21/11/2026:** adicionados `services/api/test/security41c_auth_http.test.ts` e `services/api/test/security41c_auth_sql_test.py` ao CI. Identificador de limite por IP agora **ignora** `X-Forwarded-For` sem `CF-Connecting-IP` e usa bucket conservador `unknown` quando necessário. Cobertos: 8/6/8 tentativas, hash de senha, validade de cookies e logout, MFA TOTP monotônico, recuperação de uso único. Ver `docs/ETAPA_4_1_C_AUTENTICACAO_ABUSO.md`.
+
+**Pendente antes de produção:** comprovar infraestrutura Cloudflare real, Access/WAF, TLS/cabeçalhos na borda, inventário e rotação de secrets. Testes HTTP utilizam D1 simulado; SQL usa SQLite descartável.
 
 ### 4.1-D — Privacidade, LGPD e retenção (P0, pendente)
 

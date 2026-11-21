@@ -147,7 +147,9 @@ function closeTableStatements(db:Database,restaurantId:string,tableId:string,rea
 async function route(req:Request,env:Env,ctx:ExecutionContextLike){
  const url=new URL(req.url),p=url.pathname,m=req.method,db=env.DB;
  checkOrigin(req,env);
- const ip=req.headers.get('cf-connecting-ip')||req.headers.get('x-forwarded-for')||'unknown';
+ // X-Forwarded-For é informável pelo cliente e não pode contornar os limites de tentativa.
+ // Sem IP atribuído pela borda Cloudflare, usar bucket conservador comum.
+ const ip=req.headers.get('cf-connecting-ip')||'unknown';
  if(m==='GET'&&p==='/api/v1/health')return json({ok:true,version:'0.1.0',mode:env.ENVIRONMENT});
 
  let matched=p.match(/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})$/);
