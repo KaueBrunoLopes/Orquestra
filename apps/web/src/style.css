@@ -1256,3 +1256,43 @@
 @media(prefers-reduced-motion:reduce){
  .client-experience .client-quick-item{transition:none}
 }
+
+/* ORQUESTRA 3.8-B1 — preferência de ordem dos cartões NFC, independente da fila. */
+.restaurant-portal .restaurant-nfc-order-config{display:grid;gap:16px;max-width:1120px;margin-bottom:24px}
+.restaurant-portal .restaurant-nfc-order-content{
+ display:grid;gap:16px;padding:22px;border-radius:20px;border:1px solid rgba(255,255,255,.9);
+ background:rgba(255,255,255,.85);box-shadow:var(--rest-shadow);
+ -webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);
+}
+.restaurant-portal .restaurant-nfc-order-list{display:grid;gap:9px}
+.restaurant-portal .restaurant-nfc-order-row{
+ display:flex;align-items:center;gap:13px;min-width:0;min-height:67px;padding:10px 15px;
+ background:rgba(249,247,247,.8);border:1px solid #eee5e8;border-radius:14px;
+ color:#45353b;
+}
+.restaurant-portal .restaurant-nfc-order-number{
+ flex:none;width:30px;height:30px;display:grid;place-items:center;border-radius:9px;
+ background:#f3e6e8;color:var(--restaurant-primary);font-weight:800;font-size:12px;
+}
+.restaurant-portal .restaurant-nfc-order-row>svg{flex:none;color:var(--restaurant-primary)}
+.restaurant-portal .restaurant-nfc-order-row strong{flex:1;min-width:0;font-size:14px;overflow-wrap:anywhere}
+.restaurant-portal .restaurant-nfc-order-controls{display:flex;gap:7px;flex:none}
+.restaurant-portal .restaurant-nfc-order-controls button{
+ display:grid;place-items:center;width:38px;height:38px;padding:0;border-radius:9px;
+ border:1px solid #e4d7db;background:white;color:var(--restaurant-primary);
+}
+.restaurant-portal .restaurant-nfc-order-controls button:hover:not(:disabled){background:#f9eff0;border-color:#cfa3a9}
+.restaurant-portal .restaurant-nfc-order-controls button:focus-visible{outline:3px solid var(--restaurant-primary);outline-offset:2px}
+.restaurant-portal .restaurant-nfc-order-controls button:disabled{opacity:.35}
+.restaurant-portal .restaurant-nfc-order-note{margin:0;font-size:12px;line-height:1.6;color:#766a6e}
+.restaurant-portal .restaurant-nfc-order-content>.btn{width:fit-content}
+.restaurant-portal .restaurant-nfc-order-config .restaurant-guest-form-footer .btn{width:auto}
+@media(max-width:520px){
+ .restaurant-portal .restaurant-nfc-order-content{padding:14px}
+ .restaurant-portal .restaurant-nfc-order-row{gap:9px;padding:10px;min-height:62px}
+ .restaurant-portal .restaurant-nfc-order-row strong{font-size:12px}
+ .restaurant-portal .restaurant-nfc-order-row>svg{width:18px}
+ .restaurant-portal .restaurant-nfc-order-controls{gap:4px}
+ .restaurant-portal .restaurant-nfc-order-controls button{width:34px;height:36px}
+ .restaurant-portal .restaurant-nfc-order-config .restaurant-guest-form-footer .btn{width:100%}
+}
