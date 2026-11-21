@@ -514,6 +514,13 @@ export function Admin(){
     </section>
         {current?.status==='SUSPENDED'&&<section className="panel setup-checklist"><p className="eyebrow">PRONTO PARA ATIVAR?</p><h2>Verificação do restaurante</h2><p>O restaurante só poderá atender após concluir os três requisitos operacionais.</p>
       <div><span>{hasOperationalAccount?'✓':'○'} Credencial operacional gerada</span><span>{tables.some(t=>t.status==='ACTIVE')?'✓':'○'} Pelo menos uma mesa ativa</span><span>{tags.some(t=>t.status==='ACTIVE'&&!t.retired_at&&tables.some(m=>m.id===t.table_id&&m.status==='ACTIVE'))?'✓':'○'} Pelo menos uma tag ativa vinculada a mesa ativa</span></div></section>}
+     <section className="panel admin-archive-danger-zone" aria-labelledby="admin-archive-restaurant-title">
+      <p className="eyebrow">ZONA DE EXCLUSÃO</p>
+      <h2 id="admin-archive-restaurant-title">Excluir restaurante</h2>
+      <p>Retira o estabelecimento da gestão ativa, encerra atendimentos e revoga as credenciais e tags NFC. O histórico e a auditoria são preservados. Esta ação não pode ser revertida pelo painel.</p>
+      <p className="hint">O identificador de acesso continua reservado para evitar reutilização indevida.</p>
+      <button type="button" className="btn secondary small admin-danger-button" disabled={busy} onClick={()=>void deleteRestaurant()}><Trash2 size={16}/> Excluir restaurante</button>
+     </section>
    </div>
    <div className="admin-restaurant-pane" role="tabpanel" id="admin-restaurant-panel-audit" aria-labelledby="admin-restaurant-tab-audit" tabIndex={0} hidden={restaurantTab!=='audit'}>
     <AdminRestaurantAudit restaurantId={selected} restaurantName={current?.name||'restaurante'} active={restaurantTab==='audit'}/>
