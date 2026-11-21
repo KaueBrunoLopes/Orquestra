@@ -7,6 +7,7 @@ const api=readFileSync(new URL('../src/index.ts',import.meta.url),'utf8');
 const client=readFileSync(new URL('../../../apps/web/src/cliente/Cliente.tsx',import.meta.url),'utf8');
 const rest=readFileSync(new URL('../../../apps/web/src/restaurante/Restaurante.tsx',import.meta.url),'utf8');
 const editor=readFileSync(new URL('../../../apps/web/src/restaurante/GoogleReviewEditor.tsx',import.meta.url),'utf8');
+const farewell=readFileSync(new URL('../../../apps/web/src/cliente/BillThankYou.tsx',import.meta.url),'utf8');
 const css=readFileSync(new URL('../../../apps/web/src/style.css',import.meta.url),'utf8');
 
 test('3.8-C: convite inicia oculto e só permite link oficial Google HTTPS',()=>{
@@ -81,19 +82,62 @@ test('3.8-C: GET e PUT exigem sessão do restaurante, tenant e versão atômica'
  assert.match(api,/JSON\.stringify\(\{enabled:settings.enabled,version:updated\?\.version\}\)/);
 });
 
-test('3.8-C: tela cliente não reativa a mesa e só mostra link após GET autorizado',()=>{
+test('3.8-C2: GET autenticado só libera link após BILL da própria participação',()=>{
+ const start=api.indexOf("if(m==='GET'&&scopedRequests)");
+ const end=api.indexOf("if(m==='POST'&&scopedRequests)",start);
+ assert.ok(start>0&&end>start);
+ const own=api.slice(start,end);
+ assert.match(own,/clientAuth\(req,db,scopedRequests\[1\]\)/);
+ assert.match(own,/JOIN request_participants p ON p.request_id=r.id AND p.restaurant_id=r.restaurant_id/);
+ assert.match(own,/WHERE p.client_session_id=\? AND r.restaurant_id=\?/);
+ assert.match(own,/rows.some\(r=>r.type==='BILL'&&\(r.status==='PENDING'\|\|r.status==='ATTENDED'\)\)/);
+ assert.match(own,/restaurant_google_review_settings WHERE restaurant_id=\?/);
+ assert.match(own,/parseGoogleReviewSettings\(review\?\.enabled,review\?\.review_url\)/);
+ assert.match(own,/return json\(\{requests:rows,tablePending,tableWaiterPending:tablePending.WAITER,reviewUrl\}\)/);
+ assert.doesNotMatch(own,/\/open|INSERT INTO|UPDATE /);
+});
+
+test('3.8-C2: transição animada só após POST positivo de BILL, sem fechar a mesa',()=>{
+ const requestStart=client.indexOf('async function request(type:ServiceType)');
+ const requestEnd=client.indexOf('async function requestQuick',requestStart);
+ assert.ok(requestStart>0&&requestEnd>requestStart);
+ const requestCode=client.slice(requestStart,requestEnd);
+ assert.ok(requestCode.indexOf('await post<')<requestCode.indexOf("if(type==='BILL')"));
+ assert.match(requestCode,/if\(type==='BILL'\)\{/);
+ assert.match(requestCode,/setBillThankYouOpen\(true\)/);
+ assert.match(requestCode,/void load\(\)/);
+ assert.match(requestCode,/else await load\(\)/);
+ assert.match(client,/billThankYouOpen\?<BillThankYou/);
+ assert.match(client,/billThanksDismissed\.current=true;setBillThankYouOpen\(false\)/);
+ assert.match(client,/ownsPendingBill=Array.isArray\(result.requests\)/);
+ assert.match(client,/if\(ownsPendingBill&&!billThanksDismissed.current\)setBillThankYouOpen\(true\)/);
+ assert.match(client,/!closed&&!billThankYouOpen&&<section className="client-experience-intro"/);
+ assert.match(client,/Rever agradecimento e avaliação/);
+ assert.match(client,/sessionGeneration\.current\+\+;reviewLookupVersion\.current\+\+;setReviewUrl\(null\);billThanksDismissed\.current=false;setBillThankYouOpen\(false\)/);
+});
+
+test('3.8-C2: agradecimento acessível e avaliação voluntária sem confirmação falsa de pagamento',()=>{
+ assert.match(client,/closed\?<BillThankYou restaurantName=\{restaurantName\} reviewUrl=\{reviewUrl\} completed/);
  assert.match(client,/loadAfterVisit\(\)/);
  assert.match(client,/reviewLookupVersion\.current/);
  assert.match(client,/eligible:boolean;reviewUrl:string\|null/);
  assert.match(client,/safeGoogleReviewUrl\(result\.reviewUrl\)/);
- assert.match(client,/closed\?<div className="card centered client-experience-state client-after-visit"/);
- assert.match(client,/reviewUrl&&<div className="client-after-visit-invite"/);
- assert.match(client,/target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"/);
- assert.match(client,/Avaliação opcional, realizada diretamente no Google/);
+ assert.match(farewell,/aria-labelledby="client-farewell-title"/);
+ assert.match(farewell,/role="status"/);
+ assert.match(farewell,/completed\?'Atendimento concluído':'Sua conta foi solicitada!'/);
+ assert.match(farewell,/reviewUrl&&<div className="client-farewell-review"/);
+ assert.match(farewell,/target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"/);
+ assert.match(farewell,/Avaliar no Google/);
+ assert.match(farewell,/A avaliação é opcional e acontece diretamente no Google/);
+ assert.match(farewell,/Voltar às opções de atendimento/);
+ assert.match(farewell,/Agradecemos por escolher/);
+ assert.doesNotMatch(farewell,/paga|pagamento confirmado|quitada/i);
  assert.match(client,/closedRef\.current/);
  assert.match(client,/if\(action==='BILL'\)return/);
  assert.match(client,/if\(action==='WAITER'\)return/);
  assert.match(client,/buttonOrder\.map\(action=>/);
+ assert.match(css,/@keyframes orqFarewellEnter/);
+ assert.match(css,/prefers-reduced-motion:reduce/);
 });
 
 test('3.8-C: painel permite ativar/desativar e editar link, com conflito e guarda de saída',()=>{

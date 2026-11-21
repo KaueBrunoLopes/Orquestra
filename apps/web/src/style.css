@@ -1349,3 +1349,112 @@
 @media(prefers-reduced-motion:reduce){
  .client-experience .client-after-visit-link{transition:none}
 }
+
+/* ORQUESTRA 3.8-C2 — agradecimento após solicitar a conta; nada muda na fila ou na sessão. */
+.client-experience .client-farewell{
+ position:relative;isolation:isolate;overflow:hidden;
+ display:flex;flex-direction:column;align-items:center;width:100%;
+ margin-top:clamp(8px,2.5vh,28px);padding:clamp(24px,6vw,36px) clamp(18px,5vw,30px) 28px;
+ border-radius:26px;border:1px solid rgba(255,255,255,.84);
+ background:linear-gradient(155deg,#fffaf6 0%,#fbf5ef 46%,#f8e9e7 100%);
+ color:#36252d;text-align:center;
+ box-shadow:0 24px 60px rgba(12,8,10,.26),inset 0 1px 0 rgba(255,255,255,.95);
+ animation:orqFarewellEnter .56s cubic-bezier(.2,.82,.25,1.05) both;
+}
+.client-experience .client-farewell::before{
+ content:"";position:absolute;z-index:-1;width:220px;height:220px;
+ top:-144px;right:-81px;border-radius:50%;background:rgba(169,97,110,.12);
+}
+.client-experience .client-farewell::after{
+ content:"";position:absolute;z-index:-1;width:245px;height:245px;
+ bottom:-180px;left:-110px;border-radius:50%;background:rgba(177,112,120,.10);
+}
+.client-experience .client-farewell-decor{position:absolute;inset:0;pointer-events:none;z-index:-1}
+.client-experience .client-farewell-spark{position:absolute;width:7px;height:7px;background:#c6a19c;transform:rotate(45deg);opacity:.48}
+.client-experience .client-farewell-spark-a{top:60px;left:14%;animation:orqFarewellSpark 4s ease-in-out infinite}
+.client-experience .client-farewell-spark-b{top:130px;right:11%;width:5px;height:5px;animation:orqFarewellSpark 3.5s 1s ease-in-out infinite}
+.client-experience .client-farewell-spark-c{top:230px;left:8%;width:4px;height:4px;animation:orqFarewellSpark 4.8s .5s ease-in-out infinite}
+.client-experience .client-farewell-symbol{
+ display:grid;place-items:center;width:72px;height:72px;margin:0 0 17px;
+ border-radius:23px;transform:rotate(-7deg);
+ background:var(--restaurant-primary);color:#fff;
+ box-shadow:0 14px 30px rgba(106,34,50,.22),0 0 0 8px rgba(122,54,72,.075);
+ animation:orqFarewellSymbol .65s .08s cubic-bezier(.15,.82,.2,1.25) both;
+}
+.client-experience .client-farewell-symbol svg{transform:rotate(7deg)}
+.client-experience .client-farewell-kicker{
+ font-size:9px;line-height:1.5;font-weight:900;letter-spacing:.23em;
+ color:var(--restaurant-primary);margin-bottom:9px;
+}
+.client-experience .client-farewell h2{
+ font:750 clamp(25px,6.2vw,34px)/1.1 'Manrope',system-ui,sans-serif;
+ letter-spacing:-.05em;color:#342329;max-width:380px;margin:0 0 13px;text-wrap:balance;
+}
+.client-experience .client-farewell-intro{
+ font-size:13px;line-height:1.75;color:#77666a;margin:0 auto;
+ max-width:355px;overflow-wrap:anywhere;
+}
+.client-experience .client-farewell-intro strong{font-weight:800;color:#4d3740}
+.client-experience .client-farewell-account-status{
+ display:flex;gap:12px;align-items:center;text-align:left;
+ width:100%;margin:25px 0 0;padding:13px 14px;border-radius:14px;
+ background:rgba(255,255,255,.81);border:1px solid rgba(89,48,61,.11);
+}
+.client-experience .client-farewell-status-icon{
+ display:grid;place-items:center;flex:none;width:36px;height:36px;
+ border-radius:50%;background:#e4f3e9;color:#176a42;
+}
+.client-experience .client-farewell-account-status strong{display:block;font-size:12px;line-height:1.45;color:#352b2f}
+.client-experience .client-farewell-account-status small{display:block;margin-top:2px;color:#776b70;font-size:11px;line-height:1.5}
+.client-experience .client-farewell-review{
+ display:flex;flex-direction:column;align-items:center;width:100%;gap:9px;
+ margin-top:19px;padding:23px 17px 18px;border-radius:20px;
+ border:1px solid rgba(118,57,71,.13);background:#fff;box-shadow:0 10px 30px rgba(70,28,39,.055);
+ animation:orqFarewellReview .55s .18s both;
+}
+.client-experience .client-farewell-review-icon{display:grid;place-items:center;width:42px;height:42px;border-radius:14px;background:#f9e9ea;color:var(--restaurant-primary)}
+.client-experience .client-farewell-review-kicker{font-size:9px;font-weight:900;color:var(--restaurant-primary);letter-spacing:.19em}
+.client-experience .client-farewell-review h3{margin:0;color:#382930;font:800 18px/1.25 'Manrope',system-ui,sans-serif;letter-spacing:-.025em}
+.client-experience .client-farewell-review p{margin:0 0 8px;max-width:300px;font-size:12px;line-height:1.65;color:#76696f}
+.client-experience .client-farewell-review-cta{
+ display:flex;align-items:center;justify-content:center;gap:11px;width:100%;min-height:49px;
+ padding:12px 16px;border-radius:13px;
+ background:var(--restaurant-primary);color:#fff;
+ font:800 13px/1.2 'Manrope',system-ui,sans-serif;text-decoration:none;
+ box-shadow:0 11px 20px rgba(105,34,49,.14);
+ transition:transform .18s ease,box-shadow .18s ease;
+}
+.client-experience .client-farewell-review-cta:hover{transform:translateY(-2px);box-shadow:0 15px 24px rgba(105,34,49,.25)}
+.client-experience .client-farewell-review-cta:focus-visible,
+.client-experience .client-farewell-back:focus-visible,
+.client-experience .client-farewell-reopen:focus-visible{outline:3px solid var(--restaurant-primary);outline-offset:3px}
+.client-experience .client-farewell-review small{font-size:10px;line-height:1.5;color:#897b81}
+.client-experience .client-farewell-back{
+ margin:20px 0 0;padding:10px;min-height:40px;display:inline-flex;align-items:center;justify-content:center;gap:6px;
+ background:transparent;border:0;color:#826a73;
+ font-size:11px;font-weight:750;text-decoration:underline;text-underline-offset:3px;
+}
+.client-experience .client-farewell-back:hover{color:var(--restaurant-primary)}
+.client-experience .client-farewell-goodbye{margin:22px 0 0;font-size:11px;line-height:1.6;color:#857780}
+.client-experience .client-farewell-reopen{
+ display:flex;align-items:center;justify-content:center;width:100%;margin:16px 0 0;
+ padding:11px 13px;border-radius:12px;border:1px solid rgba(255,255,255,.55);
+ background:rgba(255,255,255,.88);color:var(--restaurant-primary);font-size:12px;font-weight:800;
+}
+@keyframes orqFarewellEnter{from{opacity:0;transform:translateY(25px) scale(.965)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes orqFarewellSymbol{from{opacity:0;transform:translateY(16px) scale(.75) rotate(-22deg)}to{opacity:1;transform:rotate(-7deg) scale(1)}}
+@keyframes orqFarewellReview{from{opacity:0;transform:translateY(13px)}to{opacity:1;transform:translateY(0)}}
+@keyframes orqFarewellSpark{0%,100%{opacity:.3;transform:rotate(45deg) translateY(0)}50%{opacity:.8;transform:rotate(45deg) translateY(-7px)}}
+@media(max-width:420px){
+ .client-experience .client-farewell{border-radius:22px;padding:23px 15px 22px}
+ .client-experience .client-farewell-review{padding:19px 12px 15px}
+ .client-experience .client-farewell-review-cta{font-size:12px}
+ .client-experience .client-farewell-symbol{width:64px;height:64px}
+}
+@media(prefers-reduced-motion:reduce){
+ .client-experience .client-farewell,.client-experience .client-farewell-symbol,
+ .client-experience .client-farewell-review,.client-experience .client-farewell-spark{
+  animation:none!important;transform:none!important;
+ }
+ .client-experience .client-farewell-review-cta{transition:none}
+}

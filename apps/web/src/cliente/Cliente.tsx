@@ -1,9 +1,10 @@
 import {useCallback,useEffect,useRef,useState,type CSSProperties} from 'react';
-import {BellRing,CheckCircle2,ChevronRight,Receipt,BookOpen,ClipboardList,ExternalLink,WifiOff,RefreshCw,Info} from 'lucide-react';
+import {BellRing,ChevronRight,Receipt,BookOpen,ClipboardList,ExternalLink,WifiOff,RefreshCw,Info} from 'lucide-react';
 import {api,post,humanError,makeIdempotency,ApiError} from '../shared/api';
 import {serviceStatusMessage,type ServiceType} from './waiterFeedback';
 import {GuestInfoSheet,hasGuestInfo,type PublicGuestInfo} from './GuestInfoSheet';
 import {QuickRequestSheet,type QuickPublicItem,type QuickOwnRequest} from './QuickRequestSheet';
+import {BillThankYou} from './BillThankYou';
 import {DEFAULT_NFC_BUTTON_ORDER,normalizeNfcButtonOrder,type NfcButtonId} from '../../../../services/api/src/nfcButtonOrder';
 import {safeGoogleReviewUrl} from '../../../../services/api/src/googleReview';
 
@@ -25,6 +26,7 @@ export function Cliente({publicTagId}:{publicTagId:string}){
  const started=useRef(false);const opening=useRef(false);
  const blockedRef=useRef(false),closedRef=useRef(false),metadataSync=useRef(false);
  const loadVersion=useRef(0),sessionGeneration=useRef(0),reviewLookupVersion=useRef(0);
+ const billThanksDismissed=useRef(false);
  const [restaurant,setRestaurant]=useState<PublicInfo|null>(null);
  const [requests,setRequests]=useState<MyRequest[]>([]);
  const [tablePending,setTablePending]=useState<TablePending>({WAITER:false,BILL:false});
@@ -32,6 +34,7 @@ export function Cliente({publicTagId}:{publicTagId:string}){
  const [statusKnown,setStatusKnown]=useState(false);
  const [error,setError]=useState('');const [busy,setBusy]=useState<string|null>(null);
  const [ready,setReady]=useState(false);const [closed,setClosed]=useState(false);
+ const [billThankYouOpen,setBillThankYouOpen]=useState(false);
   const [reviewUrl,setReviewUrl]=useState<string|null>(null);
  const [unavailable,setUnavailable]=useState(false);
  const [online,setOnline]=useState(navigator.onLine);
@@ -73,12 +76,15 @@ export function Cliente({publicTagId}:{publicTagId:string}){
 async function load(){
   const version=++loadVersion.current,generation=sessionGeneration.current;
   try{
-   const result=await api<{requests:MyRequest[];tablePending:TablePending}>(`/public/tags/${encodeURIComponent(publicTagId)}/requests`);
-   if(version!==loadVersion.current||generation!==sessionGeneration.current)return;
+   const result=await api<{requests:MyRequest[];tablePending:TablePending;reviewUrl?:string|null}>(`/public/tags/${encodeURIComponent(publicTagId)}/requests`);
+   if(version!==loadVersion.current||generation!==sessionGeneration.current||closedRef.current)return;
    if(!result.tablePending||typeof result.tablePending.WAITER!=='boolean'||typeof result.tablePending.BILL!=='boolean'){
     setStatusKnown(false);setError('Não foi possível consultar as solicitações desta mesa.');return;
    }
    setRequests(result.requests);setTablePending(result.tablePending);setStatusKnown(true);
+   const ownsPendingBill=Array.isArray(result.requests)&&result.requests.some(item=>item.type==='BILL'&&item.status==='PENDING');
+   if(ownsPendingBill&&!billThanksDismissed.current)setBillThankYouOpen(true);
+   setReviewUrl(ownsPendingBill&&result.reviewUrl&&safeGoogleReviewUrl(result.reviewUrl)?result.reviewUrl:null);
    setFeedback(previous=>({
     WAITER:result.tablePending.WAITER?previous.WAITER:undefined,
     BILL:result.tablePending.BILL?previous.BILL:undefined
@@ -96,6 +102,7 @@ async function load(){
    }
    else if(e instanceof ApiError&&e.status===410){
     closedRef.current=true;setClosed(true);setReady(false);setTablePending({WAITER:false,BILL:false});setFeedback({});setStatusKnown(false);
+     setReviewUrl(null);setBillThankYouOpen(false);
      void loadAfterVisit();
     setError('Atendimento encerrado. Aproxime novamente o celular da tag NFC para iniciar uma nova visita.');
    }
@@ -112,7 +119,7 @@ async function load(){
     try{
       await post(`/public/tags/${encodeURIComponent(publicTagId)}/open`,{});
       if(mounted){
-       initialOpened=true;blockedRef.current=false;closedRef.current=false;sessionGeneration.current++;reviewLookupVersion.current++;setReviewUrl(null);
+       initialOpened=true;blockedRef.current=false;closedRef.current=false;sessionGeneration.current++;reviewLookupVersion.current++;setReviewUrl(null);billThanksDismissed.current=false;setBillThankYouOpen(false);
        setUnavailable(false);setClosed(false);setReady(true);setStatusKnown(false);setError('');
        await load();setInitialLoading(false);
       }
@@ -162,7 +169,7 @@ async function load(){
      try{
       await post(`/public/tags/${encodeURIComponent(publicTagId)}/open`,{});
       if(active){
-       blockedRef.current=false;closedRef.current=false;sessionGeneration.current++;reviewLookupVersion.current++;setReviewUrl(null);
+       blockedRef.current=false;closedRef.current=false;sessionGeneration.current++;reviewLookupVersion.current++;setReviewUrl(null);billThanksDismissed.current=false;setBillThankYouOpen(false);
        setUnavailable(false);setClosed(false);setRequests([]);setTablePending({WAITER:false,BILL:false});setFeedback({});setStatusKnown(false);
        setReady(true);setError('');
        await load();
@@ -204,7 +211,13 @@ async function load(){
   setBusy(type);setError('');
   try{
     const result=await post<{sharedOperationalRequest:boolean}>(`/public/tags/${encodeURIComponent(publicTagId)}/requests`,{type},{'Idempotency-Key':makeIdempotency()});
-    await load();
+    // Só o POST confirmado da conta aciona o agradecimento.
+    // A sessão e os chamados permanecem ativos até a equipe efetivamente encerrar.
+    if(type==='BILL'){
+     billThanksDismissed.current=false;setBillThankYouOpen(true);
+     setGuestOpen(false);setQuickOpen(false);
+     void load(); // O link configurado vem da leitura autenticada da própria sessão.
+    }else await load();
     setFeedback(previous=>({...previous,[type]:serviceStatusMessage(type,true,!result.sharedOperationalRequest)}));
   }catch(e){setError(humanError(e));}finally{setBusy(null);}
  }
@@ -255,24 +268,16 @@ async function load(){
     <span className="client-experience-caption">ATENDIMENTO DIGITAL</span>
    </header>
    <main className="client-experience-main" id="client-main">
-    <section className="client-experience-intro" aria-labelledby="client-welcome">
+    {!closed&&!billThankYouOpen&&<section className="client-experience-intro" aria-labelledby="client-welcome">
      <span className="client-table-chip">MESA {restaurant?.table||'—'}</span>
      <h1 id="client-welcome">{restaurant?.welcomeMessage||'Como podemos ajudar?'}</h1>
      {restaurant.welcomeSubtitle?.trim()&&<p className="client-experience-lead">{restaurant.welcomeSubtitle}</p>}
-    </section>
+    </section>}
     {!online&&<div className="notice warning client-experience-notice" role="status"><WifiOff size={18}/> Sem internet. Aguarde a reconexão antes de solicitar.</div>}
     {error&&<div className="notice error client-experience-notice" role="alert">{error}</div>}
     {unavailable?<div className="card centered client-experience-state" role="status"><WifiOff size={32}/><h2>Mesa indisponível</h2><p>Assim que o restaurante reativar a tag, esta página será atualizada automaticamente.</p></div>:
-     closed?<div className="card centered client-experience-state client-after-visit" role="status"><CheckCircle2 size={32}/><h2>Atendimento encerrado</h2>
-       <p>Agradecemos pela sua visita! Para iniciar outro atendimento, aproxime novamente o celular da tag NFC.</p>
-       {reviewUrl&&<div className="client-after-visit-invite">
-        <p>Sua experiência é importante. Se desejar, compartilhe sua opinião espontaneamente no Google.</p>
-        <a href={reviewUrl} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className="client-after-visit-link">
-         Avaliar no Google <ExternalLink size={17} aria-hidden="true"/>
-        </a>
-        <small>Avaliação opcional, realizada diretamente no Google.</small>
-       </div>}
-      </div>:
+     closed?<BillThankYou restaurantName={restaurantName} reviewUrl={reviewUrl} completed/>:
+     billThankYouOpen?<BillThankYou restaurantName={restaurantName} reviewUrl={reviewUrl} completed={false} onReturn={()=>{billThanksDismissed.current=true;setBillThankYouOpen(false);}}/>:
      <>
       <div className="client-experience-actions" aria-label="Opções de atendimento">
        {buttonOrder.map(action=>{
@@ -311,6 +316,7 @@ async function load(){
        aria-haspopup="dialog" aria-expanded={guestOpen}>
        <Info size={18} aria-hidden="true"/> Informações e redes sociais <ChevronRight size={17} aria-hidden="true"/>
       </button>}
+      {ready&&requests.some(r=>r.type==='BILL'&&r.status==='PENDING')&&<button type="button" className="client-farewell-reopen" onClick={()=>{billThanksDismissed.current=false;setBillThankYouOpen(true);}}>Rever agradecimento e avaliação</button>}
       {ready&&statusKnown&&(['WAITER','BILL'] as const).filter(type=>tablePending[type]).map(type=>
        <div className="notice success client-experience-notice" role="status" key={type}>
         {serviceStatusMessage(type,tablePending[type],hasPending(type),feedback[type])}
