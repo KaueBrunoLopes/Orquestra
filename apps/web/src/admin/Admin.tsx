@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState,type CSSProperties} from 'react';
-import {BookOpen,ShieldCheck,LogOut,House,Store,UserRound,PlusCircle,Building2,Nfc,LockKeyhole,Copy,ShieldAlert,RotateCcw,CheckCircle2,BellRing,Receipt,UtensilsCrossed,Eye,ArrowLeft,Sun,Moon,BarChart3,Settings,ChevronDown,ChevronRight} from 'lucide-react';
+import {BookOpen,ShieldCheck,LogOut,House,Store,UserRound,PlusCircle,Building2,Nfc,LockKeyhole,Copy,ShieldAlert,RotateCcw,CheckCircle2,BellRing,Receipt,UtensilsCrossed,Eye,ArrowLeft,Sun,Moon,BarChart3,Settings,ChevronDown,ChevronRight,Trash2} from 'lucide-react';
 import {api,post,patch,humanError} from '../shared/api';
 import {AdminOverview,type AdminOverviewData} from './AdminOverview';
 import {AdminSystemStatus} from './AdminSystemStatus';
@@ -224,6 +224,19 @@ export function Admin(){
   try{await patch('/admin/tables/'+table.id,{label:value.trim()});await fetchTables(selected);setMessage('Mesa renomeada. Histórico e URLs NFC preservados.');}
   catch(e){setError(humanError(e));}finally{setBusy(false);}
  }
+
+ async function archiveTable(table:Table){
+  const typed=window.prompt('Para excluir a mesa "'+table.label+'", digite exatamente sua identificação. O histórico será preservado, mas todas as tags NFC antigas deixarão de funcionar.');
+  if(typed===null)return;
+  if(typed!==table.label){setError('Identificação diferente da mesa. Exclusão cancelada.');return;}
+  if(!window.confirm('Excluir a mesa "'+table.label+'"? Ela desaparecerá das listas e será possível cadastrar outra com o mesmo nome. Os links NFC atuais serão inutilizados.'))return;
+  setBusy(true);setError('');setMessage('');
+  try{
+   await post('/admin/tables/'+table.id+'/archive',{confirmLabel:table.label});
+   await fetchTables(selected);void loadOverview();
+   setMessage('Mesa '+table.label+' excluída da operação. Histórico preservado; links NFC antigos bloqueados.');
+  }catch(e){setError(humanError(e));}finally{setBusy(false);}
+ }
  async function manageTable(table:Table,action:'block'|'unblock'|'disable'|'enable'){
   const descriptions:Record<typeof action,string>={
    block:'Bloquear a mesa inteira, encerrar ocupação e chamados pendentes? As tags manterão seus estados individuais.',
@@ -259,6 +272,23 @@ export function Admin(){
  async function resetCredential(){if(!confirm('Gerar uma nova senha? Isso encerra todas as sessões operacionais existentes.'))return;setBusy(true);try{const r=await post<{temporaryPassword:string}>(`/admin/restaurants/${selected}/credentials/reset`,{});setCredential(r.temporaryPassword);setHasOperationalAccount(true);}catch(e){setError(humanError(e));}finally{setBusy(false);}}
  async function saveRestaurant(){if(!current)return;setBusy(true);setError('');try{await patch(`/admin/restaurants/${selected}`,{name:editName,timezone:editTimezone,menuUrl:editMenu||null,logoUrl:editLogo||null,coverUrl:editCover||null,primaryColor:editPrimary,accentColor:editAccent,welcomeMessage:editWelcome,welcomeSubtitle:editWelcomeSubtitle});await refresh();setRestaurants(previous=>previous.map(item=>item.id===selected?{...item,name:editName,timezone:editTimezone,menu_url:editMenu||null,logo_url:editLogo||null,cover_url:editCover||null,primary_color:editPrimary,accent_color:editAccent,welcome_message:editWelcome.trim(),welcome_subtitle:editWelcomeSubtitle.trim()}:item));setMessage('Personalização salva. A pré-visualização foi atualizada.');}catch(e){setError(humanError(e));}finally{setBusy(false);}}
  async function setStatus(next:'ACTIVE'|'SUSPENDED'){if(!current||!confirm(next==='ACTIVE'?'Ativar este restaurante para atendimento?':'Suspender este restaurante, ENCERRAR sessões operacionais e chamados pendentes e impedir novos acessos? Cadastros e URLs permanecem.'))return;setBusy(true);setError('');try{await patch(`/admin/restaurants/${selected}`,{status:next});await refresh();setRestaurants(previous=>previous.map(item=>item.id===selected?{...item,status:next}:item));setMessage(next==='ACTIVE'?'Restaurante ativado.':'Restaurante suspenso.');}catch(e){setError(humanError(e));}finally{setBusy(false);}}
+
+ async function archiveRestaurant(){
+  if(!current)return;
+  const typed=window.prompt('Para excluir "'+current.name+'" da gestão, digite o identificador exato: '+current.slug+'. Os registros históricos não serão apagados.');
+  if(typed===null)return;
+  if(typed!==current.slug){setError('Identificador diferente do restaurante. Exclusão cancelada.');return;}
+  if(!window.confirm('Excluir "'+current.name+'" da gestão TOORU? Sessões serão revogadas e tags NFC antigas inutilizadas.'))return;
+  setBusy(true);setError('');setMessage('');
+  try{
+   await post('/admin/restaurants/'+current.id+'/archive',{confirmSlug:current.slug});
+   tablesRequest.current++;
+   setSelected('');setTables([]);setTags([]);setHasOperationalAccount(false);
+   setRestaurants(previous=>previous.filter(item=>item.id!==current.id));
+   setCatalogPage(0);setCatalogReload(value=>value+1);void loadOverview();
+   setMessage('Restaurante '+current.name+' excluído da gestão. Histórico e auditoria preservados.');
+  }catch(e){setError(humanError(e));}finally{setBusy(false);}
+ }
  if(logged==='checking')return <div className="loading-app">Verificando acesso administrativo…</div>;
  if(logged!=='ready')return <div className="auth-screen"><div className="auth-card"><div className="brand"><img src="/tooru-mark.svg" alt=""/> TOORU</div><p className="eyebrow">ADMINISTRAÇÃO SEGURA</p><h1>{logged==='mfa'?'Verificação em duas etapas':'Acesso administrativo'}</h1><p>{logged==='mfa'?'Digite o código de seis dígitos do autenticador ou um código de recuperação não utilizado.':'Acesso exclusivo aos administradores autorizados da TOORU.'}</p>{logged==='password'?<form onSubmit={enterPassword}><label>E-mail<input type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} required/></label><label>Senha<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required/></label><button className="btn" disabled={busy}>Continuar</button></form>:<form onSubmit={enterMfa}><label>Autenticador ou recuperação<input autoComplete="one-time-code" maxLength={35} value={code} onChange={e=>setCode(e.target.value)} required/></label><button className="btn" disabled={busy}><ShieldCheck size={17}/> Verificar código</button><button type="button" className="text-button" onClick={()=>setLogged('password')}>Voltar ao login</button></form>}{error&&<div className="notice error">{error}</div>}</div></div>;
  return <div className="portal admin-portal" data-admin-theme={adminColorMode}><aside className="sidebar admin-sidebar">
@@ -453,6 +483,7 @@ export function Admin(){
         <button className="btn secondary small" disabled={busy} onClick={()=>void manageTable(table,table.disabled_at?'enable':'disable')}>{table.disabled_at?'Reativar mesa':'Desativar mesa'}</button>
         {!table.disabled_at&&<button className="btn secondary small" disabled={busy} onClick={()=>void manageTable(table,table.status==='ACTIVE'?'block':'unblock')}>{table.status==='ACTIVE'?'Bloquear mesa':'Desbloquear mesa'}</button>}
         <button className="btn secondary small" disabled={busy} onClick={()=>void createTag(table.id)}><Nfc size={16}/> Nova tag NFC</button>
+         <button type="button" className="btn secondary small admin-archive-action" disabled={busy} onClick={()=>void archiveTable(table)} aria-label={"Excluir mesa "+table.label}><Trash2 size={16}/> Excluir mesa</button>
        </div>
       </div>
       {tags.filter(t=>t.table_id===table.id).map(tag=><div className="tag-row" key={tag.id}>
