@@ -75,6 +75,37 @@ nunca devolvidas diretamente.
 conferir leitura no Admin e valores correspondentes no dashboard Cloudflare.
 Não alterar secrets, deploy de produção ou planos pagos automaticamente.
 
+### Revisão 4.2-D — casos do painel após o token configurado
+
+Uma captura da homologação mostrou **Workers: erro genérico do provedor**
+e **D1: problema de permissão**, ambos sem leitura válida.
+
+A coleta do Worker foi ajustada para **até 1.000 linhas por consulta**,
+conservando o erro `truncated` quando atinge esse limite: não exibir soma
+incompleta como consumo total. Isso reduz a carga do GraphQL, mas não
+garante sozinho que todos os dados estejam acessíveis.
+
+Categorias agora distinguidas segundo
+https://developers.cloudflare.com/analytics/graphql-api/errors/:
+- `permission`: confirmar `Account → Account Analytics → Read` **e o recurso
+  de conta correto** no token; a verificação ocorre no painel Cloudflare.
+- `graphql-error`: erro GraphQL não classificado; o token pode estar correto,
+  e o problema pode exigir revisar o conjunto de dados/consulta.
+- `invalid-query`: revisar campo/tipo/assinatura da consulta.
+- `dataset-limit` / `rate-limit`: reduzir custo/intervalo ou conferir orçamento
+  de API; **não** significa que é necessário comprar um plano.
+- `provider-unavailable`: status HTTP 5xx ou indisponibilidade identificada.
+- `truncated`: resposta possivelmente incompleta; porcentagem não é calculada.
+
+As mensagens originais da Cloudflare, valores de tokens, headers e Account ID
+**não** são enviados ao frontend nem registrados. Diagnósticos são agrupados
+e o acesso continua sob MFA. Nenhuma credencial é alterada no GitHub.
+
+Após confirmar o deploy em homologação: conferir nome exato da permissão,
+o recurso de conta do token, Account ID no Worker e atualizar o painel.
+A coleta só será considerada validada após mostrar métricas reais e
+conferi-las no dashboard Cloudflare.
+
 ## 2. Carga local controlada (CI e pré-deploy)
 
 `python scripts/controlled_load42d.py`:
