@@ -1651,3 +1651,9 @@
 @media(max-width:850px){
  .privacy-content{margin:4px 14px 24px;padding:23px 20px;border-radius:17px}
 }
+
+/* 4.2-A: observação operacional no Admin, sem alertas intrusivos. */
+.admin-portal .admin-ops-meta{
+ margin:8px 0 3px;font-size:11px;line-height:1.55;
+ color:var(--muted,#81757b);overflow-wrap:anywhere;
+}

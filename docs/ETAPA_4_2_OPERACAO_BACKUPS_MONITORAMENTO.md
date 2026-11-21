@@ -1,0 +1,73 @@
+# ORQUESTRA — Etapa 4.2 | Operação, backups e monitoramento
+
+**Data:** 21/11/2026. **Primeira entrega:** 4.2-A — monitoramento operacional com evidência gravada em D1. **Branch:** `chore/homolog-cloudflare`. **Produção:** `main` preservada.
+
+## 1. Situação auditada antes da entrega
+
+- Worker TypeScript com `scheduled()` e configuração homolog `crons = ["0 * * * *"]`, execução de manutenção a cada hora.
+- Cron exclui de forma progressiva chamados encerrados, participantes/eventos associados, auditoria antiga, limitações, idempotência, outbox entregue e sessões inativas sem dependências.
+- Eventos são produzidos em `event_outbox`; `drainEvents` tenta encaminhá-los ao Durable Object/WebSocket e registra `delivered_at` ou incrementa `attempts`. O fato de o DO aceitar o broadcast **não significa que todos os celulares receberam**.
+- Admin já verifica `SELECT 1` e vínculos D1 sob MFA; antes, **não tinha sinal persistente da última execução do Cron nem resumo de eventos atrasados**.
+- Os workflows impedem deploy fora de `chore/homolog-cloudflare`, aplicam migrações aditivas antes do Worker e auditam dependências. Nenhuma rotina automática de export/backup externo foi comprovada no código.
+
+## 2. Entrega 4.2-A — observabilidade básica
+
+Nova migração aditiva `0013_platform_job_health.sql` cria uma linha `hourly_maintenance` com `run_id`, início, término, último sucesso e estado `NOT_OBSERVED`/`RUNNING`/`OK`/`FAILED`. Não armazena dados de clientes, senhas, IDs de mesas/tags ou conteúdo dos erros.
+
+O `scheduled()` registra início, executa a manutenção já existente e registra sucesso/falha. A falha **continua propagada ao Cron Trigger**. Escritas de conclusão usam `WHERE run_id=?` para que uma execução anterior não substitua a versão de uma execução concorrente.
+
+No painel `/admin` > **Início > Verificações da plataforma** (MFA), o endpoint existente adiciona:
+
+| Sinal | Estado aceitável | Atenção |
+|---|---|---|
+| Cron de manutenção | Último sucesso há até 150 minutos | Execução falhou, conclusão antiga; execução aberta há mais de 20 minutos |
+| Eventos de sincronização pendentes | Fila vazia | Evento mais antigo > 10 minutos, 100 ou mais pendentes, ou pelo menos 5 tentativas de entrega |
+| Sem informação | “Aguardando Cron”, “Executando” ou “Não verificado” | Não interpretar como funcionamento comprovado |
+
+Consultas SQL retornam **apenas contagem, data e maior número de tentativas**. Nenhum payload, URL NFC, nome de cliente, ID de restaurante ou senha é devolvido. Erros D1 nessa consulta produzem status inconclusivo. O Admin atualiza somente enquanto visível, a cada 5 minutos. Isso **não configura alerta externo, monitoramento 24 horas nem teste end-to-end de WebSocket**.
+
+**Aceite:** CI Node/TypeScript, Python SQLite aplicando todas as migrations, regressão de dois tenants, verificação de migração no deploy e teste visual no Admin. No primeiro deploy, sem execução horária observada, o sinal deve indicar **Aguardando Cron**, nunca verde inventado.
+
+## 3. Recuperação D1 — instruções seguras, SEM EXECUÇÃO
+
+A Cloudflare documenta o **Time Travel** (recuperação para um ponto no tempo) no D1 de armazenamento atual. A janela anunciada é de **7 dias no Workers Free** ou **30 dias no Workers Paid**, conforme o plano aplicável; é necessário verificar o tipo da base e o plano da conta. Isso **não substitui cópia externa com retenção própria**.
+
+Antes de qualquer ação:
+
+1. Confirmar o **ambiente/ID** do banco, plano, permissão Cloudflare, responsáveis e intervalo requerido de recuperação (RPO/RTO). O banco de homologação é `orquestra-homolog-db`; nunca reutilizar seus comandos para `main`/produção.
+2. Consultar informações e bookmark Time Travel **somente leitura**, por exemplo:
+   `npx wrangler d1 time-travel info orquestra-homolog-db --config services/api/wrangler.homolog.toml`
+3. Quando for realmente necessário um arquivo independente, planejar exportação para diretório criptografado **fora** do repositório e do histórico do GitHub, com acesso restrito e política de descarte. A CLI oferece `wrangler d1 export ... --remote --output=...`; esta exportação pode bloquear outras consultas durante sua execução. **Não exportar automaticamente nem publicar dumps em Actions/artifacts**.
+4. Exercitar recuperação **apenas em banco isolado descartável e com dados fictícios/sanitizados**; confirmar migrations, FKs, ocupações, tags e rotas. Registrar data, checksum criptográfico do arquivo, aprovação e resultado, sem transcrever dados pessoais.
+5. Obter autorização explícita do proprietário e plano de interrupção antes de qualquer restauração **in place**. `time-travel restore` sobrescreve o banco e pode cancelar consultas em andamento. **Não há comando de restore automático incluído neste projeto.**
+6. Definir armazenamento externo (ex.: R2), criptografia, acesso mínimo, redundância, periodicidade, testes de restauração e descarte. Conferir custos e contrato antes de habilitar.
+
+**Documentação oficial usada para o procedimento:**
+- https://developers.cloudflare.com/d1/reference/time-travel/
+- https://developers.cloudflare.com/d1/best-practices/import-export-data/
+- https://developers.cloudflare.com/workers/configuration/cron-triggers/
+
+## 4. Incidentes e monitoramento — protocolo inicial
+
+| Sintoma observado | Prioridade | Ação segura |
+|---|---|---|
+| Cron falhou ou não concluiu há > 150 min | P1 | Consultar **Cron Events** no painel Cloudflare, conferir logs de erro sem copiar dados pessoais, migrations/D1, liberar apenas após identificar causa |
+| Evento parado > 10 min, >= 100 pendentes ou >= 5 tentativas | P1 | Conferir D1, DO e Workers/WS; preservar a outbox não entregue; não executar DELETE ou UPDATE manual de status |
+| Falha de D1 no Admin | P0 (se persistente) | Não interpretar dashboard como íntegro; testar health/credenciais/rede; desabilitar implantação enquanto não resolvido |
+| Divergência em vínculo de tenants | P0 | Suspender novas implantações e investigar causa e escopo, sem apagar registros; aplicar correção com testes |
+| Suspeita de perda de dados | P0 | Congelar ações destrutivas, preservar evidências, acionar responsáveis, revisar último bookmark/export; restauração exige aceite |
+
+**Manuais úteis:** Cloudflare > Workers & Pages > `orquestra-homolog` > Settings > Trigger Events > View events. O histórico de Cron Events cobre as 100 invocações mais recentes na interface. Logs e métricas adicionais dependem de configuração/limites de observabilidade da conta.
+
+**Privacidade e custos:** não ativar coleta extensa de logs, coleta de payloads ou exportações de dados sem inventário LGPD e avaliação de custos. Backup e observabilidade devem obedecer aos acessos mínimos por papel, segregação entre ambientes e políticas de retenção aprovadas.
+
+## 5. Sequência planejada — etapa 4.2
+
+| Subetapa | Entrega | Gate |
+|---|---|---|
+| **4.2-A** | Batimento Cron, visibilidade de outbox, indicadores MFA, testes de migração e runbook de backup | CI verde, deploy homolog, primeiro Cron observado |
+| **4.2-B** | Backup externo criptografado com política aprovada e simulação documentada de restauração em banco isolado | Sem restore em bancos ativos; decidir conta/plano, RPO, RTO, storage e retenção |
+| **4.2-C** | Monitoramento externo e alertas sobre falhas de API/Worker/Cron, com limites de custo e segurança | Destinatários e periodicidade autorizados; evidências de alerta entregue |
+| **4.2-D** | Teste de carga controlado, degradação, plano de rollback, incidentes e critérios de lançamento | Sem dados reais e sem gerar tráfego de carga desnecessário em clientes |
+
+**Pendências P0 anteriores continuam:** 4.1-B (testes autenticados de acessos cruzados e WS remoto não executados integralmente), 4.1-C (Cloudflare Access/WAF/secrets), 4.1-D (revisão jurídica de bases legais, contratos, backups e direitos). Esta entrega não afirma sistema pronto para venda/produção.

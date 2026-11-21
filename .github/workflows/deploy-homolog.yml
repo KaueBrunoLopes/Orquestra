@@ -41,6 +41,10 @@ jobs:
       - run: python services/api/test/mesa_nfc_pacote1_test.py
       - run: python services/api/test/mesa_pending_shared_test.py
       - run: python services/api/test/pacote2_seguranca_test.py
+      # Gates de seguranca/privacidade/operacao integrados ao CI e ao deploy.
+      - run: python services/api/test/security41c_auth_sql_test.py
+      - run: python services/api/test/security41d_privacy_retention_test.py
+      - run: python services/api/test/operational42_health_sql_test.py
       - run: python services/api/test/pacote3_fluxo_test.py
       - run: python services/api/test/pacote35_bulk_release_test.py
       - run: python services/api/test/design36_overview_sql_test.py
@@ -53,6 +57,9 @@ jobs:
       - run: python services/api/test/design38_quick_requests_sql_test.py
       - run: python services/api/test/design38_nfc_button_order_sql_test.py
       - run: python services/api/test/design38_google_reviews_sql_test.py
+      - run: python services/api/test/etapa38d_cross_feature_test.py
+      - run: python services/api/test/etapa38d_tenant_simulation_test.py
+      - run: python services/api/test/tooru_contact_sql_test.py
       - run: node --test scripts/reconcile-homolog-0005.test.mjs
       - run: python scripts/reconcile-homolog-0005-sql-test.py
       - run: npm run build -w apps/web

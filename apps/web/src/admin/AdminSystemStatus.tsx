@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
-import {Activity,Database,HelpCircle,RefreshCw,ShieldCheck,ShieldQuestion,TriangleAlert} from 'lucide-react';
+import {Activity,Clock3,Database,HelpCircle,ListChecks,RefreshCw,ShieldCheck,ShieldQuestion,TriangleAlert} from 'lucide-react';
 import {api} from '../shared/api';
 
 /** A verificação ocorre enquanto o Início do Admin permanece aberto/visível.
@@ -13,6 +13,11 @@ export type AdminSystemStatusData={
  adminMfa:'verified';
  lgpdAssessment:'not_assessed';
  scope:'api-d1-and-tenant-links';
+ operationalScope?:'db-job-heartbeat-and-event-outbox';
+ operations?:{
+  maintenance:{state:'ok'|'warning'|'unknown';reason:'recent'|'failed'|'running'|'overdue'|'not_observed'|'unavailable';lastSucceededAt:string|null;lastStartedAt:string|null};
+  outbox:{state:'ok'|'warning'|'unknown';reason:'empty'|'processing'|'stalled'|'unavailable';pending:number|null;oldestPendingAt:string|null};
+ };
 };
 const INTERVAL_MS=5*60*1000;
 type Level='ok'|'warning'|'unknown';
@@ -58,6 +63,17 @@ export function AdminSystemStatus(){
  const linksLabel=data?.tenantLinks==='ok'?'Sem desvios':data?.tenantLinks==='mismatch'?'Divergência':'Não verificado';
  const linksLevel:Level=data?.tenantLinks==='ok'?'ok':data?.tenantLinks==='mismatch'?'warning':'unknown';
  const mfaOk=data?.adminMfa==='verified';
+ const cron=data?.operations?.maintenance;
+ const queue=data?.operations?.outbox;
+ const cronLabel=cron?.reason==='recent'?'Em dia':cron?.reason==='failed'?'Falhou':
+  cron?.reason==='overdue'?'Atrasada':cron?.reason==='running'?'Executando':
+  cron?.reason==='not_observed'?'Aguardando Cron':'Não verificado';
+ const queueLabel=queue?.reason==='empty'?'Sem pendências':
+  queue?.reason==='stalled'?'Revisar: '+queue.pending:
+  queue?.reason==='processing'?'Processando: '+queue.pending:'Não verificado';
+ const lastSuccess=cron?.lastSucceededAt?new Date(cron.lastSucceededAt):null;
+ const lastSuccessLabel=lastSuccess&&Number.isFinite(lastSuccess.getTime())?
+  lastSuccess.toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}):'ainda não observada';
  const checkedDate=data?.checkedAt?new Date(data.checkedAt):null;
  const dateLabel=checkedDate&&Number.isFinite(checkedDate.getTime())?
   checkedDate.toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}):'—';
@@ -72,16 +88,21 @@ export function AdminSystemStatus(){
     description="Confere resposta autenticada da API e SELECT 1 no D1. Não verifica WebSocket, Durable Objects, site público ou uptime contínuo."/>
    <StatusRow icon={Database} label="Vínculos entre restaurantes" badge={linksLabel} level={linksLevel}
     description="Consulta vínculos do banco entre restaurantes, mesas, tags, ocupações e chamados. Não demonstra sozinho isolamento de permissões entre contas."/>
+   <StatusRow icon={Clock3} label="Cron de manutenção" badge={cronLabel} level={cron?.state??'unknown'}
+    description="Verifica o último resultado gravado no D1 pela tarefa horária de limpeza. Um resultado ausente, falho ou antigo não é considerado sucesso; a Cloudflare deve ser consultada para detalhes." />
+   <StatusRow icon={ListChecks} label="Fila de sincronização" badge={queueLabel} level={queue?.state??'unknown'}
+    description="Observa somente quantidade e idade de eventos ainda não entregues ao processador; alerta após 10 minutos, 100 eventos ou cinco tentativas. Não prova que navegadores receberam WebSockets." />
    <StatusRow icon={ShieldCheck} label="Acesso administrativo" badge={mfaOk?'MFA validado':'Não verificado'} level={mfaOk?'ok':'unknown'}
     description="A consulta é autenticada no servidor com uma sessão administrativa que concluiu MFA."/>
    <StatusRow icon={ShieldQuestion} label="Conformidade LGPD" badge="Não avaliada" level="unknown"
     description="Conformidade legal demanda avaliação jurídica, procedimentos, contratos e provas técnicas; não é certificada por este diagnóstico."/>
   </div>
+  {data?.operations&&<p className="admin-ops-meta">Última manutenção concluída: {lastSuccessLabel}. Valores calculados a partir do D1, sem dados pessoais.</p>}
   {error&&<p className="admin-system-error" role="alert"><TriangleAlert size={15}/>{error}</p>}
   <footer className="admin-system-footnote">
    <span>{loading?'Verificando…':'Última verificação: '+dateLabel}</span>
    <span>Reconsulta a cada 5 min enquanto o painel está aberto e visível.</span>
-   <span>Diagnóstico parcial; não é certificação de segurança nem monitoramento 24h.</span>
+   <span>Diagnóstico parcial: não verifica backups, restauração, uptime externo ou WebSocket real; não envia alertas 24h.</span>
   </footer>
  </section>;
 }
