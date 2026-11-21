@@ -9,7 +9,8 @@ class SocketFixture {
  sent:string[]=[];
  closed:Array<{code:number;reason:string}>=[];
  failSend=false;
- constructor(public attachment:unknown){}
+ attachment:unknown;
+ constructor(attachment:unknown){this.attachment=attachment;}
  deserializeAttachment(){return this.attachment;}
  send(text:string){if(this.failSend)throw Error('offline');this.sent.push(text);}
  close(code:number,reason:string){this.closed.push({code,reason});}
