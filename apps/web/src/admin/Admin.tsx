@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState,type CSSProperties} from 'react';
-import {BookOpen,ShieldCheck,LogOut,House,Store,UserRound,PlusCircle,Building2,Nfc,LockKeyhole,Copy,ShieldAlert,RotateCcw,CheckCircle2,BellRing,Receipt,UtensilsCrossed,Eye,ArrowLeft} from 'lucide-react';
+import {BookOpen,ShieldCheck,LogOut,House,Store,UserRound,PlusCircle,Building2,Nfc,LockKeyhole,Copy,ShieldAlert,RotateCcw,CheckCircle2,BellRing,Receipt,UtensilsCrossed,Eye,ArrowLeft,Sun,Moon} from 'lucide-react';
 import {api,post,patch,humanError} from '../shared/api';
 import {AdminOverview,type AdminOverviewData} from './AdminOverview';
 import {AdminSystemStatus} from './AdminSystemStatus';
@@ -9,12 +9,23 @@ import {AdminRestaurantTabs,type RestaurantTab} from './AdminRestaurantTabs';
 import {AdminRestaurantAudit} from './AdminRestaurantAudit';
 import {AdminTooruContactEditor} from './AdminTooruContactEditor';
 
+type AdminColorMode='light'|'dark';
+const ADMIN_THEME_KEY='orquestra.admin.color-mode';
+/** A preferência é apenas visual, local ao navegador; nenhuma credencial é salva. */
+function initialAdminColorMode():AdminColorMode{
+ try{return window.localStorage.getItem(ADMIN_THEME_KEY)==='dark'?'dark':'light';}
+ catch{return 'light';}
+}
 type Restaurant={id:string;name:string;slug:string;status:'ACTIVE'|'SUSPENDED';timezone:string;menu_url:string|null;logo_url:string|null;cover_url:string|null;primary_color:string;accent_color:string;welcome_message:string;welcome_subtitle:string};
 type Table={id:string;label:string;status:'ACTIVE'|'BLOCKED';access_epoch:number;disabled_at:string|null};
 type Tag={id:string;table_id:string;public_tag_id:string;status:'ACTIVE'|'BLOCKED';retired_at:string|null;disabled_at:string|null;access_epoch:number;url:string|null};
 type AuditRow={id:string;restaurant_id:string|null;restaurant_name:string|null;actor_type:string;actor_ref:string|null;action:string;target_type:string|null;target_id:string|null;occurred_at:string};
 export function Admin(){
  const [logged,setLogged]=useState<'checking'|'password'|'mfa'|'ready'>('checking');
+ const [adminColorMode,setAdminColorMode]=useState<AdminColorMode>(initialAdminColorMode);
+ useEffect(()=>{
+  try{window.localStorage.setItem(ADMIN_THEME_KEY,adminColorMode);}catch{/* Armazenamento bloqueado: alternância continua funcionando durante a sessão. */}
+ },[adminColorMode]);
  const [email,setEmail]=useState(''),[password,setPassword]=useState(''),[code,setCode]=useState('');
  const [restaurants,setRestaurants]=useState<Restaurant[]>([]),[selected,setSelected]=useState<string>('');
  const [restaurantTab,setRestaurantTab]=useState<RestaurantTab>('brand');
@@ -212,7 +223,7 @@ export function Admin(){
  async function setStatus(next:'ACTIVE'|'SUSPENDED'){if(!current||!confirm(next==='ACTIVE'?'Ativar este restaurante para atendimento?':'Suspender este restaurante, ENCERRAR sessões operacionais e chamados pendentes e impedir novos acessos? Cadastros e URLs permanecem.'))return;setBusy(true);setError('');try{await patch(`/admin/restaurants/${selected}`,{status:next});await refresh();setRestaurants(previous=>previous.map(item=>item.id===selected?{...item,status:next}:item));setMessage(next==='ACTIVE'?'Restaurante ativado.':'Restaurante suspenso.');}catch(e){setError(humanError(e));}finally{setBusy(false);}}
  if(logged==='checking')return <div className="loading-app">Verificando acesso administrativo…</div>;
  if(logged!=='ready')return <div className="auth-screen"><div className="auth-card"><div className="brand"><img src="/tooru-mark.svg" alt=""/> TOORU</div><p className="eyebrow">ADMINISTRAÇÃO SEGURA</p><h1>{logged==='mfa'?'Verificação em duas etapas':'Acesso administrativo'}</h1><p>{logged==='mfa'?'Digite o código de seis dígitos do autenticador ou um código de recuperação não utilizado.':'Acesso exclusivo aos administradores autorizados da TOORU.'}</p>{logged==='password'?<form onSubmit={enterPassword}><label>E-mail<input type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} required/></label><label>Senha<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required/></label><button className="btn" disabled={busy}>Continuar</button></form>:<form onSubmit={enterMfa}><label>Autenticador ou recuperação<input autoComplete="one-time-code" maxLength={35} value={code} onChange={e=>setCode(e.target.value)} required/></label><button className="btn" disabled={busy}><ShieldCheck size={17}/> Verificar código</button><button type="button" className="text-button" onClick={()=>setLogged('password')}>Voltar ao login</button></form>}{error&&<div className="notice error">{error}</div>}</div></div>;
- return <div className="portal admin-portal"><aside className="sidebar admin-sidebar">
+ return <div className="portal admin-portal" data-admin-theme={adminColorMode}><aside className="sidebar admin-sidebar">
    <div className="brand admin-brand" aria-label="TOORU Soluções Empresariais">
     <img src="/tooru-mark.svg" alt=""/>
     <div className="admin-brand-wordmark"><strong>TOORU</strong><small>SOLUÇÕES EMPRESARIAIS</small></div>
@@ -232,10 +243,20 @@ export function Admin(){
   <main className="portal-main admin-main">
    <header className="admin-topbar">
     <div className="admin-heading"><h1>Painel Administrativo</h1><p>Gestão da Plataforma de Atendimento</p></div>
-    <div className="admin-profile" aria-label="Sessão administrativa com autenticação multifator">
-     <span className="admin-auth-chip"><ShieldCheck size={16}/> MFA ativo</span>
-     <span className="admin-avatar"><UserRound size={20}/></span>
-     <span className="admin-profile-name">Admin TOORU</span>
+    <div className="admin-top-actions">
+     <button type="button" className="admin-theme-toggle"
+      aria-label={adminColorMode==='dark'?'Ativar modo claro':'Ativar modo escuro'}
+      aria-pressed={adminColorMode==='dark'}
+      title={adminColorMode==='dark'?'Alternar para modo claro':'Alternar para modo escuro'}
+      onClick={()=>setAdminColorMode(previous=>previous==='dark'?'light':'dark')}>
+      {adminColorMode==='dark'?<Sun size={17} aria-hidden="true"/>:<Moon size={17} aria-hidden="true"/>}
+      <span>{adminColorMode==='dark'?'Modo claro':'Modo escuro'}</span>
+     </button>
+     <div className="admin-profile" aria-label="Sessão administrativa com autenticação multifator">
+      <span className="admin-auth-chip"><ShieldCheck size={16}/> MFA ativo</span>
+      <span className="admin-avatar"><UserRound size={20}/></span>
+      <span className="admin-profile-name">Admin TOORU</span>
+     </div>
     </div>
    </header>
    <div className="admin-content">
