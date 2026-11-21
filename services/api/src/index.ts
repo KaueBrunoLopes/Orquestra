@@ -1,4 +1,5 @@
 import {RestaurantHub} from './hub';
+import {getCapacitySnapshot} from './platformCapacity';
 import {BodyReadError,parseBoundedJson} from './body';
 import {ADMIN_OVERVIEW_SQL,adminOverviewDayWindow,overviewCounts} from './adminOverview';
 import {ADMIN_TENANT_LINKS_SQL,tenantLinkStatus,type TenantLinkStatus} from './adminSystemStatus';
@@ -881,6 +882,11 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
     ]);
     if(changes(results[0])!==1)fail(409,'TOORU_CONTACT_CONFLICT');
     return json({saved:true,settings,version:version+1});
+   }
+   // 4.2-D: consumo REAL somente se token Analytics Read estiver configurado.
+   // Endpoint isolado para não tornar o diagnóstico operacional dependente da API externa.
+   if(m==='GET'&&p==='/api/v1/admin/capacity-usage'){
+     return json(await getCapacitySnapshot(env));
    }
    // Verificações read-only, executadas sob adminAuth + MFA. Nenhum dado identificável.
    if(m==='GET'&&p==='/api/v1/admin/system-status'){
