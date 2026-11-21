@@ -24,7 +24,14 @@ const ADMIN_CATALOG_WHERE=String.raw`WHERE (? = '' OR (r.name LIKE ? ESCAPE '\' 
 export const ADMIN_CATALOG_COUNT_SQL='SELECT COUNT(*) AS total FROM restaurants r '+ADMIN_CATALOG_WHERE;
 export const ADMIN_CATALOG_ROWS_SQL=String.raw`SELECT r.id,r.name,r.slug,r.status,r.timezone,r.menu_url,r.logo_url,r.cover_url,
  r.primary_color,r.accent_color,r.welcome_message,r.welcome_subtitle,
- (SELECT COUNT(*) FROM tables t WHERE t.restaurant_id=r.id) AS table_count
+ (SELECT COUNT(*) FROM tables t WHERE t.restaurant_id=r.id) AS table_count,
+ /* Somente página (LIMIT 10): consulta o último chamado retido, de qualquer estado.
+    Inclui atendimento normal e solicitação rápida, sem gravar status nem Cron.
+    NULL quando não há registros disponíveis pela política de retenção. */
+ NULLIF(MAX(
+  COALESCE((SELECT MAX(s.created_at) FROM service_requests s WHERE s.restaurant_id=r.id),''),
+  COALESCE((SELECT MAX(q.created_at) FROM quick_requests q WHERE q.restaurant_id=r.id),'')
+ ),'') AS last_request_at
  FROM restaurants r ${ADMIN_CATALOG_WHERE}
  ORDER BY r.name COLLATE NOCASE,r.id LIMIT ? OFFSET ?`;
 export function adminCatalogTotal(row:Record<string,unknown>|null){
