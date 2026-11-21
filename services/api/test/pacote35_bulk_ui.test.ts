@@ -14,7 +14,7 @@ test('P3.5: duplo OK obrigatório e cancelamento não chegam à API',()=>{
  const post=handler.indexOf("await post<{released:number;tableReleased:boolean}>('/restaurant/tables/release-all'");
  assert.ok(confirmOne>=0&&confirmTwo>confirmOne&&post>confirmTwo);
  assert.match(handler,/\)\)return;/);
- assert.match(handler,/if\(!count\)\{setActionNotice\('Não há mesas ocupadas para liberar\.'\);return;/);
+ assert.match(handler,/if\(!count\)\{showActionNotice\('Não há mesas ocupadas para liberar\.'\);return;/);
  assert.match(ui,/disabled=\{busy\|\|!data\} onClick=\{\(\)=>void releaseAllTables\(\)\}/);
 });
 test('P3.5: API obriga confirmação, tenant autenticado e token de operação único',()=>{
