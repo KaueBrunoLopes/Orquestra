@@ -13,6 +13,7 @@ import {canPurge, clientSessionRevocationCode, csvRows, immutableTagUrl, monthKe
 import {DEFAULT_BRAND,normalizedColor,validBrandColors,validBrandUrl,validWelcomeMessage,validWelcomeSubtitle,validTimezone} from './branding';
 import {createRecoveryCodes,decryptTotp,digest,hashPassword,normalizeRecoveryCode,randomId,randomToken,verifyPassword,verifyTotp} from './crypto';
 import {cleanupInactiveSessions} from './privacyRetention';
+import {ADMIN_MAINTENANCE_SQL,ADMIN_PENDING_OUTBOX_SQL,maintenanceState,queueState,runWithMaintenanceHeartbeat} from './operationalHealth';
 import type {Database,Env,Prepared} from './platform';
 
 export {RestaurantHub};
@@ -894,8 +895,18 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
          tenantLinks=tenantLinkStatus(await one(db,ADMIN_TENANT_LINKS_SQL));
        }catch{/* Inspeção inconclusiva, sem afirmar isolamento. */}
      }
+     // Sinais operacionais adicionais, somente agregados e sob MFA.
+     // A ausência do batimento não deve ser interpretada como sucesso.
+     let maintenance=maintenanceState(null);
+     let outbox=queueState(null);
+     if(database==='ok'){
+       const at=new Date();
+       try{maintenance=maintenanceState(await one(db,ADMIN_MAINTENANCE_SQL),at);}catch{/* inconclusivo */}
+       try{outbox=queueState(await one(db,ADMIN_PENDING_OUTBOX_SQL),at);}catch{/* inconclusivo */}
+     }
      return json({
        checkedAt:now(),api:'responding',database,tenantLinks,
+       operations:{maintenance,outbox},operationalScope:'db-job-heartbeat-and-event-outbox',
        adminMfa:'verified',
        // Não existe nesta consulta evidência para declarar conformidade LGPD.
        lgpdAssessment:'not_assessed',
@@ -1185,5 +1196,7 @@ export default {
      return json({error:{code:'SERVICE_UNAVAILABLE',message:'Não foi possível concluir a operação.'}},503);
    }
  },
- async scheduled(_event:unknown,env:Env,ctx:ExecutionContextLike){ctx.waitUntil(purge(env));}
+ async scheduled(_event:unknown,env:Env,ctx:ExecutionContextLike){
+   ctx.waitUntil(runWithMaintenanceHeartbeat(env.DB,()=>purge(env),randomId('job_')));
+ }
 };
