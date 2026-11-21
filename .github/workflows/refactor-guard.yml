@@ -1,0 +1,53 @@
+# Execução em PRs de refatoração sem segredos e sem executar código do PR.
+# Usa APENAS o guardião presente na branch BASE, confiável.
+# Deploy e alterações de infra são explicitamente proibidos aqui.
+name: Refatoracao - guarda preventivo
+
+on:
+  pull_request_target:
+    branches:
+      - chore/homolog-cloudflare
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  scope:
+    if: ${{ startsWith(github.event.pull_request.head.ref, 'refactor/') }}
+    name: Escopo imutavel e diff
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout da base confiavel (nao do PR)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Buscar SHA do PR para comparar, sem executar seu codigo
+        shell: bash
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GUARD_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]
+          [[ "$GUARD_HEAD_SHA" =~ ^[a-fA-F0-9]{40}$ ]]
+          git fetch --no-tags origin "refs/pull/${PR_NUMBER}/head:refs/remotes/origin/refactor-review-${PR_NUMBER}"
+          test "$(git rev-parse "refs/remotes/origin/refactor-review-${PR_NUMBER}")" = "$GUARD_HEAD_SHA"
+      - name: Verificar caminhos criticos e tamanho do PR
+        env:
+          GUARD_BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
+          GUARD_HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
+          GUARD_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          GUARD_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/refactor-guard.mjs
+      - name: Verificar integridade do patch
+        shell: bash
+        env:
+          GUARD_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          GUARD_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: git diff --check "$GUARD_BASE_SHA...$GUARD_HEAD_SHA"
+      - name: Testar o proprio guardiao da base
+        run: node --test scripts/refactor-guard.test.mjs
