@@ -2,7 +2,7 @@
 
 **Projeto:** SaaS multi-restaurante TOORU por tag NFC, URL HTTPS permanente por tag.  
 **Branch de referência e integração:** `chore/homolog-cloudflare`, baseada no commit `34d6937249b4bd1edc5376f66d04f931a1b70a1c`.  
-**Status deste documento:** planejamento de produto **proposto**, preparado após novas ideias do proprietário; **não implementa nem autoriza automaticamente novas funções**, migrações ou produção.  
+**Status deste documento:** planejamento de produto **proposto**, atualizado com a decisão de 21/11/2026: **não haverá piloto em restaurante real; o primeiro restaurante será implantado diretamente em produção, somente após todos os gates técnicos, operacionais, jurídicos e comerciais de liberação**. Este plano não autoriza automaticamente novas funções, migrações nem publicação.  
 **Ambientes protegidos:** `main` / produção e `TOORU_LP` continuam intocados.  
 **Fontes:** código e docs de homologação, decisões DEC-001–DEC-046, issue #27 e demais issues ainda abertas. Os documentos `docs/spec_v1_2/` são a base de regras históricas; suas declarações de "não autorizado" não refletem as implementações posteriormente autorizadas em homologação.
 
@@ -13,7 +13,7 @@
 | Cliente NFC | `/t/{publicTagId}`, marca e capa do restaurante, cardápio, garçom/conta, feedback, skeleton/glass, bloqueio de duplicidades | Aceite funcional e acessibilidade real em dispositivos; novas opções abaixo |
 | Operação restaurante | `/restaurante`, fila priorizada BILL, WebSocket, ações por mesa, mesa liberada após conta, 3 sessões/24 h, som, histórico mensal/CSV, modos Auto/Confortável/Compacto salvos no D1 | Testes de operação com pessoas/dispositivos reais, escala, mobile e recuperações excepcionais |
 | Admin TOORU | Cadastro, logo/capa/cores/mensagem, mesas/tags, credenciais, MFA/recuperação, auditoria, KPIs, diagnóstico limitado | Revisão de segurança, tratamento formal de chamados de suporte, conformidade, governança e futuras configurações |
-| Infraestrutura | Worker, D1, Durable Objects/WS, outbox, Cron, CI e deploy homologação; migrações até `0007` | Backup externo comprovado, restore isolado repetível, observabilidade e alertas 24 h, domínio canônico, piloto e produção |
+| Infraestrutura | Worker, D1, Durable Objects/WS, outbox, Cron, CI e deploy homologação; migrações até `0007` | Backup externo comprovado, restore isolado repetível, observabilidade e alertas 24 h, domínio canônico e liberação de produção |
 
 **Aceite do design:** proprietário declarou o design finalizado *por enquanto*; não equivale a testes de uso real, QA funcional ou liberação comercial.  
 **Regras inalteráveis:** URL física de cada tag NFC não muda; apenas 1 pendente por tipo/ocupação no modelo atual; BILL priorizada; concluir conta encerra pendências e revoga a ocupação/sessões; até 3 sessões operacionais; histórico por mês calendário, expurgo a partir do dia 5, auditoria por 30 dias; TOORU administra marca/cardápio.
@@ -39,7 +39,7 @@
 - Painel da equipe: mesma fila lateral à direita, com item, mesa, espera e ação `Atender chamado`; mesma atualização WS/outbox, histórico e CSV. Solicitações de **conta permanecem prioridade máxima**, chamadas de garçom não perdem a semântica atual; estabelecer ordem exata dos rápidos antes do desenvolvimento.
 - Regras: evitar spam e duplicação **por item habilitado/ocupação** enquanto pendente, inclusive duas tags na mesma mesa; idempotência, limites por sessão/mesa, estado conhecido no cliente; qualquer cancelamento/encerramento de conta fecha também esses rápidos. Não criar pagamento, pedidos de cozinha ou cardápio transacional.
 - **Alerta técnico identificado:** `service_requests.type` usa `CHECK(type IN ('WAITER','BILL'))` em SQLite/D1; o índice atual de deduplicação considera `(table_session_id,type)`. Não basta adicionar um terceiro botão ou inserir qualquer item no campo `type`. Antes do PR de D1, comparar explicitamente extensão com migração controlada versus tabela vinculada ao chamado para evitar reconstrução arriscada; manter consistência dos históricos, retenção, request_events, request_participants, outbox e mensagens WS. Testar em SQLite descartável e D1 homolog isolado com backup/rollback documentado.
-- Limites do piloto: quantidade máxima configurável de opções e de pendências, códigos/ícones permitidos, política de "outros" sem texto livre na v1 e auditoria das alterações devem ser definidos no refinamento inicial.
+- Limites da primeira implantação: quantidade máxima configurável de opções e de pendências, códigos/ícones permitidos, política de "outros" sem texto livre na v1 e auditoria das alterações devem ser definidos no refinamento inicial.
 
 ### 3.8-C — Convite opcional para avaliação no Google
 **Depois de B e próximo da simulação do fluxo completo de atendimento.** Dependência funcional: estado de encerramento da conta e link Google por restaurante.
@@ -78,10 +78,11 @@
 - Suíte E2E Playwright e testes de acessibilidade, matrizes Chrome/Firefox/Edge/Safari; reduzir polling só com medição.
 - Contrato formal OpenAPI e modularização gradual dos grandes componentes/endpoints após avaliação de risco/benefício.
 
-### 4.4 — Gate de piloto (P0)
+### 4.4 — Gate de publicação em produção (P0)
 - Definir domínio canônico HTTPS definitivo por tag NFC, cookies/CORS/origens, procedimentos e documentação, suporte/SLA, treinamento, backup/restore, política de privacidade/termos e responsabilidades entre TOORU e restaurante.
-- Simulação operacional interna, evidências das etapas anteriores e aceite explícito antes do **piloto com 1 restaurante**; implantação em produção somente após autorização. Não anunciar LGPD, disponibilidade ou suporte 24h como comprovados.
-- Revisar pacote comercial (cadastro/onboarding, planos, cobrança, limites/quotas, suporte e política comercial) **como frente posterior ao núcleo pronto**, pois planos e cobrança não estão implementados. Não confundir com recursos atuais.
+- **Não haverá piloto em restaurante real.** A primeira implantação comercial ocorrerá **diretamente em produção**, após simulação operacional completa em homologação, evidências das etapas anteriores, ensaio de implantação/rollback, validação da infraestrutura definitiva e aceite explícito do proprietário. Até esse aceite, nenhum restaurante real deve receber uma versão não aprovada.
+- Revisar e preparar **antes da publicação** o pacote comercial: cadastro/onboarding, valores de implantação, placas NFC, planos/mensalidades, contratos, faturamento/cobrança, limites/quotas e política de suporte. Separar o que é obrigação operacional para o lançamento do que poderá ser automatizado posteriormente; não pressupor que um módulo de cobrança já exista.
+- No primeiro restaurante em produção, iniciar com checklist de ativação, monitoramento reforçado, responsável por incidentes e procedimento de reversão; trata-se de operação oficial, **não** de piloto ou ambiente experimental. Não anunciar LGPD, disponibilidade ou suporte 24 h como comprovados sem evidência.
 
 ## 4. Ordenação proposta (sem iniciar código automaticamente)
 
@@ -92,8 +93,10 @@
 | 3.8-B | Catálogo/configuração -> API/transação -> fila/WS/histórico -> NFC/testes | Migração comprovada, prioridade conta, concorrência e retenção |
 | 3.8-C | Link Google + tela opcional pós-encerramento | Revogação de sessão mantida, política Google e acessibilidade |
 | 3.8-D | Jornadas end-to-end e aceites das novas funcionalidades | Todas as funcionalidades da expansão validadas |
-| 4.1–4.4 | Gates de segurança, backup, NFC real, performance, LGPD, suporte e piloto | Sem produção/piloto antes de todos os P0 e aceite formal |
-| Pós-piloto | Comercialização/planos/gestão de assinaturas e melhorias não essenciais | Dados reais do piloto e decisão do proprietário |
+| 4.1–4.4 | Gates de segurança, backup, NFC real, performance, LGPD, suporte e liberação | Sem publicação antes de todos os P0 e aceite formal |
+| Pré-publicação comercial | Precificação, contratos, material NFC, onboarding, suporte, cobrança/faturamento e treinamento | Condições comerciais e capacidade operacional validadas |
+| Publicação oficial | Implantar o primeiro restaurante **diretamente em produção**, com monitoramento reforçado e rollback | Autorização explícita, checklist final concluído e contingência testada |
+| Pós-publicação | Melhorias não essenciais e automatização de assinaturas conforme demanda | Decisão baseada na operação real em produção |
 
 ## 5. Política de execução e decisões em aberto
 
@@ -107,5 +110,5 @@
 
 - [Issue #27 — Segurança, otimização e organização](https://github.com/KaueBrunoLopes/Orquestra/issues/27) contém controles P0 de backup/Access/WAF, medições e modularização. Alguns subtarefas já estão marcadas implementadas.
 - [Issues abertas #14, #15, #16, #19, #21, #24, #32, #33](https://github.com/KaueBrunoLopes/Orquestra/issues) devem ser triadas contra a versão atual, não tomadas automaticamente como bugs ativos.
-- `docs/ETAPA_2_PLANO_E_STATUS.md` define portões concretos 2.1–2.6 de segurança e piloto; este roadmap os preserva agrupados na Etapa 4.
+- `docs/ETAPA_2_PLANO_E_STATUS.md` contém portões históricos 2.1–2.6 de segurança e preparação; eles permanecem obrigatórios na Etapa 4, mas a referência a **piloto em restaurante real** foi substituída pela decisão de **primeira implantação diretamente em produção**, sem dispensar validação prévia em homologação.
 - `docs/spec_v1_2/08_Roadmap_Decisoes_Pendencias.md` e `13_Checklist_Aprovacao.md`: regras históricas, decisões NFC permanentes e gates de produção, ainda aplicáveis nas partes não substituídas por decisões posteriores.
