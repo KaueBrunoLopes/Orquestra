@@ -14,6 +14,7 @@ Este documento foi preparado em branch isolada e não autoriza merge, deploy, ed
 - A documentação oficial do GitHub exige plano compatível para branch protection em repositórios privados (Pro/Team/Enterprise; confirme conforme o proprietário).
 - A flag `ORQUESTRA_HOMOLOG_DEPLOY_ENABLED` existe como condição no workflow de deploy, mas **seu valor real não pode ser consultado por esta conexão**.
 - O PR #57 contém guardião read-only, testes e documentação, mas continua **draft**. Não está instalado na base protegida, então não é um controle efetivo de merge.
+- O workflow proposto publica o job **Escopo imutavel e diff** para todos os PRs; a inspeção do diff de refatoração só executa quando o nome da branch começa em `refactor/`. **Nome de branch não prova o tipo de mudança**, portanto revisão humana e o CI principal continuam essenciais. Exigir esse check somente depois de sua primeira execução válida na branch-base.
 - A job do CI existente se chama `quality` (workflow `Validacao`). Confirme o contexto exato de status na interface antes de cadastrá-lo como obrigatório; não inventar ou adivinhar nome de check.
 
 Referências:
