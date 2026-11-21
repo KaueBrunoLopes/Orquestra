@@ -7,6 +7,7 @@ type Metric={value:number|null;limit:number;percentage:number|null;
  level:'ok'|'review'|'decision'|'unknown'};
 type DiagnosticCode='ok'|'not-configured'|'invalid-account-id'|'authentication'|
  'permission'|'rate-limit'|'invalid-query'|'account-unavailable'|'provider-error'|
+ 'provider-unavailable'|'graphql-error'|'dataset-limit'|
  'timeout'|'network-error'|'invalid-response'|'truncated';
 type Snapshot={
  source:'cloudflare-graphql'|'not-configured'|'unavailable';
@@ -24,11 +25,14 @@ const diagnosis:Record<DiagnosticCode,string>={
  'rate-limit':'A Cloudflare limitou temporariamente a consulta. Tente atualizar posteriormente.',
  'invalid-query':'A Cloudflare rejeitou o formato da consulta Analytics. É necessária revisão técnica da integração.',
  'account-unavailable':'A conta não foi retornada. Confira o Account ID e o escopo de contas autorizado no token.',
- 'provider-error':'A Cloudflare retornou erro na consulta. Verifique o painel do provedor ou tente novamente.',
+ 'provider-error':'A Cloudflare respondeu com um erro HTTP não classificado. Confira o status do serviço e a execução do Worker.',
+ 'provider-unavailable':'A Cloudflare informou indisponibilidade temporária. Confira o status do serviço antes de mudar o token.',
+ 'graphql-error':'A Cloudflare rejeitou a consulta por um motivo GraphQL não classificado. Precisa de revisão técnica; não substitua o token sem verificar o motivo.',
+ 'dataset-limit':'A consulta ultrapassou um limite do conjunto de métricas. É necessário reduzir o intervalo ou a complexidade da consulta.',
  'timeout':'A Cloudflare não respondeu no prazo. Repita a verificação, sem alterar a operação.',
  'network-error':'Falha de comunicação entre o Worker e a Cloudflare. Repita a verificação.',
  'invalid-response':'Resposta da Cloudflare incompleta ou inválida para esta métrica.',
- 'truncated':'A consulta atingiu o limite de resultados; o consumo não pode ser somado com segurança.'
+ 'truncated':'A consulta atingiu o limite de resultados; para evitar subestimar a cota, o total não é exibido.'
 };
 const REFRESH_MS=5*60*1000;
 const number=(n:number)=>new Intl.NumberFormat('pt-BR').format(n);

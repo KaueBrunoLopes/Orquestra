@@ -14,7 +14,8 @@ export type CapacityMetric={
 };
 export type CapacityDiagnosticCode='ok'|'not-configured'|'invalid-account-id'|
  'authentication'|'permission'|'rate-limit'|'invalid-query'|'account-unavailable'|
- 'provider-error'|'timeout'|'network-error'|'invalid-response'|'truncated';
+ 'provider-error'|'provider-unavailable'|'graphql-error'|'dataset-limit'|
+ 'timeout'|'network-error'|'invalid-response'|'truncated';
 export type CapacitySnapshot={
  source:'cloudflare-graphql'|'not-configured'|'unavailable';
  checkedAt:string;windowStartUtc:string;
@@ -53,7 +54,7 @@ function unavailable(reason:CapacityDiagnosticCode,at:Date):CapacitySnapshot{
 export const WORKERS_CAPACITY_GQL=[
  'query WorkersCapacity($accountTag: string!, $start: Time, $end: Time) {',
  'viewer { accounts(filter: {accountTag: $accountTag}) {',
- 'workersInvocationsAdaptive(limit: 10000,',
+ 'workersInvocationsAdaptive(limit: 1000,',
  'filter: {datetime_geq: $start, datetime_lt: $end}) { sum { requests } }',
  '} } }'
 ].join(' ');
@@ -76,6 +77,7 @@ function reasonFromStatus(status:number):CapacityDiagnosticCode{
  if(status===403)return 'permission';
  if(status===429)return 'rate-limit';
  if(status===400)return 'invalid-query';
+ if([500,502,503,504].includes(status))return 'provider-unavailable';
  return 'provider-error';
 }
 /** Only classify error messages; never return them to browsers or console.
@@ -92,10 +94,12 @@ export function safeGraphqlErrorCode(errors:unknown):CapacityDiagnosticCode{
  }).join(' ').toLowerCase();
  if(/permission|not authorized|unauthorized|access denied|forbidden|scope/.test(data))return 'permission';
  if(/token.*invalid|invalid.*token|authentication/.test(data))return 'authentication';
- if(/limit exceeded|rate limit|too many requests|quota/.test(data))return 'rate-limit';
- if(/cannot query field|unknown argument|unknown type|variable .*not|syntax error|validation|invalid query/.test(data))
+ if(/rate limiter|budget depleted|query consumed excessive resources|query budget|too many queries|rate limit|too many requests|quota/.test(data))return 'rate-limit';
+ if(/cannot request data older|number of fields can't be more|limit must be positive|not greater than|query time range is too large|dataset limit/.test(data))return 'dataset-limit';
+ if(/unable to execute query|please try again later|internal server error|service unavailable/.test(data))return 'provider-unavailable';
+ if(/cannot query field|unknown field|unknown argument|unknown type|variable .*not|syntax error|validation|invalid query|query contains error|error parsing args/.test(data))
   return 'invalid-query';
- return 'provider-error';
+ return 'graphql-error';
 }
 
 async function queryDataset(
@@ -109,7 +113,17 @@ async function queryDataset(
    body:JSON.stringify({query,variables:{accountTag,...variables}}),
    signal:AbortSignal.timeout(8000)
   });
-  if(!response.ok)return {rows:null,code:reasonFromStatus(response.status)};
+  if(!response.ok){
+   // Distinguir erros documentados em HTTP 400 sem retornar texto bruto ou token.
+   // 401/403/429/5xx continuam tendo classificação pelo status.
+   const byStatus=reasonFromStatus(response.status);
+   if(response.status!==400)return {rows:null,code:byStatus};
+   try{
+    const errorBody=await response.json() as RawResponse;
+    const parsed=safeGraphqlErrorCode(errorBody?.errors);
+    return {rows:null,code:parsed==='graphql-error'?byStatus:parsed};
+   }catch{return {rows:null,code:byStatus};}
+  }
   const raw=await response.json() as RawResponse;
   if(Array.isArray(raw?.errors)&&raw.errors.length)
    return {rows:null,code:safeGraphqlErrorCode(raw.errors)};
@@ -117,7 +131,10 @@ async function queryDataset(
   if(!Array.isArray(accounts)||accounts.length!==1)return {rows:null,code:'account-unavailable'};
   const rows=accounts[0]?.[dataset];
   if(!Array.isArray(rows))return {rows:null,code:'invalid-response'};
-  if(rows.length>=10000)return {rows:null,code:'truncated'};
+  // Protege contra contagens parciais: menos linhas na consulta Workers
+  // reduz orçamento, mas somente respostas completas podem ser somadas.
+  const maxRows=dataset==='workersInvocationsAdaptive'?1000:10000;
+  if(rows.length>=maxRows)return {rows:null,code:'truncated'};
   return {rows,code:'ok'};
  }catch(error){
   return {rows:null,code:error instanceof Error&&error.name==='TimeoutError'?'timeout':'network-error'};
