@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useRef,useState,type CSSProperties} from 'react';
-import {Bell,Check,Clock3,LogOut,RefreshCcw,Settings2,Volume2,VolumeX,Wifi,WifiOff,Download,LockKeyhole,Monitor,DoorOpen,PanelLeftClose,PanelLeftOpen,LayoutGrid,BellRing,UsersRound,Armchair,ReceiptText,X,ChevronRight,Info,CheckCircle2} from 'lucide-react';
+import {Bell,Check,Clock3,LogOut,RefreshCcw,Settings2,Volume2,VolumeX,Wifi,WifiOff,Download,LockKeyhole,Monitor,DoorOpen,PanelLeftClose,PanelLeftOpen,LayoutGrid,BellRing,UsersRound,Armchair,ReceiptText,X,ChevronRight,Info,CheckCircle2,Sun,Moon} from 'lucide-react';
 import {api,post,patch,humanError,localized,ApiError} from '../shared/api';
 import {applyRestaurantEvent,parseStreamEvent,shouldRefreshSnapshot,type Dashboard,type Table} from './live';
 import {serverClockOffset,waitTimeLabel} from './waitTime';
@@ -10,6 +10,14 @@ import {QuickCatalogEditor} from './QuickCatalogEditor';
 import {NfcButtonOrderEditor} from './NfcButtonOrderEditor';
 import {GoogleReviewEditor} from './GoogleReviewEditor';
 import {compactWaitTimeLabel,isTableViewMode,resolveTableViewMode,type TableViewMode} from './tableView';
+import './restaurantDark.css';
+type RestaurantColorMode='light'|'dark';
+const RESTAURANT_COLOR_MODE_KEY='orquestra.restaurant.color-mode';
+/** Preferência local do dispositivo, distinta de identidade visual e configurações do restaurante. */
+function initialRestaurantColorMode():RestaurantColorMode{
+ try{return window.localStorage.getItem(RESTAURANT_COLOR_MODE_KEY)==='dark'?'dark':'light';}
+ catch{return 'light';}
+}
 type Settings={soundEnabled:boolean;soundId:string;sounds:string[];tableViewMode:TableViewMode};
 
 function playTone(id:string){
@@ -49,6 +57,19 @@ function RestaurantLoading(){
 }
 export function Restaurante(){
  const [auth,setAuth]=useState<boolean|null>(null),[slug,setSlug]=useState(''),[password,setPassword]=useState('');
+ const [restaurantColorMode,setRestaurantColorMode]=useState<RestaurantColorMode>(initialRestaurantColorMode);
+ useEffect(()=>{
+  try{window.localStorage.setItem(RESTAURANT_COLOR_MODE_KEY,restaurantColorMode);}
+  catch{/* Armazenamento bloqueado: o tema continua funcionando na sessão atual. */}
+ },[restaurantColorMode]);
+ useEffect(()=>{
+  const sync=(event:StorageEvent)=>{
+   if(event.key===RESTAURANT_COLOR_MODE_KEY)
+    setRestaurantColorMode(event.newValue==='dark'?'dark':'light');
+  };
+  window.addEventListener('storage',sync);
+  return()=>window.removeEventListener('storage',sync);
+ },[]);
  const [data,setData]=useState<Dashboard|null>(null),[settings,setSettings]=useState<Settings>({soundEnabled:true,soundId:'soft',sounds:['soft','classic','discreet'],tableViewMode:'AUTO'});
  const [tab,setTab]=useState<'dashboard'|'history'|'settings'|'devices'|'guest-info'|'quick-catalog'>('dashboard'),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  // Avisos temporários ficam fora do fluxo de layout.
@@ -357,7 +378,7 @@ export function Restaurante(){
  const effectiveTableView=resolveTableViewMode(settings.tableViewMode,data?.tables.length||0);
  const navItems=[['dashboard','Mesas e chamados',LayoutGrid],['history','Histórico',Clock3],['guest-info','Informações aos clientes',Info],['quick-catalog','Solicitações rápidas',BellRing],['settings','Configurações',Settings2],['devices','Dispositivos',LockKeyhole]] as const;
  const closeTableDialog=()=>{const previousId=selectedTableId;setSelectedTableId(null);if(previousId)window.requestAnimationFrame(()=>document.getElementById('restaurant-table-'+previousId)?.focus());};
- return <div className={'portal restaurant-portal '+(sidebarCollapsed?'is-collapsed':'is-expanded')} style={theme}>
+ return <div className={'portal restaurant-portal '+(sidebarCollapsed?'is-collapsed':'is-expanded')} style={theme} data-restaurant-theme={restaurantColorMode}>
   {actionNotice&&<div className="restaurant-toast-layer">
    <div className="restaurant-action-toast" role="status" aria-live="polite" aria-atomic="true">
     <span className="restaurant-action-toast-symbol" aria-hidden="true"><CheckCircle2 size={21}/></span>
@@ -406,6 +427,14 @@ export function Restaurante(){
      <span className={'restaurant-live-indicator '+(connected?'connected':'disconnected')} role="status">
       {connected?<Wifi size={16}/>:<WifiOff size={16}/>}<span>{connected?'Tempo real ativo':'Reconectando / sem tempo real'}</span>
      </span>
+     <button type="button" className="restaurant-theme-toggle"
+      aria-label={restaurantColorMode==='dark'?'Ativar modo claro':'Ativar modo escuro'}
+      aria-pressed={restaurantColorMode==='dark'}
+      title={restaurantColorMode==='dark'?'Alternar para modo claro':'Alternar para modo escuro'}
+      onClick={()=>setRestaurantColorMode(current=>current==='dark'?'light':'dark')}>
+      {restaurantColorMode==='dark'?<Sun size={18} aria-hidden="true"/>:<Moon size={18} aria-hidden="true"/>}
+      <span>{restaurantColorMode==='dark'?'Modo claro':'Modo escuro'}</span>
+     </button>
      <button type="button" className="restaurant-refresh" title="Atualizar dados" aria-label="Atualizar dados" onClick={()=>void refresh()}><RefreshCcw size={18}/></button>
     </div>
    </header>
