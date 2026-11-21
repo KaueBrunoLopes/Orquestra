@@ -47,6 +47,8 @@ jobs:
       - run: python services/api/test/operational42_health_sql_test.py
       # Somente arquivos sintéticos em runner descartável; sem Cloudflare nem backups reais.
       - run: python scripts/free_first_restore_drill.py
+      # 4.2-D: falha transacional, checksum adulterado, snapshot WAL e restauração em banco isolado.
+      - run: python scripts/resilience_restore42d.py
       # 4.2-D: carga/rollback em SQLite efêmero; não gera tráfego Cloudflare.
       - run: python scripts/controlled_load42d.py
       - run: node scripts/check_free_first.mjs
