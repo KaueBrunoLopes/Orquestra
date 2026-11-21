@@ -43,7 +43,9 @@ export function parseInfo(raw){
  const name=findValue(item,'name');
  const uuid=findValue(item,'uuid')??findValue(item,'id');
  return {
-  version:version==='production'?'production':version==='alpha'?'alpha':'unknown',
+  // O API pode variar versões e nomenclatura. Não inferir suporte baseado
+  // em "unknown": quem comprova a disponibilidade é o comando read-only.
+  version:version==='production'?'production':version==='alpha'?'alpha':version==='beta'?'beta':'unknown',
   nameMatch:name===HOMOLOG_DATABASE,
   idMatch:uuid===HOMOLOG_ID
  };
@@ -51,7 +53,8 @@ export function parseInfo(raw){
 export function hasBookmark(raw){
  try{
   const json=JSON.parse(raw);
-  const value=findValue(json,'bookmark');
+  const value=typeof json==='string'?json:
+   findValue(json,'bookmark')??findValue(json,'current_bookmark')??findValue(json,'currentBookmark');
   // Não divulgar bookmark, somente se o formato está presente.
   return typeof value==='string'&&/^[a-zA-Z0-9_-]{8,150}$/.test(value);
  }catch{return false;}
@@ -72,13 +75,16 @@ export function runD1Readonly({
  catch{return {gate:'NOT_VERIFIED',reason:'METADATA_QUERY_FAILED',metadataOk:false,bookmarkOk:false};}
  if(!metadata.idMatch||!metadata.nameMatch)
   return {gate:'NOT_VERIFIED',reason:'DATABASE_TARGET_UNCONFIRMED',metadataOk:false,bookmarkOk:false};
- if(metadata.version!=='production')
-  return {gate:'NOT_VERIFIED',reason:metadata.version==='alpha'?'LEGACY_D1_ALPHA':'VERSION_UNCONFIRMED',metadataOk:true,bookmarkOk:false};
+ if(metadata.version==='alpha')
+  return {gate:'NOT_VERIFIED',reason:'LEGACY_D1_ALPHA',metadataOk:true,bookmarkOk:false};
+ // "production", "beta" e versão ausente não recebem aprovação automática.
+ // Tentamos SOMENTE a API read-only de bookmark; ela é a fonte de verdade.
  let bookmarkOk=false;
  try{bookmarkOk=hasBookmark(run(bookmarkArgs));}catch{}
  return {
   gate:bookmarkOk?'READONLY_VERIFIED':'NOT_VERIFIED',
-  reason:bookmarkOk?'METADATA_AND_BOOKMARK_AVAILABLE':'BOOKMARK_UNAVAILABLE',
+  reason:bookmarkOk?'METADATA_AND_BOOKMARK_AVAILABLE':
+   metadata.version==='unknown'?'BOOKMARK_UNAVAILABLE_VERSION_UNKNOWN':'BOOKMARK_UNAVAILABLE',
   metadataOk:true,bookmarkOk
  };
 }

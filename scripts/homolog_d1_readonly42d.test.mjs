@@ -43,6 +43,23 @@ test('R03: somente dois comandos whitelist sem escrita, export, restore ou SQL',
  assert.doesNotMatch(JSON.stringify(calls),/restore|execute|export|migrations|--remote|--command/);
  assert.doesNotMatch(safeD1Report(result),/00000085|2510c8b0|eb3fafcf/);
 });
+test('R03: versão não reconhecida não bloqueia consulta read-only se bookmark existir',()=>{
+ for(const version of ['beta','new-storage',undefined]){
+  let calls=0;
+  const meta={name:HOMOLOG_DATABASE,uuid:HOMOLOG_ID};
+  if(version!==undefined)meta.version=version;
+  const result=runD1Readonly({config:goodConfig,run:args=>{
+   calls++;
+   assert.equal(args.includes('restore'),false);
+   assert.equal(args.includes('execute'),false);
+   return calls===1?JSON.stringify(meta):mark;
+  }});
+  assert.equal(result.gate,'READONLY_VERIFIED');
+  assert.equal(calls,2);
+ }
+ assert.equal(hasBookmark(JSON.stringify({current_bookmark:'00000085-aaaaa-bbbbb-ccccc'})),true);
+ assert.equal(hasBookmark(JSON.stringify({currentBookmark:'00000085-aaaaa-bbbbb-ccccc'})),true);
+});
 test('R03: legado, banco diferente ou credencial insuficiente nunca gera PASS',()=>{
  const legacy=runD1Readonly({config:goodConfig,run:args=>{
   assert.ok(args.includes('info')&&!args.includes('restore'));

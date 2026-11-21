@@ -17,7 +17,11 @@ A sonda usa apenas:
 
 Antes de executar, ela confirma exatamente o nome do Worker, o nome e ID
 do D1 e o ambiente homologation. O segundo comando só é executado se o
-primeiro confirmar identidade do banco e backend `production`.
+primeiro confirmar exatamente a identidade do banco e a versão não for
+`alpha`. Se o campo de versão vier ausente, `beta` ou desconhecido, a
+sonda pode consultar **somente o comando de info** de Time Travel; o gate
+só passa se a resposta trouxer um bookmark válido. Isso não pressupõe
+compatibilidade do backend nem executa restauração.
 Se o banco for `alpha` (legado), a sonda para e reporta
 `LEGACY_D1_ALPHA`: Time Travel não está comprovado.
 
@@ -90,3 +94,19 @@ Rollback real deverá usar PR isolado e aprovação explícita.
 - `docs/ETAPA_4_2_D_RESILIENCIA_GATES_LANCAMENTO.md`
 - https://developers.cloudflare.com/d1/reference/time-travel/
 - https://developers.cloudflare.com/d1/wrangler-commands/
+
+## Evidência após PR #83 (21/11/2026)
+
+O job remoto do deploy de homologação `44957695411` informou:
+
+- **Smoke de acesso anônimo:** PASS, mas autorização do próprio Worker
+  permanece inconclusiva quando há intervenção da Cloudflare Access.
+- **R03 D1:** alvo confirmado, leitura da versão **não interpretada** pela
+  primeira versão da sonda (`VERSION_UNCONFIRMED`); bookmark não consultado.
+- Essa situação **não é falha de Time Travel**; prova inconclusiva corrigida
+  na sonda do PR seguinte para testar o comando informativo sem inferir a versão.
+- Nenhum `restore` foi executado.
+
+Aguardamos a linha `Resultado: PASS` de uma nova execução remota antes de
+aprovar R03. Uma execução com job verde mas `Resultado: PENDENTE`
+**não é aprovação**.
