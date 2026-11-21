@@ -18,7 +18,7 @@ A palavra “aprovado” não deve ser transferida de um tipo de teste para outr
 | R04 Rollback | Worker anterior com SQL compatível com 13 migrations atuais em SQLite isolado, PR #83 | **Rollback do Worker remoto NÃO EXECUTADO**; histórico de versões será consultado read-only |
 | R05 Capacidade | **Medido remotamente:** Workers 1,8%, D1 leitura 2,8%, gravação 2,0%, conta UTC | Abaixo de 70%; CPU/DO/p95 HTTP/reconexão ainda não aferidos remotamente |
 | R06 Segurança | Testes locais das 7 APIs anônimas passaram; auditoria API retornou Access `APP_NOT_CONFIRMED`, WAF `UNKNOWN` | **P0 em aberto:** Access, WAF da zona, secrets e revogação remota precisam de comprovação real |
-| R07 LGPD e comercial | Limpeza limitada por Cron, retenção técnica, políticas e avisos implementados em testes | **Parecer jurídico, acordos, backup contratual e NFC físico não homologados** |
+| R07 LGPD e comercial | **LGPD e validação NFC físico aprovadas por declaração do responsável** em 21/11/2026 | Documentos não foram revisados independentemente; contratos, backup/RPO/RTO, onboarding e suporte permanecem pendentes |
 
 ### Evidência anterior já verificada
 
@@ -129,19 +129,36 @@ fila, outbox, Cron, sessões, e métricas antes de reabrir.
 
 | Necessidade | Responsável | Gate |
 |---|---|---|
-| Aviso de privacidade, bases legais, controlador/operador, DPA | Jurídico + TOORU | Não aprovado |
-| Retenção e eliminação, direitos dos titulares e evidência de consentimento quando aplicável | Jurídico + TOORU | Não aprovado |
+| LGPD (aprovação geral informada pelo responsável) | TOORU / Jurídico | **Aprovado por declaração do responsável**, sem documentação anexada |
+| Retenção técnica, termos contratuais e comprovação documental complementar | Jurídico + TOORU | Pendente para revisão documental e operacional |
 | Backup e restauração, RPO/RTO contratual e resolução de incidente | Técnico + Jurídico | Não aprovado |
-| SLA mensurável, plano de suporte, faturamento/implantação e cancelamento | Comercial + Técnico | Não aprovado |
-| NFC físico, placa, telefone Android/iOS e navegação em rede móvel | Operação | Não aprovado |
+| SLA mensurável, plano de suporte, onboarding, faturamento/implantação e cancelamento | Comercial + Técnico | Não aprovado |
+| Validação NFC físico | Operação / TOORU | **Aprovada por declaração do responsável**, sem registro de aparelhos anexado |
 | MFA, WAF, Access, segredos, permissões e revogação remotos | Segurança | Não aprovado |
 | Go-live e aceitação de riscos documentados | Responsável TOORU | Não aprovado |
+
+
+### Registro de aprovação direta — LGPD e NFC físico (21/11/2026)
+
+O responsável da TOORU informou expressamente que **LGPD e validação do NFC
+físico estão aprovados**. A aprovação foi registrada como
+`owner_attestation` no manifesto `ops/launch-evidence42d.json`, com
+rastreabilidade no comentário do PR #86:
+https://github.com/KaueBrunoLopes/Orquestra/pull/86#issuecomment-7070648398
+
+**Escopo preciso:** a declaração é evidência da aprovação pelo responsável,
+não de uma auditoria jurídica independente, nem detalha aparelhos NFC, versões
+de sistema operacional ou logs de leitura. Os gates originalmente agrupados
+foram separados: LGPD e NFC aprovados; **contratos/backup/RPO/RTO e onboarding
+comercial** continuam pendentes, assim como os demais P0 de segurança,
+recuperação D1 e WebSocket remoto.
 
 ## Prova de não liberação
 
 O manifesto `ops/launch-evidence42d.json` registra provas já verificadas
-com **status que explicita o escopo**. Cada P0 em `launchGates` inicia como
-`approved:false` e exige uma evidência própria e aceite explícito.
+com **status que explicita o escopo**. Dois P0 (`lgpd_owner_signoff` e `physical_nfc_field_validation`) estão
+aprovados **por declaração do responsável**; os demais exigem prova específica
+e aceite. A declaração não altera autorização de go-live.
 `node scripts/release_gate42d.mjs --report-only` imprime os bloqueios
 no CI sem falhar o build; `--enforce` reprova quando faltar qualquer gate
 (caso de uso futuro, nunca no deploy atual).

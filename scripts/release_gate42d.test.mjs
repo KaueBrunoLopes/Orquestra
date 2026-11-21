@@ -7,15 +7,17 @@ const manifest=JSON.parse(readFileSync(new URL('../ops/launch-evidence42d.json',
 test('4.2-D: liberação comercial continua bloqueada mesmo com CI e Time Travel verdes',()=>{
  const actual=evaluateLaunch(manifest);
  assert.equal(actual.ready,false);
- assert.equal(actual.total,11);
- assert.equal(actual.approved,0);
+ assert.equal(actual.total,13);
+ assert.equal(actual.approved,2);
  assert.equal(actual.blockers.length,12);
  assert.match(safeReport(actual),/BLOQUEADO PARA LANÇAMENTO/);
  assert.equal(manifest.activePlan,'free');
  assert.equal(manifest.productionBranch,'main');
  assert.equal(manifest.releaseApproved,false);
- for(const name of REQUIRED_GATES)
-  assert.ok(actual.blockers.includes(name),'Risco P0 ainda não aprovado: '+name);
+ for(const name of REQUIRED_GATES){
+  const record=manifest.launchGates[name];
+  assert.equal(actual.blockers.includes(name),record.approved!==true,'Gate incorreto: '+name);
+ }
 });
 
 test('4.2-D: evidencia sintética, relato e bookmark não aprovam automaticamente outros P0',()=>{
@@ -40,9 +42,9 @@ test('4.2-D: gate exige aprovação explícita E evidência para todos os riscos
  assert.equal(evaluateLaunch(x).ready,false,'sem aceite final do titular nunca liberar');
  x.releaseApproved=true;
  assert.equal(evaluateLaunch(x).ready,true);
- x.launchGates.legal_lgpd_contracts_retention_and_backup.evidence=null;
+ x.launchGates.contracts_retention_backup_and_incident_terms.evidence=null;
  assert.equal(evaluateLaunch(x).ready,false);
- x.launchGates.legal_lgpd_contracts_retention_and_backup.evidence='https://docs.invalid/approved';
+ x.launchGates.contracts_retention_backup_and_incident_terms.evidence='https://docs.invalid/approved';
  x.activePlan='paid';
  assert.equal(evaluateLaunch(x).ready,false,'o plano pago não pode ser assumido');
 });
@@ -51,4 +53,20 @@ test('4.2-D: manifesto inválido e mudança de branch não podem gerar status re
  const x=structuredClone(manifest);x.environment='production';x.productionBranch='main';
  assert.ok(evaluateLaunch(x).blockers.includes('ENVIRONMENT_OR_BRANCH_MISMATCH'));
  assert.equal(evaluateLaunch(null).ready,false);
+});
+
+test('4.2-D: LGPD e NFC físico atestados pelo proprietário sem liberar contratos, backups ou onboarding',()=>{
+ const result=evaluateLaunch(manifest);
+ assert.equal(manifest.launchGates.lgpd_owner_signoff.approved,true);
+ assert.equal(manifest.launchGates.physical_nfc_field_validation.approved,true);
+ assert.equal(manifest.launchGates.lgpd_owner_signoff.evidenceLevel,'owner_attestation');
+ assert.equal(manifest.launchGates.physical_nfc_field_validation.evidenceLevel,'owner_attestation');
+ assert.equal(manifest.evidence.R07_lgpd_owner_approval.status,'passed_user_reported');
+ assert.equal(manifest.evidence.R07_physical_nfc_owner_approval.status,'passed_user_reported');
+ assert.equal(manifest.launchGates.contracts_retention_backup_and_incident_terms.approved,false);
+ assert.equal(manifest.launchGates.commercial_onboarding_and_support.approved,false);
+ assert.ok(result.blockers.includes('contracts_retention_backup_and_incident_terms'));
+ assert.ok(result.blockers.includes('commercial_onboarding_and_support'));
+ assert.equal(result.approved,2);
+ assert.equal(result.ready,false);
 });

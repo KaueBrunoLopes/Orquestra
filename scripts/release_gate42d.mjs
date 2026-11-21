@@ -17,8 +17,10 @@ export const REQUIRED_GATES=[
  'cloudflare_account_and_zone_security_review',
  'access_mfa_secrets_and_waf_review',
  'cpu_do_cron_outbox_real_observability',
- 'legal_lgpd_contracts_retention_and_backup',
- 'physical_nfc_and_commercial_onboarding',
+ 'lgpd_owner_signoff',
+ 'contracts_retention_backup_and_incident_terms',
+ 'physical_nfc_field_validation',
+ 'commercial_onboarding_and_support',
  'explicit_owner_go_live_approval'
 ];
 export function evaluateLaunch(manifest){
