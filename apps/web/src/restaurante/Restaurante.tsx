@@ -397,21 +397,23 @@ export function Restaurante(){
         <h2 id="restaurant-tables-title">Mapa do salão</h2>
         <p>Selecione uma mesa para ver detalhes ou atender chamados.</p>
        </div>
-       <button type="button" className="btn secondary small danger-action" disabled={busy||!data} onClick={()=>void releaseAllTables()}><DoorOpen size={16}/> Liberar todas as mesas</button>
-      </div>
-      <div className="restaurant-density-toolbar">
-       <div className="restaurant-density-modes" role="group" aria-label="Tamanho dos cartões das mesas">
-        {(['AUTO','COMFORTABLE','COMPACT'] as const).map(mode=>
-         <button type="button" key={mode} className={settings.tableViewMode===mode?'active':''}
-          aria-pressed={settings.tableViewMode===mode} disabled={tableViewSaving||!settingsLoaded}
-          title={mode==='AUTO'?'Ajusta automaticamente: compacto a partir de 13 mesas':mode==='COMFORTABLE'?'Cards maiores':'Cards retangulares menores'}
-          onClick={()=>void saveTableViewMode(mode)}>
-          {mode==='AUTO'?'Automático':mode==='COMFORTABLE'?'Confortável':'Compacto'}
-         </button>)}
+       <div className="restaurant-map-actions">
+        <div className="restaurant-density-toolbar">
+         <div className="restaurant-density-modes" role="group" aria-label="Tamanho dos cartões das mesas">
+          {(['AUTO','COMFORTABLE','COMPACT'] as const).map(mode=>
+           <button type="button" key={mode} className={settings.tableViewMode===mode?'active':''}
+            aria-pressed={settings.tableViewMode===mode} disabled={tableViewSaving||!settingsLoaded}
+            title={mode==='AUTO'?'Ajusta automaticamente: compacto a partir de 13 mesas':mode==='COMFORTABLE'?'Cards maiores':'Cards retangulares menores'}
+            onClick={()=>void saveTableViewMode(mode)}>
+            {mode==='AUTO'?'Automático':mode==='COMFORTABLE'?'Confortável':'Compacto'}
+           </button>)}
+         </div>
+         <span className="restaurant-density-hint sr-only" role="status">
+          {tableViewSaving?'Salvando…':settings.tableViewMode==='AUTO'?'Auto: '+(effectiveTableView==='COMPACT'?'compacto':'confortável'):'Preferência salva para o restaurante'}
+         </span>
+        </div>
+        <button type="button" className="btn secondary small danger-action" disabled={busy||!data} onClick={()=>void releaseAllTables()}><DoorOpen size={16}/> Liberar todas as mesas</button>
        </div>
-       <span className="restaurant-density-hint" role="status">
-        {tableViewSaving?'Salvando…':settings.tableViewMode==='AUTO'?'Auto: '+(effectiveTableView==='COMPACT'?'compacto':'confortável'):'Preferência salva para o restaurante'}
-       </span>
       </div>
       <div className="restaurant-map-legend" aria-label="Legenda das mesas">
        <span><i className="restaurant-legend-dot free"/> Livre</span>

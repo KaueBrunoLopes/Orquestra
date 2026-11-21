@@ -70,3 +70,20 @@ test('cards compactos conservam status sem texto visual, e mesmo modal de atende
  assert.match(css,/@media\(max-width:590px\)/);
  assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
 });
+
+test('seletor de densidade fica à esquerda de liberar todas as mesas no cabeçalho',()=>{
+ const start=ui.indexOf('className="restaurant-section-header restaurant-map-header"');
+ const end=ui.indexOf('className="restaurant-map-legend"',start);
+ assert.ok(start>=0&&end>start,'cabeçalho e legenda existem');
+ const section=ui.slice(start,end);
+ const actions=section.indexOf('className="restaurant-map-actions"');
+ const modes=section.indexOf('className="restaurant-density-modes"');
+ const release=section.indexOf('onClick={()=>void releaseAllTables()}');
+ assert.ok(actions>=0&&modes>actions&&release>modes,'seletor antecede liberar mesas dentro das mesmas ações');
+ assert.equal((ui.match(/className="restaurant-density-toolbar"/g)||[]).length,1,'não renderizar seletor duplicado');
+ assert.match(section,/className="restaurant-density-hint sr-only" role="status"/);
+ assert.match(css,/\.restaurant-portal \.restaurant-map-actions\{[\s\S]*?display:flex;align-items:center;justify-content:flex-end/);
+ assert.match(css,/@media\(max-width:720px\)/);
+ assert.match(ui,/onClick=\{\(\)=>void saveTableViewMode\(mode\)\}/);
+ assert.match(ui,/onClick=\{\(\)=>void releaseAllTables\(\)\}/);
+});

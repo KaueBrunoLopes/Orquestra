@@ -1005,3 +1005,35 @@
 @media(prefers-reduced-motion:reduce){
  .restaurant-portal .restaurant-density-modes button{transition:none}
 }
+
+/* ORQUESTRA 3.7-B2: seletor inline, imediatamente antes da ação de liberação. */
+.restaurant-portal .restaurant-map-header{
+ display:flex;align-items:center;flex-wrap:wrap;column-gap:14px;row-gap:9px;margin-bottom:12px;
+}
+.restaurant-portal .restaurant-map-intro{flex:1 1 195px;min-width:0}
+.restaurant-portal .restaurant-map-actions{
+ display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;
+ gap:8px;min-width:0;max-width:100%;margin-left:auto;
+}
+.restaurant-portal .restaurant-map-actions .restaurant-density-toolbar{
+ display:flex;align-items:center;padding:0;margin:0;flex:none;
+}
+.restaurant-portal .restaurant-map-actions .restaurant-density-modes{
+ width:auto;max-width:100%;flex:none;
+}
+.restaurant-portal .restaurant-map-actions .btn{
+ flex:none;min-height:44px;white-space:nowrap;margin:0;
+}
+@media(max-width:720px){
+ .restaurant-portal .restaurant-map-actions{width:100%;justify-content:flex-start;margin-left:0}
+ .restaurant-portal .restaurant-map-actions .restaurant-density-modes button{
+  padding-inline:8px;min-height:39px;
+ }
+}
+@media(max-width:420px){
+ .restaurant-portal .restaurant-map-actions{gap:7px}
+ .restaurant-portal .restaurant-map-actions .restaurant-density-modes button{
+  padding-inline:6px;font-size:9px;
+ }
+ .restaurant-portal .restaurant-map-actions .btn{font-size:10px}
+}
