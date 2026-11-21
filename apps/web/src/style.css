@@ -1459,3 +1459,57 @@
  }
  .client-experience .client-farewell-review-cta{transition:none}
 }
+
+/* Confirmações operacionais: flutuam sobre o painel, não deslocam KPIs ou mesas. */
+.restaurant-portal .restaurant-toast-layer{
+ position:fixed;z-index:100;inset:0 0 auto;
+ display:flex;justify-content:center;align-items:flex-start;
+ padding:calc(env(safe-area-inset-top,0px) + 14px) 16px 0;
+ pointer-events:none;
+}
+.restaurant-portal .restaurant-action-toast{
+ pointer-events:auto;display:flex;align-items:center;gap:12px;
+ width:max-content;max-width:min(100%,520px);min-height:56px;
+ padding:13px 14px 13px 16px;
+ border-radius:18px;border:1px solid rgba(107,181,142,.34);
+ background:rgba(245,253,248,.97);color:#205b3f;
+ box-shadow:0 14px 42px rgba(28,51,38,.20),0 2px 9px rgba(28,51,38,.07);
+ -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);
+ animation:restaurantToastFourSeconds 4s linear both;
+}
+.restaurant-portal .restaurant-action-toast-symbol{
+ display:grid;place-items:center;flex:none;
+ width:36px;height:36px;border-radius:12px;
+ background:#dff3e6;color:#217348;
+}
+.restaurant-portal .restaurant-action-toast-message{
+ flex:1;min-width:0;font-size:13px;font-weight:720;line-height:1.55;
+ overflow-wrap:anywhere;
+}
+.restaurant-portal .restaurant-action-toast-close{
+ flex:none;display:grid;place-items:center;
+ width:32px;height:36px;border:0;border-radius:9px;
+ background:transparent;color:#557364;cursor:pointer;
+}
+.restaurant-portal .restaurant-action-toast-close:hover{background:rgba(37,112,70,.09)}
+.restaurant-portal .restaurant-action-toast-close:focus-visible{
+ outline:3px solid #368759;outline-offset:2px;
+}
+@keyframes restaurantToastFourSeconds{
+ 0%{opacity:0;transform:translateY(-14px) scale(.985)}
+ 8%{opacity:1;transform:translateY(0) scale(1)}
+ 88%{opacity:1;transform:translateY(0) scale(1)}
+ 100%{opacity:0;transform:translateY(-8px) scale(.99)}
+}
+@media(max-width:550px){
+ .restaurant-portal .restaurant-toast-layer{
+  padding:calc(env(safe-area-inset-top,0px) + 12px) 12px 0;
+ }
+ .restaurant-portal .restaurant-action-toast{
+  width:100%;max-width:100%;border-radius:16px;padding:12px;
+ }
+ .restaurant-portal .restaurant-action-toast-message{font-size:12px}
+}
+@media(prefers-reduced-motion:reduce){
+ .restaurant-portal .restaurant-action-toast{animation:none}
+}
