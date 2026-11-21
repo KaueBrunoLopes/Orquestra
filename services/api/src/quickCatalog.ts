@@ -35,6 +35,6 @@ export function publicQuickItems(catalog:QuickCatalog):Pick<QuickItem,'id'|'labe
 }
 /** BILL > WAITER > QUICK; estável por timestamp para a fila e exportações. */
 export function quickPriority(type:string):number{return type==='BILL'?0:type==='WAITER'?1:type==='QUICK'?2:3;}
-export function sortedOperationalRequests<T extends {type:string;created_at:string}>(rows:T[]):T[]{
- return [...rows].sort((a,b)=>quickPriority(a.type)-quickPriority(b.type)||a.created_at.localeCompare(b.created_at));
+export function sortedOperationalRequests<T extends Record<string,unknown>>(rows:T[]):T[]{
+ return [...rows].sort((a,b)=>quickPriority(String(a.type))-quickPriority(String(b.type))||String(a.created_at).localeCompare(String(b.created_at)));
 }
