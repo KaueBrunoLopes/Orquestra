@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState,type CSSProperties} from 'react';
-import {BookOpen,ShieldCheck,LogOut,House,Store,UserRound,PlusCircle,Building2,Nfc,LockKeyhole,Copy,ShieldAlert,RotateCcw,CheckCircle2,BellRing,Receipt,UtensilsCrossed,Eye,ArrowLeft,Sun,Moon} from 'lucide-react';
+import {BookOpen,ShieldCheck,LogOut,House,Store,UserRound,PlusCircle,Building2,Nfc,LockKeyhole,Copy,ShieldAlert,RotateCcw,CheckCircle2,BellRing,Receipt,UtensilsCrossed,Eye,ArrowLeft,Sun,Moon,BarChart3,Settings,ChevronDown,ChevronRight} from 'lucide-react';
 import {api,post,patch,humanError} from '../shared/api';
 import {AdminOverview,type AdminOverviewData} from './AdminOverview';
 import {AdminSystemStatus} from './AdminSystemStatus';
@@ -11,6 +11,7 @@ import {AdminTooruContactEditor} from './AdminTooruContactEditor';
 import './adminDark.css';
 
 type AdminColorMode='light'|'dark';
+type AdminSection='home'|'analytics'|'settings';
 const ADMIN_THEME_KEY='orquestra.admin.color-mode';
 /** A preferência é apenas visual, local ao navegador; nenhuma credencial é salva. */
 function initialAdminColorMode():AdminColorMode{
@@ -23,6 +24,8 @@ type Tag={id:string;table_id:string;public_tag_id:string;status:'ACTIVE'|'BLOCKE
 type AuditRow={id:string;restaurant_id:string|null;restaurant_name:string|null;actor_type:string;actor_ref:string|null;action:string;target_type:string|null;target_id:string|null;occurred_at:string};
 export function Admin(){
  const [logged,setLogged]=useState<'checking'|'password'|'mfa'|'ready'>('checking');
+ const [adminSection,setAdminSection]=useState<AdminSection>('home');
+ const [restaurantsExpanded,setRestaurantsExpanded]=useState(false);
  const [adminColorMode,setAdminColorMode]=useState<AdminColorMode>(initialAdminColorMode);
  useEffect(()=>{
   try{window.localStorage.setItem(ADMIN_THEME_KEY,adminColorMode);}catch{/* Armazenamento bloqueado: alternância continua funcionando durante a sessão. */}
@@ -72,14 +75,37 @@ export function Admin(){
   editWelcome!==(current.welcome_message||'Como podemos ajudar?')||
   editWelcomeSubtitle!==(current.welcome_subtitle??'Acesse nosso cardápio, chame o garçom ou peça a conta com facilidade.')
  );
- function selectRestaurant(id:string){
-  if(id===selected)return;
-  if(selected&&hasUnsavedEdits&&!confirm('Há alterações ainda não salvas neste restaurante. Sair e descartar essas alterações?'))return;
-  if(!selected&&id&&tooruContactDirty&&!confirm('Há alterações do botão Fale conosco ainda não salvas. Descartar e sair?'))return;
+ function selectRestaurant(id:string):boolean{
+  if(id===selected)return true;
+  if(selected&&hasUnsavedEdits&&!confirm('Há alterações ainda não salvas neste restaurante. Sair e descartar essas alterações?'))return false;
+  if(!selected&&id&&tooruContactDirty&&!confirm('Há alterações do botão Fale conosco ainda não salvas. Descartar e sair?'))return false;
+  if(tooruContactDirty&&id)setTooruContactDirty(false);
   tablesRequest.current++;
   setTables([]);setTags([]);setHasOperationalAccount(false);
   setSelected(id);setRestaurantTab('brand');
   setError('');setMessage('');setCredential('');
+  return true;
+ }
+ function openAdminSection(next:AdminSection){
+  if(selected&&!selectRestaurant(''))return;
+  if(!selected&&adminSection==='settings'&&next!=='settings'&&tooruContactDirty){
+   if(!confirm('Há alterações do contato TOORU ainda não salvas. Descartar e sair de Configurações?'))return;
+   setTooruContactDirty(false);
+  }
+  setAdminSection(next);
+  if(next==='home'&&adminSection!=='home')void loadOverview();
+ }
+ function openAuditPage(){
+  if(selected&&!selectRestaurant(''))return;
+  if(adminSection==='settings'&&tooruContactDirty&&!confirm('Há alterações não salvas no contato TOORU. Descartar e abrir a auditoria?'))return;
+  if(adminSection==='settings')setTooruContactDirty(false);
+  setAdminSection('analytics');
+  window.requestAnimationFrame(()=>openAdminDetail(auditDetailsRef));
+ }
+ function openRecoveryPage(){
+  if(selected&&!selectRestaurant(''))return;
+  setAdminSection('settings');
+  window.requestAnimationFrame(()=>openAdminDetail(recoveryDetailsRef));
  }
  async function loadOverview(){
   const id=++overviewRequest.current;
@@ -102,7 +128,7 @@ export function Admin(){
  }
  useEffect(()=>{void refresh();},[]);
  useEffect(()=>{
-  if(logged!=='ready'||selected)return;
+  if(logged!=='ready'||selected||adminSection!=='home')return;
   const id=++catalogRequest.current;
   setCatalogLoading(true);setCatalogError('');
   const timer=setTimeout(async()=>{
@@ -115,9 +141,18 @@ export function Admin(){
    }finally{if(id===catalogRequest.current)setCatalogLoading(false);}
   },catalogQuery?250:0);
   return ()=>{clearTimeout(timer);catalogRequest.current++;};
- },[logged,selected,catalogQuery,catalogStatus,catalogPage,catalogReload]);
+ },[logged,selected,adminSection,catalogQuery,catalogStatus,catalogPage,catalogReload]);
  useEffect(()=>{
-  if(logged!=='ready'||selected)return;
+  if(logged!=='ready'||selected||adminSection!=='home')return;
+  // Apenas um refresh do catálogo a cada 5 min, com aba visível.
+  // Sem Cron, WebSocket ou polls a cada restaurante.
+  const handle=window.setInterval(()=>{
+   if(document.visibilityState==='visible')setCatalogReload(value=>value+1);
+  },5*60*1000);
+  return()=>window.clearInterval(handle);
+ },[logged,selected,adminSection]);
+ useEffect(()=>{
+  if(logged!=='ready'||selected||adminSection!=='analytics')return;
   const requestId=++recentRequest.current;
   setRecentLoading(true);setRecentError('');
   void api<{logs:AdminAuditEvent[];page:number;hasMore:boolean}>('/admin/audit-logs?page=0')
@@ -133,7 +168,7 @@ export function Admin(){
    })
    .finally(()=>{if(requestId===recentRequest.current)setRecentLoading(false);});
   return ()=>{recentRequest.current++;};
- },[logged,selected,recentReload]);
+ },[logged,selected,adminSection,recentReload]);
  useEffect(()=>{if(selected){void fetchTables(selected);const rest=restaurants.find(r=>r.id===selected);setEditName(rest?.name||'');setEditTimezone(rest?.timezone||'America/Sao_Paulo');setEditMenu(rest?.menu_url||'');setEditLogo(rest?.logo_url||'');setEditCover(rest?.cover_url||'');setEditPrimary(rest?.primary_color||'#8B0F14');setEditAccent(rest?.accent_color||'#F4EDE4');setEditWelcome(rest?.welcome_message||'Como podemos ajudar?');setEditWelcomeSubtitle(rest?.welcome_subtitle??'Acesse nosso cardápio, chame o garçom ou peça a conta com facilidade.');}},[selected]);
  async function fetchTables(id:string){
   const request=++tablesRequest.current;
@@ -145,7 +180,7 @@ export function Admin(){
  }
  async function enterPassword(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');try{await post('/admin/auth/login',{email,password});setPassword('');setLogged('mfa');}catch(e){setError(humanError(e));}finally{setBusy(false);}}
  async function enterMfa(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');try{await post('/admin/auth/mfa/verify',{code});setCode('');await refresh();}catch(e){setError(humanError(e));}finally{setBusy(false);}}
- async function logout(){try{await post('/admin/auth/logout',{});}finally{recentRequest.current++;setRecentEvents([]);setRecentLoaded(false);setRecentLoading(false);setRecentError('');overviewRequest.current++;setOverview(null);setOverviewLoading(false);setOverviewError('');auditRequest.current++;setAuditRows([]);setAuditLoaded(false);setAuditMore(false);setLogged('password');setRestaurants([]);setRecoveryCodes([]);}}
+ async function logout(){try{await post('/admin/auth/logout',{});}finally{recentRequest.current++;setRecentEvents([]);setRecentLoaded(false);setRecentLoading(false);setRecentError('');overviewRequest.current++;setOverview(null);setOverviewLoading(false);setOverviewError('');auditRequest.current++;setAuditRows([]);setAuditLoaded(false);setAuditMore(false);setLogged('password');setRestaurants([]);setRecoveryCodes([]);setAdminSection('home');setRestaurantsExpanded(false);}}
  async function rotateRecoveryCodes(e:React.FormEvent){
   e.preventDefault();if(!confirm('Invalidar TODOS os códigos de recuperação anteriores e gerar novos?'))return;
   setBusy(true);setError('');setRecoveryCodes([]);
@@ -231,19 +266,42 @@ export function Admin(){
    </div>
    <div className="sidebar-caption admin-sidebar-caption">GESTÃO DA PLATAFORMA</div>
    <nav className="nav admin-quick-nav" aria-label="Navegação administrativa">
-    <button type="button" className={!selected?'active':''} aria-current={!selected?'page':undefined} onClick={()=>{selectRestaurant('');}}><House size={19}/> Início</button>
-    <a href="/restaurante" target="_blank" rel="noopener noreferrer" aria-label="Abrir Portal do Restaurante em uma nova aba"><Store size={19}/> Portal do Restaurante</a>
+    <button type="button" className={!selected&&adminSection==='home'?'active':''}
+     aria-current={!selected&&adminSection==='home'?'page':undefined} onClick={()=>openAdminSection('home')}>
+     <House size={19}/> Gestão de restaurantes</button>
+    <button type="button" className={!selected&&adminSection==='analytics'?'active':''}
+     aria-current={!selected&&adminSection==='analytics'?'page':undefined} onClick={()=>openAdminSection('analytics')}>
+     <BarChart3 size={19}/> System Analytics</button>
+    <button type="button" className={!selected&&adminSection==='settings'?'active':''}
+     aria-current={!selected&&adminSection==='settings'?'page':undefined} onClick={()=>openAdminSection('settings')}>
+     <Settings size={19}/> Configurações</button>
    </nav>
-   <div className="sidebar-content admin-sidebar-content"><div className="eyebrow">RESTAURANTES</div>
-    {restaurants.length===0&&<p className="admin-sidebar-empty">Nenhum cadastrado</p>}
-    {restaurants.map(r=><button key={r.id} className={`restaurant-nav ${selected===r.id?'active':''}`} aria-current={selected===r.id?'page':undefined} onClick={()=>selectRestaurant(r.id)}><Building2 size={17}/><span>{r.name}</span></button>)}
+   <div className="admin-sidebar-restaurant-group">
+    <button type="button" className={'admin-restaurants-disclosure '+(selected?'has-selection':'')}
+     aria-expanded={restaurantsExpanded} aria-controls="admin-sidebar-restaurants"
+     onClick={()=>setRestaurantsExpanded(expanded=>!expanded)}>
+     <Building2 size={18}/><span>Restaurantes</span>
+     <small>{restaurants.length}{restaurants.length>=200?'+':''}</small>
+     {restaurantsExpanded?<ChevronDown size={17}/>:<ChevronRight size={17}/>}
+    </button>
+    <div id="admin-sidebar-restaurants" className="sidebar-content admin-sidebar-content" hidden={!restaurantsExpanded}>
+     {restaurants.length===0&&<p className="admin-sidebar-empty">Nenhum cadastrado</p>}
+     {restaurants.map(r=><button key={r.id} type="button" className={`restaurant-nav ${selected===r.id?'active':''}`}
+      aria-current={selected===r.id?'page':undefined} onClick={()=>selectRestaurant(r.id)}>
+      <Building2 size={17}/><span>{r.name}</span></button>)}
+    </div>
    </div>
    <div className="admin-sidebar-footer"><UtensilsCrossed size={23}/><strong>Plataforma de atendimento</strong><span>TOORU para restaurantes</span></div>
    <button className="logout" onClick={()=>void logout()}><LogOut size={18}/> Sair</button>
   </aside>
   <main className="portal-main admin-main">
    <header className="admin-topbar">
-    <div className="admin-heading"><h1>Painel Administrativo</h1><p>Gestão da Plataforma de Atendimento</p></div>
+    <div className="admin-heading">
+     <h1>{selected?'Gerenciar restaurante':adminSection==='home'?'Gestão de restaurantes':
+      adminSection==='analytics'?'System Analytics':'Configurações'}</h1>
+     <p>{selected?'Marca, mesas, segurança e operação':adminSection==='home'?'Indicadores e estabelecimentos':
+      adminSection==='analytics'?'Saúde da plataforma, consumo e auditoria':'Administração da TOORU e suporte'}</p>
+    </div>
     <div className="admin-top-actions">
      <button type="button" className="admin-theme-toggle"
       aria-label={adminColorMode==='dark'?'Ativar modo claro':'Ativar modo escuro'}
@@ -261,10 +319,9 @@ export function Admin(){
     </div>
    </header>
    <div className="admin-content">
-   {!selected&&<AdminOverview data={overview} loading={overviewLoading} error={overviewError} onRefresh={()=>void loadOverview()}/>}
-   {!selected&&<div className="admin-home-columns" aria-label="Painel inicial da administração">
-    <div className="admin-home-primary">
-     <AdminRestaurantCatalog data={catalogData} loading={catalogLoading} error={catalogError}
+   {!selected&&adminSection==='home'&&<section className="admin-page admin-page-home" aria-label="Gestão dos restaurantes">
+    <AdminOverview data={overview} loading={overviewLoading} error={overviewError} onRefresh={()=>void loadOverview()}/>
+    <AdminRestaurantCatalog data={catalogData} loading={catalogLoading} error={catalogError}
     query={catalogQuery} status={catalogStatus}
     onQuery={value=>{setCatalogQuery(value);setCatalogPage(0);}}
     onStatus={value=>{setCatalogStatus(value);setCatalogPage(0);}}
@@ -274,21 +331,30 @@ export function Admin(){
      setRestaurants(previous=>previous.some(r=>r.id===restaurant.id)?previous:[...previous,restaurant]);
      selectRestaurant(restaurant.id);
     }}/>
+   </section>}
+   {!selected&&adminSection==='analytics'&&<section className="admin-page admin-page-analytics" aria-label="System Analytics">
+    <div className="admin-analytics-columns">
+     <AdminSystemStatus/>
      <AdminRecentActivity events={recentEvents} loading={recentLoading} loaded={recentLoaded}
       error={recentError} onRefresh={()=>setRecentReload(value=>value+1)}
-      onOpenAudit={()=>openAdminDetail(auditDetailsRef)}/>
-     <AdminTooruContactEditor onDirtyChange={setTooruContactDirty}/>
+      onOpenAudit={openAuditPage}/>
     </div>
-    <div className="admin-home-secondary">
-     <section className="panel admin-home-registration" id="admin-create-restaurant"><div className="eyebrow">NOVO ESTABELECIMENTO</div><h2>Cadastrar restaurante</h2><form onSubmit={createRestaurant}><label>Nome do restaurante<input value={name} onChange={e=>setName(e.target.value)} required placeholder="Ex.: Restaurante do Centro"/></label><label>Identificador de acesso<input value={slug} onChange={e=>setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g,''))} required placeholder="restaurante-centro"/></label><label>Fuso horário do estabelecimento<select value={creationTz} onChange={e=>setCreationTz(e.target.value)}><option value="America/Sao_Paulo">Brasília / São Paulo</option><option value="America/Campo_Grande">Mato Grosso do Sul</option><option value="America/Cuiaba">Mato Grosso</option><option value="America/Manaus">Amazonas</option><option value="America/Rio_Branco">Acre</option><option value="America/Belem">Pará</option><option value="America/Recife">Recife</option></select></label><p className="hint">O restaurante será criado suspenso para configuração antes da ativação.</p><button disabled={busy} className="btn"><PlusCircle size={17}/> Criar em preparação</button></form></section>
-     <AdminSystemStatus/>
-     <AdminSupportTools onOpenAudit={()=>openAdminDetail(auditDetailsRef)}
-      onOpenRecovery={()=>openAdminDetail(recoveryDetailsRef)}/>
+   </section>}
+   {!selected&&adminSection==='settings'&&<section className="admin-page admin-page-settings" aria-label="Configurações da plataforma">
+    <div className="admin-settings-columns">
+     <div className="admin-settings-primary">
+      <section className="panel admin-home-registration" id="admin-create-restaurant"><div className="eyebrow">NOVO ESTABELECIMENTO</div><h2>Cadastrar restaurante</h2><form onSubmit={createRestaurant}><label>Nome do restaurante<input value={name} onChange={e=>setName(e.target.value)} required placeholder="Ex.: Restaurante do Centro"/></label><label>Identificador de acesso<input value={slug} onChange={e=>setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g,''))} required placeholder="restaurante-centro"/></label><label>Fuso horário do estabelecimento<select value={creationTz} onChange={e=>setCreationTz(e.target.value)}><option value="America/Sao_Paulo">Brasília / São Paulo</option><option value="America/Campo_Grande">Mato Grosso do Sul</option><option value="America/Cuiaba">Mato Grosso</option><option value="America/Manaus">Amazonas</option><option value="America/Rio_Branco">Acre</option><option value="America/Belem">Pará</option><option value="America/Recife">Recife</option></select></label><p className="hint">O restaurante será criado suspenso para configuração antes da ativação.</p><button disabled={busy} className="btn"><PlusCircle size={17}/> Criar em preparação</button></form></section>
+      <AdminTooruContactEditor onDirtyChange={setTooruContactDirty}/>
+     </div>
+     <div className="admin-settings-secondary">
+      <AdminSupportTools onOpenAudit={openAuditPage}
+       onOpenRecovery={openRecoveryPage}/>
+     </div>
     </div>
-   </div>}
+   </section>}
 
   {error&&<div className="notice error" role="alert">{error}</div>}{message&&<div className="notice success"><CheckCircle2 size={17}/>{message}</div>}
-  <details id="admin-audit-details" ref={auditDetailsRef} className="panel admin-support-details admin-global-tools" hidden={!!selected} style={{marginBottom:20}} onToggle={e=>{if(e.currentTarget.open)void loadAudit(0);}}>
+  <details id="admin-audit-details" ref={auditDetailsRef} className="panel admin-support-details admin-global-tools" hidden={!!selected||adminSection!=='analytics'} style={{marginBottom:20}} onToggle={e=>{if(e.currentTarget.open)void loadAudit(0);}}>
    <summary>Auditoria administrativa — ações e acessos</summary>
    <p className="hint">Consulta restrita à administração TOORU com MFA. Dados sensíveis não são exibidos.</p>
    <div className="inline-controls">
@@ -310,7 +376,7 @@ export function Admin(){
     <button className="btn secondary small" disabled={auditLoading||!auditMore} onClick={()=>void loadAudit(auditPage+1)}>Próxima</button>
    </div>
   </details>
-  <details id="admin-recovery-details" ref={recoveryDetailsRef} className="panel admin-support-details admin-global-tools" hidden={!!selected} style={{marginBottom:20}}><summary>Segurança da conta TOORU — códigos de recuperação</summary>
+  <details id="admin-recovery-details" ref={recoveryDetailsRef} className="panel admin-support-details admin-global-tools" hidden={!!selected||adminSection!=='settings'} style={{marginBottom:20}}><summary>Segurança da conta TOORU — códigos de recuperação</summary>
     <p>Se perder o autenticador, um código de recuperação pode substituir o TOTP no login. Gerar novos códigos invalida os antigos. Guarde-os offline.</p>
     <form onSubmit={rotateRecoveryCodes}><label>Código atual do autenticador (6 dígitos)<input inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={recoveryTotp} onChange={e=>setRecoveryTotp(e.target.value)} required/></label>
     <button className="btn secondary small" disabled={busy}>Substituir códigos de recuperação</button></form>
@@ -318,7 +384,7 @@ export function Admin(){
   </details>
   {selected&&
    <><section className="admin-restaurant-hero" aria-labelledby="admin-restaurant-title">
-    <button type="button" className="admin-restaurant-back" onClick={()=>selectRestaurant('')}><ArrowLeft size={16}/> Voltar ao início</button>
+    <button type="button" className="admin-restaurant-back" onClick={()=>openAdminSection('home')}><ArrowLeft size={16}/> Voltar à gestão</button>
     <div className="admin-restaurant-hero-main">
      <div className="admin-restaurant-symbol"><Building2 size={29}/></div>
      <div className="admin-restaurant-identity"><p className="eyebrow">ESTABELECIMENTO SELECIONADO</p>
