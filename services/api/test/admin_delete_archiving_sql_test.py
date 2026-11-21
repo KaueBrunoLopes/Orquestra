@@ -2,12 +2,12 @@
 Execução 100% offline, com restaurantes, NFC e solicitações fictícios.
 """
 from pathlib import Path
-import re,sqlite3
+import re,sqlite3,sys
 from contextlib import closing
-from tempfile import TemporaryDirectory
-from free_first_restore_drill import load_schema,insert_fake_restaurant
 
 ROOT=Path(__file__).resolve().parents[3]
+sys.path.insert(0,str(ROOT/"scripts"))
+from free_first_restore_drill import load_schema,insert_fake_restaurant
 SRC=(ROOT/"services/api/src/index.ts").read_text(encoding="utf8")
 AT="2026-11-21T21:45:00.000Z"
 # SQL literal extraído da implementação, não cópias inventadas do Worker.
