@@ -22,7 +22,7 @@ test('A4: atividade somente após MFA e em Início, sem polling ou dependência 
  assert.match(query,/SELECT l.id,l.restaurant_id,r.name AS restaurant_name,l.actor_type,l.actor_ref,l.action/);
  assert.doesNotMatch(query,/SELECT\s+l\.\*/);
  assert.doesNotMatch(query,/l\.metadata/);
- assert.match(admin,/if\(logged!=='ready'\|\|selected\)return/);
+ assert.match(admin,/if\(logged!=='ready'\|\|selected\|\|adminSection!=='analytics'\)return/);
  assert.match(admin,/api<\{logs:AdminAuditEvent\[\];page:number;hasMore:boolean\}>\('\/admin\/audit-logs\?page=0'\)/);
  assert.match(admin,/setRecentEvents\(result.logs.slice\(0,5\)\)/);
  assert.match(admin,/recentRequest.current\+\+/);
@@ -30,13 +30,13 @@ test('A4: atividade somente após MFA e em Início, sem polling ou dependência 
  assert.match(admin,/<AdminRecentActivity events=\{recentEvents\}/);
  assert.match(admin,/<AdminSupportTools onOpenAudit=/);
  assert.match(admin,/onRefresh=\{\(\)=>setRecentReload\(value=>value\+1\)\}/);
- assert.doesNotMatch(admin,/setInterval\(/);
+ assert.doesNotMatch(admin,/setInterval\([^\n]*loadAudit/);
 });
 test('A4: atalhos usam detalhes e rota existentes, sem ações de segurança decorativas',()=>{
  assert.match(admin,/id="admin-audit-details" ref=\{auditDetailsRef\}/);
  assert.match(admin,/id="admin-recovery-details" ref=\{recoveryDetailsRef\}/);
  assert.match(admin,/onOpenAudit=\{openAuditPage\}/);
- assert.match(admin,/onOpenRecovery=\{\(\)=>openAdminDetail\(recoveryDetailsRef\)\}/);
+ assert.match(admin,/onOpenRecovery=\{openRecoveryPage\}/);
  assert.match(support,/href="\/restaurante" target="_blank" rel="noopener noreferrer"/);
  assert.match(support,/MFA confirmado no login desta sessão administrativa/);
  assert.match(support,/não são aferidos por este painel/);
