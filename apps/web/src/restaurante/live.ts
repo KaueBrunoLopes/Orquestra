@@ -1,7 +1,8 @@
 /** Eventos do painel: mudança pontual somente com versões consecutivas e payload completo.
  * Em qualquer dúvida, o servidor D1 continua sendo a fonte da verdade. */
 export type Table = {id:string;label:string;status:string;occupancy_id:string|null;opened_at:string|null;menu_viewed_at?:string|null;pending_count:number};
-export type Pending = {id:string;table_id:string;table_label:string;type:'BILL'|'WAITER';created_at:string};
+export type Pending = {id:string;table_id:string;table_label:string;type:'BILL'|'WAITER'|'QUICK';created_at:string;itemId?:string;itemLabel?:string};
+export function pendingPriority(type:Pending['type']):number{return type==='BILL'?0:type==='WAITER'?1:2;}
 export type Dashboard = {restaurant:string;logoUrl?:string|null;primaryColor?:string;accentColor?:string;tables:Table[];pendingRequests:Pending[];serverTime:string;snapshotVersion:number;expiresAt:string};
 export type StreamEvent = {eventId:string;restaurantId:string;type:string;version:number;payload:Record<string,unknown>};
 export type EventResult = {kind:'ignored'|'delta'|'sync';snapshot?:Dashboard;newRequest?:boolean};
@@ -31,12 +32,14 @@ export function applyRestaurantEvent(current:Dashboard|null,event:StreamEvent):E
    t.id===p.tableId?{...t,menu_viewed_at:p.viewedAt as string}:t)}};
  }
  if(event.type==='request.created'){
-  if(typeof p.requestId!=='string'||typeof p.tableId!=='string'||typeof p.tableLabel!=='string'||typeof p.createdAt!=='string'||(p.type!=='BILL'&&p.type!=='WAITER'))return {kind:'sync'};
+  if(typeof p.requestId!=='string'||typeof p.tableId!=='string'||typeof p.tableLabel!=='string'||typeof p.createdAt!=='string'||(p.type!=='BILL'&&p.type!=='WAITER'&&p.type!=='QUICK'))return {kind:'sync'};
+  if(p.type==='QUICK'&&(typeof p.itemId!=='string'||typeof p.itemLabel!=='string'))return {kind:'sync'};
   const table=current.tables.find(t=>t.id===p.tableId);
   if(!table||!table.occupancy_id)return {kind:'sync'};
   if(current.pendingRequests.some(r=>r.id===p.requestId))return {kind:'delta',snapshot:{...current,snapshotVersion:event.version}};
-  const item:Pending={id:p.requestId,table_id:p.tableId,table_label:p.tableLabel,type:p.type,created_at:p.createdAt};
-  const pending=[...current.pendingRequests,item].sort((a,b)=>(a.type==='BILL'?0:1)-(b.type==='BILL'?0:1)||a.created_at.localeCompare(b.created_at)).slice(0,250);
+  const item:Pending={id:p.requestId,table_id:p.tableId,table_label:p.tableLabel,type:p.type,created_at:p.createdAt,
+   ...(p.type==='QUICK'?{itemId:p.itemId,itemLabel:p.itemLabel}:{})};
+  const pending=[...current.pendingRequests,item].sort((a,b)=>pendingPriority(a.type)-pendingPriority(b.type)||a.created_at.localeCompare(b.created_at)).slice(0,250);
   return {kind:'delta',newRequest:true,snapshot:{...current,snapshotVersion:event.version,pendingRequests:pending,tables:current.tables.map(t=>t.id===p.tableId?{...t,pending_count:t.pending_count+1,menu_viewed_at:null}:t)}};
  }
  // Conclusão/liberação/bloqueio podem alterar diversas linhas: sincronizar com D1.
