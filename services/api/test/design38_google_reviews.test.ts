@@ -53,7 +53,10 @@ test('3.8-C: elegibilidade apenas após conta finalizada e sessão revogada, por
 test('3.8-C: GET público de tags não publica o link; só sessão encerrada pode recebê-lo',()=>{
  const publicInfo=api.slice(api.indexOf("if(m==='GET'&&matched){"),api.indexOf('// 3.8-C: somente a sessão REVOGADA'));
  assert.doesNotMatch(publicInfo,/review_url|reviewUrl|googleReview/);
- const afterVisit=api.slice(api.indexOf('// 3.8-C: somente a sessão REVOGADA'),api.indexOf('  matched=p.match',api.indexOf('// 3.8-C: somente a sessão REVOGADA')+20));
+ const afterStart=api.indexOf('// 3.8-C: somente a sessão REVOGADA');
+ const afterEnd=api.indexOf('return json({eligible:settings.enabled,reviewUrl:settings.enabled?settings.url:null});',afterStart);
+ assert.ok(afterStart>0&&afterEnd>afterStart);
+ const afterVisit=api.slice(afterStart,afterEnd+95);
  assert.match(api,/\/after-visit\$\/\);/);
  assert.match(afterVisit,/cookies\(req\)\.tooru_client/);
  assert.match(afterVisit,/cs\.token_digest=\?/);
