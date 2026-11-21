@@ -43,7 +43,7 @@ test('4.2-D: os limiares Free não são antecipados por arredondamento',()=>{
 test('Analytics: queries separadas usam dataset e tipos documentados',()=>{
  assert.match(WORKERS_CAPACITY_GQL,/\$accountTag: string!/);
  assert.match(WORKERS_CAPACITY_GQL,/\$start: Time/);
- assert.match(WORKERS_CAPACITY_GQL,/workersInvocationsAdaptive/);
+ assert.ok(WORKERS_CAPACITY_GQL.includes('workersInvocationsAdaptive(limit: 1000'));
  assert.match(D1_CAPACITY_GQL,/\$date: Date/);
  assert.match(D1_CAPACITY_GQL,/d1AnalyticsAdaptiveGroups/);
  assert.doesNotMatch(WORKERS_CAPACITY_GQL+D1_CAPACITY_GQL,/restaurant_id|public_tag_id|email|payload/);
@@ -153,7 +153,7 @@ test('Analytics: status HTTP e erros 400 não divulgam payload do provedor',asyn
  assert.equal(JSON.stringify(unknown).includes('SECRET_DO_NOT_LEAK'),false);
 });
 test('Analytics: limite moderado de linhas Workers não exibe soma incompleta',async()=>{
- assert.match(WORKERS_CAPACITY_GQL,/workersInvocationsAdaptive\\(limit: 1000/);
+ assert.ok(WORKERS_CAPACITY_GQL.includes('workersInvocationsAdaptive(limit: 1000'));
  const thousand={data:{viewer:{accounts:[{
   workersInvocationsAdaptive:Array.from({length:1000},()=>({sum:{requests:1}}))
  }]}}};
