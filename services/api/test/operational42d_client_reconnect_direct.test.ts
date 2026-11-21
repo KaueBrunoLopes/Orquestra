@@ -118,6 +118,9 @@ function harness(){
   setData:(value:Dashboard)=>{rendered=value;},
   refresh:()=>{
    refreshes++;
+   // Em modo offline a requisição HTTP real falharia; a fixture não pode
+   // conceder ao B acesso ao snapshot enquanto a rede estiver desligada.
+   if(!nav.onLine)return Promise.resolve();
    const copy=structuredClone(server);
    state.current=copy;rendered=copy;lastSnapshotAt.current=now;
    return Promise.resolve();
