@@ -66,8 +66,8 @@ test('configuração do restaurante tem salvamento, conflito, ordem padrão e co
  assert.match(editor,/NFC_BUTTON_ORDER_CONFLICT/);
  assert.match(editor,/const dirty=JSON.stringify\(draft\)!==JSON.stringify\(saved\)/);
  assert.match(editor,/Restaurar ordem padrão/);
- assert.match(editor,/Mover .* para cima/);
- assert.match(editor,/Mover .* para baixo/);
+ assert.match(editor,/aria-label=\{'Mover '\+LABELS\[id\]\+' para cima'\}/);
+ assert.match(editor,/aria-label=\{'Mover '\+LABELS\[id\]\+' para baixo'\}/);
  assert.match(editor,/window.addEventListener\('beforeunload'/);
  assert.match(css,/\.restaurant-portal \.restaurant-nfc-order-row/);
  assert.match(css,/@media\(max-width:520px\)/);
