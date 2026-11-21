@@ -940,7 +940,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
        totalPages:Math.ceil(total/filters.pageSize),computedAt:now()});
    }
    if(m==='GET'&&p==='/api/v1/admin/restaurants'){
-     return json({restaurants:await all(db,'SELECT id,slug,name,status,timezone,menu_url,logo_url,cover_url,primary_color,accent_color,welcome_message,welcome_subtitle FROM restaurants ORDER BY name LIMIT 200')});
+     return json({restaurants:await all(db,'SELECT id,slug,name,status,timezone,menu_url,logo_url,cover_url,primary_color,accent_color,welcome_message,welcome_subtitle FROM restaurants WHERE archived_at IS NULL ORDER BY name LIMIT 200')});
    }
    if(m==='POST'&&p==='/api/v1/admin/restaurants'){
      const body=await readBody(req),name=String(body.name||'').trim(),slug=String(body.slug||'').toLowerCase(),tz=String(body.timezone||'America/Sao_Paulo');
