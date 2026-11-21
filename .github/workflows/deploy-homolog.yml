@@ -55,6 +55,8 @@ jobs:
       - run: python services/api/test/pacote35_bulk_release_test.py
       - run: python services/api/test/design36_overview_sql_test.py
       - run: python services/api/test/design36_admin_catalog_sql_test.py
+      # Indicador de atividade calculado por leitura (sem Cron e sem D1 remoto).
+      - run: python services/api/test/admin_activity_sql_test.py
       - run: python services/api/test/admin_system_status_sql_test.py
       - run: python services/api/test/branding_schema_test.py
       - run: python services/api/test/design37_nfc_subtitle_sql_test.py

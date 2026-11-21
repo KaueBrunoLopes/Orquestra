@@ -47,7 +47,7 @@ assert get(query="%")[0]==1
 assert get(query="_")[0]==1
 assert get(query="rest-0209")[0]==1
 total,rows=get(query="Restaurante 0000")
-assert total==1 and rows[0][-1]==2,(total,rows)
+assert total==1 and rows[0][-2]==2 and rows[0][-1] is None,(total,rows)
 assert db.execute("PRAGMA integrity_check").fetchone()[0]=="ok"
 assert not db.execute("PRAGMA foreign_key_check").fetchall()
 print("A3 PASS: SQL real, 213 estabelecimentos, paginação >200, status, busca literal, contagem de mesas e FKs")

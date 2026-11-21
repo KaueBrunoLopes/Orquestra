@@ -8,7 +8,7 @@ const global=readFileSync(new URL('../../../apps/web/src/style.css',import.meta.
 const restaurant=readFileSync(new URL('../../../apps/web/src/restaurante/Restaurante.tsx',import.meta.url),'utf8');
 
 test('Admin: botão claro/escuro no topo, acessível, sem navegação e reversível',()=>{
- assert.match(admin,/import \{[^}]*Sun,Moon\} from 'lucide-react'/);
+ assert.match(admin,/import \{[^}]*Sun,Moon(?:,|\})/);
  assert.match(admin,/className="admin-theme-toggle"/);
  assert.match(admin,/aria-label=\{adminColorMode==='dark'\?'Ativar modo claro':'Ativar modo escuro'\}/);
  assert.match(admin,/aria-pressed=\{adminColorMode==='dark'\}/);
