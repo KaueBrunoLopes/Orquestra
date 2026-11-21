@@ -9,7 +9,7 @@
 
 - O restaurante gerencia até **12 opções** de pedido, inicia com quatro sugestões desativadas (**Água, Guardanapos, Talheres, Gelo**), pode ativar/desativar, renomear, incluir outras opções, excluir e ordenar.
 - O cliente **não digita solicitações livres** e não precisa de cadastro, pagamento ou dados pessoais; usa a sessão NFC atual.
-- Somente itens habilitados são devolvidos pelo GET público da tag, e a opção **Solicitações rápidas** aparece apenas quando há pelo menos um item ativo.
+- Somente itens habilitados são devolvidos pelo GET público da tag. A opção **Solicitações rápidas** aparece como o **quarto cartão principal** da tela NFC, com ícone, descrição e acesso ao mesmo painel de seleção, apenas quando há pelo menos um item ativo; **Informações e redes sociais** permanece como acesso secundário.
 - Um chamado rápido pertence à **ocupação de uma mesa e a um item**. Enquanto estiver pendente, cliques simultâneos de dois celulares da mesma mesa **compartilham o mesmo chamado**; itens diferentes podem permanecer pendentes juntos.
 - O atendimento reabre a possibilidade de pedir novamente o mesmo item, ainda durante a ocupação.
 - **Prioridade:** Conta (BILL) > Garçom (WAITER) > Rápidos (QUICK); dentro de cada grupo, ordem por criação. Mantém o posicionamento privilegiado de pedidos de conta.
