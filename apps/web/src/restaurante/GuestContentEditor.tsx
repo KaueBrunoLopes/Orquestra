@@ -1,5 +1,5 @@
 import {useEffect,useState,type FormEvent} from 'react';
-import {Check,ExternalLink,Globe2,Info,Link2,RefreshCcw,ShieldAlert,Wifi} from 'lucide-react';
+import {Check,Globe2,Info,Link2,RefreshCcw,ShieldAlert,Wifi} from 'lucide-react';
 import {api,ApiError,humanError} from '../shared/api';
 
 type TextField={enabled:boolean;text:string};
@@ -117,7 +117,7 @@ export function GuestContentEditor({onDirtyChange}:{onDirtyChange:(dirty:boolean
     {socials.map(([key,label,placeholder])=><div className="restaurant-guest-social-row" key={key}>
       <label className="toggle"><input type="checkbox" checked={draft.social[key].enabled} onChange={e=>toggleSocial(key,e.target.checked)}/> {label}</label>
       <label>Link HTTPS<input inputMode="url" maxLength={500} value={draft.social[key].url} placeholder={placeholder} onChange={e=>setSocial(key,e.target.value)}/></label>
-      {draft.social[key].enabled&&draft.social[key].url.startsWith('https://')&&<a href={draft.social[key].url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" aria-label={'Abrir '+label+' para conferir'}><ExternalLink size={17}/></a>}
+
     </div>)}
    </div>
   </section>
