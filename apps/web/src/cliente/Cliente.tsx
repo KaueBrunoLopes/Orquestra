@@ -276,16 +276,8 @@ async function load(){
     {!online&&<div className="notice warning client-experience-notice" role="status"><WifiOff size={18}/> Sem internet. Aguarde a reconexão antes de solicitar.</div>}
     {error&&<div className="notice error client-experience-notice" role="alert">{error}</div>}
     {unavailable?<div className="card centered client-experience-state" role="status"><WifiOff size={32}/><h2>Mesa indisponível</h2><p>Assim que o restaurante reativar a tag, esta página será atualizada automaticamente.</p></div>:
-     closed?<div className="card centered client-experience-state client-after-visit" role="status"><CheckCircle2 size={32}/><h2>Atendimento encerrado</h2>
-       <p>Agradecemos pela sua visita! Para iniciar outro atendimento, aproxime novamente o celular da tag NFC.</p>
-       {reviewUrl&&<div className="client-after-visit-invite">
-        <p>Sua experiência é importante. Se desejar, compartilhe sua opinião espontaneamente no Google.</p>
-        <a href={reviewUrl} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className="client-after-visit-link">
-         Avaliar no Google <ExternalLink size={17} aria-hidden="true"/>
-        </a>
-        <small>Avaliação opcional, realizada diretamente no Google.</small>
-       </div>}
-      </div>:
+     closed?<BillThankYou restaurantName={restaurantName} reviewUrl={reviewUrl} completed/>:
+     billThankYouOpen?<BillThankYou restaurantName={restaurantName} reviewUrl={reviewUrl} completed={false} onReturn={()=>{billThanksDismissed.current=true;setBillThankYouOpen(false);}}/>:
      <>
       <div className="client-experience-actions" aria-label="Opções de atendimento">
        {buttonOrder.map(action=>{
@@ -324,6 +316,7 @@ async function load(){
        aria-haspopup="dialog" aria-expanded={guestOpen}>
        <Info size={18} aria-hidden="true"/> Informações e redes sociais <ChevronRight size={17} aria-hidden="true"/>
       </button>}
+      {ready&&requests.some(r=>r.type==='BILL'&&r.status==='PENDING')&&<button type="button" className="client-farewell-reopen" onClick={()=>{billThanksDismissed.current=false;setBillThankYouOpen(true);}}>Rever agradecimento e avaliação</button>}
       {ready&&statusKnown&&(['WAITER','BILL'] as const).filter(type=>tablePending[type]).map(type=>
        <div className="notice success client-experience-notice" role="status" key={type}>
         {serviceStatusMessage(type,tablePending[type],hasPending(type),feedback[type])}
