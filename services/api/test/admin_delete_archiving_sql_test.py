@@ -13,7 +13,7 @@ AT="2026-11-21T21:45:00.000Z"
 # SQL literal extraído da implementação, não cópias inventadas do Worker.
 STATEMENTS=re.findall(r'db\.prepare\("([^"\n]+)"\)',SRC)
 def query(starts,contains=""):
-    candidates=[s for s in STATEMENTS if s.startswith(starts) and contains in s]
+    candidates=sorted(set(s for s in STATEMENTS if s.startswith(starts) and contains in s))
     assert len(candidates)==1,(starts,contains,len(candidates))
     return candidates[0]
 def prepare():
