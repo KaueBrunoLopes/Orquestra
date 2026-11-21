@@ -23,7 +23,7 @@ MFA_TOTP_SESSION=sql(
 MFA_TOTP_STEP=sql(r"db\.prepare\('(UPDATE admin_accounts SET totp_last_step=\? WHERE id=\? AND totp_last_step<\?)'\)", "marcar passo TOTP")
 RECOVERY_USE=sql(r"db\.prepare\('(UPDATE admin_recovery_codes SET used_at=\?,used_by_session_id=\? WHERE admin_id=\? AND code_digest=\? AND used_at IS NULL)'\)", "consumo de recuperação")
 RECOVERY_SESSION=sql(
- r"db\.prepare\(\x60(UPDATE admin_sessions SET mfa_verified=1,expires_at=\?[^\x60]+used_by_session_id=\?)\x60\)\s*\.bind\(extended,session\.id,session\.admin_id,session\.admin_id,codeDigest,session\.id\)",
+ r"db\.prepare\(\x60(UPDATE admin_sessions SET mfa_verified=1,expires_at=\?[^\x60]+used_by_session_id=\?\))\x60\)\s*\.bind\(extended,session\.id,session\.admin_id,session\.admin_id,codeDigest,session\.id\)",
  "sessão MFA por recuperação")
 assert "ON CONFLICT(scope,key_digest)" in RATE
 assert "attempts=CASE WHEN window_start=excluded.window_start THEN attempts+1 ELSE 1 END" in RATE
