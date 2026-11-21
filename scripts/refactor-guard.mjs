@@ -13,7 +13,7 @@ export const MAX_CHANGED_FILES=12;
 export const MAX_CHANGED_LINES=900;
 
 export function protectedReason(path){
- if(!path||path.startsWith('/')||path.includes('..')||path.includes('\\'))return 'caminho inválido';
+ if(!path||path.startsWith('/')||path.includes('..')||path.includes('\\')||/[\u0000-\u001f\u007f]/.test(path))return 'caminho inválido ou com caracteres de controle';
  if(path.startsWith('.github/'))return 'workflows, regras e automações precisam de PR próprio';
  if(path.startsWith('database/'))return 'banco e migrações estão fora do escopo da refatoração';
  if(path.startsWith('apps/web/public/'))return 'ativos públicos precisam de validação visual separada';
@@ -27,11 +27,34 @@ export function protectedReason(path){
  return null;
 }
 
-export function parseNameStatus(text){
- return text.trim()?text.trimEnd().split('\n').map(line=>{
-  const [status,...names]=line.split('\t');
-  return {status,path:names.at(-1)??''};
- }):[];
+// Git com -z: caminhos literais separados por NUL, mesmo contendo tab/quebra de linha.
+// Formatos textuais sem -z poderiam permitir escapar de filtros por caminho.
+export function nulFields(raw){
+ if(raw==='')return [];
+ if(!raw.endsWith('\0'))throw new Error('Diff Git NUL truncado/inválido.');
+ return raw.slice(0,-1).split('\0');
+}
+
+export function parseNameStatus(raw){
+ const parts=nulFields(raw);
+ if(parts.length%2!==0)throw new Error('Diff name-status incompleto.');
+ const out=[];
+ for(let i=0;i<parts.length;i+=2){
+  const status=parts[i],path=parts[i+1];
+  if(!['A','M','D'].includes(status)||!path)throw new Error('Status/caminho inesperado no diff: bloquear.');
+  out.push({status,path});
+ }
+ return out;
+}
+
+export function parseNumstat(raw){
+ return nulFields(raw).map(field=>{
+  const match=field.match(/^(\d+|-)\t(\d+|-)\t([\s\S]+)$/);
+  if(!match||match[1]==='-'||match[2]==='-')throw new Error('Formato numstat inválido ou arquivo binário fora do escopo.');
+  const added=Number(match[1]),deleted=Number(match[2]);
+  if(!Number.isSafeInteger(added)||!Number.isSafeInteger(deleted))throw new Error('Contagem numstat inválida.');
+  return {added,deleted,path:match[3]};
+ });
 }
 
 export function checkScope({baseBranch,headBranch,changes,addedLines=0,deletedLines=0}){
@@ -65,15 +88,12 @@ export function run(){
  }
  if(git(['rev-parse',headSha]).trim()!==headSha)throw new Error('Head não está disponível no checkout.');
  const range=`${baseSha}...${headSha}`;
- const changes=parseNameStatus(git(['diff','--name-status','--no-renames',range]));
- const stats=git(['diff','--numstat','--no-renames',range]).trim().split('\n');
- let added=0,deleted=0;
- for(const row of stats){
-  if(!row)continue;
-  const [a,d]=row.split('\t');
-  if(a==='-'||d==='-')throw new Error('Arquivos binários fora do escopo da refatoração.');
-  added+=Number(a);deleted+=Number(d);
- }
+ const changes=parseNameStatus(git(['diff','--name-status','-z','--no-renames',range]));
+ const stats=parseNumstat(git(['diff','--numstat','-z','--no-renames',range]));
+ const names=new Set(changes.map(change=>change.path));
+ if(names.size!==changes.length||stats.length!==changes.length||stats.some(row=>!names.has(row.path)))throw new Error('Nomes do diff não coincidem; bloquear.');
+ const added=stats.reduce((sum,row)=>sum+row.added,0);
+ const deleted=stats.reduce((sum,row)=>sum+row.deleted,0);
  const errors=checkScope({baseBranch,headBranch,changes,addedLines:added,deletedLines:deleted});
  if(errors.length){
   process.stderr.write('REFATORAÇÃO BLOQUEADA (não houve alteração de código):\n'+errors.map(e=>' - '+e).join('\n')+'\n');
