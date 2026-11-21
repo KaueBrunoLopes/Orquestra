@@ -17,13 +17,18 @@ test('Admin: três telas realmente separadas, sem blocos cruzados ou duplicados'
  const settingsPage=admin.slice(settings,alert);
  assert.match(home,/<AdminOverview/);
  assert.match(home,/<AdminRestaurantCatalog/);
+ const catalogEnd=home.indexOf('<AdminRestaurantCatalog');
+ const registrationStart=home.indexOf('className="panel admin-home-registration"');
+ assert.ok(registrationStart>catalogEnd,'cadastro deve vir abaixo da tabela');
+ assert.match(home,/id="admin-create-restaurant"/);
  assert.doesNotMatch(home,/<AdminSystemStatus|<AdminTooruContactEditor|<AdminSupportTools/);
- assert.match(analyticsPage,/<AdminSystemStatus/);
+ assert.match(analyticsPage,/<AdminSystemStatus\/>/);
  assert.match(analyticsPage,/<AdminRecentActivity/);
+ assert.match(analyticsPage,/\<\/div\>\s*<AdminCapacityUsage\/>/);
  assert.doesNotMatch(analyticsPage,/<AdminRestaurantCatalog|<AdminTooruContactEditor/);
  assert.match(settingsPage,/<AdminTooruContactEditor/);
  assert.match(settingsPage,/<AdminSupportTools/);
- assert.match(settingsPage,/id="admin-create-restaurant"/);
+ assert.doesNotMatch(settingsPage,/id="admin-create-restaurant"/);
  assert.doesNotMatch(settingsPage,/<AdminSystemStatus|<AdminRestaurantCatalog/);
  for(const needle of ['<AdminRestaurantCatalog','<AdminRecentActivity','<AdminSystemStatus/>',
   '<AdminSupportTools','<AdminTooruContactEditor','id="admin-create-restaurant"'])
@@ -71,4 +76,30 @@ test('Admin: responsividade, tema escuro e acesso ao catálogo sem CPU em backgr
  assert.match(admin,/5\*60\*1000/);
  assert.doesNotMatch(admin,/setInterval\([^\n]*loadStatusForEveryRestaurant/);
  assert.doesNotMatch(css,/\.client-app\s/);
+});
+
+test('Capacidade e custos: cartão independente, largo e com separação responsiva',()=>{
+ const monitor=readFileSync(new URL('../../../apps/web/src/admin/AdminSystemStatus.tsx',import.meta.url),'utf8');
+ assert.doesNotMatch(monitor,/<AdminCapacityUsage\/>|import \{AdminCapacityUsage\}/);
+ assert.match(admin,/import \{AdminCapacityUsage\} from '\.\/AdminCapacityUsage'/);
+ assert.equal(admin.split('<AdminCapacityUsage/>').length,2,'consumo montado uma única vez');
+ assert.match(css,/\.admin-portal \.admin-page-analytics > \.admin-capacity-panel\{/);
+ assert.match(css,/margin:26px 0 22px;padding:24px 26px/);
+ assert.match(css,/\.admin-capacity-panel \.admin-capacity-grid\{/);
+ assert.match(css,/grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
+ assert.match(css,/@media\(max-width:1180px\)/);
+ assert.match(css,/@media\(max-width:750px\)/);
+ assert.match(css,/data-admin-theme="dark"\] \.admin-page-analytics > \.admin-capacity-panel/);
+});
+test('Novo estabelecimento: formulário após tabela e sem duplicação em Configurações',()=>{
+ const start=admin.indexOf("!selected&&adminSection==='home'&&<section");
+ const end=admin.indexOf("!selected&&adminSection==='analytics'&&<section",start);
+ const home=admin.slice(start,end);
+ const catalog=home.indexOf('<AdminRestaurantCatalog');
+ const form=home.indexOf('id="admin-create-restaurant"');
+ assert.ok(start>=0&&catalog>=0&&form>catalog);
+ assert.equal(admin.split('NOVO ESTABELECIMENTO').length,2);
+ assert.match(home,/form onSubmit=\{createRestaurant\}/);
+ assert.match(css,/\.admin-portal \.admin-page-home > \.admin-home-registration form\{/);
+ assert.match(css,/grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
 });
