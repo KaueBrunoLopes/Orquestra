@@ -31,7 +31,7 @@ test('conta, garçom, liberação manual e em massa usam o mesmo aviso temporár
  assert.match(view,/showActionNotice\(`Mesa \$\{table\.label\} liberada/);
  assert.match(view,/if\(!count\)\{showActionNotice\('Não há mesas ocupadas para liberar\.'\);return;\}/);
  assert.match(view,/showActionNotice\(result\.released>0\?/);
- assert.match(view,/setActionNotice\(null\);clearPasswordFields\(\);authGeneration\.current\+\+/);
+ assert.match(view,/clearPasswordFields\(\);setActionNotice\(null\);authGeneration\.current\+\+/);
  // Falhas operacionais devem continuar visíveis, sem desaparecer com o sucesso.
  assert.match(view,/error&&<div className="notice error" role="alert">/);
  assert.match(view,/if\(item\?\.type==='BILL'&&!confirm\(/);
