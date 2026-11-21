@@ -61,6 +61,36 @@ completa do PR #85 aprovou **218 testes Node, 0 falhas**.
 Esse teste local não substitui a verificação de configuração Cloudflare
 e os testes com operadores autenticados remotos.
 
+## Encerramento automatizado das Etapas 1 e 2 — pacote #88
+
+**Execução pré-merge verificável:** GitHub Actions
+https://github.com/KaueBrunoLopes/Orquestra/actions/runs/44961941313
+
+- `npm test`: **224 testes Node aprovados, 0 falhas**.
+- `node scripts/finish_42d.mjs --ci`: **7 de 7 verificações PASS**.
+- R01/R02: Worker compilado real, cookies de 2 restaurantes × 2 operadores
+  em D1/Hub sintéticos, isolamento de HTTP, handoff WebSocket, Origin,
+  sessão expirada/revogada, MFA Admin, 100 requisições HTTP locais, e
+  reconexão frontend/Hubs/filas em simulação.
+- R03: crise sintética SQLite com WAL, rollback transacional, checksum
+  SHA-256, restauração em novo arquivo, NFC imutável, idempotência da outbox.
+- R04: consultas SQL de versão anterior sobre esquema atual e Worker
+  homologação **empacotado com Wrangler `deploy --dry-run`** (não publicado
+  pelo dry-run).
+- CI integra essa bateria à validação e ao pré-deploy de homologação
+  sem exigir novos comandos manuais do responsável.
+- Runbook `docs/RUNBOOK_OPERACAO_RECUPERACAO_VERTICE.md` e prompt mestre
+  `docs/PROMPT_MESTRE_AUTONOMO_VERTICE_ETAPAS_1_2.md` criados para
+  continuidade sem repetição de instruções.
+
+**Conclusão limitada, mas verificável:** Etapas 1 e 2 **executadas
+automaticamente em laboratório/fixtures reais de código**, prontas para
+passagem ao **planejamento do pacote comercial**, sem declarar homologação
+remota com sessões válidas ou restore D1 remoto aprovados. RPO/RTO,
+reconexão WebSocket sob queda de rede remota e rollback real de Worker
+não são garantidos. Produção `main` não alterada e lançamento comercial
+não autorizado pelo gate atual.
+
 ## R05 — capacidade e falhas observáveis
 
 A rotina `scripts/homolog_r05_r06_readonly42d.mjs` executa somente quando
