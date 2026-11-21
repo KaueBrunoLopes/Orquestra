@@ -1,10 +1,11 @@
 import {useCallback,useEffect,useRef,useState,type CSSProperties} from 'react';
-import {Bell,Check,Clock3,LogOut,RefreshCcw,Settings2,Volume2,VolumeX,Wifi,WifiOff,Download,LockKeyhole,Monitor,DoorOpen,PanelLeftClose,PanelLeftOpen,LayoutGrid,BellRing,UsersRound,Armchair,ReceiptText,X,ChevronRight} from 'lucide-react';
+import {Bell,Check,Clock3,LogOut,RefreshCcw,Settings2,Volume2,VolumeX,Wifi,WifiOff,Download,LockKeyhole,Monitor,DoorOpen,PanelLeftClose,PanelLeftOpen,LayoutGrid,BellRing,UsersRound,Armchair,ReceiptText,X,ChevronRight,Info} from 'lucide-react';
 import {api,post,patch,humanError,localized,ApiError} from '../shared/api';
 import {applyRestaurantEvent,parseStreamEvent,shouldRefreshSnapshot,type Dashboard,type Table} from './live';
 import {serverClockOffset,waitTimeLabel} from './waitTime';
 import {pendingForTable} from './tableWaits';
 import {menuViewActive} from './menuActivity';
+import {GuestContentEditor} from './GuestContentEditor';
 import {compactWaitTimeLabel,isTableViewMode,resolveTableViewMode,type TableViewMode} from './tableView';
 type Settings={soundEnabled:boolean;soundId:string;sounds:string[];tableViewMode:TableViewMode};
 
@@ -46,10 +47,11 @@ function RestaurantLoading(){
 export function Restaurante(){
  const [auth,setAuth]=useState<boolean|null>(null),[slug,setSlug]=useState(''),[password,setPassword]=useState('');
  const [data,setData]=useState<Dashboard|null>(null),[settings,setSettings]=useState<Settings>({soundEnabled:true,soundId:'soft',sounds:['soft','classic','discreet'],tableViewMode:'AUTO'});
- const [tab,setTab]=useState<'dashboard'|'history'|'settings'|'devices'>('dashboard'),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ const [tab,setTab]=useState<'dashboard'|'history'|'settings'|'devices'|'guest-info'>('dashboard'),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const [actionNotice,setActionNotice]=useState('');
  const [settingsLoaded,setSettingsLoaded]=useState(false);
  const [tableViewSaving,setTableViewSaving]=useState(false);
+ const [guestContentDirty,setGuestContentDirty]=useState(false);
  const [sidebarCollapsed,setSidebarCollapsed]=useState(()=>window.matchMedia('(max-width: 850px)').matches);
  const [selectedTableId,setSelectedTableId]=useState<string|null>(null);
  const modalCloseRef=useRef<HTMLButtonElement|null>(null);
@@ -336,7 +338,7 @@ export function Restaurante(){
  const occupiedCount=data?.tables.filter(t=>t.occupancy_id).length||0;
  const freeCount=data?.tables.filter(t=>t.status==='ACTIVE'&&!t.occupancy_id).length||0;
  const effectiveTableView=resolveTableViewMode(settings.tableViewMode,data?.tables.length||0);
- const navItems=[['dashboard','Mesas e chamados',LayoutGrid],['history','Histórico',Clock3],['settings','Configurações',Settings2],['devices','Dispositivos',LockKeyhole]] as const;
+ const navItems=[['dashboard','Mesas e chamados',LayoutGrid],['history','Histórico',Clock3],['guest-info','Informações aos clientes',Info],['settings','Configurações',Settings2],['devices','Dispositivos',LockKeyhole]] as const;
  const closeTableDialog=()=>{const previousId=selectedTableId;setSelectedTableId(null);if(previousId)window.requestAnimationFrame(()=>document.getElementById('restaurant-table-'+previousId)?.focus());};
  return <div className={'portal restaurant-portal '+(sidebarCollapsed?'is-collapsed':'is-expanded')} style={theme}>
   {!sidebarCollapsed&&<button type="button" className="restaurant-mobile-backdrop" aria-label="Fechar menu" onClick={()=>setSidebarCollapsed(true)}/>}
@@ -350,6 +352,7 @@ export function Restaurante(){
    <div className="restaurant-sidebar-caption">OPERAÇÃO EM TEMPO REAL</div>
    <nav className="nav restaurant-navigation" aria-label="Seções do painel">
     {navItems.map(([key,label,Icon])=><button type="button" key={key} title={label} aria-label={label} aria-current={tab===key?'page':undefined} className={tab===key?'active':''} onClick={()=>{
+     if(tab==='guest-info'&&guestContentDirty&&key!=='guest-info'&&!window.confirm('Você tem informações públicas não salvas. Descartar e sair desta seção?'))return;
      if(key!=='settings')clearPasswordFields();
      setTab(key);setSelectedTableId(null);
      if(key==='history')void loadHistory();if(key==='devices')void loadSessions();
@@ -367,7 +370,7 @@ export function Restaurante(){
      <button type="button" className="restaurant-menu-trigger" onClick={()=>setSidebarCollapsed(v=>!v)} aria-controls="restaurant-navigation" aria-expanded={!sidebarCollapsed} aria-label={sidebarCollapsed?'Abrir menu':'Recolher menu'}>{sidebarCollapsed?<PanelLeftOpen size={21}/>:<PanelLeftClose size={21}/>}</button>
      <div className="restaurant-page-heading">
       <div className="restaurant-heading-inline">
-       <h1>{tab==='dashboard'?'Gestão de mesas':tab==='history'?'Histórico de atendimentos':tab==='settings'?'Configurações':'Dispositivos autorizados'}</h1>
+       <h1>{tab==='dashboard'?'Gestão de mesas':tab==='history'?'Histórico de atendimentos':tab==='settings'?'Configurações':tab==='guest-info'?'Informações do restaurante':'Dispositivos autorizados'}</h1>
        <span className="restaurant-heading-context">CENTRAL OPERACIONAL <span aria-hidden="true">/</span> {data?.restaurant||'Restaurante'}</span>
        <p>{tab==='dashboard'?'Acompanhe mesas e chamados em tempo real.':'Gerencie sua operação com segurança.'}</p>
       </div>
@@ -474,6 +477,7 @@ export function Restaurante(){
      </aside>
     </div>
    </>)}
+  {tab==='guest-info'&&<GuestContentEditor onDirtyChange={setGuestContentDirty}/>}
   {tab==='history'&&<section className="panel"><div className="eyebrow">CONSULTA MENSAL</div><h2>Histórico de chamados</h2><p>Os chamados encerrados de um mês ficam disponíveis até o dia 4 do mês seguinte. O expurgo começa no dia 5.</p><div className="inline-controls"><input type="month" value={month} onChange={e=>setMonth(e.target.value)}/><button className="btn small" onClick={()=>void loadHistory()}>Consultar</button><a className="btn secondary small" href={`/api/v1/restaurant/history/export.csv?month=${month}`}><Download size={16}/> Exportar CSV</a></div><div className="history-list">{history.map(r=><div className="history-row" key={r.id_chamado}><span>Mesa {r.mesa}</span><span>{r.tipo==='BILL'?'Conta':'Garçom'}</span><span>{r.status==='ATTENDED'?'Atendido':'Encerrado'}</span><span>{localized(r.criado_em)}</span></div>)}{!history.length&&<p className="hint">Nenhum registro nesta consulta.</p>}</div></section>}
   {tab==='settings'&&<><section className="panel restaurant-table-preferences">
     <div className="eyebrow">VISUALIZAÇÃO DO SALÃO</div><h2>Tamanho dos cartões</h2>
