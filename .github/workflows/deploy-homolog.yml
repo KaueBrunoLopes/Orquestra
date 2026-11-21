@@ -45,6 +45,10 @@ jobs:
       - run: python services/api/test/security41c_auth_sql_test.py
       - run: python services/api/test/security41d_privacy_retention_test.py
       - run: python services/api/test/operational42_health_sql_test.py
+      # Somente arquivos sintéticos em runner descartável; sem Cloudflare nem backups reais.
+      - run: python scripts/free_first_restore_drill.py
+      - run: node scripts/check_free_first.mjs
+      - run: node --test scripts/check_free_first.test.mjs
       - run: python services/api/test/pacote3_fluxo_test.py
       - run: python services/api/test/pacote35_bulk_release_test.py
       - run: python services/api/test/design36_overview_sql_test.py
