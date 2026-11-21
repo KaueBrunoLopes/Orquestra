@@ -55,7 +55,7 @@ test('cards compactos conservam status sem texto visual, e mesmo modal de atende
  assert.match(ui,/effectiveTableView==='COMPACT'/);
  assert.match(ui,/className="restaurant-compact-number"/);
  assert.match(ui,/className="restaurant-compact-meta"/);
- assert.match(ui,/t\.status==='BLOCKED'\?'blocked':bill\?'bill':waiter\?'waiter':t\.occupancy_id\?'occupied':'free'/);
+ assert.match(ui,/t\.status==='BLOCKED'\?'blocked':bill\?'bill':waiter\?'waiter':quick\?'quick':t\.occupancy_id\?'occupied':'free'/);
  assert.match(ui,/currentRequests\.length\?currentRequests\.map/);
  assert.match(ui,/onClick=\{\(\)=>setSelectedTableId\(t\.id\)\}/);
  assert.match(ui,/onClick=\{\(\)=>void complete\(r\.id\)\}/);
