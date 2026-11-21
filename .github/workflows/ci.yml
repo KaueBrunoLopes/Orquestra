@@ -39,6 +39,7 @@ jobs:
       - run: python services/api/test/design38_nfc_button_order_sql_test.py
       - run: python services/api/test/design38_google_reviews_sql_test.py
       - run: python services/api/test/etapa38d_cross_feature_test.py
+      - run: python services/api/test/etapa38d_tenant_simulation_test.py
       - run: python services/api/test/tooru_contact_sql_test.py
       - run: node --test scripts/reconcile-homolog-0005.test.mjs
       - run: python scripts/reconcile-homolog-0005-sql-test.py
