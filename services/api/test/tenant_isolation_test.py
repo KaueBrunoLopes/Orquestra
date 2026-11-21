@@ -25,7 +25,9 @@ CLIENT_REQUESTS = extract(r"const rows=await all\(db,`([^`]+)`,client\.id,client
 AUTH_TAG = extract(r"const tag=await one\(db,`([^`]+)`,publicTagId,row\.table_id,row\.restaurant_id\)", "client tag authorization")
 COMPLETE_LOOKUP = extract(r"const request=await one\(db,`([^`]+)`,matched\[1\],auth\.restaurant_id\)", "complete request lookup")
 COMPLETE_WRITE = extract(r"const operations:Prepared\[\]=\[db\.prepare\(`([^`]+)`\)\.bind\(at,auth\.id,request\.id,auth\.restaurant_id\)", "complete request write")
-HISTORY = extract(r"const rows=await all\(db,`([^`]+)`,auth\.restaurant_id,month\)", "history and CSV")
+HISTORY = extract(r"const standardRows=await all\(db,`([^`]+)`,auth\.restaurant_id,month\)", "history and CSV")
+QUICK_HISTORY = extract(r"const quickRows=await all\(db,`([^`]+)`,auth\.restaurant_id,month\)", "quick history and CSV")
+QUICK_DASH = extract(r"const quickPending=await all\(db,`([^`]+)`,auth\.restaurant_id\)", "quick dashboard")
 RELEASE_LOOKUP = extract(r"const at=now\(\);const row=await one\(db,'([^']+)',matched\[1\],auth\.restaurant_id\)", "release table lookup")
 SESSIONS = extract(r"sessions:await all\(db,'([^']+)',auth\.restaurant_id,now\(\)\)", "restaurant sessions")
 REVOKE_SESSION = extract(r"db\.prepare\('([^']+)'\)\.bind\(at,target,auth\.restaurant_id,at\)", "revoke restaurant session")
@@ -115,6 +117,8 @@ assert values(RELEASE_LOOKUP,("tbl_b1","rst_a"),"id") == []
 assert values(RELEASE_LOOKUP,("tbl_a1","rst_a"),"id") == ["tbl_a1"]
 assert values(HISTORY,("rst_a","2026-11"),"id_chamado") == ["req_a2"]
 assert values(HISTORY,("rst_b","2026-11"),"id_chamado") == []
+assert values(QUICK_HISTORY,("rst_a","2026-11"),"id_chamado") == []
+assert values(QUICK_DASH,("rst_a",),"id") == []
 assert values(SETTINGS,("rst_a",),"sound_id") == ["classic"]
 assert values(SETTINGS,("rst_b",),"sound_id") == ["soft"]
 assert values(SESSIONS,("rst_a",AT),"id") == ["rs_a"]
