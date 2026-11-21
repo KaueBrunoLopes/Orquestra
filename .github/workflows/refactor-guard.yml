@@ -14,7 +14,6 @@ permissions:
 
 jobs:
   scope:
-    if: ${{ startsWith(github.event.pull_request.head.ref, 'refactor/') }}
     name: Escopo imutavel e diff
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -27,7 +26,19 @@ jobs:
           persist-credentials: true
       # Token temporário com permissions: contents: read, apenas para git fetch.
       # Código não revisado do PR NUNCA é executado.
+      - name: Indicar se o PR é refatoração
+        env:
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$PR_HEAD_REF" == refactor/* ]]; then
+            echo "Refatoração detectada: verificação de escopo obrigatória."
+          else
+            echo "PR não classificado como refatoração: verificação de escopo não aplicável; CI/review continuam necessários."
+          fi
       - name: Buscar SHA do PR para comparar, sem executar seu codigo
+        if: ${{ startsWith(github.event.pull_request.head.ref, 'refactor/') }}
         shell: bash
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -39,6 +50,7 @@ jobs:
           git fetch --no-tags origin "refs/pull/${PR_NUMBER}/head:refs/remotes/origin/refactor-review-${PR_NUMBER}"
           test "$(git rev-parse "refs/remotes/origin/refactor-review-${PR_NUMBER}")" = "$GUARD_HEAD_SHA"
       - name: Verificar caminhos criticos e tamanho do PR
+        if: ${{ startsWith(github.event.pull_request.head.ref, 'refactor/') }}
         env:
           GUARD_BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
           GUARD_HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
@@ -46,6 +58,7 @@ jobs:
           GUARD_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: node scripts/refactor-guard.mjs
       - name: Verificar integridade do patch
+        if: ${{ startsWith(github.event.pull_request.head.ref, 'refactor/') }}
         shell: bash
         env:
           GUARD_BASE_SHA: ${{ github.event.pull_request.base.sha }}
