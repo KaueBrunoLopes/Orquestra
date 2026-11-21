@@ -8,6 +8,7 @@ import {emptyGuestContent,normalizeGuestContent,parseGuestContent,publicGuestInf
 import {DEFAULT_QUICK_ITEMS,normalizeQuickCatalog,parseQuickCatalog,publicQuickItems,sortedOperationalRequests} from './quickCatalog';
 import {DEFAULT_NFC_BUTTON_ORDER,normalizeNfcButtonOrder,parseNfcButtonOrder} from './nfcButtonOrder';
 import {eligibleAfterBillClose,normalizeGoogleReviewSettings,parseGoogleReviewSettings} from './googleReview';
+import {normalizeTooruContactSettings,parseTooruContactSettings,publicTooruContactUrl} from './tooruContact';
 import {canPurge, clientSessionRevocationCode, csvRows, immutableTagUrl, monthKey, purgeCutoff, safeMonth} from './domain';
 import {DEFAULT_BRAND,normalizedColor,validBrandColors,validBrandUrl,validWelcomeMessage,validWelcomeSubtitle,validTimezone} from './branding';
 import {createRecoveryCodes,decryptTotp,digest,hashPassword,normalizeRecoveryCode,randomId,randomToken,verifyPassword,verifyTotp} from './crypto';
@@ -151,15 +152,16 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
 
  let matched=p.match(/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})$/);
  if(m==='GET'&&matched){
-  const tag=await one(db,`SELECT n.public_tag_id,n.status AS tag_status,n.retired_at AS tag_retired_at,t.id AS table_id,t.label,t.status AS table_status,r.name,r.logo_url,r.cover_url,r.menu_url,r.primary_color,r.accent_color,r.welcome_message,r.welcome_subtitle,r.status AS restaurant_status,gc.content_json AS guest_content_json,qc.content_json AS quick_catalog_json,bo.order_json AS nfc_button_order_json
+  const tag=await one(db,`SELECT n.public_tag_id,n.status AS tag_status,n.retired_at AS tag_retired_at,t.id AS table_id,t.label,t.status AS table_status,r.name,r.logo_url,r.cover_url,r.menu_url,r.primary_color,r.accent_color,r.welcome_message,r.welcome_subtitle,r.status AS restaurant_status,gc.content_json AS guest_content_json,qc.content_json AS quick_catalog_json,bo.order_json AS nfc_button_order_json,tc.enabled AS tooru_contact_enabled,tc.url AS tooru_contact_url
    FROM nfc_tags n JOIN tables t ON t.id=n.table_id AND t.restaurant_id=n.restaurant_id JOIN restaurants r ON r.id=n.restaurant_id
    LEFT JOIN restaurant_guest_content gc ON gc.restaurant_id=n.restaurant_id
    LEFT JOIN restaurant_quick_catalog qc ON qc.restaurant_id=n.restaurant_id
    LEFT JOIN restaurant_nfc_button_order bo ON bo.restaurant_id=n.restaurant_id
+   LEFT JOIN tooru_contact_settings tc ON tc.id=1
    WHERE n.public_tag_id=?`,matched[1]);
   if(!tag)fail(404,'TAG_INVALID');
   if(tag.tag_status!=='ACTIVE'||tag.tag_retired_at||tag.table_status!=='ACTIVE'||tag.restaurant_status!=='ACTIVE')fail(403,'TABLE_BLOCKED');
-  return json({restaurant:tag.name,logoUrl:tag.logo_url,coverUrl:tag.cover_url,menuUrl:tag.menu_url,primaryColor:tag.primary_color,accentColor:tag.accent_color,welcomeMessage:tag.welcome_message,welcomeSubtitle:tag.welcome_subtitle,table:tag.label,guestInfo:publicGuestInfo(parseGuestContent(tag.guest_content_json)),quickItems:publicQuickItems(parseQuickCatalog(tag.quick_catalog_json)),buttonOrder:parseNfcButtonOrder(tag.nfc_button_order_json)});
+  return json({restaurant:tag.name,logoUrl:tag.logo_url,coverUrl:tag.cover_url,menuUrl:tag.menu_url,primaryColor:tag.primary_color,accentColor:tag.accent_color,welcomeMessage:tag.welcome_message,welcomeSubtitle:tag.welcome_subtitle,table:tag.label,guestInfo:publicGuestInfo(parseGuestContent(tag.guest_content_json)),quickItems:publicQuickItems(parseQuickCatalog(tag.quick_catalog_json)),buttonOrder:parseNfcButtonOrder(tag.nfc_button_order_json),tooruContactUrl:publicTooruContactUrl(tag.tooru_contact_enabled,tag.tooru_contact_url)});
  }
  // 3.8-C: somente a sessão REVOGADA por conta concluída pode ler o convite.
  // Não reabre mesa, não reautoriza POST e não altera cookie ou sessão.
@@ -853,6 +855,28 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
        .bind(randomId('aud_'),'ADMIN',admin.admin_id,'RECOVERY_CODES_ROTATED','ADMIN',admin.admin_id,at));
      await db.batch(statements);
      return json({codes:recovery.codes,displayOnce:true});
+   }
+   // Endereço de divulgação da TOORU, global. Só Admin com MFA pode modificar.
+   if(m==='GET'&&p==='/api/v1/admin/tooru-contact'){
+    const row=await one(db,'SELECT enabled,url,version FROM tooru_contact_settings WHERE id=1');
+    return json({settings:parseTooruContactSettings(row?.enabled,row?.url),version:Number(row?.version??0)});
+   }
+   if(m==='PUT'&&p==='/api/v1/admin/tooru-contact'){
+    const body=await readBody(req);
+    const settings=normalizeTooruContactSettings(body.settings),version=body.version;
+    if(!settings||typeof version!=='number'||!Number.isSafeInteger(version)||version<1)fail(422,'INVALID_TOORU_CONTACT_SETTINGS');
+    await throttle(db,'admin-tooru-contact-update',admin.admin_id,12,60_000);
+    const at=now();
+    const results=await db.batch([
+     db.prepare(`UPDATE tooru_contact_settings SET enabled=?,url=?,version=version+1,updated_at=?
+       WHERE id=1 AND version=?`).bind(settings.enabled?1:0,settings.url,at,version),
+     db.prepare(`INSERT INTO audit_logs(id,actor_type,actor_ref,action,target_type,target_id,occurred_at,metadata)
+       SELECT ?,'ADMIN',?,'TOORU_CONTACT_UPDATED','PLATFORM','1',?,?
+       FROM tooru_contact_settings WHERE id=1 AND version=?`)
+      .bind(randomId('aud_'),admin.admin_id,at,JSON.stringify({enabled:settings.enabled,version:version+1}),version+1)
+    ]);
+    if(changes(results[0])!==1)fail(409,'TOORU_CONTACT_CONFLICT');
+    return json({saved:true,settings,version:version+1});
    }
    // Verificações read-only, executadas sob adminAuth + MFA. Nenhum dado identificável.
    if(m==='GET'&&p==='/api/v1/admin/system-status'){
