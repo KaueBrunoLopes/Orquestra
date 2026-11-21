@@ -8,6 +8,7 @@ import {AdminRecentActivity,AdminSupportTools,type AdminAuditEvent} from './Admi
 import {AdminRestaurantTabs,type RestaurantTab} from './AdminRestaurantTabs';
 import {AdminRestaurantAudit} from './AdminRestaurantAudit';
 import {AdminTooruContactEditor} from './AdminTooruContactEditor';
+import './adminDark.css';
 
 type AdminColorMode='light'|'dark';
 const ADMIN_THEME_KEY='orquestra.admin.color-mode';
