@@ -2,6 +2,11 @@ name: Validacao
 on:
   push:
   pull_request:
+# Substitui execuções obsoletas da mesma branch/PR, poupando minutos do GitHub Free.
+# Não afeta a publicação: deploy-homolog tem grupo próprio e cancel-in-progress=false.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 jobs:
   quality:
     runs-on: ubuntu-latest
@@ -29,6 +34,9 @@ jobs:
       - run: python services/api/test/security41c_auth_sql_test.py
       - run: python services/api/test/security41d_privacy_retention_test.py
       - run: python services/api/test/operational42_health_sql_test.py
+      - run: python scripts/free_first_restore_drill.py
+      - run: node scripts/check_free_first.mjs
+      - run: node --test scripts/check_free_first.test.mjs
       - run: python services/api/test/pacote3_fluxo_test.py
       - run: python services/api/test/pacote35_bulk_release_test.py
       - run: python services/api/test/design36_overview_sql_test.py
