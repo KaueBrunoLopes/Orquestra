@@ -47,6 +47,12 @@ Antes de qualquer ação:
 - https://developers.cloudflare.com/d1/best-practices/import-export-data/
 - https://developers.cloudflare.com/workers/configuration/cron-triggers/
 
+## 3.1. Decisão Free-first — sem ativar serviços pagos
+
+A TOORU decidiu manter os recursos existentes do ORQUESTRA no **Free** por enquanto. A preparação da 4.2-B utiliza apenas um manifesto de política e testes locais; não há serviço externo ativado, dump real ou modificação de faturamento. Os limites de uso são referências e devem ser conferidos na conta Cloudflare.
+
+**Plano de capacidade e migração futura:** `docs/ETAPA_4_2_B_FREE_FIRST_UPGRADE.md`. **Regra automatizada:** `ops/free-first-policy.json` validada por `scripts/check_free_first.mjs`. **Ensaio de backup/restore:** `scripts/free_first_restore_drill.py`, executado em arquivos SQLite temporários e fictícios, sem acesso remoto. Isso não demonstra a recuperabilidade real do D1.
+
 ## 4. Incidentes e monitoramento — protocolo inicial
 
 | Sintoma observado | Prioridade | Ação segura |
@@ -66,7 +72,7 @@ Antes de qualquer ação:
 | Subetapa | Entrega | Gate |
 |---|---|---|
 | **4.2-A** | Batimento Cron, visibilidade de outbox, indicadores MFA, testes de migração e runbook de backup | CI verde, deploy homolog, primeiro Cron observado |
-| **4.2-B** | Backup externo criptografado com política aprovada e simulação documentada de restauração em banco isolado | Sem restore em bancos ativos; decidir conta/plano, RPO, RTO, storage e retenção |
+| **4.2-B — Free-first** | Perfil Free declarativo, bloqueios para serviços pagos, ensaio de restore SQLite sintético, documentação de upgrade | **Preparação técnica** aprovada após CI; backup externo real, restauração D1 e política de retenção permanecem pendentes de autorização |
 | **4.2-C** | Monitoramento externo e alertas sobre falhas de API/Worker/Cron, com limites de custo e segurança | Destinatários e periodicidade autorizados; evidências de alerta entregue |
 | **4.2-D** | Teste de carga controlado, degradação, plano de rollback, incidentes e critérios de lançamento | Sem dados reais e sem gerar tráfego de carga desnecessário em clientes |
 
