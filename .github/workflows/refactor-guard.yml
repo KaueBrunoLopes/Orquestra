@@ -24,7 +24,9 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           fetch-depth: 0
-          persist-credentials: false
+          persist-credentials: true
+      # Token temporário com permissions: contents: read, apenas para git fetch.
+      # Código não revisado do PR NUNCA é executado.
       - name: Buscar SHA do PR para comparar, sem executar seu codigo
         shell: bash
         env:
