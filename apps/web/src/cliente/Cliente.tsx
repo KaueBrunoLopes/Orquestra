@@ -4,8 +4,9 @@ import {api,post,humanError,makeIdempotency,ApiError} from '../shared/api';
 import {serviceStatusMessage,type ServiceType} from './waiterFeedback';
 import {GuestInfoSheet,hasGuestInfo,type PublicGuestInfo} from './GuestInfoSheet';
 import {QuickRequestSheet,type QuickPublicItem,type QuickOwnRequest} from './QuickRequestSheet';
+import {DEFAULT_NFC_BUTTON_ORDER,normalizeNfcButtonOrder,type NfcButtonId} from '../../../../services/api/src/nfcButtonOrder';
 
-type PublicInfo={restaurant:string;logoUrl:string|null;coverUrl:string|null;menuUrl:string|null;table:string;primaryColor:string;accentColor:string;welcomeMessage:string;welcomeSubtitle:string;guestInfo?:PublicGuestInfo;quickItems?:QuickPublicItem[]};
+type PublicInfo={restaurant:string;logoUrl:string|null;coverUrl:string|null;menuUrl:string|null;table:string;primaryColor:string;accentColor:string;welcomeMessage:string;welcomeSubtitle:string;guestInfo?:PublicGuestInfo;quickItems?:QuickPublicItem[];buttonOrder?:NfcButtonId[]};
 type MyRequest={id:string;type:ServiceType;status:'PENDING'|'ATTENDED'|'CLOSED'};
 type TablePending=Record<ServiceType,boolean>;
 
@@ -200,6 +201,8 @@ export function Cliente({publicTagId}:{publicTagId:string}){
   }catch(e){setError(humanError(e));}finally{setBusy(null);}
  }
  const hasPending=(type:ServiceType)=>requests.some(r=>r.type===type&&r.status==='PENDING');
+ // Renderizar na ordem real do DOM preserva navegação por teclado e leitor de tela.
+ const buttonOrder=normalizeNfcButtonOrder(restaurant?.buttonOrder)??[...DEFAULT_NFC_BUTTON_ORDER];
  const theme={'--restaurant-primary':restaurant?.primaryColor||'#8B0F14','--restaurant-accent':restaurant?.accentColor||'#F4EDE4'} as CSSProperties;
  const restaurantName=restaurant?.restaurant||'Restaurante';
  if(initialLoading)return <div className="client-app client-experience client-loading" role="status" aria-live="polite" aria-label="Preparando atendimento do restaurante">
@@ -247,34 +250,37 @@ export function Cliente({publicTagId}:{publicTagId:string}){
      closed?<div className="card centered client-experience-state" role="status"><CheckCircle2 size={32}/><h2>Atendimento encerrado</h2><p>Para uma nova visita, aproxime o celular da tag NFC.</p></div>:
      <>
       <div className="client-experience-actions" aria-label="Opções de atendimento">
-       {restaurant?.menuUrl&&<a className="menu-link client-action client-action-light" href={restaurant.menuUrl}
-        target="_blank" rel="noopener noreferrer"
-        onClick={()=>{if(ready&&online)void post(`/public/tags/${encodeURIComponent(publicTagId)}/menu-view`,{}).catch(()=>{/* cardápio continua disponível mesmo se o registro de atividade falhar */});}}>
-        <span className="client-action-icon"><BookOpen size={28} aria-hidden="true"/></span>
-        <span className="client-action-copy"><strong>Ver Cardápio</strong><small>Conheça nossos pratos, bebidas e sobremesas.</small></span>
-        <ExternalLink size={18} className="client-action-chevron" aria-hidden="true"/>
-       </a>}
-       <button type="button" className="service-tile client-action client-action-primary"
-        disabled={!ready||!online||!!busy||!statusKnown||tablePending.WAITER||hasPending('WAITER')}
-        onClick={()=>request('WAITER')}>
-        <span className="client-action-icon"><BellRing size={28} aria-hidden="true"/></span>
-        <span className="client-action-copy"><strong>Chamar Garçom</strong><small>{busy==='WAITER'?'Enviando solicitação…':hasPending('WAITER')?'Solicitação enviada':tablePending.WAITER?'Garçom já solicitado por esta mesa':!statusKnown?'Consultando solicitações…':'Solicite atendimento na sua mesa.'}</small></span>
-        <ChevronRight size={21} className="client-action-chevron" aria-hidden="true"/>
-       </button>
-       <button type="button" className="service-tile client-action client-action-light"
-        disabled={!ready||!online||!!busy||!statusKnown||tablePending.BILL||hasPending('BILL')}
-        onClick={()=>request('BILL')}>
-        <span className="client-action-icon"><Receipt size={28} aria-hidden="true"/></span>
-        <span className="client-action-copy"><strong>Pedir a Conta</strong><small>{busy==='BILL'?'Enviando solicitação…':hasPending('BILL')?'Solicitação enviada':tablePending.BILL?'Conta já solicitada por esta mesa':!statusKnown?'Consultando solicitações…':'Solicite o fechamento da sua conta.'}</small></span>
-        <ChevronRight size={21} className="client-action-chevron" aria-hidden="true"/>
-       </button>
-       {!!restaurant.quickItems?.length&&<button type="button" className="service-tile client-action client-action-light"
-        disabled={!ready} onClick={()=>setQuickOpen(true)}
-        aria-haspopup="dialog" aria-expanded={quickOpen}>
-        <span className="client-action-icon"><ClipboardList size={28} aria-hidden="true"/></span>
-        <span className="client-action-copy"><strong>Solicitações rápidas</strong><small>Peça água, guardanapos e outros itens à equipe.</small></span>
-        <ChevronRight size={21} className="client-action-chevron" aria-hidden="true"/>
-       </button>}
+       {buttonOrder.map(action=>{
+        if(action==='MENU')return restaurant.menuUrl?<a key={action} className="menu-link client-action client-action-light" href={restaurant.menuUrl}
+         target="_blank" rel="noopener noreferrer"
+         onClick={()=>{if(ready&&online)void post(`/public/tags/${encodeURIComponent(publicTagId)}/menu-view`,{}).catch(()=>{/* cardápio continua disponível mesmo se o registro de atividade falhar */});}}>
+         <span className="client-action-icon"><BookOpen size={28} aria-hidden="true"/></span>
+         <span className="client-action-copy"><strong>Ver Cardápio</strong><small>Conheça nossos pratos, bebidas e sobremesas.</small></span>
+         <ExternalLink size={18} className="client-action-chevron" aria-hidden="true"/>
+        </a>:null;
+        if(action==='WAITER')return <button type="button" key={action} className="service-tile client-action client-action-primary"
+         disabled={!ready||!online||!!busy||!statusKnown||tablePending.WAITER||hasPending('WAITER')}
+         onClick={()=>request('WAITER')}>
+         <span className="client-action-icon"><BellRing size={28} aria-hidden="true"/></span>
+         <span className="client-action-copy"><strong>Chamar Garçom</strong><small>{busy==='WAITER'?'Enviando solicitação…':hasPending('WAITER')?'Solicitação enviada':tablePending.WAITER?'Garçom já solicitado por esta mesa':!statusKnown?'Consultando solicitações…':'Solicite atendimento na sua mesa.'}</small></span>
+         <ChevronRight size={21} className="client-action-chevron" aria-hidden="true"/>
+        </button>;
+        if(action==='BILL')return <button type="button" key={action} className="service-tile client-action client-action-light"
+         disabled={!ready||!online||!!busy||!statusKnown||tablePending.BILL||hasPending('BILL')}
+         onClick={()=>request('BILL')}>
+         <span className="client-action-icon"><Receipt size={28} aria-hidden="true"/></span>
+         <span className="client-action-copy"><strong>Pedir a Conta</strong><small>{busy==='BILL'?'Enviando solicitação…':hasPending('BILL')?'Solicitação enviada':tablePending.BILL?'Conta já solicitada por esta mesa':!statusKnown?'Consultando solicitações…':'Solicite o fechamento da sua conta.'}</small></span>
+         <ChevronRight size={21} className="client-action-chevron" aria-hidden="true"/>
+        </button>;
+        if(action==='QUICK')return restaurant.quickItems?.length?<button type="button" key={action} className="service-tile client-action client-action-light"
+         disabled={!ready} onClick={()=>setQuickOpen(true)}
+         aria-haspopup="dialog" aria-expanded={quickOpen}>
+         <span className="client-action-icon"><ClipboardList size={28} aria-hidden="true"/></span>
+         <span className="client-action-copy"><strong>Solicitações rápidas</strong><small>Peça água, guardanapos e outros itens à equipe.</small></span>
+         <ChevronRight size={21} className="client-action-chevron" aria-hidden="true"/>
+        </button>:null;
+        return null;
+       })}
       </div>
       {ready&&hasGuestInfo(restaurant.guestInfo)&&<button type="button" className="client-guest-launch" onClick={()=>setGuestOpen(true)}
        aria-haspopup="dialog" aria-expanded={guestOpen}>
