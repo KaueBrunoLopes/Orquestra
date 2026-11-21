@@ -27,9 +27,10 @@ function validCount(value:unknown):number|null{
 export function capacityMetric(value:unknown,limit:number):CapacityMetric{
  const count=validCount(value);
  if(count===null)return {value:null,limit,percentage:null,level:'unknown'};
- const percentage=Math.round(count/limit*1000)/10;
+ const rawPercentage=count/limit*100;
+ const percentage=Math.round(rawPercentage*10)/10;
  return {value:count,limit,percentage,
-  level:percentage>=85?'decision':percentage>=70?'review':'ok'};
+  level:rawPercentage>=85?'decision':rawPercentage>=70?'review':'ok'};
 }
 function empty(source:CapacitySnapshot['source'],at:Date):CapacitySnapshot{
  const date=at.toISOString();
