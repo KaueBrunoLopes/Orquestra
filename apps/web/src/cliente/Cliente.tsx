@@ -339,6 +339,7 @@ async function load(){
      target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">
      Fale conosco
     </a>}
+    <a className="client-privacy-link" href="/privacidade" referrerPolicy="no-referrer">Privacidade</a>
    </footer>
   </div>
  </div>;

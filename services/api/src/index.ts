@@ -12,6 +12,7 @@ import {normalizeTooruContactSettings,parseTooruContactSettings,publicTooruConta
 import {canPurge, clientSessionRevocationCode, csvRows, immutableTagUrl, monthKey, purgeCutoff, safeMonth} from './domain';
 import {DEFAULT_BRAND,normalizedColor,validBrandColors,validBrandUrl,validWelcomeMessage,validWelcomeSubtitle,validTimezone} from './branding';
 import {createRecoveryCodes,decryptTotp,digest,hashPassword,normalizeRecoveryCode,randomId,randomToken,verifyPassword,verifyTotp} from './crypto';
+import {cleanupInactiveSessions} from './privacyRetention';
 import type {Database,Env,Prepared} from './platform';
 
 export {RestaurantHub};
@@ -1170,6 +1171,9 @@ async function purge(env:Env){
  await exec(db,'DELETE FROM security_rate_limits WHERE window_start<?',new Date(today()-2*86400000).toISOString());
  await exec(db,'DELETE FROM idempotency_records WHERE expires_at<?',now());
  await exec(db,'DELETE FROM event_outbox WHERE delivered_at IS NOT NULL AND delivered_at<?',new Date(today()-2*86400000).toISOString());
+ // 4.1-D: após apagar chamados e participantes em cascata, descartar apenas
+ // sessões/ocupações inativas sem referências, em lotes pequenos.
+ await cleanupInactiveSessions(db);
  await drainEvents(env);
 }
 

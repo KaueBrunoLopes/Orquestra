@@ -1595,3 +1595,59 @@
  .admin-portal .admin-tooru-contact-actions{width:100%;justify-content:stretch}
  .admin-portal .admin-tooru-contact-actions .btn{flex:1;justify-content:center}
 }
+
+/* ORQUESTRA 4.1-D — resumo público de privacidade, acessível e sem login */
+.client-experience .client-privacy-link{
+ display:inline-flex;align-items:center;justify-content:center;
+ min-height:44px;padding:12px 9px;border:0;background:transparent;
+ font:650 11px/1.25 'Manrope',system-ui,sans-serif;
+ color:rgba(255,255,255,.84);white-space:nowrap;
+ text-decoration:none;text-underline-offset:4px;
+}
+.client-experience .client-privacy-link:hover{color:#fff;text-decoration:underline}
+.client-experience .client-privacy-link:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.landing .landing-privacy{margin-top:14px}
+.landing .landing-privacy a{text-underline-offset:4px}
+.privacy-shell{
+ min-height:100dvh;background:#f4ede4;color:#382e32;
+ font-family:'Manrope',system-ui,sans-serif;
+}
+.privacy-header{
+ display:flex;justify-content:space-between;align-items:center;
+ padding:19px clamp(18px,5vw,68px);
+ max-width:1140px;margin:0 auto;gap:12px;
+}
+.privacy-brand{
+ display:inline-flex;align-items:center;gap:10px;color:#681c2c;
+ text-decoration:none;font-size:15px;font-weight:850;letter-spacing:.065em;
+}
+.privacy-brand small{display:block;font-size:9px;letter-spacing:.13em;font-weight:650}
+.privacy-back{
+ display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:8px;
+ text-decoration:none;color:#643a45;font-size:12px;font-weight:700;
+}
+.privacy-content{
+ max-width:840px;margin:12px auto 0;padding:clamp(24px,6vw,54px);
+ background:#fff;border:1px solid #ebdedb;border-radius:22px;
+ box-shadow:0 18px 65px rgba(70,27,42,.06);
+}
+.privacy-kicker{display:flex;align-items:center;gap:8px;color:#893d50;font-size:10px;letter-spacing:.11em;font-weight:850}
+.privacy-content h1{font:850 clamp(28px,4vw,40px)/1.18 'Manrope',system-ui,sans-serif;letter-spacing:-.04em;margin:17px 0 16px;color:#3b2330}
+.privacy-lead{font-size:15px;line-height:1.75;color:#594851;margin:0 0 20px}
+.privacy-draft{
+ border-left:3px solid #a35b65;padding:10px 15px;background:#fcf7f5;
+ font-size:12px;line-height:1.7;color:#705d65;border-radius:0 8px 8px 0;
+}
+.privacy-content section{padding-top:19px;margin-top:22px;border-top:1px solid #efe7e5}
+.privacy-content h2{font-size:17px;color:#532638;margin:0 0 11px;font-weight:800}
+.privacy-content section p{font-size:13px;color:#665760;line-height:1.85;margin:0 0 13px}
+.privacy-footer{
+ display:flex;justify-content:space-between;align-items:center;gap:12px;
+ margin-top:28px;padding-top:18px;border-top:1px solid #efe7e5;flex-wrap:wrap;
+ font-size:11px;color:#8c7880;
+}
+.privacy-footer a{color:#6b2439;font-weight:850;text-decoration:none}
+.privacy-shell a:focus-visible{outline:3px solid #9a5266;outline-offset:3px}
+@media(max-width:850px){
+ .privacy-content{margin:4px 14px 24px;padding:23px 20px;border-radius:17px}
+}
