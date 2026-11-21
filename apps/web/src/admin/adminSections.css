@@ -177,3 +177,13 @@
  .admin-portal .admin-settings-primary .admin-tooru-contact-card{padding:16px;}
  .admin-portal .admin-quick-nav button{min-height:44px;}
 }
+
+/* Arquivamento: ação destrutiva em cor semântica, sem interferir em suspender. */
+.admin-portal .admin-archive-action{border:1px solid #c78991;color:#8b2539;background:#fff9f9;gap:7px;}
+.admin-portal .admin-archive-action:not(:disabled):hover{background:#fbe9ed;border-color:#a94d5e;color:#7e1b31;}
+.admin-portal .admin-danger-zone{margin-top:18px;border:1px solid #e5bec8;}
+.admin-portal .admin-danger-zone h2{margin-bottom:8px;}
+.admin-portal .admin-danger-zone p:not(.eyebrow){max-width:740px;line-height:1.55;}
+.admin-portal[data-admin-theme="dark"] .admin-archive-action{background:#3c2732;color:#ffcad4;border-color:#8e5668;}
+.admin-portal[data-admin-theme="dark"] .admin-archive-action:not(:disabled):hover{background:#56313e;color:#fff0f3;}
+.admin-portal[data-admin-theme="dark"] .admin-danger-zone{border-color:#8e5668;}
