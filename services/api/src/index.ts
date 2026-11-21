@@ -954,6 +954,33 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
      ]);return json({id,slug,name},201);
    }
    matched=p.match(/^\/api\/v1\/admin\/restaurants\/(rst_[a-f0-9-]+)$/);
+   if(m==='DELETE'&&matched){
+     const id=matched[1],body=await readBody(req);
+     const target=await one(db,'SELECT id,slug,name,deleted_at FROM restaurants WHERE id=?',id);
+     if(!target||target.deleted_at)fail(404,'RESTAURANT_NOT_FOUND');
+     if(body.intent!=='ARCHIVE_RESTAURANT'||body.confirmSlug!==target.slug)fail(422,'RESTAURANT_DELETE_CONFIRMATION');
+     const at=now();
+     // D1 batch: todas as ações em uma transação, sem perda de histórico.
+     const results=await db.batch([
+       db.prepare("UPDATE restaurants SET status='SUSPENDED',deleted_at=? WHERE id=? AND slug=? AND deleted_at IS NULL").bind(at,id,target.slug),
+       db.prepare("UPDATE table_sessions SET closed_at=?,close_reason='RESTAURANT_REMOVED' WHERE restaurant_id=? AND closed_at IS NULL").bind(at,id),
+       db.prepare("UPDATE service_requests SET status='CLOSED',closed_at=?,close_reason='RESTAURANT_REMOVED' WHERE restaurant_id=? AND status='PENDING'").bind(at,id),
+       db.prepare("INSERT INTO request_events(id,restaurant_id,request_id,action,occurred_at,actor_type,actor_ref) SELECT 'rev_'||lower(hex(randomblob(16))),restaurant_id,id,'CLOSED',?,'SYSTEM',? FROM service_requests WHERE restaurant_id=? AND status='CLOSED' AND closed_at=? AND close_reason='RESTAURANT_REMOVED'").bind(at,'admin_'+admin.admin_id,id,at),
+       db.prepare("UPDATE quick_requests SET status='CLOSED',closed_at=?,close_reason='RESTAURANT_REMOVED' WHERE restaurant_id=? AND status='PENDING'").bind(at,id),
+       db.prepare("INSERT INTO quick_request_events(id,restaurant_id,request_id,action,occurred_at,actor_type,actor_ref) SELECT 'qev_'||lower(hex(randomblob(16))),restaurant_id,id,'CLOSED',?,'SYSTEM',? FROM quick_requests WHERE restaurant_id=? AND status='CLOSED' AND closed_at=? AND close_reason='RESTAURANT_REMOVED'").bind(at,'admin_'+admin.admin_id,id,at),
+       db.prepare("UPDATE client_sessions SET revoked_at=? WHERE restaurant_id=? AND revoked_at IS NULL").bind(at,id),
+       db.prepare("UPDATE auth_sessions SET revoked_at=? WHERE restaurant_id=? AND revoked_at IS NULL").bind(at,id),
+       db.prepare("UPDATE tables SET status='BLOCKED',disabled_at=COALESCE(disabled_at,?),deleted_at=COALESCE(deleted_at,?),access_epoch=access_epoch+1 WHERE restaurant_id=? AND deleted_at IS NULL").bind(at,at,id),
+       db.prepare("UPDATE nfc_tags SET status='BLOCKED',disabled_at=COALESCE(disabled_at,?),retired_at=COALESCE(retired_at,?),access_epoch=access_epoch+1 WHERE restaurant_id=? AND retired_at IS NULL").bind(at,at,id),
+       ...newEvent(db,id,'sync.required',{reason:'RESTAURANT_REMOVED'},at,
+         'EXISTS(SELECT 1 FROM restaurants WHERE id=? AND deleted_at=?)',[id,at]),
+       db.prepare("INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at,metadata) SELECT ?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM restaurants WHERE id=? AND deleted_at=?)")
+         .bind(randomId('aud_'),id,'ADMIN',admin.admin_id,'RESTAURANT_ARCHIVED','RESTAURANT',id,at,JSON.stringify({slug:target.slug,name:target.name,method:'logical_archive'}),id,at)
+     ]);
+     if(!changes(results[0]))fail(409,'RESTAURANT_STATE_CONFLICT');
+     ctx.waitUntil(drainEvents(env,id));
+     return json({archived:true,historyPreserved:true,nfcRetired:true});
+   }
    if(m==='PATCH'&&matched){
      const body=await readBody(req),id=matched[1];
      const r=await one(db,'SELECT * FROM restaurants WHERE id=? AND deleted_at IS NULL',id);if(!r)fail(404,'RESTAURANT_NOT_FOUND');
