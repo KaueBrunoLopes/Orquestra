@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useRef,useState,type CSSProperties} from 'react';
-import {Bell,Check,Clock3,LogOut,RefreshCcw,Settings2,Volume2,VolumeX,Wifi,WifiOff,Download,LockKeyhole,Monitor,DoorOpen,PanelLeftClose,PanelLeftOpen,LayoutGrid,BellRing,UsersRound,Armchair,ReceiptText,X,ChevronRight,Info} from 'lucide-react';
+import {Bell,Check,Clock3,LogOut,RefreshCcw,Settings2,Volume2,VolumeX,Wifi,WifiOff,Download,LockKeyhole,Monitor,DoorOpen,PanelLeftClose,PanelLeftOpen,LayoutGrid,BellRing,UsersRound,Armchair,ReceiptText,X,ChevronRight,Info,CheckCircle2} from 'lucide-react';
 import {api,post,patch,humanError,localized,ApiError} from '../shared/api';
 import {applyRestaurantEvent,parseStreamEvent,shouldRefreshSnapshot,type Dashboard,type Table} from './live';
 import {serverClockOffset,waitTimeLabel} from './waitTime';
@@ -51,7 +51,17 @@ export function Restaurante(){
  const [auth,setAuth]=useState<boolean|null>(null),[slug,setSlug]=useState(''),[password,setPassword]=useState('');
  const [data,setData]=useState<Dashboard|null>(null),[settings,setSettings]=useState<Settings>({soundEnabled:true,soundId:'soft',sounds:['soft','classic','discreet'],tableViewMode:'AUTO'});
  const [tab,setTab]=useState<'dashboard'|'history'|'settings'|'devices'|'guest-info'|'quick-catalog'>('dashboard'),[error,setError]=useState(''),[busy,setBusy]=useState(false);
- const [actionNotice,setActionNotice]=useState('');
+ // Avisos temporários ficam fora do fluxo de layout.
+ const [actionNotice,setActionNotice]=useState<{message:string}|null>(null);
+ useEffect(()=>{
+  if(!actionNotice)return;
+  const timer=window.setTimeout(()=>{
+   // Timeout antigo nunca remove uma confirmação mais recente.
+   setActionNotice(current=>current===actionNotice?null:current);
+  },4000);
+  return()=>window.clearTimeout(timer);
+ },[actionNotice]);
+ function showActionNotice(message:string){setActionNotice({message});}
  const [settingsLoaded,setSettingsLoaded]=useState(false);
  const [tableViewSaving,setTableViewSaving]=useState(false);
  const [guestContentDirty,setGuestContentDirty]=useState(false);
@@ -259,31 +269,31 @@ export function Restaurante(){
   return()=>{clearInterval(id);document.removeEventListener('visibilitychange',tick);};
  },[auth,tab]);
  async function login(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');try{await post('/auth/login',{restaurantSlug:slug,password});setPassword('');authGeneration.current++;setAuth(true);await refresh();}catch(e){setError(humanError(e));}finally{setBusy(false);}}
- async function logout(){try{await post('/auth/logout',{});}finally{clearPasswordFields();authGeneration.current++;snapshot.current=null;setAuth(false);setData(null);}}
+ async function logout(){try{await post('/auth/logout',{});}finally{clearPasswordFields();setActionNotice(null);authGeneration.current++;snapshot.current=null;setAuth(false);setData(null);}}
  async function complete(id:string){
   const item=data?.pendingRequests.find(r=>r.id===id);
   if(item?.type==='BILL'&&!confirm('Concluir a conta libera a mesa, encerra os outros chamados pendentes e invalida os acessos NFC anteriores. Confirmar?'))return;
-  setBusy(true);setError('');setActionNotice('');
+  setBusy(true);setError('');setActionNotice(null);
   try{
    const endpoint=item?.type==='QUICK'?`/restaurant/quick-requests/${id}/complete`:`/restaurant/requests/${id}/complete`;
    const result=await post<{status:string;tableReleased:boolean}>(endpoint,{});
    await refresh();setSelectedTableId(null);
-   setActionNotice(result.tableReleased?'Conta atendida. Mesa liberada e demais pendências encerradas.':'Chamado atendido.');
+   showActionNotice(result.tableReleased?'Conta atendida. Mesa liberada e demais pendências encerradas.':'Chamado atendido.');
   }catch(e){setError(humanError(e));}finally{setBusy(false);}
  }
- async function release(table:Table){const reason=window.prompt(`Motivo da liberação manual da mesa ${table.label}:`,'Atendimento encerrado pela equipe');if(!reason)return;if(!confirm('Liberar a mesa e encerrar TODOS os chamados pendentes?'))return;setBusy(true);setActionNotice('');try{await post(`/restaurant/tables/${table.id}/release`,{reason});await refresh();setActionNotice(`Mesa ${table.label} liberada. Chamados pendentes encerrados e acessos NFC anteriores invalidados.`);}catch(e){setError(humanError(e));}finally{setBusy(false);}}
+ async function release(table:Table){const reason=window.prompt(`Motivo da liberação manual da mesa ${table.label}:`,'Atendimento encerrado pela equipe');if(!reason)return;if(!confirm('Liberar a mesa e encerrar TODOS os chamados pendentes?'))return;setBusy(true);setActionNotice(null);try{await post(`/restaurant/tables/${table.id}/release`,{reason});await refresh();showActionNotice(`Mesa ${table.label} liberada. Chamados pendentes encerrados e acessos NFC anteriores invalidados.`);}catch(e){setError(humanError(e));}finally{setBusy(false);}}
  async function releaseAllTables(){
   if(busy)return;
   const count=data?.tables.filter(t=>!!t.occupancy_id).length||0;
-  setError('');setActionNotice('');
-  if(!count){setActionNotice('Não há mesas ocupadas para liberar.');return;}
+  setError('');setActionNotice(null);
+  if(!count){showActionNotice('Não há mesas ocupadas para liberar.');return;}
   if(!window.confirm(`1/2 — Deseja liberar TODAS as ${count} mesas ocupadas deste restaurante?`))return;
   if(!window.confirm('2/2 — ATENÇÃO: esta ação ENCERRARÁ todos os chamados pendentes e INVALIDARÁ as sessões NFC dessas mesas. Confirmar a liberação de TODAS as mesas?'))return;
   setBusy(true);
   try{
    const result=await post<{released:number;tableReleased:boolean}>('/restaurant/tables/release-all',{confirmation:'RELEASE_ALL_TABLES'});
    await refresh();
-   setActionNotice(result.released>0?`${result.released} mesa(s) liberada(s). Chamados pendentes encerrados e sessões NFC anteriores invalidadas.`:'Nenhuma mesa ocupada foi encontrada.');
+   showActionNotice(result.released>0?`${result.released} mesa(s) liberada(s). Chamados pendentes encerrados e sessões NFC anteriores invalidadas.`:'Nenhuma mesa ocupada foi encontrada.');
   }catch(e){setError(humanError(e));}finally{setBusy(false);}
  }
  async function loadHistory(){try{const r=await api<{requests:any[]}>(`/restaurant/history?month=${month}`);setHistory(r.requests);setError('');}catch(e){setHistory([]);setError(humanError(e));}}
@@ -348,6 +358,13 @@ export function Restaurante(){
  const navItems=[['dashboard','Mesas e chamados',LayoutGrid],['history','Histórico',Clock3],['guest-info','Informações aos clientes',Info],['quick-catalog','Solicitações rápidas',BellRing],['settings','Configurações',Settings2],['devices','Dispositivos',LockKeyhole]] as const;
  const closeTableDialog=()=>{const previousId=selectedTableId;setSelectedTableId(null);if(previousId)window.requestAnimationFrame(()=>document.getElementById('restaurant-table-'+previousId)?.focus());};
  return <div className={'portal restaurant-portal '+(sidebarCollapsed?'is-collapsed':'is-expanded')} style={theme}>
+  {actionNotice&&<div className="restaurant-toast-layer">
+   <div className="restaurant-action-toast" role="status" aria-live="polite" aria-atomic="true">
+    <span className="restaurant-action-toast-symbol" aria-hidden="true"><CheckCircle2 size={21}/></span>
+    <span className="restaurant-action-toast-message">{actionNotice.message}</span>
+    <button type="button" className="restaurant-action-toast-close" aria-label="Fechar aviso" onClick={()=>setActionNotice(null)}><X size={17} aria-hidden="true"/></button>
+   </div>
+  </div>}
   {!sidebarCollapsed&&<button type="button" className="restaurant-mobile-backdrop" aria-label="Fechar menu" onClick={()=>setSidebarCollapsed(true)}/>}
   <aside id="restaurant-navigation" className="sidebar restaurant-sidebar" aria-label="Navegação do restaurante">
    <div className="restaurant-sidebar-head">
@@ -394,7 +411,6 @@ export function Restaurante(){
    </header>
    {minutes>0&&minutes<=15&&<div className="notice warning"><Clock3 size={18}/> Sua sessão expira em aproximadamente {minutes} minutos. Será necessário entrar novamente.</div>}
    {error&&<div className="notice error" role="alert">{error}</div>}
-   {actionNotice&&<div className="notice success" role="status">{actionNotice}</div>}
    {tab==='dashboard'&&(!data||!settingsLoaded?<section className="restaurant-inline-loading restaurant-panel-loading" role="status" aria-label="Carregando mesas e chamados"><RestaurantDashboardSkeleton/></section>:<>
     <section className="restaurant-kpis" aria-label="Indicadores da operação">
      <div className="restaurant-kpi"><span className="restaurant-kpi-icon"><LayoutGrid size={21}/></span><div><strong>{data.tables.length}</strong><span>Mesas cadastradas</span></div></div>
