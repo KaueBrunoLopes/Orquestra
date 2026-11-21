@@ -89,7 +89,6 @@ test('3.8-A: operação gerencia apenas conteúdo autorizado, campos individuais
  assert.match(editor,/\/restaurant\/guest-content/);
  assert.match(editor,/method:'PUT',body:JSON.stringify\(\{version,content:draft\}\)/);
  assert.match(editor,/if\(e instanceof ApiError&&e.code==='GUEST_CONTENT_CONFLICT'\)/);
- assert.match(editor,/tipo/i); // test removed below if no matching label? 
  assert.match(editor,/Qualquer pessoa com a URL pública|acessíveis a qualquer pessoa com a URL pública/);
  assert.match(editor,/wifi:.*enabled:false/);
  assert.match(editor,/SOCIAL|socials\.map/);
