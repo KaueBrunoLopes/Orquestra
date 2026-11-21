@@ -1127,7 +1127,7 @@
 .restaurant-portal .restaurant-guest-card .toggle input{width:17px;height:17px;accent-color:var(--restaurant-primary)}
 .restaurant-portal .restaurant-guest-social-panel p{font-size:12px;color:#766a70;margin:0 0 19px;line-height:1.5}
 .restaurant-portal .restaurant-guest-social-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
-.restaurant-portal .restaurant-guest-social-row{display:grid;grid-template-columns:minmax(0,1fr) 22px;align-items:center;gap:0 10px;min-width:0}
+.restaurant-portal .restaurant-guest-social-row{display:grid;grid-template-columns:minmax(0,1fr);align-items:center;gap:0 10px;min-width:0}
 .restaurant-portal .restaurant-guest-social-row .toggle{grid-column:1 / -1;margin-bottom:10px}
 .restaurant-portal .restaurant-guest-social-row label:not(.toggle){margin-bottom:0}
 .restaurant-portal .restaurant-guest-social-row a{display:grid;place-items:center;color:var(--restaurant-primary);align-self:end;margin-bottom:14px}
