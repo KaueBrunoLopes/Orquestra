@@ -7,6 +7,7 @@ import {AdminRestaurantCatalog,type CatalogResult,type CatalogRestaurant} from '
 import {AdminSupportPanel,type AdminAuditEvent} from './AdminSupportPanel';
 import {AdminRestaurantTabs,type RestaurantTab} from './AdminRestaurantTabs';
 import {AdminRestaurantAudit} from './AdminRestaurantAudit';
+import {AdminTooruContactEditor} from './AdminTooruContactEditor';
 
 type Restaurant={id:string;name:string;slug:string;status:'ACTIVE'|'SUSPENDED';timezone:string;menu_url:string|null;logo_url:string|null;cover_url:string|null;primary_color:string;accent_color:string;welcome_message:string;welcome_subtitle:string};
 type Table={id:string;label:string;status:'ACTIVE'|'BLOCKED';access_epoch:number;disabled_at:string|null};
@@ -20,6 +21,7 @@ export function Admin(){
  const [tables,setTables]=useState<Table[]>([]),[tags,setTags]=useState<Tag[]>([]);
  const [name,setName]=useState(''),[slug,setSlug]=useState(''),[creationTz,setCreationTz]=useState('America/Sao_Paulo'),[label,setLabel]=useState('');
  const [error,setError]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false);
+ const [tooruContactDirty,setTooruContactDirty]=useState(false);
  const [credential,setCredential]=useState('');
  const [recoveryTotp,setRecoveryTotp]=useState(''),[recoveryCodes,setRecoveryCodes]=useState<string[]>([]);
  const [editName,setEditName]=useState(''),[editTimezone,setEditTimezone]=useState('America/Sao_Paulo');
@@ -61,6 +63,7 @@ export function Admin(){
  function selectRestaurant(id:string){
   if(id===selected)return;
   if(selected&&hasUnsavedEdits&&!confirm('Há alterações ainda não salvas neste restaurante. Sair e descartar essas alterações?'))return;
+  if(!selected&&id&&tooruContactDirty&&!confirm('Há alterações do botão Fale conosco ainda não salvas. Descartar e sair?'))return;
   tablesRequest.current++;
   setTables([]);setTags([]);setHasOperationalAccount(false);
   setSelected(id);setRestaurantTab('brand');
@@ -255,6 +258,7 @@ export function Admin(){
     onRefresh={()=>setRecentReload(value=>value+1)}
     onOpenAudit={()=>openAdminDetail(auditDetailsRef)}
     onOpenRecovery={()=>openAdminDetail(recoveryDetailsRef)}/>}
+   {!selected&&<AdminTooruContactEditor onDirtyChange={setTooruContactDirty}/>}
 
   {error&&<div className="notice error" role="alert">{error}</div>}{message&&<div className="notice success"><CheckCircle2 size={17}/>{message}</div>}
   <details id="admin-audit-details" ref={auditDetailsRef} className="panel admin-support-details admin-global-tools" hidden={!!selected} style={{marginBottom:20}} onToggle={e=>{if(e.currentTarget.open)void loadAudit(0);}}>
