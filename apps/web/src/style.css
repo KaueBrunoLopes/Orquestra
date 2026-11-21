@@ -1037,3 +1037,124 @@
  }
  .restaurant-portal .restaurant-map-actions .btn{font-size:10px}
 }
+
+
+/* ORQUESTRA 3.8-A — Informações úteis e redes sociais, sem modificar os três cartões NFC. */
+.client-experience .client-guest-launch{
+ display:flex;align-items:center;justify-content:center;gap:9px;
+ align-self:center;width:fit-content;max-width:100%;margin:17px auto 8px;
+ padding:10px 18px;border-radius:999px;border:1px solid rgba(255,255,255,.55);
+ background:rgba(255,255,255,.16);color:#fff;font-size:12px;font-weight:750;
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.20),0 7px 23px rgba(0,0,0,.17);
+ -webkit-backdrop-filter:blur(15px);backdrop-filter:blur(15px);
+ transition:background .17s ease,transform .17s ease;
+}
+.client-experience .client-guest-launch:hover{background:rgba(255,255,255,.26);transform:translateY(-1px)}
+.client-experience .client-guest-launch:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.client-experience .client-guest-overlay{
+ position:fixed;inset:0;z-index:120;
+ display:flex;align-items:center;justify-content:center;
+ padding:22px max(16px,env(safe-area-inset-right)) max(22px,env(safe-area-inset-bottom));
+ background:rgba(18,12,17,.61);
+ -webkit-backdrop-filter:blur(10px) saturate(115%);backdrop-filter:blur(10px) saturate(115%);
+}
+.client-experience .client-guest-sheet{
+ width:min(100%,540px);max-height:min(88svh,770px);overflow:hidden;display:flex;flex-direction:column;
+ padding:0;border-radius:23px;color:#2e2529;
+ border:1px solid rgba(255,255,255,.9);
+ background:rgba(253,251,250,.93);
+ box-shadow:0 26px 65px rgba(18,10,17,.32),0 40px 110px rgba(18,10,17,.20),inset 0 1px 0 #fff;
+ -webkit-backdrop-filter:blur(29px) saturate(150%);backdrop-filter:blur(29px) saturate(150%);
+}
+.client-experience .client-guest-titlebar{
+ display:flex;align-items:center;justify-content:space-between;gap:12px;
+ padding:25px 25px 18px;border-bottom:1px solid rgba(73,44,52,.10);
+}
+.client-experience .client-guest-kicker{color:var(--restaurant-primary);font-size:9px;letter-spacing:.17em;font-weight:900}
+.client-experience .client-guest-titlebar h2{margin:7px 0 0;font-size:21px;color:#34282d;line-height:1.2;letter-spacing:-.025em}
+.client-experience .client-guest-close{display:grid;place-items:center;flex:none;width:39px;height:39px;border-radius:11px;background:#fff;border:1px solid #eee1e4;color:var(--restaurant-primary)}
+.client-experience .client-guest-body{overflow-y:auto;overscroll-behavior:contain;padding:10px 25px 8px;min-height:0}
+.client-experience .client-guest-section{padding:15px 0;border-bottom:1px solid rgba(72,45,53,.09)}
+.client-experience .client-guest-section:last-child{border-bottom:0}
+.client-experience .client-guest-section-heading{display:flex;align-items:center;gap:9px;color:var(--restaurant-primary)}
+.client-experience .client-guest-section-heading h3{font-size:14px;letter-spacing:-.015em;margin:0;color:#38292f}
+.client-experience .client-guest-section p{font-size:12px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;color:#685a60}
+.client-experience .client-guest-section p strong{color:#36262c}
+.client-experience .client-guest-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+.client-experience .client-guest-links a{
+ display:flex;align-items:center;gap:9px;padding:12px 11px;text-decoration:none;
+ border:1px solid #e5dadc;border-radius:12px;background:rgba(255,255,255,.85);
+ color:#4b343b;font-size:11px;font-weight:800;min-width:0;
+}
+.client-experience .client-guest-links a span{flex:1;min-width:0;overflow-wrap:anywhere}
+.client-experience .client-guest-links a:hover{border-color:var(--restaurant-primary);background:#fff}
+.client-experience .client-guest-links a:focus-visible,.client-experience .client-guest-close:focus-visible{outline:3px solid var(--restaurant-primary);outline-offset:2px}
+.client-experience .client-guest-footnote{font-size:10px;color:#8b7b80;padding:10px 25px 18px;margin:0}
+
+/* Portal do restaurante — campos opcionais versionados com limite de tamanho. */
+.restaurant-portal .restaurant-guest-config{display:grid;gap:17px;max-width:1120px}
+.restaurant-portal .restaurant-guest-heading{
+ display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:15px;
+ padding:22px 25px;border:1px solid rgba(255,255,255,.9);border-radius:20px;
+ background:rgba(255,255,255,.76);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);
+ box-shadow:var(--rest-shadow);
+}
+.restaurant-portal .restaurant-guest-heading h2{font-size:23px;margin:2px 0 7px;line-height:1.2}
+.restaurant-portal .restaurant-guest-heading p{font-size:12px;color:#786c70;margin:0;line-height:1.6;max-width:570px}
+.restaurant-portal .restaurant-guest-security{
+ display:flex;align-items:flex-start;gap:12px;
+ color:#795524;background:#fff8e9;border:1px solid #ecd7aa;border-radius:14px;
+ padding:14px 17px;font-size:11px;line-height:1.6;
+}
+.restaurant-portal .restaurant-guest-security svg{flex:none}
+.restaurant-portal .restaurant-guest-config-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
+.restaurant-portal .restaurant-guest-card{
+ padding:22px 24px;background:rgba(255,255,255,.83);border:1px solid rgba(255,255,255,.96);
+ border-radius:19px;box-shadow:var(--rest-shadow);
+ -webkit-backdrop-filter:blur(18px) saturate(130%);backdrop-filter:blur(18px) saturate(130%);
+ min-width:0;
+}
+.restaurant-portal .restaurant-guest-card-title{display:flex;align-items:center;gap:10px;margin-bottom:17px;color:var(--restaurant-primary)}
+.restaurant-portal .restaurant-guest-card-title h3{margin:0;font-size:16px;color:#392c32}
+.restaurant-portal .restaurant-guest-card textarea{
+ width:100%;resize:vertical;min-height:78px;max-width:100%;padding:11px 12px;border-radius:11px;
+ border:1px solid #dfd3d6;background:rgba(255,255,255,.92);color:#30282a;
+ font:inherit;font-size:12px;line-height:1.55;
+}
+.restaurant-portal .restaurant-guest-card textarea:focus-visible{outline:3px solid rgba(139,15,20,.24);border-color:var(--restaurant-primary)}
+.restaurant-portal .restaurant-guest-card label{font-size:11px;line-height:1.45}
+.restaurant-portal .restaurant-guest-card .toggle{display:flex;flex-direction:row;align-items:center;gap:9px;font-weight:800;color:#55434b;margin:0 0 17px}
+.restaurant-portal .restaurant-guest-card .toggle input{width:17px;height:17px;accent-color:var(--restaurant-primary)}
+.restaurant-portal .restaurant-guest-social-panel p{font-size:12px;color:#766a70;margin:0 0 19px;line-height:1.5}
+.restaurant-portal .restaurant-guest-social-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.restaurant-portal .restaurant-guest-social-row{display:grid;grid-template-columns:minmax(0,1fr) 22px;align-items:center;gap:0 10px;min-width:0}
+.restaurant-portal .restaurant-guest-social-row .toggle{grid-column:1 / -1;margin-bottom:10px}
+.restaurant-portal .restaurant-guest-social-row label:not(.toggle){margin-bottom:0}
+.restaurant-portal .restaurant-guest-social-row a{display:grid;place-items:center;color:var(--restaurant-primary);align-self:end;margin-bottom:14px}
+.restaurant-portal .restaurant-guest-form-footer{
+ display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:13px;
+ padding:16px 20px;border:1px solid #e8dee0;border-radius:15px;
+ background:rgba(255,255,255,.91);box-shadow:var(--rest-shadow);
+}
+.restaurant-portal .restaurant-guest-form-footer>span{display:flex;align-items:center;gap:7px;font-size:11px;color:#766b70}
+.restaurant-portal .restaurant-guest-form-footer .btn{min-width:185px}
+@media(max-width:790px){
+ .restaurant-portal .restaurant-guest-config-grid,.restaurant-portal .restaurant-guest-social-grid{grid-template-columns:1fr}
+}
+@media(max-width:520px){
+ .restaurant-portal .restaurant-guest-heading,.restaurant-portal .restaurant-guest-card{padding:18px}
+ .restaurant-portal .restaurant-guest-form-footer{padding:14px}
+ .restaurant-portal .restaurant-guest-form-footer .btn{width:100%}
+ .client-experience .client-guest-overlay{align-items:flex-end;padding:0}
+ .client-experience .client-guest-sheet{
+  width:100%;max-height:86svh;border-radius:23px 23px 0 0;
+  padding-bottom:env(safe-area-inset-bottom);
+ }
+ .client-experience .client-guest-titlebar{padding:20px 19px 15px}
+ .client-experience .client-guest-body{padding:9px 19px}
+ .client-experience .client-guest-links{grid-template-columns:1fr 1fr}
+ .client-experience .client-guest-footnote{padding:9px 19px 13px}
+}
+@media(prefers-reduced-motion:reduce){
+ .client-experience .client-guest-launch{transition:none}
+}
