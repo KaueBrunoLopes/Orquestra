@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "project": "ORQUESTRA",
+  "environment": "homologation",
+  "productionBranch": "main",
+  "activePlan": "free",
+  "releaseApproved": false,
+  "revisedAt": "2026-11-21",
+  "evidence": {
+    "R00_anonymous_smoke": {
+      "status": "passed_remote_edge",
+      "reference": "https://github.com/KaueBrunoLopes/Orquestra/actions/runs/44958020117",
+      "scope": "Anonymous GET only; Cloudflare Access may intercept before Worker auth"
+    },
+    "R01_tenant_sync": {
+      "status": "passed_user_reported",
+      "reference": "https://github.com/KaueBrunoLopes/Orquestra/pull/81",
+      "scope": "Manual sync A/B and isolation C according to responsible operator"
+    },
+    "R02_client_reconnection_local": {
+      "status": "passed_synthetic",
+      "reference": "https://github.com/KaueBrunoLopes/Orquestra/pull/82",
+      "scope": "Actual client hook with mocked network, not remote authenticated WebSocket"
+    },
+    "R03_d1_time_travel_readonly": {
+      "status": "passed_remote_readonly",
+      "reference": "https://github.com/KaueBrunoLopes/Orquestra/actions/runs/44958020117",
+      "scope": "D1 identity and bookmark available; no recovery or restore performed"
+    },
+    "R04_rollback_sql_local": {
+      "status": "passed_synthetic",
+      "reference": "https://github.com/KaueBrunoLopes/Orquestra/pull/83",
+      "scope": "Previous queries compatible with current SQLite schema on isolated clone"
+    }
+  },
+  "launchGates": {
+    "auth_http_and_ws_remote": {"approved": false, "owner": "Technical", "evidence": null},
+    "websocket_remote_reconnect_and_revocation": {"approved": false, "owner": "Technical", "evidence": null},
+    "real_http_latency_p95_and_error_budget": {"approved": false, "owner": "Technical", "evidence": null},
+    "d1_remote_restore_in_isolated_fixture": {"approved": false, "owner": "Technical", "evidence": null},
+    "worker_rollback_live_homolog": {"approved": false, "owner": "Technical", "evidence": null},
+    "cloudflare_account_and_zone_security_review": {"approved": false, "owner": "Security", "evidence": null},
+    "access_mfa_secrets_and_waf_review": {"approved": false, "owner": "Security", "evidence": null},
+    "cpu_do_cron_outbox_real_observability": {"approved": false, "owner": "Operations", "evidence": null},
+    "legal_lgpd_contracts_retention_and_backup": {"approved": false, "owner": "Legal", "evidence": null},
+    "physical_nfc_and_commercial_onboarding": {"approved": false, "owner": "Commercial", "evidence": null},
+    "explicit_owner_go_live_approval": {"approved": false, "owner": "Owner", "evidence": null}
+  },
+  "exclusions": [
+    "No production deployments",
+    "No remote D1 restore or export",
+    "No automatic paid upgrade",
+    "No live customer data in test fixtures"
+  ]
+}
