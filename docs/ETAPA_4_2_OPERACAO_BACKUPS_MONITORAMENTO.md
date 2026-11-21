@@ -53,6 +53,12 @@ A TOORU decidiu manter os recursos existentes do ORQUESTRA no **Free** por enqua
 
 **Plano de capacidade e migração futura:** `docs/ETAPA_4_2_B_FREE_FIRST_UPGRADE.md`. **Regra automatizada:** `ops/free-first-policy.json` validada por `scripts/check_free_first.mjs`. **Ensaio de backup/restore:** `scripts/free_first_restore_drill.py`, executado em arquivos SQLite temporários e fictícios, sem acesso remoto. Isso não demonstra a recuperabilidade real do D1.
 
+## 3.2. Alertas operacionais Free-first — 4.2-C
+
+Na homologação, o Admin TOORU passa a destacar incidentes de API/D1, divergências entre restaurantes, falhas e atrasos do Cron e eventos acumulados. O navegador pode apresentar notificações **somente após a permissão explícita**, quando o painel estiver aberto e visível. Não há monitor externo 24h, mensagem por e-mail, WhatsApp nem contratação de serviço. O endpoint de saúde HTTP existente não substitui o diagnóstico de D1/DO.
+
+**Especificação, limitações e plano de evolução:** docs/ETAPA_4_2_C_ALERTAS_FREE.md.
+
 ## 4. Incidentes e monitoramento — protocolo inicial
 
 | Sintoma observado | Prioridade | Ação segura |
@@ -73,7 +79,7 @@ A TOORU decidiu manter os recursos existentes do ORQUESTRA no **Free** por enqua
 |---|---|---|
 | **4.2-A** | Batimento Cron, visibilidade de outbox, indicadores MFA, testes de migração e runbook de backup | CI verde, deploy homolog, primeiro Cron observado |
 | **4.2-B — Free-first** | Perfil Free declarativo, bloqueios para serviços pagos, ensaio de restore SQLite sintético, documentação de upgrade | **Preparação técnica** aprovada após CI; backup externo real, restauração D1 e política de retenção permanecem pendentes de autorização |
-| **4.2-C** | Monitoramento externo e alertas sobre falhas de API/Worker/Cron, com limites de custo e segurança | Destinatários e periodicidade autorizados; evidências de alerta entregue |
+| **4.2-C — Free-first** | Alertas internos prioritários e notificações opt-in do navegador, 5 min enquanto Admin aberto | **Automação interna implementada**; monitor externo 24h, canal de entrega fora da sessão e SLA ainda pendentes |
 | **4.2-D** | Teste de carga controlado, degradação, plano de rollback, incidentes e critérios de lançamento | Sem dados reais e sem gerar tráfego de carga desnecessário em clientes |
 
 **Pendências P0 anteriores continuam:** 4.1-B (testes autenticados de acessos cruzados e WS remoto não executados integralmente), 4.1-C (Cloudflare Access/WAF/secrets), 4.1-D (revisão jurídica de bases legais, contratos, backups e direitos). Esta entrega não afirma sistema pronto para venda/produção.
