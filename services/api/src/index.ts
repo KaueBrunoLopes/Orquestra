@@ -7,6 +7,7 @@ import {validOperatorPassword} from './operatorPassword';
 import {emptyGuestContent,normalizeGuestContent,parseGuestContent,publicGuestInfo} from './guestContent';
 import {DEFAULT_QUICK_ITEMS,normalizeQuickCatalog,parseQuickCatalog,publicQuickItems,sortedOperationalRequests} from './quickCatalog';
 import {DEFAULT_NFC_BUTTON_ORDER,normalizeNfcButtonOrder,parseNfcButtonOrder} from './nfcButtonOrder';
+import {eligibleAfterBillClose,normalizeGoogleReviewSettings,parseGoogleReviewSettings} from './googleReview';
 import {canPurge, clientSessionRevocationCode, csvRows, immutableTagUrl, monthKey, purgeCutoff, safeMonth} from './domain';
 import {DEFAULT_BRAND,normalizedColor,validBrandColors,validBrandUrl,validWelcomeMessage,validWelcomeSubtitle,validTimezone} from './branding';
 import {createRecoveryCodes,decryptTotp,digest,hashPassword,normalizeRecoveryCode,randomId,randomToken,verifyPassword,verifyTotp} from './crypto';
@@ -159,6 +160,33 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
   if(!tag)fail(404,'TAG_INVALID');
   if(tag.tag_status!=='ACTIVE'||tag.tag_retired_at||tag.table_status!=='ACTIVE'||tag.restaurant_status!=='ACTIVE')fail(403,'TABLE_BLOCKED');
   return json({restaurant:tag.name,logoUrl:tag.logo_url,coverUrl:tag.cover_url,menuUrl:tag.menu_url,primaryColor:tag.primary_color,accentColor:tag.accent_color,welcomeMessage:tag.welcome_message,welcomeSubtitle:tag.welcome_subtitle,table:tag.label,guestInfo:publicGuestInfo(parseGuestContent(tag.guest_content_json)),quickItems:publicQuickItems(parseQuickCatalog(tag.quick_catalog_json)),buttonOrder:parseNfcButtonOrder(tag.nfc_button_order_json)});
+ }
+ // 3.8-C: somente a sessão REVOGADA por conta concluída pode ler o convite.
+ // Não reabre mesa, não reautoriza POST e não altera cookie ou sessão.
+ // O link NUNCA aparece no GET público de metadados da tag NFC.
+ matched=p.match(/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})\/after-visit$/);
+ if(m==='GET'&&matched){
+  const token=cookies(req).tooru_client;
+  if(!token)return json({eligible:false,reviewUrl:null});
+  const row=await one(db,`SELECT cs.revoked_at,ts.closed_at,ts.close_reason,
+    gr.enabled,gr.review_url,
+    EXISTS(SELECT 1 FROM service_requests bill
+      WHERE bill.restaurant_id=cs.restaurant_id AND bill.table_session_id=cs.table_session_id
+        AND bill.type='BILL' AND bill.status='ATTENDED' AND bill.completed_at IS NOT NULL) AS bill_attended
+    FROM client_sessions cs
+    JOIN table_sessions ts ON ts.id=cs.table_session_id AND ts.restaurant_id=cs.restaurant_id
+    JOIN tables t ON t.id=ts.table_id AND t.restaurant_id=cs.restaurant_id
+    JOIN restaurants r ON r.id=cs.restaurant_id
+    JOIN nfc_tags n ON n.id=cs.nfc_tag_id AND n.restaurant_id=cs.restaurant_id AND n.table_id=t.id
+    LEFT JOIN restaurant_google_review_settings gr ON gr.restaurant_id=cs.restaurant_id
+    WHERE cs.token_digest=? AND n.public_tag_id=? AND n.status='ACTIVE'
+      AND n.retired_at IS NULL AND n.access_epoch=cs.tag_access_epoch
+      AND t.status='ACTIVE' AND r.status='ACTIVE'`,await digest(token),matched[1]);
+  if(!row||Number(row.bill_attended)!==1||
+     !eligibleAfterBillClose(row.closed_at,row.close_reason,row.revoked_at))
+    return json({eligible:false,reviewUrl:null});
+  const settings=parseGoogleReviewSettings(row.enabled,row.review_url);
+  return json({eligible:settings.enabled,reviewUrl:settings.enabled?settings.url:null});
  }
  matched=p.match(/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})\/open$/);
  if(m==='POST'&&matched){
@@ -678,6 +706,32 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    randomId('aud_'),auth.restaurant_id,'RESTAURANT',auth.id,'GUEST_CONTENT_UPDATED','RESTAURANT',auth.restaurant_id,now(),
    JSON.stringify({version:updated?.version,enabledFields:[...['wifi','hours','accessibility','notice'].filter(k=>content[k as 'wifi'|'hours'|'accessibility'|'notice'].enabled),...Object.keys(content.social).filter(k=>content.social[k as keyof typeof content.social].enabled)]}));
   return json({saved:true,version:Number(updated?.version),content});
+ }
+ // 3.8-C: operadores editam apenas seu próprio link de avaliação Google.
+ if(m==='GET'&&p==='/api/v1/restaurant/google-review'){
+  const auth=await restaurantAuth(req,db);
+  const row=await one(db,'SELECT enabled,review_url,version FROM restaurant_google_review_settings WHERE restaurant_id=?',auth.restaurant_id);
+  return json({settings:parseGoogleReviewSettings(row?.enabled,row?.review_url),version:Number(row?.version??0)});
+ }
+ if(m==='PUT'&&p==='/api/v1/restaurant/google-review'){
+  const auth=await restaurantAuth(req,db),body=await readBody(req);
+  const settings=normalizeGoogleReviewSettings(body.settings),version=body.version;
+  if(!settings||typeof version!=='number'||!Number.isSafeInteger(version)||version<0)fail(422,'INVALID_GOOGLE_REVIEW_SETTINGS');
+  await throttle(db,'google-review-update',auth.restaurant_id+':'+auth.id,20,60_000);
+  const current=await one(db,'SELECT version FROM restaurant_google_review_settings WHERE restaurant_id=?',auth.restaurant_id);
+  if(Number(current?.version??0)!==version)fail(409,'GOOGLE_REVIEW_CONFLICT');
+  const result=await exec(db,`INSERT INTO restaurant_google_review_settings(restaurant_id,enabled,review_url,version,updated_at)
+    VALUES(?,?,?,1,?) ON CONFLICT(restaurant_id) DO UPDATE SET
+    enabled=excluded.enabled,review_url=excluded.review_url,
+    version=restaurant_google_review_settings.version+1,updated_at=excluded.updated_at
+    WHERE restaurant_google_review_settings.version=?`,
+    auth.restaurant_id,settings.enabled?1:0,settings.url,now(),version);
+  if(changes(result)!==1)fail(409,'GOOGLE_REVIEW_CONFLICT');
+  const updated=await one(db,'SELECT version FROM restaurant_google_review_settings WHERE restaurant_id=?',auth.restaurant_id);
+  await exec(db,'INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at,metadata) VALUES(?,?,?,?,?,?,?,?,?)',
+    randomId('aud_'),auth.restaurant_id,'RESTAURANT',auth.id,'GOOGLE_REVIEW_UPDATED','RESTAURANT',auth.restaurant_id,now(),
+    JSON.stringify({enabled:settings.enabled,version:updated?.version}));
+  return json({saved:true,settings,version:Number(updated?.version)});
  }
  if(m==='GET'&&p==='/api/v1/restaurant/settings'){
    const auth=await restaurantAuth(req,db);const settings=await one(db,'SELECT sound_enabled,sound_id,table_view_mode FROM restaurant_settings WHERE restaurant_id=?',auth.restaurant_id);

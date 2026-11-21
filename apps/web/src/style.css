@@ -1296,3 +1296,56 @@
  .restaurant-portal .restaurant-nfc-order-controls button{width:34px;height:36px}
  .restaurant-portal .restaurant-nfc-order-config .restaurant-guest-form-footer .btn{width:100%}
 }
+
+/* 3.8-C — Convite opcional pós-conta, sem modificar os cartões de atendimento. */
+.client-experience .client-after-visit{
+ display:flex;flex-direction:column;align-items:center;gap:10px;
+}
+.client-experience .client-after-visit-invite{
+ display:grid;justify-items:center;gap:13px;width:100%;max-width:420px;
+ padding:19px 16px;margin-top:10px;border-radius:18px;
+ background:rgba(255,255,255,.9);border:1px solid rgba(126,60,81,.16);
+ box-shadow:0 13px 30px rgba(44,23,32,.08);
+}
+.client-experience .client-after-visit-invite p{
+ margin:0;color:#49363e;text-align:center;font-size:13px;line-height:1.6;
+}
+.client-experience .client-after-visit-link{
+ display:flex;align-items:center;justify-content:center;gap:10px;
+ width:100%;min-height:45px;padding:13px 17px;border-radius:13px;
+ background:var(--restaurant-primary);color:#fff;text-decoration:none;
+ font-weight:800;font-size:13px;line-height:1.25;
+ transition:transform .17s ease,filter .17s ease;
+}
+.client-experience .client-after-visit-link:hover{filter:brightness(1.1);transform:translateY(-1px)}
+.client-experience .client-after-visit-link:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.client-experience .client-after-visit-invite small{font-size:11px;color:#7e6f76;line-height:1.5;text-align:center}
+.restaurant-portal .restaurant-google-review{display:grid;gap:17px;max-width:1120px;margin:0 0 24px}
+.restaurant-portal .restaurant-google-review-panel{
+ display:grid;gap:16px;padding:22px;border-radius:20px;background:rgba(255,255,255,.85);
+ border:1px solid rgba(255,255,255,.9);box-shadow:var(--rest-shadow);
+}
+.restaurant-portal .restaurant-google-review-panel>label:not(.toggle){
+ display:grid;gap:9px;font-size:12px;font-weight:750;color:#4f3d45;
+}
+.restaurant-portal .restaurant-google-review-panel input[type=url]{
+ width:100%;max-width:100%;min-height:42px;border-radius:11px;
+}
+.restaurant-portal .restaurant-google-review-hint{
+ display:flex;align-items:flex-start;gap:9px;margin:0;
+ font-size:12px;line-height:1.55;color:#75656c;
+}
+.restaurant-portal .restaurant-google-review-hint svg{flex:none;color:var(--restaurant-primary)}
+.restaurant-portal .restaurant-google-review-test{
+ display:inline-flex;align-items:center;gap:8px;width:fit-content;
+ color:var(--restaurant-primary);font-size:12px;font-weight:750;
+}
+.restaurant-portal .restaurant-google-review-test:focus-visible{outline:3px solid var(--restaurant-primary);outline-offset:3px}
+@media(max-width:520px){
+ .restaurant-portal .restaurant-google-review-panel{padding:15px}
+ .client-experience .client-after-visit-invite{padding:16px 12px}
+ .client-experience .client-after-visit-link{font-size:12px}
+}
+@media(prefers-reduced-motion:reduce){
+ .client-experience .client-after-visit-link{transition:none}
+}

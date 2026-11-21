@@ -5,6 +5,7 @@ import {serviceStatusMessage,type ServiceType} from './waiterFeedback';
 import {GuestInfoSheet,hasGuestInfo,type PublicGuestInfo} from './GuestInfoSheet';
 import {QuickRequestSheet,type QuickPublicItem,type QuickOwnRequest} from './QuickRequestSheet';
 import {DEFAULT_NFC_BUTTON_ORDER,normalizeNfcButtonOrder,type NfcButtonId} from '../../../../services/api/src/nfcButtonOrder';
+import {safeGoogleReviewUrl} from '../../../../services/api/src/googleReview';
 
 type PublicInfo={restaurant:string;logoUrl:string|null;coverUrl:string|null;menuUrl:string|null;table:string;primaryColor:string;accentColor:string;welcomeMessage:string;welcomeSubtitle:string;guestInfo?:PublicGuestInfo;quickItems?:QuickPublicItem[];buttonOrder?:NfcButtonId[]};
 type MyRequest={id:string;type:ServiceType;status:'PENDING'|'ATTENDED'|'CLOSED'};
@@ -23,7 +24,7 @@ function ClientIdentity({name,logoUrl}:{name:string;logoUrl:string|null}){
 export function Cliente({publicTagId}:{publicTagId:string}){
  const started=useRef(false);const opening=useRef(false);
  const blockedRef=useRef(false),closedRef=useRef(false),metadataSync=useRef(false);
- const loadVersion=useRef(0),sessionGeneration=useRef(0);
+ const loadVersion=useRef(0),sessionGeneration=useRef(0),reviewLookupVersion=useRef(0);
  const [restaurant,setRestaurant]=useState<PublicInfo|null>(null);
  const [requests,setRequests]=useState<MyRequest[]>([]);
  const [tablePending,setTablePending]=useState<TablePending>({WAITER:false,BILL:false});
@@ -31,6 +32,7 @@ export function Cliente({publicTagId}:{publicTagId:string}){
  const [statusKnown,setStatusKnown]=useState(false);
  const [error,setError]=useState('');const [busy,setBusy]=useState<string|null>(null);
  const [ready,setReady]=useState(false);const [closed,setClosed]=useState(false);
+  const [reviewUrl,setReviewUrl]=useState<string|null>(null);
  const [unavailable,setUnavailable]=useState(false);
  const [online,setOnline]=useState(navigator.onLine);
  const [initialLoading,setInitialLoading]=useState(true);
@@ -55,7 +57,20 @@ export function Cliente({publicTagId}:{publicTagId:string}){
    setQuickStatusKnown(false);
   }
  }
- async function load(){
+ 
+  // Lê apenas um eventual convite da sessão já REVOGADA por conta concluída.
+  // Nunca chama /open novamente; GET não concede permissões operacionais.
+  async function loadAfterVisit(){
+   const version=++reviewLookupVersion.current,generation=sessionGeneration.current;
+   try{
+    const result=await api<{eligible:boolean;reviewUrl:string|null}>(`/public/tags/${encodeURIComponent(publicTagId)}/after-visit`);
+    if(version!==reviewLookupVersion.current||generation!==sessionGeneration.current)return;
+    setReviewUrl(result.eligible&&typeof result.reviewUrl==='string'&&safeGoogleReviewUrl(result.reviewUrl)?result.reviewUrl:null);
+   }catch{
+    if(version===reviewLookupVersion.current&&generation===sessionGeneration.current)setReviewUrl(null);
+   }
+  }
+async function load(){
   const version=++loadVersion.current,generation=sessionGeneration.current;
   try{
    const result=await api<{requests:MyRequest[];tablePending:TablePending}>(`/public/tags/${encodeURIComponent(publicTagId)}/requests`);
@@ -81,6 +96,7 @@ export function Cliente({publicTagId}:{publicTagId:string}){
    }
    else if(e instanceof ApiError&&e.status===410){
     closedRef.current=true;setClosed(true);setReady(false);setTablePending({WAITER:false,BILL:false});setFeedback({});setStatusKnown(false);
+     void loadAfterVisit();
     setError('Atendimento encerrado. Aproxime novamente o celular da tag NFC para iniciar uma nova visita.');
    }
    else if(e instanceof ApiError&&e.code==='TABLE_BLOCKED'){blockedRef.current=true;closedRef.current=false;opening.current=false;setUnavailable(true);setReady(false);setTablePending({WAITER:false,BILL:false});setFeedback({});setStatusKnown(false);setError('Esta mesa está temporariamente indisponível.');}
@@ -96,7 +112,7 @@ export function Cliente({publicTagId}:{publicTagId:string}){
     try{
       await post(`/public/tags/${encodeURIComponent(publicTagId)}/open`,{});
       if(mounted){
-       initialOpened=true;blockedRef.current=false;closedRef.current=false;sessionGeneration.current++;
+       initialOpened=true;blockedRef.current=false;closedRef.current=false;sessionGeneration.current++;reviewLookupVersion.current++;setReviewUrl(null);
        setUnavailable(false);setClosed(false);setReady(true);setStatusKnown(false);setError('');
        await load();setInitialLoading(false);
       }
@@ -146,7 +162,7 @@ export function Cliente({publicTagId}:{publicTagId:string}){
      try{
       await post(`/public/tags/${encodeURIComponent(publicTagId)}/open`,{});
       if(active){
-       blockedRef.current=false;closedRef.current=false;sessionGeneration.current++;
+       blockedRef.current=false;closedRef.current=false;sessionGeneration.current++;reviewLookupVersion.current++;setReviewUrl(null);
        setUnavailable(false);setClosed(false);setRequests([]);setTablePending({WAITER:false,BILL:false});setFeedback({});setStatusKnown(false);
        setReady(true);setError('');
        await load();
@@ -247,7 +263,16 @@ export function Cliente({publicTagId}:{publicTagId:string}){
     {!online&&<div className="notice warning client-experience-notice" role="status"><WifiOff size={18}/> Sem internet. Aguarde a reconexão antes de solicitar.</div>}
     {error&&<div className="notice error client-experience-notice" role="alert">{error}</div>}
     {unavailable?<div className="card centered client-experience-state" role="status"><WifiOff size={32}/><h2>Mesa indisponível</h2><p>Assim que o restaurante reativar a tag, esta página será atualizada automaticamente.</p></div>:
-     closed?<div className="card centered client-experience-state" role="status"><CheckCircle2 size={32}/><h2>Atendimento encerrado</h2><p>Para uma nova visita, aproxime o celular da tag NFC.</p></div>:
+     closed?<div className="card centered client-experience-state client-after-visit" role="status"><CheckCircle2 size={32}/><h2>Atendimento encerrado</h2>
+       <p>Agradecemos pela sua visita! Para iniciar outro atendimento, aproxime novamente o celular da tag NFC.</p>
+       {reviewUrl&&<div className="client-after-visit-invite">
+        <p>Sua experiência é importante. Se desejar, compartilhe sua opinião espontaneamente no Google.</p>
+        <a href={reviewUrl} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className="client-after-visit-link">
+         Avaliar no Google <ExternalLink size={17} aria-hidden="true"/>
+        </a>
+        <small>Avaliação opcional, realizada diretamente no Google.</small>
+       </div>}
+      </div>:
      <>
       <div className="client-experience-actions" aria-label="Opções de atendimento">
        {buttonOrder.map(action=>{

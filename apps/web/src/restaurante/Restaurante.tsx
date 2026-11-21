@@ -8,6 +8,7 @@ import {menuViewActive} from './menuActivity';
 import {GuestContentEditor} from './GuestContentEditor';
 import {QuickCatalogEditor} from './QuickCatalogEditor';
 import {NfcButtonOrderEditor} from './NfcButtonOrderEditor';
+import {GoogleReviewEditor} from './GoogleReviewEditor';
 import {compactWaitTimeLabel,isTableViewMode,resolveTableViewMode,type TableViewMode} from './tableView';
 type Settings={soundEnabled:boolean;soundId:string;sounds:string[];tableViewMode:TableViewMode};
 
@@ -56,6 +57,7 @@ export function Restaurante(){
  const [guestContentDirty,setGuestContentDirty]=useState(false);
  const [quickCatalogDirty,setQuickCatalogDirty]=useState(false);
  const [nfcOrderDirty,setNfcOrderDirty]=useState(false);
+  const [googleReviewDirty,setGoogleReviewDirty]=useState(false);
  const [sidebarCollapsed,setSidebarCollapsed]=useState(()=>window.matchMedia('(max-width: 850px)').matches);
  const [selectedTableId,setSelectedTableId]=useState<string|null>(null);
  const modalCloseRef=useRef<HTMLButtonElement|null>(null);
@@ -359,7 +361,7 @@ export function Restaurante(){
     {navItems.map(([key,label,Icon])=><button type="button" key={key} title={label} aria-label={label} aria-current={tab===key?'page':undefined} className={tab===key?'active':''} onClick={()=>{
      if(tab==='guest-info'&&guestContentDirty&&key!=='guest-info'&&!window.confirm('Você tem informações públicas não salvas. Descartar e sair desta seção?'))return;
      if(tab==='quick-catalog'&&quickCatalogDirty&&key!=='quick-catalog'&&!window.confirm('Você tem alterações não salvas no catálogo. Descartar e sair desta seção?'))return;
-     if(tab==='settings'&&nfcOrderDirty&&key!=='settings'&&!window.confirm('Você tem alterações não salvas na ordem dos botões NFC. Descartar e sair desta seção?'))return;
+     if(tab==='settings'&&(nfcOrderDirty||googleReviewDirty)&&key!=='settings'&&!window.confirm('Você tem alterações de configuração não salvas. Descartar e sair desta seção?'))return;
      if(key!=='settings')clearPasswordFields();
      setTab(key);setSelectedTableId(null);
      if(key==='history')void loadHistory();if(key==='devices')void loadSessions();
@@ -489,7 +491,7 @@ export function Restaurante(){
   {tab==='guest-info'&&<GuestContentEditor onDirtyChange={setGuestContentDirty}/>}
   {tab==='quick-catalog'&&<QuickCatalogEditor onDirtyChange={setQuickCatalogDirty}/>}
   {tab==='history'&&<section className="panel"><div className="eyebrow">CONSULTA MENSAL</div><h2>Histórico de chamados</h2><p>Os chamados encerrados de um mês ficam disponíveis até o dia 4 do mês seguinte. O expurgo começa no dia 5.</p><div className="inline-controls"><input type="month" value={month} onChange={e=>setMonth(e.target.value)}/><button className="btn small" onClick={()=>void loadHistory()}>Consultar</button><a className="btn secondary small" href={`/api/v1/restaurant/history/export.csv?month=${month}`}><Download size={16}/> Exportar CSV</a></div><div className="history-list">{history.map(r=><div className="history-row" key={r.id_chamado}><span>Mesa {r.mesa}</span><span>{r.tipo==='BILL'?'Conta':r.tipo==='QUICK'?'Rápido · '+r.item:'Garçom'}</span><span>{r.status==='ATTENDED'?'Atendido':'Encerrado'}</span><span>{localized(r.criado_em)}</span></div>)}{!history.length&&<p className="hint">Nenhum registro nesta consulta.</p>}</div></section>}
-  {tab==='settings'&&<><NfcButtonOrderEditor onDirtyChange={setNfcOrderDirty}/><section className="panel restaurant-table-preferences">
+  {tab==='settings'&&<><NfcButtonOrderEditor onDirtyChange={setNfcOrderDirty}/><GoogleReviewEditor onDirtyChange={setGoogleReviewDirty}/><section className="panel restaurant-table-preferences">
     <div className="eyebrow">VISUALIZAÇÃO DO SALÃO</div><h2>Tamanho dos cartões</h2>
     <p>O modo automático mostra cartões confortáveis até 12 mesas e compactos a partir de 13. A escolha manual fica salva para todos os dispositivos do restaurante.</p>
     <label>Preferência do mapa de mesas
