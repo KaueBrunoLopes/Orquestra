@@ -105,11 +105,11 @@ test('3.8-B: solicitações rápidas aparecem como quarto cartão principal com 
  const end=client.indexOf('</div>',start);
  assert.ok(start>=0&&end>start);
  const actions=client.slice(start,end);
- assert.ok(actions.indexOf('Ver Cardápio')>=0);
- assert.ok(actions.indexOf('Chamar Garçom')>actions.indexOf('Ver Cardápio'));
- assert.ok(actions.indexOf('Pedir a Conta')>actions.indexOf('Chamar Garçom'));
- assert.ok(actions.indexOf('Solicitações rápidas')>actions.indexOf('Pedir a Conta'));
- assert.match(actions,/restaurant\.quickItems\?\.length&&<button/);
+ assert.match(actions,/buttonOrder\.map\(action=>\{/);
+ assert.match(actions,/if\(action==='MENU'\)return restaurant.menuUrl\?<a/);
+ assert.match(actions,/if\(action==='WAITER'\)return <button/);
+ assert.match(actions,/if\(action==='BILL'\)return <button/);
+ assert.match(actions,/if\(action==='QUICK'\)return restaurant.quickItems\?\.length\?<button/);
  assert.match(actions,/<ClipboardList size=\{28\} aria-hidden="true"\/>/);
  assert.match(actions,/<strong>Solicitações rápidas<\/strong><small>Peça água, guardanapos e outros itens à equipe\.<\/small>/);
  assert.match(actions,/aria-haspopup="dialog" aria-expanded=\{quickOpen\}/);
