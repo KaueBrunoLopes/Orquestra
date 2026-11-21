@@ -53,9 +53,10 @@ export const ADMIN_OVERVIEW_SQL=String.raw`SELECT
  (SELECT COUNT(*) FROM tables t
   JOIN restaurants r ON r.id=t.restaurant_id
   WHERE r.status='ACTIVE' AND t.status='ACTIVE' AND t.disabled_at IS NULL) AS active_tables,
- (SELECT COUNT(*) FROM service_requests WHERE created_at>=? AND created_at<?) AS requests_today,
- (SELECT COUNT(*) FROM service_requests
-  WHERE created_at>=? AND created_at<? AND status='ATTENDED') AS attended_today`;
+ ((SELECT COUNT(*) FROM service_requests WHERE created_at>=? AND created_at<?)
+  +(SELECT COUNT(*) FROM quick_requests WHERE created_at>=? AND created_at<?)) AS requests_today,
+ ((SELECT COUNT(*) FROM service_requests WHERE created_at>=? AND created_at<? AND status='ATTENDED')
+  +(SELECT COUNT(*) FROM quick_requests WHERE created_at>=? AND created_at<? AND status='ATTENDED')) AS attended_today`;
 
 export function overviewCounts(row:Record<string,unknown>|null){
  const restaurants=Number(row?.restaurants??0);
