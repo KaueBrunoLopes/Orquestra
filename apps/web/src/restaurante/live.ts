@@ -38,7 +38,7 @@ export function applyRestaurantEvent(current:Dashboard|null,event:StreamEvent):E
   if(!table||!table.occupancy_id)return {kind:'sync'};
   if(current.pendingRequests.some(r=>r.id===p.requestId))return {kind:'delta',snapshot:{...current,snapshotVersion:event.version}};
   const item:Pending={id:p.requestId,table_id:p.tableId,table_label:p.tableLabel,type:p.type,created_at:p.createdAt,
-   ...(p.type==='QUICK'?{itemId:p.itemId,itemLabel:p.itemLabel}:{})};
+   ...(p.type==='QUICK'?{itemId:p.itemId as string,itemLabel:p.itemLabel as string}:{})};
   const pending=[...current.pendingRequests,item].sort((a,b)=>pendingPriority(a.type)-pendingPriority(b.type)||a.created_at.localeCompare(b.created_at)).slice(0,250);
   return {kind:'delta',newRequest:true,snapshot:{...current,snapshotVersion:event.version,pendingRequests:pending,tables:current.tables.map(t=>t.id===p.tableId?{...t,pending_count:t.pending_count+1,menu_viewed_at:null}:t)}};
  }
