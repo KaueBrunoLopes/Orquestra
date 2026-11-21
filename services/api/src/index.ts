@@ -839,7 +839,8 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
        ||!validWelcomeMessage(welcome)||!validWelcomeSubtitle(subtitle))fail(422,'INVALID_RESTAURANT_BRANDING');
      if(tz!==r.timezone){
        const historical=await one(db,'SELECT id FROM service_requests WHERE restaurant_id=? LIMIT 1',id);
-       if(historical)fail(409,'TIMEZONE_LOCKED');
+       const quickHistorical=await one(db,'SELECT id FROM quick_requests WHERE restaurant_id=? LIMIT 1',id);
+       if(historical||quickHistorical)fail(409,'TIMEZONE_LOCKED');
      }
      if(status==='ACTIVE'&&r.status!=='ACTIVE'){
        const readiness=await one(db,`SELECT
