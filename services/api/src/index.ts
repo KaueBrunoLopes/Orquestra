@@ -5,6 +5,7 @@ import {ADMIN_TENANT_LINKS_SQL,tenantLinkStatus,type TenantLinkStatus} from './a
 import {ADMIN_CATALOG_COUNT_SQL,ADMIN_CATALOG_ROWS_SQL,adminCatalogFilters,adminCatalogTotal} from './adminCatalog';
 import {validOperatorPassword} from './operatorPassword';
 import {emptyGuestContent,normalizeGuestContent,parseGuestContent,publicGuestInfo} from './guestContent';
+import {DEFAULT_QUICK_ITEMS,normalizeQuickCatalog,parseQuickCatalog,publicQuickItems,sortedOperationalRequests} from './quickCatalog';
 import {canPurge, clientSessionRevocationCode, csvRows, immutableTagUrl, monthKey, purgeCutoff, safeMonth} from './domain';
 import {DEFAULT_BRAND,normalizedColor,validBrandColors,validBrandUrl,validWelcomeMessage,validWelcomeSubtitle,validTimezone} from './branding';
 import {createRecoveryCodes,decryptTotp,digest,hashPassword,normalizeRecoveryCode,randomId,randomToken,verifyPassword,verifyTotp} from './crypto';
@@ -124,6 +125,13 @@ function closeTableStatements(db:Database,restaurantId:string,tableId:string,rea
  SELECT 'rev_'||lower(hex(randomblob(16))),restaurant_id,id,'CLOSED',?,'SYSTEM',? FROM service_requests
  WHERE restaurant_id=? AND status='CLOSED' AND closed_at=? AND close_reason=? AND table_session_id IN
  (SELECT id FROM table_sessions WHERE restaurant_id=? AND table_id=?)`).bind(at,reason,restaurantId,at,reason,restaurantId,tableId),
+ db.prepare(`UPDATE quick_requests SET status='CLOSED',closed_at=?,close_reason=? WHERE restaurant_id=? AND status='PENDING'
+ AND table_session_id IN(SELECT id FROM table_sessions WHERE restaurant_id=? AND table_id=? AND closed_at=? AND close_reason=?)`)
+ .bind(at,reason,restaurantId,restaurantId,tableId,at,reason),
+ db.prepare(`INSERT INTO quick_request_events(id,restaurant_id,request_id,action,occurred_at,actor_type,actor_ref)
+ SELECT 'qev_'||lower(hex(randomblob(16))),restaurant_id,id,'CLOSED',?,'SYSTEM',? FROM quick_requests
+ WHERE restaurant_id=? AND status='CLOSED' AND closed_at=? AND close_reason=? AND table_session_id IN
+ (SELECT id FROM table_sessions WHERE restaurant_id=? AND table_id=?)`).bind(at,reason,restaurantId,at,reason,restaurantId,tableId),
  db.prepare(`UPDATE client_sessions SET revoked_at=? WHERE revoked_at IS NULL AND restaurant_id=? AND table_session_id IN
  (SELECT id FROM table_sessions WHERE restaurant_id=? AND table_id=? AND closed_at=? AND close_reason=?)`).bind(at,restaurantId,restaurantId,tableId,at,reason),
  db.prepare(`INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at)
@@ -141,13 +149,14 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
 
  let matched=p.match(/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})$/);
  if(m==='GET'&&matched){
-  const tag=await one(db,`SELECT n.public_tag_id,n.status AS tag_status,n.retired_at AS tag_retired_at,t.id AS table_id,t.label,t.status AS table_status,r.name,r.logo_url,r.cover_url,r.menu_url,r.primary_color,r.accent_color,r.welcome_message,r.welcome_subtitle,r.status AS restaurant_status,gc.content_json AS guest_content_json
+  const tag=await one(db,`SELECT n.public_tag_id,n.status AS tag_status,n.retired_at AS tag_retired_at,t.id AS table_id,t.label,t.status AS table_status,r.name,r.logo_url,r.cover_url,r.menu_url,r.primary_color,r.accent_color,r.welcome_message,r.welcome_subtitle,r.status AS restaurant_status,gc.content_json AS guest_content_json,qc.content_json AS quick_catalog_json
    FROM nfc_tags n JOIN tables t ON t.id=n.table_id AND t.restaurant_id=n.restaurant_id JOIN restaurants r ON r.id=n.restaurant_id
    LEFT JOIN restaurant_guest_content gc ON gc.restaurant_id=n.restaurant_id
+   LEFT JOIN restaurant_quick_catalog qc ON qc.restaurant_id=n.restaurant_id
    WHERE n.public_tag_id=?`,matched[1]);
   if(!tag)fail(404,'TAG_INVALID');
   if(tag.tag_status!=='ACTIVE'||tag.tag_retired_at||tag.table_status!=='ACTIVE'||tag.restaurant_status!=='ACTIVE')fail(403,'TABLE_BLOCKED');
-  return json({restaurant:tag.name,logoUrl:tag.logo_url,coverUrl:tag.cover_url,menuUrl:tag.menu_url,primaryColor:tag.primary_color,accentColor:tag.accent_color,welcomeMessage:tag.welcome_message,welcomeSubtitle:tag.welcome_subtitle,table:tag.label,guestInfo:publicGuestInfo(parseGuestContent(tag.guest_content_json))});
+  return json({restaurant:tag.name,logoUrl:tag.logo_url,coverUrl:tag.cover_url,menuUrl:tag.menu_url,primaryColor:tag.primary_color,accentColor:tag.accent_color,welcomeMessage:tag.welcome_message,welcomeSubtitle:tag.welcome_subtitle,table:tag.label,guestInfo:publicGuestInfo(parseGuestContent(tag.guest_content_json)),quickItems:publicQuickItems(parseQuickCatalog(tag.quick_catalog_json))});
  }
  matched=p.match(/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})\/open$/);
  if(m==='POST'&&matched){
@@ -266,6 +275,82 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
   return json({requestId:selected.id,type,status:selected.status,sharedOperationalRequest:selected.id!==id},changes(results[0])?201:200);
  }
 
+ // Chamados rápidos: somente itens habilitados no catálogo do mesmo restaurante;
+ // deduplicação por item/ocupação, participantes por celular e idempotência por POST.
+ const scopedQuick=p.match(/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})\/quick-requests$/);
+ if(m==='GET'&&scopedQuick){
+  const client=await clientAuth(req,db,scopedQuick[1]);
+  const requests=await all(db,`SELECT q.id,q.item_id AS itemId,q.item_label AS label,q.status,q.created_at
+    FROM quick_requests q JOIN quick_request_participants qp ON qp.request_id=q.id AND qp.restaurant_id=q.restaurant_id
+    WHERE qp.client_session_id=? AND q.restaurant_id=? ORDER BY q.created_at DESC LIMIT 50`,client.id,client.restaurant_id);
+  const pending=await all(db,`SELECT item_id AS itemId FROM quick_requests
+    WHERE restaurant_id=? AND table_session_id=? AND status='PENDING'`,client.restaurant_id,client.table_session_id);
+  return json({requests,pendingItems:pending.map(p=>p.itemId)});
+ }
+ if(m==='POST'&&scopedQuick){
+  const client=await clientAuth(req,db,scopedQuick[1]),body=await readBody(req);
+  const itemId=body.itemId;
+  if(typeof itemId!=='string'||!/^qi_[A-Za-z0-9_-]{3,64}$/.test(itemId))fail(422,'INVALID_QUICK_ITEM');
+  await throttlePublic(env,db,'client-requests',client.id,12,60_000);
+  const key=req.headers.get('idempotency-key');if(!key||key.length<12||key.length>128)fail(400,'IDEMPOTENCY_KEY_REQUIRED');
+  const keyDigest=await digest(key),bodyDigest=await digest(JSON.stringify({itemId})),scope=`client:${client.id}:quick`;
+  const existing=await one(db,'SELECT * FROM idempotency_records WHERE scope=? AND key_digest=?',scope,keyDigest);
+  if(existing){
+   if(existing.body_digest!==bodyDigest)fail(409,'IDEMPOTENCY_CONFLICT');
+   const previous=await one(db,'SELECT id,item_id AS itemId,status FROM quick_requests WHERE id=? AND restaurant_id=?',existing.request_id,client.restaurant_id);
+   if(previous)return json({requestId:previous.id,itemId:previous.itemId,status:previous.status,replayed:true});
+   fail(410,'REQUEST_EXPIRED');
+  }
+  const catalogRow=await one(db,'SELECT content_json FROM restaurant_quick_catalog WHERE restaurant_id=?',client.restaurant_id);
+  const item=parseQuickCatalog(catalogRow?.content_json).find(i=>i.id===itemId&&i.enabled);
+  if(!item)fail(409,'QUICK_ITEM_UNAVAILABLE');
+  const at=now(),id=randomId('qreq_');
+  const results=await db.batch([
+   db.prepare(`INSERT OR IGNORE INTO quick_requests(id,restaurant_id,table_session_id,item_id,item_label,status,retention_month,created_at)
+    SELECT ?,cs.restaurant_id,cs.table_session_id,?,?,'PENDING',?,? FROM client_sessions cs
+    JOIN table_sessions ts ON ts.id=cs.table_session_id AND ts.restaurant_id=cs.restaurant_id
+    JOIN tables t ON t.id=ts.table_id AND t.restaurant_id=cs.restaurant_id
+    JOIN restaurants rr ON rr.id=cs.restaurant_id
+    LEFT JOIN nfc_tags n ON n.id=cs.nfc_tag_id AND n.restaurant_id=cs.restaurant_id AND n.table_id=t.id
+    WHERE cs.id=? AND cs.revoked_at IS NULL AND cs.access_epoch=t.access_epoch AND ts.closed_at IS NULL
+      AND t.status='ACTIVE' AND rr.status='ACTIVE'
+      AND (cs.nfc_tag_id IS NULL OR (n.status='ACTIVE' AND n.retired_at IS NULL AND n.access_epoch=cs.tag_access_epoch))
+      AND EXISTS(SELECT 1 FROM restaurant_quick_catalog qc,json_each(qc.content_json) j
+       WHERE qc.restaurant_id=cs.restaurant_id AND json_extract(j.value,'$.id')=?
+         AND json_extract(j.value,'$.label')=? AND json_extract(j.value,'$.enabled')=1)`)
+      .bind(id,itemId,item.label,monthKey(new Date(at),client.timezone),at,client.id,itemId,item.label),
+   db.prepare(`INSERT OR IGNORE INTO quick_request_participants(restaurant_id,request_id,client_session_id,joined_at)
+    SELECT q.restaurant_id,q.id,cs.id,? FROM quick_requests q
+    JOIN client_sessions cs ON cs.table_session_id=q.table_session_id AND cs.restaurant_id=q.restaurant_id
+    JOIN table_sessions ts ON ts.id=q.table_session_id
+    JOIN tables t ON t.id=ts.table_id AND t.restaurant_id=q.restaurant_id
+    JOIN restaurants rr ON rr.id=q.restaurant_id
+    WHERE q.restaurant_id=? AND q.table_session_id=? AND q.item_id=? AND q.status='PENDING' AND cs.id=?
+      AND cs.revoked_at IS NULL AND ts.closed_at IS NULL AND t.status='ACTIVE' AND rr.status='ACTIVE'
+      AND cs.access_epoch=t.access_epoch
+      AND (cs.nfc_tag_id IS NULL OR EXISTS(SELECT 1 FROM nfc_tags n WHERE n.id=cs.nfc_tag_id AND n.restaurant_id=cs.restaurant_id AND n.table_id=t.id AND n.status='ACTIVE' AND n.retired_at IS NULL AND n.access_epoch=cs.tag_access_epoch)) LIMIT 1`)
+      .bind(at,client.restaurant_id,client.table_session_id,itemId,client.id),
+   db.prepare(`INSERT OR IGNORE INTO idempotency_records(scope,key_digest,body_digest,request_id,created_at,expires_at)
+    SELECT ?,?,?,q.id,?,? FROM quick_requests q JOIN quick_request_participants qp
+    ON qp.request_id=q.id AND qp.restaurant_id=q.restaurant_id
+    WHERE q.restaurant_id=? AND q.table_session_id=? AND q.item_id=? AND q.status='PENDING'
+     AND qp.client_session_id=? LIMIT 1`)
+      .bind(scope,keyDigest,bodyDigest,at,new Date(today()+35*86400000).toISOString(),client.restaurant_id,client.table_session_id,itemId,client.id),
+   db.prepare(`INSERT INTO quick_request_events(id,restaurant_id,request_id,action,occurred_at,actor_type,actor_ref)
+    SELECT ?,restaurant_id,id,'CREATED',?,'CLIENT',? FROM quick_requests WHERE id=?`)
+      .bind(randomId('qev_'),at,client.id,id),
+   ...newEvent(db,client.restaurant_id,'request.created',{requestId:id,type:'QUICK',itemId,itemLabel:item.label,tableId:client.table_id,tableLabel:client.table_label,createdAt:at},at,
+    'EXISTS(SELECT 1 FROM quick_requests WHERE id=? AND restaurant_id=?)',[id,client.restaurant_id])
+  ]);
+  const record=await one(db,'SELECT * FROM idempotency_records WHERE scope=? AND key_digest=?',scope,keyDigest);
+  if(!record)fail(409,'REQUEST_STATE_CONFLICT');
+  if(record.body_digest!==bodyDigest)fail(409,'IDEMPOTENCY_CONFLICT');
+  const selected=await one(db,'SELECT id,item_id AS itemId,status FROM quick_requests WHERE id=? AND restaurant_id=?',record.request_id,client.restaurant_id);
+  if(!selected)fail(409,'REQUEST_STATE_CONFLICT');
+  if(changes(results[0]))ctx.waitUntil(drainEvents(env,client.restaurant_id));
+  return json({requestId:selected.id,itemId:selected.itemId,status:selected.status,sharedOperationalRequest:selected.id!==id},changes(results[0])?201:200);
+ }
+
  // Restaurante: login e revogação de sessões
  if(m==='POST'&&p==='/api/v1/auth/login'){
   const body=await readBody(req),slug=String(body.restaurantSlug||'').toLowerCase(),password=String(body.password||'');
@@ -344,7 +429,8 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
  if(m==='GET'&&p==='/api/v1/restaurant/dashboard'){
   const auth=await restaurantAuth(req,db);
   const tables=await all(db,`SELECT t.id,t.label,t.status,ts.id AS occupancy_id,ts.opened_at,
-     (SELECT COUNT(*) FROM service_requests r WHERE r.table_session_id=ts.id AND r.status='PENDING') AS pending_count
+     ((SELECT COUNT(*) FROM service_requests r WHERE r.table_session_id=ts.id AND r.status='PENDING')
+      +(SELECT COUNT(*) FROM quick_requests q WHERE q.table_session_id=ts.id AND q.status='PENDING')) AS pending_count
      FROM tables t LEFT JOIN table_sessions ts ON ts.table_id=t.id AND ts.closed_at IS NULL
      WHERE t.restaurant_id=? ORDER BY t.label`,auth.restaurant_id);
   // Indicador só permanece até o primeiro chamado/atendimento posterior ao clique.
@@ -359,6 +445,12 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
           AND r.table_session_id=json_extract(e.payload,'$.payload.occupancyId')
           AND (r.created_at>=e.created_at OR r.completed_at>=e.created_at OR r.closed_at>=e.created_at)
       )
+      AND NOT EXISTS(
+        SELECT 1 FROM quick_requests q
+        WHERE q.restaurant_id=e.restaurant_id
+          AND q.table_session_id=json_extract(e.payload,'$.payload.occupancyId')
+          AND (q.created_at>=e.created_at OR q.completed_at>=e.created_at OR q.closed_at>=e.created_at)
+      )
     GROUP BY json_extract(e.payload,'$.payload.occupancyId')`,
     auth.restaurant_id,new Date(today()-120_000).toISOString());
   const activityByVisit=new Map(menuRows.map(row=>[row.occupancy_id,row.menu_viewed_at]));
@@ -368,8 +460,39 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
     JOIN table_sessions ts ON ts.id=r.table_session_id JOIN tables t ON t.id=ts.table_id
     WHERE r.restaurant_id=? AND r.status='PENDING'
     ORDER BY CASE WHEN r.type='BILL' THEN 0 ELSE 1 END,r.created_at LIMIT 250`,auth.restaurant_id);
+  const quickPending=await all(db,`SELECT q.id,q.table_session_id,'QUICK' AS type,q.item_id AS itemId,q.item_label AS itemLabel,q.created_at,
+    t.id AS table_id,t.label AS table_label FROM quick_requests q
+    JOIN table_sessions ts ON ts.id=q.table_session_id AND ts.restaurant_id=q.restaurant_id
+    JOIN tables t ON t.id=ts.table_id AND t.restaurant_id=q.restaurant_id
+    WHERE q.restaurant_id=? AND q.status='PENDING'
+    ORDER BY q.created_at LIMIT 250`,auth.restaurant_id);
+  const orderedRequests=sortedOperationalRequests([...requests,...quickPending]).slice(0,250);
   const version=await one(db,'SELECT last_version FROM restaurant_event_counters WHERE restaurant_id=?',auth.restaurant_id);
-  return json({restaurant:auth.name,logoUrl:auth.logo_url,primaryColor:auth.primary_color,accentColor:auth.accent_color,tables:withMenuActivity,pendingRequests:requests,serverTime:now(),snapshotVersion:version?.last_version??0,expiresAt:auth.expires_at});
+  return json({restaurant:auth.name,logoUrl:auth.logo_url,primaryColor:auth.primary_color,accentColor:auth.accent_color,tables:withMenuActivity,pendingRequests:orderedRequests,serverTime:now(),snapshotVersion:version?.last_version??0,expiresAt:auth.expires_at});
+ }
+ matched=p.match(/^\/api\/v1\/restaurant\/quick-requests\/(qreq_[a-f0-9-]+)\/complete$/);
+ if(m==='POST'&&matched){
+  const auth=await restaurantAuth(req,db);
+  const quickRequest=await one(db,`SELECT q.*,ts.table_id,ts.closed_at AS table_closed FROM quick_requests q
+   JOIN table_sessions ts ON ts.id=q.table_session_id AND ts.restaurant_id=q.restaurant_id
+   WHERE q.id=? AND q.restaurant_id=?`,matched[1],auth.restaurant_id);
+  if(!quickRequest)fail(404,'REQUEST_NOT_FOUND');
+  if(quickRequest.status!=='PENDING'||quickRequest.table_closed)fail(409,'REQUEST_STATE_CONFLICT');
+  const at=now();
+  const results=await db.batch([
+   db.prepare(`UPDATE quick_requests SET status='ATTENDED',completed_at=?,completed_by_session_id=?
+    WHERE id=? AND restaurant_id=? AND status='PENDING'
+      AND EXISTS(SELECT 1 FROM table_sessions WHERE id=? AND restaurant_id=? AND closed_at IS NULL)`)
+    .bind(at,auth.id,quickRequest.id,auth.restaurant_id,quickRequest.table_session_id,auth.restaurant_id),
+   db.prepare(`INSERT INTO quick_request_events(id,restaurant_id,request_id,action,occurred_at,actor_type,actor_ref)
+    SELECT ?,restaurant_id,id,'ATTENDED',?,'RESTAURANT',? FROM quick_requests
+    WHERE id=? AND completed_at=? AND completed_by_session_id=?`).bind(randomId('qev_'),at,auth.id,quickRequest.id,at,auth.id),
+   ...newEvent(db,auth.restaurant_id,'sync.required',{requestId:quickRequest.id,tableId:quickRequest.table_id},at,
+    'EXISTS(SELECT 1 FROM quick_requests WHERE id=? AND completed_at=? AND completed_by_session_id=?)',[quickRequest.id,at,auth.id])
+  ]);
+  if(!changes(results[0]))fail(409,'REQUEST_STATE_CONFLICT');
+  ctx.waitUntil(drainEvents(env,auth.restaurant_id));
+  return json({status:'ATTENDED',tableReleased:false});
  }
  matched=p.match(/^\/api\/v1\/restaurant\/requests\/(req_[a-f0-9-]+)\/complete$/);
  if(m==='POST'&&matched){
@@ -391,6 +514,14 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
       WHERE table_session_id=? AND restaurant_id=? AND id<>? AND status='CLOSED'
        AND closed_at=? AND close_reason='BILL_COMPLETED'`)
       .bind(at,'BILL_COMPLETED',request.table_session_id,auth.restaurant_id,request.id,at));
+    operations.push(db.prepare(`UPDATE quick_requests SET status='CLOSED',closed_at=?,close_reason='BILL_COMPLETED'
+     WHERE table_session_id=? AND restaurant_id=? AND status='PENDING' AND EXISTS
+     (SELECT 1 FROM service_requests WHERE id=? AND status='ATTENDED' AND completed_by_session_id=? AND completed_at=?)`)
+     .bind(at,request.table_session_id,auth.restaurant_id,request.id,auth.id,at));
+    operations.push(db.prepare(`INSERT INTO quick_request_events(id,restaurant_id,request_id,action,occurred_at,actor_type,actor_ref)
+     SELECT 'qev_'||lower(hex(randomblob(16))),restaurant_id,id,'CLOSED',?,'SYSTEM',? FROM quick_requests
+     WHERE table_session_id=? AND restaurant_id=? AND status='CLOSED' AND closed_at=? AND close_reason='BILL_COMPLETED'`)
+     .bind(at,'BILL_COMPLETED',request.table_session_id,auth.restaurant_id,at));
     operations.push(db.prepare(`UPDATE table_sessions SET closed_at=?,close_reason='BILL_COMPLETED' WHERE id=? AND restaurant_id=? AND closed_at IS NULL
       AND EXISTS(SELECT 1 FROM service_requests WHERE id=? AND status='ATTENDED' AND completed_by_session_id=? AND completed_at=?)`)
       .bind(at,request.table_session_id,auth.restaurant_id,request.id,auth.id,at));
@@ -430,6 +561,15 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
        AND closed_at=? AND close_reason='TABLES_BULK_RELEASED'
        AND table_session_id IN(SELECT id FROM table_sessions WHERE ${sameBatch})`)
      .bind(at,'TABLES_BULK_RELEASED',auth.restaurant_id,at,auth.restaurant_id,at,marker),
+   db.prepare(`UPDATE quick_requests SET status='CLOSED',closed_at=?,close_reason='TABLES_BULK_RELEASED'
+     WHERE restaurant_id=? AND status='PENDING' AND table_session_id IN(
+       SELECT id FROM table_sessions WHERE ${sameBatch})`)
+     .bind(at,auth.restaurant_id,auth.restaurant_id,at,marker),
+   db.prepare(`INSERT INTO quick_request_events(id,restaurant_id,request_id,action,occurred_at,actor_type,actor_ref)
+     SELECT 'qev_'||lower(hex(randomblob(16))),restaurant_id,id,'CLOSED',?,'SYSTEM',? FROM quick_requests
+     WHERE restaurant_id=? AND status='CLOSED' AND closed_at=? AND close_reason='TABLES_BULK_RELEASED'
+       AND table_session_id IN(SELECT id FROM table_sessions WHERE ${sameBatch})`)
+     .bind(at,'TABLES_BULK_RELEASED',auth.restaurant_id,at,auth.restaurant_id,at,marker),
    db.prepare(`UPDATE client_sessions SET revoked_at=? WHERE revoked_at IS NULL
      AND restaurant_id=? AND table_session_id IN(
        SELECT id FROM table_sessions WHERE ${sameBatch})`)
@@ -465,6 +605,30 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
     .bind(randomId('aud_'),auth.restaurant_id,'RESTAURANT',auth.id,'MANUAL_RELEASE_REASON','TABLE',matched[1],at,JSON.stringify({reason}),auth.restaurant_id,matched[1],at));
   const results=await db.batch(operations);if(!changes(results[0]))fail(409,'TABLE_NOT_OCCUPIED');
   ctx.waitUntil(drainEvents(env,auth.restaurant_id));return json({tableReleased:true});
+ }
+ // Catálogo de itens simples, sem preço, com escopo de tenant e edição otimista.
+ if(m==='GET'&&p==='/api/v1/restaurant/quick-catalog'){
+  const auth=await restaurantAuth(req,db);
+  const row=await one(db,'SELECT content_json,version FROM restaurant_quick_catalog WHERE restaurant_id=?',auth.restaurant_id);
+  return json({items:row?parseQuickCatalog(row.content_json):DEFAULT_QUICK_ITEMS.map(i=>({...i})),version:Number(row?.version??0)});
+ }
+ if(m==='PUT'&&p==='/api/v1/restaurant/quick-catalog'){
+  const auth=await restaurantAuth(req,db),body=await readBody(req);
+  const items=normalizeQuickCatalog(body.items),version=body.version;
+  if(!items||typeof version!=='number'||!Number.isSafeInteger(version)||version<0)fail(422,'INVALID_QUICK_CATALOG');
+  await throttle(db,'quick-catalog-update',auth.restaurant_id+':'+auth.id,20,60_000);
+  const row=await one(db,'SELECT version FROM restaurant_quick_catalog WHERE restaurant_id=?',auth.restaurant_id);
+  if(Number(row?.version??0)!==version)fail(409,'QUICK_CATALOG_CONFLICT');
+  const result=await exec(db,`INSERT INTO restaurant_quick_catalog(restaurant_id,content_json,version,updated_at)
+    VALUES(?,?,1,?) ON CONFLICT(restaurant_id) DO UPDATE
+    SET content_json=excluded.content_json,version=restaurant_quick_catalog.version+1,updated_at=excluded.updated_at
+    WHERE restaurant_quick_catalog.version=?`,auth.restaurant_id,JSON.stringify(items),now(),version);
+  if(changes(result)!==1)fail(409,'QUICK_CATALOG_CONFLICT');
+  const updated=await one(db,'SELECT version FROM restaurant_quick_catalog WHERE restaurant_id=?',auth.restaurant_id);
+  await exec(db,'INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at,metadata) VALUES(?,?,?,?,?,?,?,?,?)',
+    randomId('aud_'),auth.restaurant_id,'RESTAURANT',auth.id,'QUICK_CATALOG_UPDATED','RESTAURANT',auth.restaurant_id,now(),
+    JSON.stringify({version:updated?.version,totalItems:items.length,enabledItems:items.filter(i=>i.enabled).length}));
+  return json({saved:true,version:Number(updated?.version),items});
  }
  // Conteúdo público: operadores editam somente o próprio restaurante.
  // Edição versionada para não sobrescrever alterações feitas em outra sessão.
@@ -512,14 +676,20 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    if(!safeMonth(month))fail(422,'INVALID_MONTH');
    const cutoff=purgeCutoff(new Date(),auth.timezone);
    if(month<cutoff)fail(410,'HISTORY_EXPIRED');
-   const rows=await all(db,`SELECT r.id AS id_chamado,COALESCE(ts.table_label_snapshot,t.label) AS mesa,r.type AS tipo,r.created_at AS criado_em,r.status AS status,
+   const standardRows=await all(db,`SELECT r.id AS id_chamado,COALESCE(ts.table_label_snapshot,t.label) AS mesa,r.type AS tipo,NULL AS item,r.created_at AS criado_em,r.status AS status,
    COALESCE(r.completed_at,r.closed_at) AS encerrado_em,r.close_reason AS motivo_encerramento
    FROM service_requests r JOIN table_sessions ts ON ts.id=r.table_session_id JOIN tables t ON t.id=ts.table_id
    WHERE r.restaurant_id=? AND r.retention_month=? AND r.status<>'PENDING' ORDER BY r.created_at DESC LIMIT 10001`,auth.restaurant_id,month);
-   if(rows.length>10000)fail(413,'EXPORT_TOO_LARGE');
+   const quickRows=await all(db,`SELECT q.id AS id_chamado,COALESCE(ts.table_label_snapshot,t.label) AS mesa,'QUICK' AS tipo,q.item_label AS item,q.created_at AS criado_em,q.status AS status,
+   COALESCE(q.completed_at,q.closed_at) AS encerrado_em,q.close_reason AS motivo_encerramento
+   FROM quick_requests q JOIN table_sessions ts ON ts.id=q.table_session_id AND ts.restaurant_id=q.restaurant_id
+   JOIN tables t ON t.id=ts.table_id AND t.restaurant_id=q.restaurant_id
+   WHERE q.restaurant_id=? AND q.retention_month=? AND q.status<>'PENDING' ORDER BY q.created_at DESC LIMIT 10001`,auth.restaurant_id,month);
+   const rows=[...standardRows,...quickRows].sort((a,b)=>b.criado_em.localeCompare(a.criado_em)).slice(0,10001);
+   if(standardRows.length+quickRows.length>10000)fail(413,'EXPORT_TOO_LARGE');
    if(p.endsWith('.csv')){
     const mapped=rows.map(row=>({...row,duracao_segundos:Math.max(0,Math.floor((Date.parse(row.encerrado_em)-Date.parse(row.criado_em))/1000))}));
-    return new Response(csvRows(mapped,['mesa','tipo','criado_em','status','encerrado_em','duracao_segundos','motivo_encerramento','id_chamado']),{headers:{'content-type':'text/csv; charset=utf-8','content-disposition':`attachment; filename="chamados-${month}.csv"`,'cache-control':'no-store','x-content-type-options':'nosniff'}});
+    return new Response(csvRows(mapped,['mesa','tipo','criado_em','status','encerrado_em','duracao_segundos','motivo_encerramento','id_chamado','item']),{headers:{'content-type':'text/csv; charset=utf-8','content-disposition':`attachment; filename="chamados-${month}.csv"`,'cache-control':'no-store','x-content-type-options':'nosniff'}});
    }
    const nextMonth=new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5)),4));
    return json({month,requests:rows,availableUntil:`04/${String(nextMonth.getUTCMonth()+1).padStart(2,'0')}/${nextMonth.getUTCFullYear()}`});
@@ -623,6 +793,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
      // Dados somente agregados da plataforma; nenhuma identidade de cliente.
      const period=adminOverviewDayWindow();
      const counts=overviewCounts(await one(db,ADMIN_OVERVIEW_SQL,
+       period.start,period.end,period.start,period.end,
        period.start,period.end,period.start,period.end));
      return json({...counts,day:period.day,timezone:period.timezone,
        periodStart:period.start,periodEnd:period.end,computedAt:now()});
@@ -669,7 +840,8 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
        ||!validWelcomeMessage(welcome)||!validWelcomeSubtitle(subtitle))fail(422,'INVALID_RESTAURANT_BRANDING');
      if(tz!==r.timezone){
        const historical=await one(db,'SELECT id FROM service_requests WHERE restaurant_id=? LIMIT 1',id);
-       if(historical)fail(409,'TIMEZONE_LOCKED');
+       const quickHistorical=await one(db,'SELECT id FROM quick_requests WHERE restaurant_id=? LIMIT 1',id);
+       if(historical||quickHistorical)fail(409,'TIMEZONE_LOCKED');
      }
      if(status==='ACTIVE'&&r.status!=='ACTIVE'){
        const readiness=await one(db,`SELECT
@@ -689,6 +861,8 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
        db.prepare("UPDATE table_sessions SET closed_at=?,close_reason='RESTAURANT_SUSPENDED' WHERE restaurant_id=? AND closed_at IS NULL").bind(at,id),
        db.prepare("UPDATE service_requests SET status='CLOSED',closed_at=?,close_reason='RESTAURANT_SUSPENDED' WHERE restaurant_id=? AND status='PENDING' AND table_session_id IN (SELECT id FROM table_sessions WHERE restaurant_id=? AND closed_at=? AND close_reason='RESTAURANT_SUSPENDED')").bind(at,id,id,at),
        db.prepare("INSERT INTO request_events(id,restaurant_id,request_id,action,occurred_at,actor_type,actor_ref) SELECT 'rev_'||lower(hex(randomblob(16))),restaurant_id,id,'CLOSED',?,'SYSTEM',? FROM service_requests WHERE restaurant_id=? AND status='CLOSED' AND closed_at=? AND close_reason='RESTAURANT_SUSPENDED'").bind(at,'admin_'+admin.admin_id,id,at),
+       db.prepare("UPDATE quick_requests SET status='CLOSED',closed_at=?,close_reason='RESTAURANT_SUSPENDED' WHERE restaurant_id=? AND status='PENDING' AND table_session_id IN (SELECT id FROM table_sessions WHERE restaurant_id=? AND closed_at=? AND close_reason='RESTAURANT_SUSPENDED')").bind(at,id,id,at),
+       db.prepare("INSERT INTO quick_request_events(id,restaurant_id,request_id,action,occurred_at,actor_type,actor_ref) SELECT 'qev_'||lower(hex(randomblob(16))),restaurant_id,id,'CLOSED',?,'SYSTEM',? FROM quick_requests WHERE restaurant_id=? AND status='CLOSED' AND closed_at=? AND close_reason='RESTAURANT_SUSPENDED'").bind(at,'admin_'+admin.admin_id,id,at),
        db.prepare("UPDATE client_sessions SET revoked_at=? WHERE restaurant_id=? AND revoked_at IS NULL").bind(at,id),
        db.prepare("UPDATE auth_sessions SET revoked_at=? WHERE restaurant_id=? AND revoked_at IS NULL").bind(at,id),
        ...newEvent(db,id,'sync.required',{reason:'RESTAURANT_SUSPENDED'},at)
@@ -874,6 +1048,9 @@ async function purge(env:Env){
    const candidates=await all(db,`SELECT id,retention_month,status FROM service_requests WHERE restaurant_id=? AND retention_month<? AND status<>'PENDING' LIMIT 100`,restaurant.id,cutoff);
    const ids=candidates.filter(r=>canPurge(r.retention_month,r.status,cutoff)).map(r=>r.id);
    if(ids.length)await db.batch(ids.map((id:string)=>db.prepare(`DELETE FROM service_requests WHERE id=? AND restaurant_id=? AND status<>'PENDING' AND retention_month<?`).bind(id,restaurant.id,cutoff)));
+   const quickCandidates=await all(db,`SELECT id,retention_month,status FROM quick_requests WHERE restaurant_id=? AND retention_month<? AND status<>'PENDING' LIMIT 100`,restaurant.id,cutoff);
+   const quickIds=quickCandidates.filter(r=>canPurge(r.retention_month,r.status,cutoff)).map(r=>r.id);
+   if(quickIds.length)await db.batch(quickIds.map((id:string)=>db.prepare(`DELETE FROM quick_requests WHERE id=? AND restaurant_id=? AND status<>'PENDING' AND retention_month<?`).bind(id,restaurant.id,cutoff)));
  }
  const auditCutoff=new Date(today()-30*86400000).toISOString();
  await exec(db,'DELETE FROM audit_logs WHERE occurred_at<?',auditCutoff);

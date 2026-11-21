@@ -3,8 +3,9 @@ import {BellRing,CheckCircle2,ChevronRight,Receipt,BookOpen,ExternalLink,WifiOff
 import {api,post,humanError,makeIdempotency,ApiError} from '../shared/api';
 import {serviceStatusMessage,type ServiceType} from './waiterFeedback';
 import {GuestInfoSheet,hasGuestInfo,type PublicGuestInfo} from './GuestInfoSheet';
+import {QuickRequestSheet,type QuickPublicItem,type QuickOwnRequest} from './QuickRequestSheet';
 
-type PublicInfo={restaurant:string;logoUrl:string|null;coverUrl:string|null;menuUrl:string|null;table:string;primaryColor:string;accentColor:string;welcomeMessage:string;welcomeSubtitle:string;guestInfo?:PublicGuestInfo};
+type PublicInfo={restaurant:string;logoUrl:string|null;coverUrl:string|null;menuUrl:string|null;table:string;primaryColor:string;accentColor:string;welcomeMessage:string;welcomeSubtitle:string;guestInfo?:PublicGuestInfo;quickItems?:QuickPublicItem[]};
 type MyRequest={id:string;type:ServiceType;status:'PENDING'|'ATTENDED'|'CLOSED'};
 type TablePending=Record<ServiceType,boolean>;
 
@@ -32,9 +33,27 @@ export function Cliente({publicTagId}:{publicTagId:string}){
  const [unavailable,setUnavailable]=useState(false);
  const [online,setOnline]=useState(navigator.onLine);
  const [initialLoading,setInitialLoading]=useState(true);
- const [guestOpen,setGuestOpen]=useState(false);
+ const [guestOpen,setGuestOpen]=useState(false),[quickOpen,setQuickOpen]=useState(false);
  const closeGuestInfo=useCallback(()=>setGuestOpen(false),[]);
- useEffect(()=>{if(closed||unavailable)setGuestOpen(false);},[closed,unavailable]);
+ const closeQuickRequests=useCallback(()=>setQuickOpen(false),[]);
+ const quickCatalogRef=useRef<QuickPublicItem[]>([]),quickLoadVersion=useRef(0);
+ const [quickRequests,setQuickRequests]=useState<QuickOwnRequest[]>([]);
+ const [quickPending,setQuickPending]=useState<string[]>([]);
+ const [quickStatusKnown,setQuickStatusKnown]=useState(false);
+ useEffect(()=>{if(closed||unavailable){setGuestOpen(false);setQuickOpen(false);setQuickPending([]);setQuickRequests([]);setQuickStatusKnown(false);}},[closed,unavailable]);
+ async function loadQuick(){
+  if(!quickCatalogRef.current.length){setQuickStatusKnown(true);setQuickPending([]);setQuickRequests([]);return;}
+  const version=++quickLoadVersion.current,generation=sessionGeneration.current;
+  try{
+   const result=await api<{requests:QuickOwnRequest[];pendingItems:string[]}>(`/public/tags/${encodeURIComponent(publicTagId)}/quick-requests`);
+   if(version!==quickLoadVersion.current||generation!==sessionGeneration.current)return;
+   if(!Array.isArray(result.pendingItems)||!Array.isArray(result.requests))throw Error('INVALID_QUICK_RESPONSE');
+   setQuickPending(result.pendingItems);setQuickRequests(result.requests);setQuickStatusKnown(true);
+  }catch{
+   if(version!==quickLoadVersion.current||generation!==sessionGeneration.current)return;
+   setQuickStatusKnown(false);
+  }
+ }
  async function load(){
   const version=++loadVersion.current,generation=sessionGeneration.current;
   try{
@@ -48,7 +67,7 @@ export function Cliente({publicTagId}:{publicTagId:string}){
     WAITER:result.tablePending.WAITER?previous.WAITER:undefined,
     BILL:result.tablePending.BILL?previous.BILL:undefined
    }));
-   setError('');
+   setError('');void loadQuick();
   }
   catch(e){
    if(version!==loadVersion.current||generation!==sessionGeneration.current)return;
@@ -97,6 +116,7 @@ export function Cliente({publicTagId}:{publicTagId:string}){
       // Previews usam apenas GET; o POST ocorre automaticamente na página visível.
       const info=await api<PublicInfo>(`/public/tags/${encodeURIComponent(publicTagId)}`);
       if(!mounted)return;
+      quickCatalogRef.current=info.quickItems||[];
       setRestaurant(info);metadataReady=true;await openWhenVisible();
     }catch(e){
      if(mounted){
@@ -116,6 +136,7 @@ export function Cliente({publicTagId}:{publicTagId:string}){
    try{
     const info=await api<PublicInfo>(`/public/tags/${encodeURIComponent(publicTagId)}`);
     if(!active)return;
+    quickCatalogRef.current=info.quickItems||[];
     setRestaurant(info);
     if(blockedRef.current&&!closedRef.current&&!opening.current){
      // O bloqueio revogou a sessão anterior. Somente após confirmar a reativação
@@ -168,6 +189,14 @@ export function Cliente({publicTagId}:{publicTagId:string}){
     const result=await post<{sharedOperationalRequest:boolean}>(`/public/tags/${encodeURIComponent(publicTagId)}/requests`,{type},{'Idempotency-Key':makeIdempotency()});
     await load();
     setFeedback(previous=>({...previous,[type]:serviceStatusMessage(type,true,!result.sharedOperationalRequest)}));
+  }catch(e){setError(humanError(e));}finally{setBusy(null);}
+ }
+ async function requestQuick(itemId:string){
+  if(!ready||!online||busy||!quickStatusKnown||quickPending.includes(itemId)||!quickCatalogRef.current.some(i=>i.id===itemId))return;
+  setBusy(itemId);setError('');
+  try{
+   await post(`/public/tags/${encodeURIComponent(publicTagId)}/quick-requests`,{itemId},{'Idempotency-Key':makeIdempotency()});
+   await loadQuick();
   }catch(e){setError(humanError(e));}finally{setBusy(null);}
  }
  const hasPending=(type:ServiceType)=>requests.some(r=>r.type===type&&r.status==='PENDING');
@@ -240,6 +269,8 @@ export function Cliente({publicTagId}:{publicTagId:string}){
         <ChevronRight size={21} className="client-action-chevron" aria-hidden="true"/>
        </button>
       </div>
+      {ready&&!!restaurant.quickItems?.length&&<button type="button" className="client-guest-launch client-quick-launch" onClick={()=>setQuickOpen(true)}
+       aria-haspopup="dialog" aria-expanded={quickOpen}><BellRing size={18} aria-hidden="true"/> Solicitações rápidas <ChevronRight size={17} aria-hidden="true"/></button>}
       {ready&&hasGuestInfo(restaurant.guestInfo)&&<button type="button" className="client-guest-launch" onClick={()=>setGuestOpen(true)}
        aria-haspopup="dialog" aria-expanded={guestOpen}>
        <Info size={18} aria-hidden="true"/> Informações e redes sociais <ChevronRight size={17} aria-hidden="true"/>
@@ -252,6 +283,9 @@ export function Cliente({publicTagId}:{publicTagId:string}){
 
    </main>
    {guestOpen&&restaurant.guestInfo&&hasGuestInfo(restaurant.guestInfo)&&!closed&&!unavailable&&<GuestInfoSheet info={restaurant.guestInfo} onClose={closeGuestInfo}/>}
+   {quickOpen&&restaurant.quickItems?.length&&ready&&!closed&&!unavailable&&<QuickRequestSheet items={restaurant.quickItems}
+    pendingItems={quickPending} requests={quickRequests} ready={quickStatusKnown} online={online} busy={busy}
+    onRequest={requestQuick} onClose={closeQuickRequests}/>}
    <footer className="client-footer client-experience-footer"><img src="/tooru-mark.svg" alt="" width={27} height={27}/><span>Uma experiência, criada pela <strong>TOORU</strong></span></footer>
   </div>
  </div>;

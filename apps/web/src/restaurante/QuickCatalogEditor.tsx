@@ -1,0 +1,90 @@
+import {useEffect,useState,type FormEvent} from 'react';
+import {ArrowDown,ArrowUp,Check,Plus,RefreshCcw,Trash2} from 'lucide-react';
+import {api,ApiError,humanError} from '../shared/api';
+
+export type QuickItem={id:string;label:string;enabled:boolean};
+type QuickCatalogResponse={items:QuickItem[];version:number};
+const LIMIT=12;
+export function QuickCatalogEditor({onDirtyChange}:{onDirtyChange:(dirty:boolean)=>void}){
+ const [items,setItems]=useState<QuickItem[]>([]),[saved,setSaved]=useState<QuickItem[]>([]);
+ const [version,setVersion]=useState(0),[loading,setLoading]=useState(true),[saving,setSaving]=useState(false);
+ const [error,setError]=useState(''),[message,setMessage]=useState('');
+ const dirty=JSON.stringify(items)!==JSON.stringify(saved);
+ useEffect(()=>{onDirtyChange(dirty);},[dirty,onDirtyChange]);
+ useEffect(()=>()=>onDirtyChange(false),[onDirtyChange]);
+ useEffect(()=>{
+  if(!dirty)return;
+  const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue='';};
+  window.addEventListener('beforeunload',warn);
+  return()=>window.removeEventListener('beforeunload',warn);
+ },[dirty]);
+ useEffect(()=>{
+  let mounted=true;
+  void api<QuickCatalogResponse>('/restaurant/quick-catalog')
+   .then(r=>{if(mounted){setItems(r.items);setSaved(r.items);setVersion(r.version);}})
+   .catch(e=>{if(mounted)setError(humanError(e));})
+   .finally(()=>{if(mounted)setLoading(false);});
+  return()=>{mounted=false;};
+ },[]);
+ const load=async()=>{
+  if(dirty&&!window.confirm('Descartar alterações não salvas e carregar o catálogo atual?'))return;
+  setLoading(true);setError('');setMessage('');
+  try{const r=await api<QuickCatalogResponse>('/restaurant/quick-catalog');setItems(r.items);setSaved(r.items);setVersion(r.version);}
+  catch(e){setError(humanError(e));}
+  finally{setLoading(false);}
+ };
+ const change=(id:string,fields:Partial<QuickItem>)=>setItems(previous=>previous.map(item=>item.id===id?{...item,...fields}:item));
+ const move=(index:number,delta:number)=>{
+  setItems(previous=>{
+   const at=index+delta;if(at<0||at>=previous.length)return previous;
+   const next=[...previous];[next[index],next[at]]=[next[at],next[index]];return next;
+  });
+ };
+ const add=()=>{
+  if(items.length>=LIMIT)return;
+  setItems(previous=>[...previous,{id:'qi_'+crypto.randomUUID().replace(/-/g,''),label:'Novo item',enabled:false}]);
+ };
+ const save=async(e:FormEvent)=>{
+  e.preventDefault();if(!dirty||saving||loading)return;
+  setSaving(true);setError('');setMessage('');
+  try{
+   const r=await api<QuickCatalogResponse>('/restaurant/quick-catalog',{method:'PUT',body:JSON.stringify({items,version})});
+   setItems(r.items);setSaved(r.items);setVersion(r.version);
+   setMessage('Catálogo salvo. Os itens habilitados já podem aparecer na tela NFC.');
+  }catch(e){
+   if(e instanceof ApiError&&e.code==='QUICK_CATALOG_CONFLICT')setError('Outro dispositivo atualizou o catálogo. Recarregue para conferir antes de salvar.');
+   else if(e instanceof ApiError&&e.code==='INVALID_QUICK_CATALOG')setError('Revise os nomes: 2 a 42 caracteres, sem duplicatas e no máximo 12 itens.');
+   else setError(humanError(e));
+  }finally{setSaving(false);}
+ };
+ if(loading)return <section className="restaurant-quick-config" role="status" aria-label="Carregando catálogo de solicitações rápidas"><div className="restaurant-shimmer heading"/><div className="restaurant-shimmer kpi"/><div className="restaurant-shimmer kpi"/></section>;
+ return <form className="restaurant-quick-config" onSubmit={e=>void save(e)}>
+  <div className="restaurant-guest-heading">
+   <div><div className="restaurant-eyebrow">ATENDIMENTO AUTÔNOMO</div><h2>Solicitações rápidas</h2>
+    <p>Ofereça opções simples, sem pedidos de cozinha ou cobrança. Os itens aparecem somente quando você os habilitar.</p></div>
+   <button type="button" className="btn secondary small" disabled={saving} onClick={()=>void load()}><RefreshCcw size={16}/> Recarregar</button>
+  </div>
+  {error&&<div className="notice error" role="alert">{error}</div>}
+  {message&&<div className="notice success" role="status"><Check size={16}/>{message}</div>}
+  <div className="restaurant-quick-content">
+   <div className="restaurant-quick-hint"><span>Até {LIMIT} opções · {items.filter(i=>i.enabled).length} habilitada(s)</span><span>Prioridade na fila: Conta → Garçom → Rápidos</span></div>
+   <div className="restaurant-quick-list">
+    {items.map((item,index)=><div className="restaurant-quick-editor-row" key={item.id}>
+     <label className="restaurant-quick-enable"><input type="checkbox" checked={item.enabled} onChange={e=>change(item.id,{enabled:e.target.checked})}/><span>Ativo</span></label>
+     <label className="restaurant-quick-name">Descrição do item<input maxLength={42} value={item.label} onChange={e=>change(item.id,{label:e.target.value})} placeholder="Ex.: Água sem gelo"/></label>
+     <div className="restaurant-quick-item-actions">
+      <button type="button" disabled={index===0} onClick={()=>move(index,-1)} aria-label={'Mover '+item.label+' para cima'} title="Mover acima"><ArrowUp size={17}/></button>
+      <button type="button" disabled={index===items.length-1} onClick={()=>move(index,1)} aria-label={'Mover '+item.label+' para baixo'} title="Mover abaixo"><ArrowDown size={17}/></button>
+      <button type="button" onClick={()=>setItems(p=>p.filter(x=>x.id!==item.id))} aria-label={'Remover '+item.label} title="Remover"><Trash2 size={17}/></button>
+     </div>
+    </div>)}
+   </div>
+   <button type="button" className="restaurant-quick-add" disabled={items.length>=LIMIT} onClick={add}><Plus size={17}/> Adicionar opção</button>
+   <p className="restaurant-quick-warning">Desativar um item impede novos pedidos. Chamados já abertos continuam na fila até serem atendidos ou a mesa ser encerrada.</p>
+  </div>
+  <div className="restaurant-guest-form-footer">
+   <span>Alterações salvas valem para todos os dispositivos deste restaurante.</span>
+   <button type="submit" className="btn" disabled={saving||!dirty}>{saving?'Salvando…':dirty?'Salvar catálogo':'Catálogo salvo'}</button>
+  </div>
+ </form>;
+}
