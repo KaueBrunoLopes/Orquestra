@@ -28,7 +28,7 @@ export function capacityMetric(value:unknown,limit:number):CapacityMetric{
  const count=validCount(value);
  if(count===null)return {value:null,limit,percentage:null,level:'unknown'};
  const rawPercentage=count/limit*100;
- const percentage=Math.round(rawPercentage*10)/10;
+ const percentage=Math.floor(rawPercentage*10)/10;
  return {value:count,limit,percentage,
   level:rawPercentage>=85?'decision':rawPercentage>=70?'review':'ok'};
 }
