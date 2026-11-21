@@ -2,7 +2,7 @@ import {ArrowUpRight,Check,ChevronLeft,Heart,MessageSquareHeart} from 'lucide-re
 
 /** Transição visual pós-solicitação. Não encerra mesa, conta ou sessão. */
 export function BillThankYou({restaurantName,reviewUrl,completed,onReturn}:{
- restaurantName:string;reviewUrl:string|null;completed:boolean;onReturn:()=>void;
+ restaurantName:string;reviewUrl:string|null;completed:boolean;onReturn?:()=>void;
 }){
  return <section className="client-farewell" aria-labelledby="client-farewell-title">
   <div className="client-farewell-decor" aria-hidden="true">
