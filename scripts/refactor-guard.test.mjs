@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {MAX_CHANGED_FILES,MAX_CHANGED_LINES,protectedReason,parseNameStatus,checkScope} from './refactor-guard.mjs';
+import {MAX_CHANGED_FILES,MAX_CHANGED_LINES,protectedReason,parseNameStatus,parseNumstat,nulFields,checkScope} from './refactor-guard.mjs';
 
 const valid={baseBranch:'chore/homolog-cloudflare',headBranch:'refactor/extrair-componentes',changes:[{status:'M',path:'apps/web/src/restaurante/Restaurante.tsx'},{status:'A',path:'apps/web/src/restaurante/components/Panel.tsx'}],addedLines:100,deletedLines:200};
 
@@ -36,8 +36,25 @@ test('recusa remoção de testes, mudanças excessivas e mudanças vazias',()=>{
  assert.match(checkScope({...valid,changes:[]}).join(' '),/Não há alterações/);
 });
 
-test('parser de diff distingue adições, alterações e exclusões',()=>{
- assert.deepEqual(parseNameStatus('M\tapp/a.ts\nA\tapp/b.ts\nD\tservices/api/test/a.test.ts\n'),[
+test('parser NUL de diff distingue A/M/D e nomes literais seguros',()=>{
+ assert.deepEqual(parseNameStatus('M\0app/a.ts\0A\0app/b.ts\0D\0services/api/test/a.test.ts\0'),[
   {status:'M',path:'app/a.ts'}, {status:'A',path:'app/b.ts'},{status:'D',path:'services/api/test/a.test.ts'}
  ]);
+ assert.deepEqual(parseNumstat('2\t3\tapp/a.ts\01\t0\tapp/b.ts\0'),[
+  {added:2,deleted:3,path:'app/a.ts'},{added:1,deleted:0,path:'app/b.ts'}
+ ]);
+ assert.deepEqual(nulFields(''),[]);
+});
+
+test('falso caminho com newline, tab, diff truncado, status especial e binário falham fechados',()=>{
+ const injected='apps/web/src/cliente/Cliente.tsx\n.github/workflows/ci.yml';
+ assert.deepEqual(parseNameStatus('M\0'+injected+'\0'),[{status:'M',path:injected}]);
+ assert.match(protectedReason(injected),/controle/);
+ assert.match(protectedReason('app/foo\tbar.ts'),/controle/);
+ assert.throws(()=>parseNameStatus('M\0app/a.ts'),/truncado/);
+ assert.throws(()=>parseNameStatus('R100\0app/a.ts\0'),/inesperado/);
+ assert.throws(()=>parseNameStatus('M\0app/a.ts\0A\0'),/incompleto/);
+ assert.throws(()=>parseNumstat('-\t-\tassets/image.png\0'),/binário/);
+ assert.throws(()=>parseNumstat('1\t0\tfile.ts'),/truncado/);
+ assert.throws(()=>parseNumstat('9007199254740992\t0\tfile.ts\0'),/Contagem/);
 });
