@@ -1410,7 +1410,8 @@
  display:flex;flex-direction:column;align-items:center;width:100%;gap:9px;
  margin-top:19px;padding:23px 17px 18px;border-radius:20px;
  border:1px solid rgba(118,57,71,.13);background:#fff;box-shadow:0 10px 30px rgba(70,28,39,.055);
- animation:orqFarewellReview .55s .18s both;
+ /* O cartão acompanha a animação do pai; sem entrada atrasada. */
+ animation:none;
 }
 .client-experience .client-farewell-review-icon{display:grid;place-items:center;width:42px;height:42px;border-radius:14px;background:#f9e9ea;color:var(--restaurant-primary)}
 .client-experience .client-farewell-review-kicker{font-size:9px;font-weight:900;color:var(--restaurant-primary);letter-spacing:.19em}
