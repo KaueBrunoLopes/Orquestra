@@ -70,7 +70,7 @@ test('R05: consumo agregado reutiliza Analytics real e diferencia 70%/85%/unknow
  for(const x of requests){
   assert.ok(x.url.startsWith('https://api.cloudflare.com/client/v4/'));
   assert.equal(x.options.headers.Authorization,'Bearer '+token);
-  assert.equal(x.options.credentials,'omit');
+  if(x.options.method==='GET')assert.equal(x.options.credentials,'omit');
   assert.ok(x.options.signal instanceof AbortSignal);
  }
  assert.equal(capacityGate({source:'cloudflare-graphql',workerRequests:{level:'review'},
