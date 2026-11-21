@@ -42,7 +42,7 @@ export function AdminSystemStatus(){
  const notified=useRef<Set<string>>(new Set());
  const alerts=useMemo(()=>operationalAlerts(data,error),[data,error]);
  useEffect(()=>{
-  const activeIds=new Set(alerts.map(a=>a.id));
+  const activeIds=new Set<string>(alerts.map(a=>a.id));
   // Quando a ocorrência é resolvida, uma futura ocorrência deve poder notificar.
   for(const id of notified.current)if(!activeIds.has(id))notified.current.delete(id);
   if(notifications!=='enabled'||typeof Notification==='undefined'||
