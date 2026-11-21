@@ -47,6 +47,34 @@ Não se deve extrapolar a margem da conta com o consumo de um único Worker.
 **Não habilitamos credenciais em contas externas nesta etapa.** A telemetria só
 funcionará após a configuração explícita e a verificação em runtime.
 
+### Diagnóstico do provedor (revisão após 4.2-D)
+
+O Admin anteriormente retornava apenas "Cloudflare não confirmou os dados", pois
+Workers e D1 usavam uma única requisição GraphQL e todos os erros eram
+normalizados como "unavailable". Uma falha em um dataset podia ocultar a
+medição do outro. Essa ausência **não** prova que o token está incorreto.
+
+Agora os datasets são consultados **separadamente**, apenas com `Analytics:Read`:
+- leitura confirmada de um dataset preservada mesmo se o outro falhar;
+- diagnóstico seguro por grupo de indicadores, sem resposta ou mensagens brutas;
+- motivos: credencial ausente, Account ID malformado, autenticação, permissão,
+  limite de consulta, formato inválido, conta não acessível, erro de provedor,
+  tempo esgotado, falha de rede, resposta incompleta e resultado truncado;
+- timeout individual de oito segundos (somente Admin aberto/visível,
+  atualização a cada cinco minutos);
+- nenhum erro expõe token, Account ID, tags NFC ou identificações de cliente.
+
+Se aparecer **permissão**, confirmar o escopo `Account → Account Analytics → Read`
+e restrição de conta no token. Se aparecer **conta não acessível**, conferir
+`CF_ANALYTICS_ACCOUNT_ID` (**Account ID**, não Zone ID) e a conta vinculada ao
+token. Se aparecer **formato da consulta**, o problema está na integração,
+não exige gerar novo token. Mensagens de erro são categorizadas no servidor,
+nunca devolvidas diretamente.
+
+**Validação real ainda pendente:** após a publicação da branch de homologação,
+conferir leitura no Admin e valores correspondentes no dashboard Cloudflare.
+Não alterar secrets, deploy de produção ou planos pagos automaticamente.
+
 ## 2. Carga local controlada (CI e pré-deploy)
 
 `python scripts/controlled_load42d.py`:
