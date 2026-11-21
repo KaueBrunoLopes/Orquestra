@@ -18,7 +18,7 @@ def sql(pattern,label):
 
 RATE=sql(r"await exec\(db,\x60(INSERT INTO security_rate_limits[^\x60]+)\x60,scope,key,window\)", "contador de rate limit")
 MFA_TOTP_SESSION=sql(
- r"db\.prepare\(\x60(UPDATE admin_sessions SET mfa_verified=1,expires_at=\?[^\x60]+totp_last_step<\?)\x60\)\.bind\(extended,session\.id,admin!\.id,admin!\.id,step\)",
+ r"db\.prepare\('(UPDATE admin_sessions SET mfa_verified=1,expires_at=\?[^']+totp_last_step<\?\))'\)\.bind\(extended,session\.id,admin!\.id,admin!\.id,step\)",
  "sessão MFA TOTP")
 MFA_TOTP_STEP=sql(r"db\.prepare\('(UPDATE admin_accounts SET totp_last_step=\? WHERE id=\? AND totp_last_step<\?)'\)", "marcar passo TOTP")
 RECOVERY_USE=sql(r"db\.prepare\('(UPDATE admin_recovery_codes SET used_at=\?,used_by_session_id=\? WHERE admin_id=\? AND code_digest=\? AND used_at IS NULL)'\)", "consumo de recuperação")
