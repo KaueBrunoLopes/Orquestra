@@ -12,3 +12,11 @@ bootstrap-admin.local.sql
 *.sqlite
 *.sqlite3
 rotate-admin-password.homolog.local.sql
+
+# 4.2-B: nunca versionar exportações/artefatos com dados de bancos reais.
+.private-backups/
+d1-export-*.sql
+*.sql.age
+*.sql.gpg
+*.sqlite-wal
+*.sqlite-shm
