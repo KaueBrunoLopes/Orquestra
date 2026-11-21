@@ -45,15 +45,16 @@ Execução CI `44927031282`: **149 testes Node aprovados, 0 falhas**, além dos 
 
 **Pendente antes de produção:** comprovar infraestrutura Cloudflare real, Access/WAF, TLS/cabeçalhos na borda, inventário e rotação de secrets. Testes HTTP utilizam D1 simulado; SQL usa SQLite descartável.
 
-### 4.1-D — Privacidade, LGPD e retenção (P0, pendente)
+### 4.1-D — Privacidade, LGPD e retenção (controles técnicos em validação; revisão jurídica P0 pendente)
 
 - Inventariar o que o produto coleta por cliente, sessão, operador e restaurante e a finalidade de cada campo.
+- **Atualização 21/11/2026:** implementado expurgo incremental após chamados, com limpeza de sessões expirada/revogadas, códigos MFA consumidos e ocupações fechadas sem dependências. Criada rota pública `/privacidade` e link no rodapé NFC. Inventário, procedimentos de direitos e incidentes em `docs/ETAPA_4_1_D_LGPD_PRIVACIDADE_RETENCAO.md`. Testes SQLite e Node na suíte de CI.
 - Validar política de retenção/expurgo e backups, auditoria, exportação, exclusão ou anonimização quando aplicável.
 - Preparar documentos operacionais de privacidade, papéis de controlador/operador, incidentes e processos de atendimento a solicitações de titulares; obter revisão jurídica antes de declarar conformidade.
 
 ### Gates para a próxima fase
 
-1. CI e teste HTTP/WS simulados verdes **não** autorizam lançamento comercial ou publicação de produção.
+1. CI e testes de privacidade/retencao automatizados verdes **não** autorizam lançamento comercial ou publicação de produção.
 2. 4.1-B, 4.1-C e 4.1-D continuam pendentes; abrir PRs separados para qualquer falha real identificada.
 3. `main` permanece preservada e alterações pagas de proteção do GitHub continuam adiadas por decisão do proprietário.
 4. Sem piloto comercial. A primeira implantação será produção oficial somente após os gates P0 e autorização expressa.
