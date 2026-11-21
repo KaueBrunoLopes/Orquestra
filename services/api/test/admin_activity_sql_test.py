@@ -14,9 +14,9 @@ conn.executescript("""
 CREATE TABLE restaurants(
  id TEXT PRIMARY KEY,name TEXT,slug TEXT,status TEXT,timezone TEXT,
  menu_url TEXT,logo_url TEXT,cover_url TEXT,primary_color TEXT,
- accent_color TEXT,welcome_message TEXT,welcome_subtitle TEXT
+ accent_color TEXT,welcome_message TEXT,welcome_subtitle TEXT,deleted_at TEXT
 );
-CREATE TABLE tables(id TEXT,restaurant_id TEXT);
+CREATE TABLE tables(id TEXT,restaurant_id TEXT,deleted_at TEXT);
 CREATE TABLE service_requests(id TEXT,restaurant_id TEXT,created_at TEXT);
 CREATE TABLE quick_requests(id TEXT,restaurant_id TEXT,created_at TEXT);
 CREATE INDEX idx_service_tenant ON service_requests(restaurant_id,created_at);

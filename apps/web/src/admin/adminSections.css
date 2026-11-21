@@ -177,3 +177,26 @@
  .admin-portal .admin-settings-primary .admin-tooru-contact-card{padding:16px;}
  .admin-portal .admin-quick-nav button{min-height:44px;}
 }
+
+/* Zona de exclusão restrita ao Admin TOORU; NÃO afeta /restaurante ou NFC. */
+.admin-portal .admin-archive-danger-zone{
+ margin-top:20px;padding:22px;border:1px solid #e8c1c6;border-radius:14px;
+ background:#fffafa;
+}
+.admin-portal .admin-archive-danger-zone h2{margin:4px 0 10px;}
+.admin-portal .admin-danger-button.btn.secondary{
+ display:inline-flex;gap:7px;align-items:center;
+ border:1px solid #cc8997;background:#fff8f9;color:#90223c;
+}
+.admin-portal .admin-danger-button.btn.secondary:hover:not(:disabled){
+ background:#fbe6eb;border-color:#a6455d;color:#7a1730;
+}
+.admin-portal[data-admin-theme="dark"] .admin-archive-danger-zone{
+ background:#261b24;border-color:#6e384b;color:#ffdae0;
+}
+.admin-portal[data-admin-theme="dark"] .admin-danger-button.btn.secondary{
+ background:#39232d;color:#ffbccb;border-color:#9b4b65;
+}
+.admin-portal[data-admin-theme="dark"] .admin-danger-button.btn.secondary:hover:not(:disabled){
+ background:#552a3c;color:#fff;
+}

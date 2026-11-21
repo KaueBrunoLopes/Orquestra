@@ -39,6 +39,8 @@ jobs:
       - run: python scripts/resilience_restore42d.py
       # R04: contrato SQL de Worker anterior sobre migrations atuais; somente clone local.
       - run: python scripts/rollback_compat42d.py
+      # Testa SQL de arquivamento extraído do Worker sobre 14 migrations reais.
+      - run: python services/api/test/admin_delete_archiving_sql_test.py
       # 4.2-D: carga/rollback em SQLite efêmero; não gera tráfego Cloudflare.
       - run: python scripts/controlled_load42d.py
       - run: node scripts/check_free_first.mjs

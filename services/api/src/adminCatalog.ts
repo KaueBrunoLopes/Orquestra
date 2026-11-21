@@ -19,12 +19,12 @@ export function adminCatalogFilters(params:URLSearchParams){
   pageSize:ADMIN_CATALOG_PAGE_SIZE,offset:page*ADMIN_CATALOG_PAGE_SIZE,
   binds:[query,searchLike,searchLike,status,status] as const};
 }
-const ADMIN_CATALOG_WHERE=String.raw`WHERE (? = '' OR (r.name LIKE ? ESCAPE '\' OR r.slug LIKE ? ESCAPE '\'))
+const ADMIN_CATALOG_WHERE=String.raw`WHERE r.deleted_at IS NULL AND (? = '' OR (r.name LIKE ? ESCAPE '\' OR r.slug LIKE ? ESCAPE '\'))
  AND (? = 'ALL' OR r.status = ?)`;
 export const ADMIN_CATALOG_COUNT_SQL='SELECT COUNT(*) AS total FROM restaurants r '+ADMIN_CATALOG_WHERE;
 export const ADMIN_CATALOG_ROWS_SQL=String.raw`SELECT r.id,r.name,r.slug,r.status,r.timezone,r.menu_url,r.logo_url,r.cover_url,
  r.primary_color,r.accent_color,r.welcome_message,r.welcome_subtitle,
- (SELECT COUNT(*) FROM tables t WHERE t.restaurant_id=r.id) AS table_count,
+ (SELECT COUNT(*) FROM tables t WHERE t.restaurant_id=r.id AND t.deleted_at IS NULL) AS table_count,
  /* Somente página (LIMIT 10): consulta o último chamado retido, de qualquer estado.
     Inclui atendimento normal e solicitação rápida, sem gravar status nem Cron.
     NULL quando não há registros disponíveis pela política de retenção. */

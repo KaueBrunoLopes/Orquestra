@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState,type CSSProperties} from 'react';
-import {BookOpen,ShieldCheck,LogOut,House,Store,UserRound,PlusCircle,Building2,Nfc,LockKeyhole,Copy,ShieldAlert,RotateCcw,CheckCircle2,BellRing,Receipt,UtensilsCrossed,Eye,ArrowLeft,Sun,Moon,BarChart3,Settings,ChevronDown,ChevronRight} from 'lucide-react';
+import {BookOpen,ShieldCheck,LogOut,House,Store,UserRound,PlusCircle,Building2,Nfc,LockKeyhole,Copy,ShieldAlert,RotateCcw,CheckCircle2,BellRing,Receipt,UtensilsCrossed,Eye,ArrowLeft,Sun,Moon,BarChart3,Settings,ChevronDown,ChevronRight,Trash2} from 'lucide-react';
 import {api,post,patch,humanError} from '../shared/api';
 import {AdminOverview,type AdminOverviewData} from './AdminOverview';
 import {AdminSystemStatus} from './AdminSystemStatus';
@@ -236,6 +236,18 @@ export function Admin(){
   try{await post('/admin/tables/'+table.id+'/'+action,{});await fetchTables(selected);void loadOverview();setMessage('Operação da mesa concluída sem alterar URLs NFC.');}
   catch(e){setError(humanError(e));}finally{setBusy(false);}
  }
+ async function deleteTable(table:Table){
+  const typed=window.prompt('Para excluir esta mesa e retirar definitivamente suas tags NFC, digite exatamente sua identificação: '+table.label);
+  if(typed===null)return;
+  if(typed!==table.label){setError('Confirmação incorreta. Digite a identificação exata da mesa.');return;}
+  if(!window.confirm('EXCLUIR a Mesa '+table.label+' da gestão ativa? Ocupações e solicitações pendentes serão encerradas, histórico preservado e URLs NFC antigas inutilizáveis. Não é possível reativar.'))return;
+  setBusy(true);setError('');setMessage('');
+  try{
+   await api('/admin/tables/'+table.id,{method:'DELETE',body:JSON.stringify({intent:'ARCHIVE_TABLE',confirmLabel:table.label})});
+   await fetchTables(selected);void loadOverview();
+   setMessage('Mesa excluída da gestão ativa. Histórico preservado e tags NFC retiradas definitivamente.');
+  }catch(e){setError(humanError(e));}finally{setBusy(false);}
+ }
  async function manageTag(tag:Tag,action:'block'|'unblock'|'reset-access'){
   const explanation=action==='block'
    ?'Bloquear SOMENTE esta tag NFC? As demais tags da mesa continuarão funcionando.'
@@ -259,6 +271,24 @@ export function Admin(){
  async function resetCredential(){if(!confirm('Gerar uma nova senha? Isso encerra todas as sessões operacionais existentes.'))return;setBusy(true);try{const r=await post<{temporaryPassword:string}>(`/admin/restaurants/${selected}/credentials/reset`,{});setCredential(r.temporaryPassword);setHasOperationalAccount(true);}catch(e){setError(humanError(e));}finally{setBusy(false);}}
  async function saveRestaurant(){if(!current)return;setBusy(true);setError('');try{await patch(`/admin/restaurants/${selected}`,{name:editName,timezone:editTimezone,menuUrl:editMenu||null,logoUrl:editLogo||null,coverUrl:editCover||null,primaryColor:editPrimary,accentColor:editAccent,welcomeMessage:editWelcome,welcomeSubtitle:editWelcomeSubtitle});await refresh();setRestaurants(previous=>previous.map(item=>item.id===selected?{...item,name:editName,timezone:editTimezone,menu_url:editMenu||null,logo_url:editLogo||null,cover_url:editCover||null,primary_color:editPrimary,accent_color:editAccent,welcome_message:editWelcome.trim(),welcome_subtitle:editWelcomeSubtitle.trim()}:item));setMessage('Personalização salva. A pré-visualização foi atualizada.');}catch(e){setError(humanError(e));}finally{setBusy(false);}}
  async function setStatus(next:'ACTIVE'|'SUSPENDED'){if(!current||!confirm(next==='ACTIVE'?'Ativar este restaurante para atendimento?':'Suspender este restaurante, ENCERRAR sessões operacionais e chamados pendentes e impedir novos acessos? Cadastros e URLs permanecem.'))return;setBusy(true);setError('');try{await patch(`/admin/restaurants/${selected}`,{status:next});await refresh();setRestaurants(previous=>previous.map(item=>item.id===selected?{...item,status:next}:item));setMessage(next==='ACTIVE'?'Restaurante ativado.':'Restaurante suspenso.');}catch(e){setError(humanError(e));}finally{setBusy(false);}}
+ async function deleteRestaurant(){
+  if(!current)return;
+  const id=current.id,name=current.name,slug=current.slug;
+  const typed=window.prompt('Para excluir o estabelecimento "'+name+'", digite exatamente o identificador: '+slug);
+  if(typed===null)return;
+  if(typed!==slug){setError('Confirmação incorreta. Digite o identificador exato do restaurante.');return;}
+  if(!window.confirm('EXCLUIR "'+name+'" da gestão ativa? Todas as sessões serão revogadas, mesas e NFC inutilizados e pendências encerradas. O histórico será preservado. Não é possível reativar.'))return;
+  setBusy(true);setError('');setMessage('');
+  try{
+   await api('/admin/restaurants/'+id,{method:'DELETE',body:JSON.stringify({intent:'ARCHIVE_RESTAURANT',confirmSlug:slug})});
+   tablesRequest.current++;
+   setSelected('');setRestaurantTab('brand');setTables([]);setTags([]);setCredential('');
+   setHasOperationalAccount(false);setRestaurants(previous=>previous.filter(item=>item.id!==id));
+   setCatalogPage(0);setCatalogReload(value=>value+1);
+   void loadOverview();
+   setMessage('Restaurante excluído da gestão ativa. Acessos e URLs NFC revogados; histórico preservado.');
+  }catch(e){setError(humanError(e));}finally{setBusy(false);}
+ }
  if(logged==='checking')return <div className="loading-app">Verificando acesso administrativo…</div>;
  if(logged!=='ready')return <div className="auth-screen"><div className="auth-card"><div className="brand"><img src="/tooru-mark.svg" alt=""/> TOORU</div><p className="eyebrow">ADMINISTRAÇÃO SEGURA</p><h1>{logged==='mfa'?'Verificação em duas etapas':'Acesso administrativo'}</h1><p>{logged==='mfa'?'Digite o código de seis dígitos do autenticador ou um código de recuperação não utilizado.':'Acesso exclusivo aos administradores autorizados da TOORU.'}</p>{logged==='password'?<form onSubmit={enterPassword}><label>E-mail<input type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} required/></label><label>Senha<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required/></label><button className="btn" disabled={busy}>Continuar</button></form>:<form onSubmit={enterMfa}><label>Autenticador ou recuperação<input autoComplete="one-time-code" maxLength={35} value={code} onChange={e=>setCode(e.target.value)} required/></label><button className="btn" disabled={busy}><ShieldCheck size={17}/> Verificar código</button><button type="button" className="text-button" onClick={()=>setLogged('password')}>Voltar ao login</button></form>}{error&&<div className="notice error">{error}</div>}</div></div>;
  return <div className="portal admin-portal" data-admin-theme={adminColorMode}><aside className="sidebar admin-sidebar">
@@ -453,6 +483,7 @@ export function Admin(){
         <button className="btn secondary small" disabled={busy} onClick={()=>void manageTable(table,table.disabled_at?'enable':'disable')}>{table.disabled_at?'Reativar mesa':'Desativar mesa'}</button>
         {!table.disabled_at&&<button className="btn secondary small" disabled={busy} onClick={()=>void manageTable(table,table.status==='ACTIVE'?'block':'unblock')}>{table.status==='ACTIVE'?'Bloquear mesa':'Desbloquear mesa'}</button>}
         <button className="btn secondary small" disabled={busy} onClick={()=>void createTag(table.id)}><Nfc size={16}/> Nova tag NFC</button>
+        <button type="button" className="btn secondary small admin-danger-button" disabled={busy} onClick={()=>void deleteTable(table)}><Trash2 size={15}/> Excluir mesa</button>
        </div>
       </div>
       {tags.filter(t=>t.table_id===table.id).map(tag=><div className="tag-row" key={tag.id}>
@@ -483,6 +514,13 @@ export function Admin(){
     </section>
         {current?.status==='SUSPENDED'&&<section className="panel setup-checklist"><p className="eyebrow">PRONTO PARA ATIVAR?</p><h2>Verificação do restaurante</h2><p>O restaurante só poderá atender após concluir os três requisitos operacionais.</p>
       <div><span>{hasOperationalAccount?'✓':'○'} Credencial operacional gerada</span><span>{tables.some(t=>t.status==='ACTIVE')?'✓':'○'} Pelo menos uma mesa ativa</span><span>{tags.some(t=>t.status==='ACTIVE'&&!t.retired_at&&tables.some(m=>m.id===t.table_id&&m.status==='ACTIVE'))?'✓':'○'} Pelo menos uma tag ativa vinculada a mesa ativa</span></div></section>}
+     <section className="panel admin-archive-danger-zone" aria-labelledby="admin-archive-restaurant-title">
+      <p className="eyebrow">ZONA DE EXCLUSÃO</p>
+      <h2 id="admin-archive-restaurant-title">Excluir restaurante</h2>
+      <p>Retira o estabelecimento da gestão ativa, encerra atendimentos e revoga as credenciais e tags NFC. O histórico e a auditoria são preservados. Esta ação não pode ser revertida pelo painel.</p>
+      <p className="hint">O identificador de acesso continua reservado para evitar reutilização indevida.</p>
+      <button type="button" className="btn secondary small admin-danger-button" disabled={busy} onClick={()=>void deleteRestaurant()}><Trash2 size={16}/> Excluir restaurante</button>
+     </section>
    </div>
    <div className="admin-restaurant-pane" role="tabpanel" id="admin-restaurant-panel-audit" aria-labelledby="admin-restaurant-tab-audit" tabIndex={0} hidden={restaurantTab!=='audit'}>
     <AdminRestaurantAudit restaurantId={selected} restaurantName={current?.name||'restaurante'} active={restaurantTab==='audit'}/>
