@@ -12,7 +12,7 @@ test('3.5 Admin: Início retorna ao painel principal sem logout ou reload',()=>{
  assert.match(admin,/onClick=\{\(\)=>\{selectRestaurant\(''\);\}\}/);
  assert.match(admin,/function selectRestaurant\(id:string\)/);
  assert.match(admin,/setSelected\(id\);setRestaurantTab\('brand'\)/);
- assert.match(admin,/!selected&&<div className="admin-home-manage-grid"/);
+ assert.match(admin,/!selected&&<div className="admin-home-columns"/);
 });
 test('3.5 Admin: portal operacional abre em outra aba, sem token ou autenticação compartilhada',()=>{
  assert.match(admin,/<a href="\/restaurante" target="_blank" rel="noopener noreferrer"/);
