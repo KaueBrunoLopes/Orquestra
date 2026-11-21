@@ -1,0 +1,122 @@
+/* ORQUESTRA — Admin em três telas, menu retrátil e atividade de chamados.
+ * Escopo somente /admin; layouts NFC e /restaurante inalterados.
+ */
+.admin-portal .admin-page{min-width:0;display:block;}
+.admin-portal .admin-page-home .admin-catalog{margin-top:19px;}
+.admin-portal .admin-analytics-columns,
+.admin-portal .admin-settings-columns{
+ display:grid;
+ grid-template-columns:minmax(0,1.18fr) minmax(320px,.86fr);
+ gap:18px;align-items:start;min-width:0;
+}
+.admin-portal .admin-analytics-columns :is(.admin-system-card,.admin-support-card),
+.admin-portal .admin-settings-columns :is(.admin-home-registration,.admin-tooru-contact-card,.admin-support-card){
+ margin:0;width:100%;max-width:none;min-width:0;align-self:start;
+}
+.admin-portal .admin-settings-primary,.admin-portal .admin-settings-secondary{
+ display:flex;flex-direction:column;gap:18px;min-width:0;
+}
+.admin-portal .admin-settings-primary .admin-tooru-contact-card{background:#fff;padding:20px;}
+.admin-portal .admin-settings-primary .admin-tooru-contact-form{padding:14px;}
+.admin-portal .admin-page-analytics .admin-capacity-grid{
+ grid-template-columns:minmax(0,1fr);gap:9px;
+}
+.admin-portal .admin-page-analytics .admin-capacity-metric{padding:11px;}
+.admin-portal .admin-page-analytics .admin-capacity-metric progress{margin:9px 0 6px;}
+.admin-portal .admin-page-analytics .admin-system-card{overflow:hidden;}
+.admin-portal .admin-page-analytics .admin-support-card{overflow:hidden;}
+
+/* Navegação de restaurantes fechada por padrão; expande sem duplicar o catálogo. */
+.admin-portal .admin-sidebar-restaurant-group{margin-top:11px;min-width:0;}
+.admin-portal .admin-restaurants-disclosure{
+ display:flex;align-items:center;gap:10px;
+ width:100%;min-height:44px;padding:11px 12px;
+ border:1px solid #e7dde1;border-radius:11px;
+ color:#5d3946;background:#fff;
+ font-size:12px;font-weight:800;text-align:left;
+}
+.admin-portal .admin-restaurants-disclosure:hover,
+.admin-portal .admin-restaurants-disclosure[aria-expanded="true"]{
+ background:#f9eef1;border-color:#dbc2ca;color:#8b0f14;
+}
+.admin-portal .admin-restaurants-disclosure.has-selection{border-color:#d4adb9;}
+.admin-portal .admin-restaurants-disclosure span{flex:1;min-width:0;}
+.admin-portal .admin-restaurants-disclosure small{
+ font:800 10px Manrope,system-ui,sans-serif;
+ color:#82636d;background:#f2e8ec;border-radius:99px;
+ padding:2px 6px;font-variant-numeric:tabular-nums;
+}
+.admin-portal .admin-sidebar-content[hidden]{display:none!important;}
+.admin-portal #admin-sidebar-restaurants{
+ margin-top:8px;padding:4px 0 5px;max-height:min(51vh,490px);
+ overflow:auto;overscroll-behavior:contain;
+ scrollbar-width:thin;
+}
+.admin-portal .admin-restaurants-disclosure:focus-visible{
+ outline:3px solid #b75a63;outline-offset:2px;
+}
+
+/* Ativo/suspenso pertence ao cadastro. Em serviço/inativo indica SOMENTE
+ * existência de chamados nos últimos 180 minutos, nunca presença real online. */
+.admin-portal .admin-catalog-activity{
+ display:inline-flex;align-items:center;justify-content:center;
+ min-height:27px;padding:5px 8px;border-radius:7px;
+ font-size:10px;font-weight:850;line-height:1.25;white-space:nowrap;
+}
+.admin-portal .admin-catalog-activity.is-IN_SERVICE{background:#e4f5eb;color:#246643;}
+.admin-portal .admin-catalog-activity.is-INACTIVE{background:#fff1d9;color:#78501d;}
+.admin-portal .admin-catalog-activity.is-SUSPENDED{background:#eee9ec;color:#62535b;}
+.admin-portal .admin-catalog-activity.is-UNKNOWN{background:#eee9ec;color:#62535b;}
+.admin-portal .admin-catalog-last-request{
+ display:block;margin-top:5px;font-size:10px;line-height:1.35;
+ color:#70636b;font-weight:600;max-width:210px;
+}
+.admin-portal .admin-catalog-activity-note{
+ padding:11px 20px 0;margin:0;border-top:1px solid #f0e8eb;
+ color:#746970;font-size:11px;line-height:1.55;
+}
+.admin-portal .admin-catalog-table td[data-label="Atividade"]{min-width:148px;}
+
+/* Apresentação noturna mantendo as cores semânticas acessíveis. */
+.admin-portal[data-admin-theme="dark"] .admin-restaurants-disclosure{
+ background:#292531;border-color:#624858;color:#f4dce3;
+}
+.admin-portal[data-admin-theme="dark"] .admin-restaurants-disclosure:hover,
+.admin-portal[data-admin-theme="dark"] .admin-restaurants-disclosure[aria-expanded="true"]{
+ background:#3a2a3a;color:#ffd4df;border-color:#8e6374;
+}
+.admin-portal[data-admin-theme="dark"] .admin-restaurants-disclosure small{
+ background:#49303e;color:#f1c5d1;
+}
+.admin-portal[data-admin-theme="dark"] .admin-catalog-activity.is-IN_SERVICE{
+ background:#1e3c2d;color:#bff4d1;
+}
+.admin-portal[data-admin-theme="dark"] .admin-catalog-activity.is-INACTIVE{
+ background:#49371e;color:#ffe0a5;
+}
+.admin-portal[data-admin-theme="dark"] .admin-catalog-activity.is-SUSPENDED,
+.admin-portal[data-admin-theme="dark"] .admin-catalog-activity.is-UNKNOWN{
+ background:#34303d;color:#e1d6e0;
+}
+.admin-portal[data-admin-theme="dark"] .admin-catalog-last-request,
+.admin-portal[data-admin-theme="dark"] .admin-catalog-activity-note{color:#c5b9c5;}
+.admin-portal[data-admin-theme="dark"] .admin-catalog-activity-note{border-color:#3b3946;}
+.admin-portal[data-admin-theme="dark"] .admin-settings-primary .admin-tooru-contact-card{
+ background:#1b1e28;border-color:#3b3b49;
+}
+@media(max-width:1200px){
+ .admin-portal .admin-analytics-columns,.admin-portal .admin-settings-columns{
+  grid-template-columns:minmax(0,1fr);
+ }
+ .admin-portal .admin-page-analytics .admin-capacity-grid{
+  grid-template-columns:repeat(3,minmax(0,1fr));
+ }
+}
+@media(max-width:800px){
+ .admin-portal .admin-page-analytics .admin-capacity-grid{grid-template-columns:minmax(0,1fr);}
+ .admin-portal .admin-page-home .admin-catalog{margin-top:14px;}
+}
+@media(max-width:550px){
+ .admin-portal .admin-settings-primary .admin-tooru-contact-card{padding:16px;}
+ .admin-portal .admin-quick-nav button{min-height:44px;}
+}
