@@ -82,4 +82,17 @@ Na homologação, o Admin TOORU passa a destacar incidentes de API/D1, divergên
 | **4.2-C — Free-first** | Alertas internos prioritários e notificações opt-in do navegador, 5 min enquanto Admin aberto | **Automação interna implementada**; monitor externo 24h, canal de entrega fora da sessão e SLA ainda pendentes |
 | **4.2-D** | Teste de carga controlado, degradação, plano de rollback, incidentes e critérios de lançamento | Sem dados reais e sem gerar tráfego de carga desnecessário em clientes |
 
+### 4.2-D — carga e painel de capacidade (implementação em branch, aguardando gates)
+
+- Indicadores Free de **Workers requests/dia, D1 rows read e rows written** para a
+  **conta Cloudflare inteira**, sob MFA. Sem token Analytics:Read configurado,
+  exibem "Sem leitura"; referências 70%/85%, sem afirmar consumo fictício.
+- O painel não mostra ainda uso DO, armazenamento, CPU nem cobrança confirmada.
+- CI e pré-deploy executam simulação SQLite descartável de concorrência,
+  reconexão, isolamento e rollback transacional, sem tráfego Cloudflare.
+- O procedimento de rollback de Worker está documentado, **não automatizado**.
+- Permanecem pendentes carga HTTP/WS remota, validação de indicadores reais,
+  recuperação D1 em banco isolado e aprovações de segurança/comercial.
+- Detalhes: `docs/ETAPA_4_2_D_CARGA_CAPACIDADE_ROLLBACK.md`.
+
 **Pendências P0 anteriores continuam:** 4.1-B (testes autenticados de acessos cruzados e WS remoto não executados integralmente), 4.1-C (Cloudflare Access/WAF/secrets), 4.1-D (revisão jurídica de bases legais, contratos, backups e direitos). Esta entrega não afirma sistema pronto para venda/produção.
