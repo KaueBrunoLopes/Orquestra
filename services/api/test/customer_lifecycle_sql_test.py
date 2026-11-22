@@ -66,8 +66,6 @@ for i in range(105):
  rest="rst_"+suffix
  db.execute("INSERT INTO restaurant_customers(id,restaurant_id,name_cipher,phone_cipher,phone_lookup_digest,first_seen_at,last_seen_at) VALUES(?,?,?,?,?,?,?)",
             ("cust_old_"+str(i),rest,"encrypted-old-"+str(i),"encrypted-phone-"+str(i),"digest-old-"+str(i),OLD,OLD))
-db.execute("INSERT INTO customer_identifications(restaurant_id,client_session_id,table_session_id,customer_id,status,created_at) VALUES(?,?,?,?,?,?)",
-           ("rst_a","cli_extra" if False else "cli_a","occ_a","cust_old_0","IDENTIFIED",NOW)) if False else None
 # O lote deve desvincular só os ids que também serão eliminados.
 CUTOFF="2025-11-21T23:00:00.000Z"
 select_old="SELECT restaurant_id,id FROM restaurant_customers WHERE last_seen_at<? ORDER BY last_seen_at,id LIMIT 100"
