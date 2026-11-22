@@ -113,7 +113,9 @@ test('3.9-D: exclusão exige nome exato, desvincula e não toca em chamados',asy
  assert.equal(f.calls.length,3);
  assert.match(f.calls[0].sql,/UPDATE customer_identifications SET status='SKIPPED',customer_id=NULL/);
  assert.match(f.calls[1].sql,/DELETE FROM restaurant_customers WHERE restaurant_id=\?/);
- assert.match(f.calls[2].sql,/CUSTOMER/); // Tipo e ação via parâmetros, sem PII no texto SQL
+ assert.match(f.calls[2].sql,/INSERT INTO audit_logs/);
+ assert.ok(f.calls[2].args.includes('CUSTOMER_DELETED'));
+ assert.ok(f.calls[2].args.includes('CUSTOMER'));
  assert.ok(!f.calls.some(c=>c.sql.includes('service_requests')||c.sql.includes('quick_requests')||c.sql.includes('client_sessions')));
  assert.ok(!f.calls.flatMap(c=>c.args).includes('Cliente Exemplo'));
  assert.ok(!f.calls.flatMap(c=>c.args).includes('+5511999999999'));
