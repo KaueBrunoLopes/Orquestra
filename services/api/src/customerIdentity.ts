@@ -32,7 +32,8 @@ export function customerKeyAvailable(secret:string|undefined):boolean{return !!k
 async function derive(secret:string,info:string,algorithm:'AES-GCM'|'HMAC'):Promise<CryptoKey>{
  const bytes=keyBytes(secret);
  if(!bytes)throw new Error('CUSTOMER_DATA_KEY_UNAVAILABLE');
- const root=await crypto.subtle.importKey('raw',bytes,'HKDF',false,['deriveKey']);
+ const stable=new Uint8Array(32);stable.set(bytes);
+ const root=await crypto.subtle.importKey('raw',stable.buffer,'HKDF',false,['deriveKey']);
  const params={name:'HKDF',hash:'SHA-256',salt:new TextEncoder().encode('tooru.customer.data.v1'),info:new TextEncoder().encode(info)};
  return algorithm==='AES-GCM'
   ?crypto.subtle.deriveKey(params,root,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])
