@@ -19,6 +19,8 @@ export interface Env {
  APP_ORIGIN:string;
  ENVIRONMENT:string;
  ADMIN_ENCRYPTION_KEY?:string;
+ /** 3.9: chave base64url 32 bytes para cifrar nome/telefone de clientes; nunca em vars públicas. */
+ CUSTOMER_DATA_KEY?:string;
  /** Segredo opcional Analytics:Read; configurado apenas no Worker de homologação. */
  CF_ANALYTICS_READ_TOKEN?:string;
  CF_ANALYTICS_ACCOUNT_ID?:string;
