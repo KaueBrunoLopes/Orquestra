@@ -55,6 +55,8 @@ jobs:
       - run: node --test scripts/homolog_d1_readonly42d.test.mjs
       # R05/R06: API Cloudflare e GraphQL totalmente simulados no CI.
       - run: node --test scripts/homolog_r05_r06_readonly42d.test.mjs
+      # Etapa 1 preproducao: teste SEM rede do scanner remoto GET-only Cloudflare.
+      - run: node --test scripts/security_audit41_readonly.test.mjs
       - run: node --test scripts/homolog_rollback_inventory42d.test.mjs
       - run: node --test scripts/release_gate42d.test.mjs
       # Gate informativo, esperado BLOQUEADO enquanto houver P0 pendente.

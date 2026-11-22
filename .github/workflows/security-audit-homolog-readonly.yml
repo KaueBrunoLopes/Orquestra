@@ -1,0 +1,36 @@
+# 4.1 — auditoria da configuração REAL Cloudflare, estritamente read-only.
+# É disparada uma única vez pelo merge com título específico em homologação.
+# NÃO configura WAF, Access, secrets, D1, contas, rotas ou produção.
+name: Orquestra - auditoria seguranca homolog leitura apenas
+
+on:
+  push:
+    branches:
+      - chore/homolog-cloudflare
+
+permissions:
+  contents: read
+
+concurrency:
+  group: orquestra-security-readonly-homolog
+  cancel-in-progress: false
+
+jobs:
+  remote-readonly:
+    name: Auditar Cloudflare sem alterar configuracoes
+    if: "${{ startsWith(github.event.head_commit.message, 'audit(4.1): executar auditoria read-only Cloudflare homolog') }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validar guardas e sanitizacao sem rede
+        run: node --test scripts/security_audit41_readonly.test.mjs
+      - name: Inspecionar token, secret names, Access e WAF somente GET
+        env:
+          ORQUESTRA_SECURITY_AUDIT_READONLY: "true"
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/security_audit41_readonly.mjs
