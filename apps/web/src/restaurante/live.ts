@@ -7,6 +7,14 @@ export type Dashboard = {restaurant:string;logoUrl?:string|null;primaryColor?:st
 export type StreamEvent = {eventId:string;restaurantId:string;type:string;version:number;payload:Record<string,unknown>};
 export type EventResult = {kind:'ignored'|'delta'|'sync';snapshot?:Dashboard;newRequest?:boolean};
 
+/** Reconciliacao de chamados que chegaram enquanto o WS caiu/aba dormiu.
+ * Nao toca no primeiro carregamento nem em snapshots atrasados ou repetidos. */
+export function hasNewPendingRequests(previous:Dashboard|null,next:Dashboard):boolean{
+ if(!previous||next.snapshotVersion<=previous.snapshotVersion)return false;
+ const known=new Set(previous.pendingRequests.map(request=>request.id));
+ return next.pendingRequests.some(request=>!known.has(request.id));
+}
+
 export function parseStreamEvent(raw:unknown):StreamEvent|null {
  if(!raw||typeof raw!=='object')return null;
  const e=raw as Record<string,unknown>;

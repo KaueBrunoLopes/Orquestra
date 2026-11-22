@@ -1,7 +1,8 @@
 import {useCallback,useEffect,useRef,useState,type CSSProperties} from 'react';
 import {Bell,Check,Clock3,LogOut,RefreshCcw,Settings2,Volume2,VolumeX,Wifi,WifiOff,Download,LockKeyhole,Monitor,DoorOpen,PanelLeftClose,PanelLeftOpen,LayoutGrid,BellRing,UsersRound,Armchair,ReceiptText,X,ChevronRight,Info,CheckCircle2,Sun,Moon} from 'lucide-react';
 import {api,post,patch,humanError,localized,ApiError} from '../shared/api';
-import {applyRestaurantEvent,parseStreamEvent,shouldRefreshSnapshot,type Dashboard,type Table} from './live';
+import {applyRestaurantEvent,hasNewPendingRequests,parseStreamEvent,shouldRefreshSnapshot,type Dashboard,type Table} from './live';
+import {RestaurantNotificationSound} from './sound';
 import {serverClockOffset,waitTimeLabel} from './waitTime';
 import {pendingForTable} from './tableWaits';
 import {menuViewActive} from './menuActivity';
@@ -20,16 +21,6 @@ function initialRestaurantColorMode():RestaurantColorMode{
 }
 type Settings={soundEnabled:boolean;soundId:string;sounds:string[];tableViewMode:TableViewMode};
 
-function playTone(id:string){
- try{
-  const Ctor=window.AudioContext||((window as any).webkitAudioContext as typeof AudioContext);
-  if(!Ctor)return;
-  const ctx=new Ctor();const osc=ctx.createOscillator();const gain=ctx.createGain();
-  osc.type=id==='discreet'?'sine':id==='classic'?'triangle':'sine';osc.frequency.value=id==='classic'?830:id==='discreet'?440:620;
-  gain.gain.setValueAtTime(0.0001,ctx.currentTime);gain.gain.exponentialRampToValueAtTime(0.07,ctx.currentTime+0.015);gain.gain.exponentialRampToValueAtTime(0.0001,ctx.currentTime+0.25);
-  osc.connect(gain).connect(ctx.destination);osc.start();osc.stop(ctx.currentTime+0.28);osc.onended=()=>void ctx.close();
- }catch{/* Áudio bloqueado pelo navegador: alerta visual continua */}
-}
 function RestaurantBrand({name,logoUrl}:{name:string;logoUrl?:string|null}){
  const [imageError,setImageError]=useState(false);
  return <span className="restaurant-brand-mark" aria-label={name}>
@@ -133,7 +124,40 @@ export function Restaurante(){
  const ws=useRef<WebSocket|null>(null),snapshot=useRef<Dashboard|null>(null),lastSnapshotAt=useRef(0);
  const inFlight=useRef<Promise<void>|null>(null),queuedRefresh=useRef(false),syncTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
  const audioPrefs=useRef({unlocked:audioUnlocked,enabled:settings.soundEnabled,soundId:settings.soundId});
+ const soundRef=useRef<RestaurantNotificationSound|null>(null);
+ if(!soundRef.current)soundRef.current=new RestaurantNotificationSound();
  useEffect(()=>{audioPrefs.current={unlocked:audioUnlocked,enabled:settings.soundEnabled,soundId:settings.soundId};},[audioUnlocked,settings.soundEnabled,settings.soundId]);
+ useEffect(()=>()=>{void soundRef.current?.close();},[]);
+ const notifyNewRequest=useCallback(()=>{
+  const preference=audioPrefs.current;
+  if(!preference.enabled||!preference.unlocked)return;
+  void soundRef.current?.play(preference.soundId).then(played=>{
+   if(!played){audioPrefs.current.unlocked=false;setAudioUnlocked(false);}
+  });
+ },[]);
+ async function activateSound(test=false,selectedId?:string){
+  const unlocked=await soundRef.current!.unlock();
+  audioPrefs.current.unlocked=unlocked;setAudioUnlocked(unlocked);
+  if(unlocked&&test){
+   const played=await soundRef.current!.play(selectedId||audioPrefs.current.soundId);
+   if(!played){audioPrefs.current.unlocked=false;setAudioUnlocked(false);}
+  }
+ }
+ // O primeiro gesto do operador desbloqueia o audio, mesmo sem abrir as preferencias.
+ useEffect(()=>{
+  if(!auth||!settingsLoaded||!settings.soundEnabled||audioUnlocked)return;
+  const unlockOnGesture=()=>{
+   void soundRef.current!.unlock().then(ready=>{
+    audioPrefs.current.unlocked=ready;setAudioUnlocked(ready);
+   });
+  };
+  window.addEventListener('pointerdown',unlockOnGesture,{capture:true});
+  window.addEventListener('keydown',unlockOnGesture,{capture:true});
+  return()=>{
+   window.removeEventListener('pointerdown',unlockOnGesture,true);
+   window.removeEventListener('keydown',unlockOnGesture,true);
+  };
+ },[auth,settingsLoaded,settings.soundEnabled,audioUnlocked]);
  // Coalescer de snapshots: nunca sobrescrever uma versão mais recente recebida via socket.
  const refresh=useCallback(():Promise<void>=>{
   if(inFlight.current){queuedRefresh.current=true;return inFlight.current;}
@@ -143,8 +167,10 @@ export function Restaurante(){
     const dashboard=await api<Dashboard>('/restaurant/dashboard');
     if(generation!==authGeneration.current)return;
     if(!snapshot.current||dashboard.snapshotVersion>=snapshot.current.snapshotVersion){
+     const recoveredRequest=hasNewPendingRequests(snapshot.current,dashboard);
      serverOffsetMs.current=serverClockOffset(dashboard.serverTime,Date.now());
      snapshot.current=dashboard;setData(dashboard);
+     if(recoveredRequest)notifyNewRequest();
     }
     lastSnapshotAt.current=Date.now();setAuth(true);setError('');
    }catch(e){
@@ -159,7 +185,7 @@ export function Restaurante(){
   });
   inFlight.current=finish;
   return finish;
- },[]);
+ },[notifyNewRequest]);
  const scheduleSync=useCallback(()=>{
   if(syncTimer.current)return;
   syncTimer.current=setTimeout(()=>{syncTimer.current=null;void refresh();},180);
@@ -229,7 +255,7 @@ export function Restaurante(){
      if(result.kind==='ignored')return;
      if(result.kind==='sync'){scheduleSync();return;}
      snapshot.current=result.snapshot!;setData(result.snapshot!);
-     if(result.newRequest&&audioPrefs.current.unlocked&&audioPrefs.current.enabled)playTone(audioPrefs.current.soundId);
+     if(result.newRequest)notifyNewRequest();
     }catch{scheduleSync();}
    };
    socket.onclose=()=>{
@@ -271,7 +297,7 @@ export function Restaurante(){
    ws.current?.close();ws.current=null;setConnected(false);
    if(syncTimer.current){clearTimeout(syncTimer.current);syncTimer.current=null;}
   };
- },[auth,refresh,scheduleSync]);
+ },[auth,refresh,scheduleSync,notifyNewRequest]);
  useEffect(()=>{
   if(!data)return;
   const update=()=>{
@@ -289,7 +315,19 @@ export function Restaurante(){
   document.addEventListener('visibilitychange',tick);
   return()=>{clearInterval(id);document.removeEventListener('visibilitychange',tick);};
  },[auth,tab]);
- async function login(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');try{await post('/auth/login',{restaurantSlug:slug,password});setPassword('');authGeneration.current++;setAuth(true);await refresh();}catch(e){setError(humanError(e));}finally{setBusy(false);}}
+ async function login(e:React.FormEvent){
+  e.preventDefault();
+  // Tentativa de liberar audio ainda no gesto de login (antes da chamada API).
+  // A permissao de audio nunca deve bloquear o login se o browser adiar resume().
+  void soundRef.current!.unlock().then(unlocked=>{
+   audioPrefs.current.unlocked=unlocked;setAudioUnlocked(unlocked);
+  });
+  setBusy(true);setError('');
+  try{
+   await post('/auth/login',{restaurantSlug:slug,password});
+   setPassword('');authGeneration.current++;setAuth(true);await refresh();
+  }catch(e){setError(humanError(e));}finally{setBusy(false);}
+ }
  async function logout(){try{await post('/auth/logout',{});}finally{clearPasswordFields();setActionNotice(null);authGeneration.current++;snapshot.current=null;setAuth(false);setData(null);}}
  async function complete(id:string){
   const item=data?.pendingRequests.find(r=>r.id===id);
@@ -514,10 +552,11 @@ export function Restaurante(){
      <aside className="restaurant-calls-glass" aria-labelledby="restaurant-calls-title">
       <div className="restaurant-section-header calls-title">
        <div><div className="restaurant-eyebrow">ATENDIMENTO AO VIVO</div><h2 id="restaurant-calls-title">Chamados <span className="restaurant-call-count">{data.pendingRequests.length}</span></h2><p>Pedidos de conta têm prioridade.</p></div>
-       <button type="button" className="restaurant-sound" onClick={()=>{setAudioUnlocked(true);playTone(settings.soundId);}} aria-label={audioUnlocked?'Testar som':'Ativar som neste dispositivo'} title={audioUnlocked?'Som liberado':'Ativar som'}>
-        {audioUnlocked?<Volume2 size={19}/>:<VolumeX size={19}/>}
+       <button type="button" className="restaurant-sound" onClick={()=>void activateSound(true)} aria-label={audioUnlocked?'Testar som':'Ativar som neste dispositivo'} title={audioUnlocked?'Testar som':'Ativar som'}>
+        {audioUnlocked?<Volume2 size={19}/>:<VolumeX size={19}/>}<span>{audioUnlocked?'Testar som':'Ativar som'}</span>
        </button>
       </div>
+      {settings.soundEnabled&&!audioUnlocked&&<p className="restaurant-sound-hint" role="status">Som não liberado neste dispositivo. Toque em “Ativar som” para receber alertas.</p>}
       <div className="restaurant-call-list" aria-live="polite">
        {data.pendingRequests.length?data.pendingRequests.map(r=><article key={r.id} className={'restaurant-call-item '+(r.type==='BILL'?'bill':r.type==='QUICK'?'quick':'waiter')}>
         <div className="restaurant-call-head">
@@ -546,7 +585,7 @@ export function Restaurante(){
      </select>
     </label>
     <p className="hint" role="status">{tableViewSaving?'Salvando preferência…':'Visualização efetiva: '+(effectiveTableView==='COMPACT'?'Compacta':'Confortável')}</p>
-   </section><section className="panel"><div className="eyebrow">PREFERÊNCIAS</div><h2>Alertas sonoros</h2><p>O alerta visual estará sempre ativo. O navegador poderá exigir que o som seja liberado em cada dispositivo.</p><label className="toggle"><input type="checkbox" checked={settings.soundEnabled} onChange={e=>void saveSettings({...settings,soundEnabled:e.target.checked})}/> Ativar alertas sonoros</label><label>Som do alerta<select value={settings.soundId} onChange={e=>{void saveSettings({...settings,soundId:e.target.value});playTone(e.target.value);}}><option value="soft">Suave</option><option value="classic">Clássico</option><option value="discreet">Discreto</option></select></label><button className="btn secondary small" onClick={()=>{setAudioUnlocked(true);playTone(settings.soundId);}}>Testar som</button></section>
+   </section><section className="panel"><div className="eyebrow">PREFERÊNCIAS</div><h2>Alertas sonoros</h2><p>O alerta visual estará sempre ativo. O navegador poderá exigir que o som seja liberado em cada dispositivo.</p><label className="toggle"><input type="checkbox" checked={settings.soundEnabled} onChange={e=>{if(e.target.checked)void activateSound();void saveSettings({...settings,soundEnabled:e.target.checked});}}/> Ativar alertas sonoros</label><label>Som do alerta<select value={settings.soundId} onChange={e=>{const id=e.target.value;void saveSettings({...settings,soundId:id});void activateSound(true,id);}}><option value="soft">Suave</option><option value="classic">Clássico</option><option value="discreet">Discreto</option></select></label><button className="btn secondary small" onClick={()=>void activateSound(true)}>{audioUnlocked?'Testar som':'Ativar e testar som'}</button></section>
     <section className="panel"><div className="eyebrow">SEGURANÇA DA CONTA</div><h2>Alterar senha operacional</h2><p>Use ao menos 14 caracteres, incluindo uma letra e um número. Ao salvar, todos os dispositivos serão desconectados e deverão entrar com a nova senha.</p>
      {!passwordFormOpen?<button type="button" className="btn secondary small" disabled={busy} onClick={openPasswordForm}>Iniciar alteração de senha</button>:
      <form autoComplete="off" onSubmit={e=>void changePassword(e)}>

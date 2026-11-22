@@ -50,7 +50,11 @@ test('3.7-B1: atendimento e liberação continuam na mesma API com confirmação
  assert.match(ui,/\/restaurant\/stream/);
  assert.match(ui,/applyRestaurantEvent\(snapshot\.current,event\)/);
  assert.match(ui,/snapshot\.current=dashboard;setData\(dashboard\)/);
- assert.match(ui,/if\(result\.newRequest&&audioPrefs\.current\.unlocked&&audioPrefs\.current\.enabled\)playTone/);
+ assert.match(ui,/if\(result\.newRequest\)notifyNewRequest\(\)/);
+ assert.match(ui,/hasNewPendingRequests\(snapshot\.current,dashboard\)/);
+ assert.match(ui,/if\(recoveredRequest\)notifyNewRequest\(\)/);
+ assert.match(ui,/className="restaurant-sound" onClick=\{\(\)=>void activateSound\(true\)\}/);
+ assert.match(ui,/role="status">Som não liberado neste dispositivo/);
  assert.match(api,/WHERE r\.restaurant_id=\? AND r\.status='PENDING'/);
  assert.match(api,/ORDER BY CASE WHEN r\.type='BILL' THEN 0 ELSE 1 END/);
 });
