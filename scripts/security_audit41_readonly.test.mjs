@@ -67,15 +67,15 @@ test('4.1: Access de Worker não pode ser aprovado sem avaliar incompatibilidade
 });
 
 test('4.1: GET Cloudflare mockado não imprime segredos, nomes de clientes ou políticas',async()=>{
- const urls:string[]=[];
- const fetchMock=async (url:string,init:any)=>{
+ const urls=[];
+ const fetchMock=async (url,init)=>{
   assert.equal(init.method,'GET');
   assert.equal(init.redirect,'manual');
   assert.equal(init.credentials,'omit');
   assert.equal(init.cache,'no-store');
   assert.equal(init.headers.Authorization,'Bearer '+token);
   urls.push(url);
-  let result:any=null;
+  let result=null;
   if(url.endsWith('/tokens/verify'))result={status:'active'};
   else if(url.endsWith('/secrets'))result=[
    {name:'ADMIN_ENCRYPTION_KEY',type:'secret_text',text:'SUPER-PRIVATE-NEVER-OUTPUT'},
