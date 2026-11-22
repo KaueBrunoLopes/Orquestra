@@ -6,7 +6,7 @@ import {build} from 'esbuild';
 const assembled=await build({entryPoints:[new URL('../src/customerIdentity.ts',import.meta.url).pathname],
  platform:'node',target:'node22',format:'esm',bundle:true,write:false,logLevel:'silent'});
 const moduleUrl='data:text/javascript;base64,'+Buffer.from(assembled.outputFiles![0].text).toString('base64');
-const {normalizeCustomerIdentity,customerKeyAvailable,protectIdentity,unprotectIdentity,occupancyLookup}=
+const {normalizeCustomerIdentity,customerKeyAvailable,customerCollectionReady,protectIdentity,unprotectIdentity,occupancyLookup}=
  await import(moduleUrl) as typeof import('../src/customerIdentity.ts');
 
 const secret=Buffer.alloc(32,37).toString('base64url');
@@ -25,6 +25,10 @@ test('3.9: AES-GCM cifrado e HMAC escopados por restaurante, não reverter com o
  assert.equal(customerKeyAvailable(undefined),false);
  assert.equal(customerKeyAvailable('abc'),false);
  assert.equal(customerKeyAvailable(secret),true);
+ assert.equal(customerCollectionReady({CUSTOMER_DATA_KEY:secret}),false,'segredo sozinho NÃO aprova LGPD');
+ assert.equal(customerCollectionReady({CUSTOMER_DATA_KEY:secret,CUSTOMER_IDENTITY_LEGAL_APPROVED:'false'}),false);
+ assert.equal(customerCollectionReady({CUSTOMER_DATA_KEY:secret,CUSTOMER_IDENTITY_LEGAL_APPROVED:'true'}),true);
+ assert.equal(customerCollectionReady({CUSTOMER_IDENTITY_LEGAL_APPROVED:'true'}),false);
  const normalized=normalizeCustomerIdentity({name:'Paula Souza',phone:'11999999999'})!;
  const a=await protectIdentity(secret,'rst_a',normalized);
  const b=await protectIdentity(secret,'rst_b',normalized);
@@ -52,10 +56,17 @@ test('3.9: regressão de privacidade e integração sem alteração de chamadas/
  const client=readFileSync(new URL('../../../apps/web/src/cliente/Cliente.tsx',import.meta.url),'utf8');
  const restaurant=readFileSync(new URL('../../../apps/web/src/restaurante/Restaurante.tsx',import.meta.url),'utf8');
  assert.match(api,/handleCustomerRoute\(req,url,env/);
- assert.match(api,/identificationEnabled:!!tag.identification_enabled&&customerKeyAvailable\(env.CUSTOMER_DATA_KEY\)/);
+ assert.match(api,/identificationEnabled:!!tag.identification_enabled&&customerCollectionReady\(env\)/);
  assert.match(routes,/clientAuth\(req,db,matched\[1\]\)/);
  assert.match(routes,/restaurantAuth\(req,db\)/);
  assert.match(routes,/CUSTOMER_DATA_KEY_UNAVAILABLE/);
+ assert.match(routes,/CUSTOMER_PRIVACY_APPROVAL_REQUIRED/);
+ assert.match(routes,/customerCollectionReady\(env\)/);
+ assert.match(routes,/customerMatch&&\(m==='PATCH'\|\|m==='DELETE'\)/);
+ assert.match(routes,/CUSTOMER_DELETE_CONFIRMATION/);
+ assert.match(routes,/CUSTOMER_CORRECTED/);
+ assert.match(routes,/CUSTOMER_DELETED/);
+ assert.match(routes,/UPDATE customer_identifications SET status='SKIPPED',customer_id=NULL/);
  assert.match(routes,/JOIN restaurant_customer_settings cfg ON cfg.restaurant_id=cs.restaurant_id AND cfg.enabled=1/);
  assert.match(routes,/phone_lookup_digest/);
  assert.match(routes,/customer_visits/);
@@ -67,4 +78,7 @@ test('3.9: regressão de privacidade e integração sem alteração de chamadas/
  assert.match(client,/action:'SKIP'/);
  assert.match(client,/action:'IDENTIFY'/);
  assert.match(restaurant,/tab==='customers'&&<RestaurantCustomers\/>/);
+ const manager=readFileSync(new URL('../../../apps/web/src/restaurante/RestaurantCustomers.tsx',import.meta.url),'utf8');
+ assert.match(manager,/CustomerRecordDialog/);
+ assert.match(manager,/config\.privacyApproved/);
 });
