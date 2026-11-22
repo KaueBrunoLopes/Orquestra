@@ -135,11 +135,11 @@ async function load(){
    if(e instanceof ApiError&&e.code==='CLIENT_SESSION_TAG_BLOCKED'){
     // Bloqueio temporário não pode ser confundido com liberação definitiva da mesa.
     blockedRef.current=true;closedRef.current=false;opening.current=false;
-    setClosed(false);setUnavailable(true);setReady(false);setRequests([]);setTablePending({WAITER:false,BILL:false});setFeedback({});setStatusKnown(false);
+    setClosed(false);setUnavailable(true);setReady(false);setIdentityOpen(false);setRequests([]);setTablePending({WAITER:false,BILL:false});setFeedback({});setStatusKnown(false);
     setError('Esta mesa está temporariamente indisponível.');
    }
    else if(e instanceof ApiError&&e.status===410){
-    closedRef.current=true;setClosed(true);setReady(false);setTablePending({WAITER:false,BILL:false});setFeedback({});setStatusKnown(false);
+    closedRef.current=true;setClosed(true);setReady(false);setIdentityOpen(false);setTablePending({WAITER:false,BILL:false});setFeedback({});setStatusKnown(false);
      setReviewUrl(null);setBillThankYouOpen(false);
      void loadAfterVisit();
     setError('Atendimento encerrado. Aproxime novamente o celular da tag NFC para iniciar uma nova visita.');
@@ -157,9 +157,9 @@ async function load(){
     try{
       await post(`/public/tags/${encodeURIComponent(publicTagId)}/open`,{});
       if(mounted){
-       initialOpened=true;blockedRef.current=false;closedRef.current=false;sessionGeneration.current++;reviewLookupVersion.current++;setReviewUrl(null);billThanksDismissed.current=false;setBillThankYouOpen(false);
+       initialOpened=true;blockedRef.current=false;closedRef.current=false;sessionGeneration.current++;identityChecked.current=false;setIdentityOpen(false);setIdentityNotice('');reviewLookupVersion.current++;setReviewUrl(null);billThanksDismissed.current=false;setBillThankYouOpen(false);
        setUnavailable(false);setClosed(false);setReady(true);setStatusKnown(false);setError('');
-       await load();setInitialLoading(false);
+       await load();setInitialLoading(false);void checkIdentification();
       }
     }catch(e){
      if(mounted){
@@ -179,6 +179,7 @@ async function load(){
       const info=await api<PublicInfo>(`/public/tags/${encodeURIComponent(publicTagId)}`);
       if(!mounted)return;
       quickCatalogRef.current=info.quickItems||[];
+      identityEnabledRef.current=!!info.identificationEnabled;
       setRestaurant(info);metadataReady=true;await openWhenVisible();
     }catch(e){
      if(mounted){
@@ -199,7 +200,10 @@ async function load(){
     const info=await api<PublicInfo>(`/public/tags/${encodeURIComponent(publicTagId)}`);
     if(!active)return;
     quickCatalogRef.current=info.quickItems||[];
+    identityEnabledRef.current=!!info.identificationEnabled;
+    if(!identityEnabledRef.current)setIdentityOpen(false);
     setRestaurant(info);
+    if(identityEnabledRef.current&&ready)void checkIdentification();
     if(blockedRef.current&&!closedRef.current&&!opening.current){
      // O bloqueio revogou a sessão anterior. Somente após confirmar a reativação
      // iniciamos outra sessão; nunca fazemos isso após a liberação normal da mesa.
@@ -207,10 +211,10 @@ async function load(){
      try{
       await post(`/public/tags/${encodeURIComponent(publicTagId)}/open`,{});
       if(active){
-       blockedRef.current=false;closedRef.current=false;sessionGeneration.current++;reviewLookupVersion.current++;setReviewUrl(null);billThanksDismissed.current=false;setBillThankYouOpen(false);
+       blockedRef.current=false;closedRef.current=false;sessionGeneration.current++;identityChecked.current=false;setIdentityOpen(false);setIdentityNotice('');reviewLookupVersion.current++;setReviewUrl(null);billThanksDismissed.current=false;setBillThankYouOpen(false);
        setUnavailable(false);setClosed(false);setRequests([]);setTablePending({WAITER:false,BILL:false});setFeedback({});setStatusKnown(false);
        setReady(true);setError('');
-       await load();
+       await load();void checkIdentification();
       }
      }catch(e){
       if(active){
@@ -315,6 +319,7 @@ async function load(){
     </section>}
     {!online&&<div className="notice warning client-experience-notice" role="status"><WifiOff size={18}/> Sem internet. Aguarde a reconexão antes de solicitar.</div>}
     {error&&<div className="notice error client-experience-notice" role="alert">{error}</div>}
+    {identityNotice&&<div className="notice success client-experience-notice" role="status">{identityNotice}</div>}
     {unavailable?<div className="card centered client-experience-state" role="status"><WifiOff size={32}/><h2>Mesa indisponível</h2><p>Assim que o restaurante reativar a tag, esta página será atualizada automaticamente.</p></div>:
      closed?<BillThankYou restaurantName={restaurantName} reviewUrl={reviewUrl} completed/>:
      billThankYouOpen?<BillThankYou restaurantName={restaurantName} reviewUrl={reviewUrl} completed={false} onReturn={()=>{billThanksDismissed.current=true;setBillThankYouOpen(false);}}/>:
@@ -364,6 +369,7 @@ async function load(){
      </>}
 
    </main>
+   {identityOpen&&!closed&&!unavailable&&<CustomerIdentificationSheet restaurant={restaurantName} online={online} busy={identityBusy} error={identityError} onIdentify={submitIdentification} onSkip={skipIdentification}/>}
    {guestOpen&&restaurant.guestInfo&&hasGuestInfo(restaurant.guestInfo)&&!closed&&!unavailable&&<GuestInfoSheet info={restaurant.guestInfo} onClose={closeGuestInfo}/>}
    {quickOpen&&restaurant.quickItems?.length&&ready&&!closed&&!unavailable&&<QuickRequestSheet items={restaurant.quickItems}
     pendingItems={quickPending} requests={quickRequests} ready={quickStatusKnown} online={online} busy={busy}
