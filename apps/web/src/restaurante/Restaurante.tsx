@@ -14,6 +14,7 @@ import {GoogleReviewEditor} from './GoogleReviewEditor';
 import {RestaurantCustomers} from './RestaurantCustomers';
 import {compactWaitTimeLabel,isTableViewMode,resolveTableViewMode,type TableViewMode} from './tableView';
 import './restaurantDark.css';
+import './restaurantCustomerNames.css';
 type RestaurantColorMode='light'|'dark';
 const RESTAURANT_COLOR_MODE_KEY='orquestra.restaurant.color-mode';
 /** Preferência local do dispositivo, distinta de identidade visual e configurações do restaurante. */
@@ -532,8 +533,8 @@ export function Restaurante(){
          aria-label={'Mesa '+t.label+', '+state+(pending.length?' — esperando '+compactWaitTimeLabel(pending[0].created_at,clockMs+serverOffsetMs.current):'')+'. Ver detalhes.'}>
          {effectiveTableView==='COMPACT'
           ?<span className="restaurant-compact-content">
-            <strong className="restaurant-compact-number">{t.label}</strong>
-            {identifiedName&&<span className="restaurant-compact-customer" title={identifiedName}>{identifiedName}</span>}
+            <span className="restaurant-compact-identity"><strong className="restaurant-compact-number">{t.label}</strong>
+             {identifiedName&&<span className="restaurant-compact-customer" title={identifiedName}>{identifiedName}</span>}</span>
             <span className="restaurant-compact-meta">
              {pending.length>0&&<span className="restaurant-compact-wait" aria-hidden="true">{compactWaitTimeLabel(pending[0].created_at,clockMs+serverOffsetMs.current)}</span>}
              <span className="restaurant-compact-icon" aria-hidden="true">{bill?<ReceiptText size={17}/>:waiter?<BellRing size={17}/>:quick?<BellRing size={17}/>:t.status==='BLOCKED'?<LockKeyhole size={17}/>:t.occupancy_id?<UsersRound size={17}/>:<Armchair size={17}/>}</span>
