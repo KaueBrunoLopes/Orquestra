@@ -65,6 +65,7 @@ jobs:
       - run: node --test scripts/homolog_r05_r06_readonly42d.test.mjs
       - run: node --test scripts/homolog_rollback_inventory42d.test.mjs
       - run: node --test scripts/release_gate42d.test.mjs
+      - run: node --test scripts/activate_customer_identity_homolog_once.test.mjs
       # Gate informativo, esperado BLOQUEADO enquanto houver P0 pendente.
       - run: node scripts/release_gate42d.mjs --report-only
       - run: python services/api/test/pacote3_fluxo_test.py
@@ -165,6 +166,17 @@ jobs:
         env:
           ORQUESTRA_HOMOLOG_PROBE_ENABLED: "true"
         run: node scripts/homolog_readonly_smoke.mjs
+      # Executa apenas NO MERGE EXPRESSAMENTE AUTORIZADO com título singular.
+      # O job anterior já publicou Worker de homologação e passou smoke remoto.
+      # Secret gerado no runner e enviado diretamente ao Worker. NÃO imprimir chave.
+      # Não ativa restaurantes automaticamente nem altera manifest de lançamento.
+      - name: "3.9-E - Provisionar identificacao somente em homologacao (uso unico)"
+        if: "${{ startsWith(github.event.head_commit.message, 'ops(3.9-E): ativar identificacao homolog - uso unico') }}"
+        env:
+          ORQUESTRA_ACTIVATE_CUSTOMER_IDENTITY: "once"
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/activate_customer_identity_homolog_once.mjs
       # Sem writes D1: consultar metadata e disponibilidade de Time Travel.
       # Resultado inconclusivo não derruba a versão já publicada; o gate R03
       # fica pendente até o log indicar explicitamente READONLY_VERIFIED.
