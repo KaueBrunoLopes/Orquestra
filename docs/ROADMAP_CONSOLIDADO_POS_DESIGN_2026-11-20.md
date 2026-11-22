@@ -6,6 +6,8 @@
 **Ambientes protegidos:** `main` / produção e `TOORU_LP` continuam intocados.  
 **Fontes:** código e docs de homologação, decisões DEC-001–DEC-046, issue #27 e demais issues ainda abertas. Os documentos `docs/spec_v1_2/` são a base de regras históricas; suas declarações de "não autorizado" não refletem as implementações posteriormente autorizadas em homologação.
 
+> **Atualização de planejamento 21/11/2026 — pré-produção:** a linha de base e a sequência 3.8 abaixo são um retrato histórico de 20/11. Os recursos 3.8-A/B/C/D/E e melhorias do painel foram implementados depois, em homologação. A solicitação mais recente adiciona a **Etapa 3.9 — Identificação de clientes NFC e Base por Restaurante**, antes de iniciar os gates finais de produção. Ver [especificação 3.9](ETAPA_3_9_IDENTIFICACAO_CLIENTES_NFC.md). **A nova etapa está apenas planejada**, não implementada; nenhuma migração/API foi executada. `main` segue intocada, implantação comercial bloqueada. A antiga descrição "sem coleta de nome/telefone" passa a valer quando a identificação estiver **desativada**. O aceite jurídico anterior não cobre automaticamente essa nova finalidade.
+
 ## 1. Linha de base: o que já existe em homologação
 
 | Área | Implementado (evidências recentes) | Pendente |
@@ -56,6 +58,18 @@
 - Conferir auditabilidade sem dados pessoais e fallback de cardápio, links inválidos, solicitação desativada após abertura, cabeçalhos/CSP e consumo por operação.
 - Evidência sanitizada `ID | cenário | esperado | resultado | commit | status` e aceite manual; nenhum QR/NFC físico precisa mudar.
 
+## 2-A. Nova etapa pré-produção — 3.9 Identificação e relacionamento de clientes
+
+**Solicitação nova, autorizada para inclusão no plano, ainda sem ordem de codificação:** cada restaurante poderá **ativar/desativar** a solicitação de identificação via modal na abertura efetiva de uma tag NFC, coletando **nome e telefone**. O vínculo com a sessão/ocupação termina ao encerrar atendimento; o cadastro de clientes do restaurante é separado e mantido com retenção e finalidade legal própria.
+
+**Risco que muda o cronograma:** a versão anterior foi pensada **sem cadastro nominal** de consumidores. Agora haverá dado pessoal, nova migração, gestão de acesso aos registros, fluxo de correção/exclusão e nova verificação de LGPD antes do lançamento. **Não transformar a autorização geral anterior de LGPD em aprovação dessa coleta.**
+
+**Ordem técnica aprovada como proposta:** 3.9-A fluxo e regras UX/privacidade → 3.9-B migração aditiva + API protegida e isolamento → 3.9-C modal NFC, chave no restaurante e seção de clientes → 3.9-D encerramento/retenção/LGPD → 3.9-E testes integrados, NFC físico e aceite. Sem afetar URLs de tags, fila WebSocket, prioridades ou o `main`. O modo desativado reproduz integralmente a experiência atual.
+
+**Recomendação comercial/UX:** exibir a identificação na entrada, mas permitir `Continuar sem identificar` até existir justificativa e decisão expressa para restrição; o cadastro não autoriza marketing automático. O telefone é autodeclarado, não credencial. Não compartilhar clientes entre restaurantes.
+
+**Escopo, APIs, segurança, regras de dados e critérios de teste:** consultar [ETAPA_3_9_IDENTIFICACAO_CLIENTES_NFC.md](ETAPA_3_9_IDENTIFICACAO_CLIENTES_NFC.md).
+
 ## 3. Pendências anteriores que NÃO podem desaparecer
 
 ### 3.7-C — Encerramento do ciclo visual
@@ -92,8 +106,10 @@
 | 3.8-A | Info úteis + redes sociais + configurações controladas do restaurante | UX NFC, links seguros, isolamento e campos vazios |
 | 3.8-B | Catálogo/configuração -> API/transação -> fila/WS/histórico -> NFC/testes | Migração comprovada, prioridade conta, concorrência e retenção |
 | 3.8-C | Link Google + tela opcional pós-encerramento | Revogação de sessão mantida, política Google e acessibilidade |
-| 3.8-D | Jornadas end-to-end e aceites das novas funcionalidades | Todas as funcionalidades da expansão validadas |
-| 4.1–4.4 | Gates de segurança, backup, NFC real, performance, LGPD, suporte e liberação | Sem publicação antes de todos os P0 e aceite formal |
+| 3.8-D/E | Jornadas integradas e contatos institucionais: implementados em homologação após a versão original deste documento | Preservar regressões; não confundir CI com validação remota |
+| **3.9-A/B/C/D/E — novo P0 de produto** | **Identificação NFC configurável, cadastro isolado, vínculo por visita, ciclo de vida e revisão LGPD** | **Testes e aceite próprios antes dos gates finais; nenhum dado novo em produção** |
+| **4.1–4.3 (revalidados para 3.9)** | Segurança e privacidade, backup/restore, Access/WAF, NFC físico, HTTP/WS, desempenho, custos e suporte | Provas existentes preservadas; cobrir novas rotas e PII; pendências anteriores continuam P0 |
+| **4.4** | Gate final jurídico/comercial/técnico de publicação | Sem publicar até todos os P0, revisão da nova coleta e aceite formal |
 | Pré-publicação comercial | Precificação, contratos, material NFC, onboarding, suporte, cobrança/faturamento e treinamento | Condições comerciais e capacidade operacional validadas |
 | Publicação oficial | Implantar o primeiro restaurante **diretamente em produção**, com monitoramento reforçado e rollback | Autorização explícita, checklist final concluído e contingência testada |
 | Pós-publicação | Melhorias não essenciais e automatização de assinaturas conforme demanda | Decisão baseada na operação real em produção |
@@ -103,7 +119,7 @@
 - **Padrão:** branch derivada da `chore/homolog-cloudflare`, PR pequeno, CI + migração somente D1 homolog quando necessária, deploy Worker e aceite. `main`, produção e site TOORU intocados.
 - **Não inventar escopo aprovado:** este documento consolida ideias e propõe soluções; texto de CTA, limite de opções rápidas, prioridade exata entre WAITER e rápidos, campos de Wi-Fi e gatilho exato pós-conta deverão ser confirmados no refinamento funcional antes de cada implementação.
 - **Catálogo configurável:** cliente do restaurante pode editar opções de serviço, redes sociais e informações úteis; TOORU mantém a administração de logo, cores, capa, cardápio, mesas e tags; nenhuma expansão de permissão administrativa sem autorização.
-- **Sem coleta desnecessária:** nenhum cadastro do cliente para solicitar, nenhuma gravação de avaliações Google em D1, nenhum link arbitrário não validado, nenhuma senha de Wi-Fi interno em resposta pública.
+- **Coleta mínima e condicionada:** com o recurso 3.9 **desativado**, não exigir nome/telefone nem alterar NFC. Se ativado, coletar exclusivamente dados autorizados e justificados, jamais supor consentimento para marketing, proteger por restaurante e respeitar direitos/retenção. Nenhuma gravação de avaliações Google em D1, nenhum link arbitrário não validado, nenhuma senha de Wi-Fi interno em resposta pública.
 - **Status de homologação != produção aprovada.** A aprovação visual do design não equivale a testes de segurança, documentação comercial ou disponibilidade contínua.
 
 ## 6. Referências de pendências rastreáveis
