@@ -31,7 +31,7 @@ function setup(){
   one:async (_db:unknown,sql:string,...args:unknown[])=>{
    if(sql.includes('FROM restaurant_customer_settings'))return {enabled:1,version:1};
    if(sql.includes('FROM customer_identifications'))return null;
-   if(sql.includes('FROM restaurant_customers WHERE restaurant_id=? AND id=?'))return args[0]===tenant && args[1]==='cust_a'?customer:null;
+   if(sql.includes('FROM restaurant_customers WHERE restaurant_id=? AND id=?'))return args[0]===tenant && args[1]==='cust_a' && customer?.restaurant_id===tenant?customer:null;
    return null;
   },
   all:async()=>[],
@@ -87,7 +87,7 @@ test('3.9-D: sem cookie operacional válido não deve existir acesso à coleta',
 
 test('3.9-D: outro restaurante não encontra nem remove cadastro alheio',async()=>{
  const f=setup(),env={DB:f.db,CUSTOMER_DATA_KEY:testSecret};
- f.setCustomer({id:'cust_a',name_cipher:'opaque',phone_cipher:'opaque'});
+ f.setCustomer({id:'cust_a',restaurant_id:'rst_a',name_cipher:'opaque',phone_cipher:'opaque'});
  f.setTenant('rst_b');
  f.setBody({intent:'DELETE_CUSTOMER',confirmName:'Ana'});
  const route=request('restaurant/customers/cust_a','DELETE');
@@ -102,7 +102,7 @@ test('3.9-D: exclusão exige nome exato, desvincula e não toca em chamados',asy
  const {protectIdentity}=await import('data:text/javascript;base64,'+Buffer.from(cryptoBundle.outputFiles[0].text).toString('base64'));
  const record=await protectIdentity(testSecret,'rst_a',{name:'Cliente Exemplo',phone:'+5511999999999'});
  const f=setup(),env={DB:f.db,CUSTOMER_DATA_KEY:testSecret};
- f.setCustomer({id:'cust_a',name_cipher:record.nameCipher,phone_cipher:record.phoneCipher});
+ f.setCustomer({id:'cust_a',restaurant_id:'rst_a',name_cipher:record.nameCipher,phone_cipher:record.phoneCipher});
  const route=request('restaurant/customers/cust_a','DELETE');
  f.setBody({intent:'DELETE_CUSTOMER',confirmName:'Nome incorreto'});
  await assert.rejects(handle(route.request,route.url,env,f.deps),(e:any)=>e.status===422&&e.code==='CUSTOMER_DELETE_CONFIRMATION');
