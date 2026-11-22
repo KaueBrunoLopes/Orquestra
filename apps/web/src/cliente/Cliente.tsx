@@ -203,7 +203,7 @@ async function load(){
     identityEnabledRef.current=!!info.identificationEnabled;
     if(!identityEnabledRef.current)setIdentityOpen(false);
     setRestaurant(info);
-    if(identityEnabledRef.current&&ready)void checkIdentification();
+    if(identityEnabledRef.current&&!opening.current&&!closedRef.current&&!blockedRef.current)void checkIdentification();
     if(blockedRef.current&&!closedRef.current&&!opening.current){
      // O bloqueio revogou a sessão anterior. Somente após confirmar a reativação
      // iniciamos outra sessão; nunca fazemos isso após a liberação normal da mesa.
