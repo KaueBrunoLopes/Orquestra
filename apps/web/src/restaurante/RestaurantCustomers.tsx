@@ -25,9 +25,12 @@ export function RestaurantCustomers(){
  };
  useEffect(()=>{
   let alive=true;
-  void Promise.all([api<Config>('/restaurant/customer-identification'),api<Page>('/restaurant/customers?page=0').catch(()=>null)])
-   .then(([setting,customers])=>{
-    if(alive){setConfig(setting);setPage(setting.configured?customers:{customers:[],page:0,hasMore:false});}
+  void api<Config>('/restaurant/customer-identification')
+   .then(async setting=>{
+    if(!alive)return;
+    setConfig(setting);
+    const customers=setting.configured?await api<Page>('/restaurant/customers?page=0'):{customers:[],page:0,hasMore:false};
+    if(alive)setPage(customers);
    }).catch(e=>{if(alive)setError(humanError(e));})
    .finally(()=>{if(alive)setLoading(false);});
   return()=>{alive=false;};
