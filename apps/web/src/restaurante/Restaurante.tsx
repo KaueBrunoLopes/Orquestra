@@ -5,6 +5,7 @@ import {applyRestaurantEvent,hasNewPendingRequests,parseStreamEvent,shouldRefres
 import {RestaurantNotificationSound} from './sound';
 import {serverClockOffset,waitTimeLabel} from './waitTime';
 import {pendingForTable} from './tableWaits';
+import {operationalCustomerLabel} from './customerNames';
 import {menuViewActive} from './menuActivity';
 import {GuestContentEditor} from './GuestContentEditor';
 import {QuickCatalogEditor} from './QuickCatalogEditor';
@@ -256,7 +257,7 @@ export function Restaurante(){
      if(result.kind==='ignored')return;
      if(result.kind==='sync'){scheduleSync();return;}
      snapshot.current=result.snapshot!;setData(result.snapshot!);
-     if(result.newRequest)notifyNewRequest();
+     if(result.newRequest){notifyNewRequest();scheduleSync();}
     }catch{scheduleSync();}
    };
    socket.onclose=()=>{
@@ -522,15 +523,17 @@ export function Restaurante(){
       <div className="restaurant-table-grid" data-density={effectiveTableView.toLowerCase()}>
        {data.tables.map(t=>{
         const pending=pendingForTable(t.id,data.pendingRequests);
+        const identifiedName=operationalCustomerLabel(t.customerNames);
         const bill=pending.some(r=>r.type==='BILL'),waiter=pending.some(r=>r.type==='WAITER'),quick=pending.some(r=>r.type==='QUICK');
         const status=t.status==='BLOCKED'?'blocked':bill?'bill':waiter?'waiter':quick?'quick':t.occupancy_id?'occupied':'free';
         const state=t.status==='BLOCKED'?'Bloqueada':bill?'Solicitou a conta':waiter?'Chamou garçom':quick?'Solicitação rápida':t.pending_count?'Chamado pendente':menuViewActive(t.menu_viewed_at,t.occupancy_id,t.status,t.pending_count,clockMs+serverOffsetMs.current)?'Visualizando cardápio':t.occupancy_id?'Ocupada':'Livre';
         return <button type="button" id={'restaurant-table-'+t.id} className={'restaurant-table-tile '+status} key={t.id} onClick={()=>setSelectedTableId(t.id)}
-         title={'Mesa '+t.label+' — '+state}
+         title={'Mesa '+t.label+' — '+state+(identifiedName?' — Cliente: '+identifiedName:'')}
          aria-label={'Mesa '+t.label+', '+state+(pending.length?' — esperando '+compactWaitTimeLabel(pending[0].created_at,clockMs+serverOffsetMs.current):'')+'. Ver detalhes.'}>
          {effectiveTableView==='COMPACT'
           ?<span className="restaurant-compact-content">
             <strong className="restaurant-compact-number">{t.label}</strong>
+            {identifiedName&&<span className="restaurant-compact-customer" title={identifiedName}>{identifiedName}</span>}
             <span className="restaurant-compact-meta">
              {pending.length>0&&<span className="restaurant-compact-wait" aria-hidden="true">{compactWaitTimeLabel(pending[0].created_at,clockMs+serverOffsetMs.current)}</span>}
              <span className="restaurant-compact-icon" aria-hidden="true">{bill?<ReceiptText size={17}/>:waiter?<BellRing size={17}/>:quick?<BellRing size={17}/>:t.status==='BLOCKED'?<LockKeyhole size={17}/>:t.occupancy_id?<UsersRound size={17}/>:<Armchair size={17}/>}</span>
@@ -543,6 +546,7 @@ export function Restaurante(){
            </span>
            <strong className="restaurant-tile-number">{t.label}</strong>
            <span className="restaurant-tile-state">{state}</span>
+           {identifiedName&&<span className="restaurant-tile-customer" title={identifiedName}>Cliente: {identifiedName}</span>}
            <span className="restaurant-tile-extra">{pending.length>0?pending.map(r=><span key={r.id}>{r.type==='BILL'?'Conta':r.type==='QUICK'?r.itemLabel||'Item rápido':'Garçom'} · {waitTimeLabel(r.created_at,clockMs+serverOffsetMs.current)}</span>):t.occupancy_id&&t.opened_at?'Ocupada · '+waitTimeLabel(t.opened_at,clockMs+serverOffsetMs.current).replace('Aguardando há ',''):t.status==='BLOCKED'?'Acesso suspenso':'Pronta para atender'}</span>
           </>}
         </button>;
@@ -566,6 +570,7 @@ export function Restaurante(){
         </div>
         <strong>Mesa {r.table_label}</strong>
         {r.type==='QUICK'&&<strong className="restaurant-quick-call-label">{r.itemLabel}</strong>}
+        {operationalCustomerLabel(r.customerNames)&&<p className="restaurant-call-customer">Cliente: <strong>{operationalCustomerLabel(r.customerNames)}</strong></p>}
         <p>Solicitado em {localized(r.created_at)}</p>
         <button type="button" className="restaurant-attend" disabled={busy} onClick={()=>void complete(r.id)}><Check size={16}/> Atender chamado</button>
        </article>):<div className="restaurant-call-empty"><Check size={26}/><strong>Tudo em ordem</strong><p>Não há chamados pendentes. Novas solicitações aparecem automaticamente aqui.</p></div>}
@@ -614,7 +619,7 @@ export function Restaurante(){
      <div className="restaurant-modal-state"><span>{currentTable.status==='BLOCKED'?'Bloqueada':currentRequests.some(r=>r.type==='BILL')?'Solicitou a conta':currentRequests.length?'Chamado pendente':currentTable.occupancy_id?'Ocupada':'Livre'}</span>{currentTable.occupancy_id&&<small>Ocupação ativa</small>}</div>
      <div className="restaurant-modal-requests">
       {currentRequests.length?currentRequests.map(r=><div key={r.id} className={'restaurant-modal-request '+(r.type==='BILL'?'bill':r.type==='QUICK'?'quick':'waiter')}>
-       <div><strong>{r.type==='BILL'?'Pedido de conta':r.type==='QUICK'?r.itemLabel||'Solicitação rápida':'Chamado de garçom'}</strong><span>{waitTimeLabel(r.created_at,clockMs+serverOffsetMs.current)}</span></div>
+       <div><strong>{r.type==='BILL'?'Pedido de conta':r.type==='QUICK'?r.itemLabel||'Solicitação rápida':'Chamado de garçom'}</strong>{operationalCustomerLabel(r.customerNames)&&<span className="restaurant-modal-customer">Cliente: {operationalCustomerLabel(r.customerNames)}</span>}<span>{waitTimeLabel(r.created_at,clockMs+serverOffsetMs.current)}</span></div>
        <button type="button" className="restaurant-attend" disabled={busy} onClick={()=>void complete(r.id)}><Check size={16}/> Atender chamado</button>
       </div>):<div className="restaurant-modal-empty">Nenhum chamado pendente para esta mesa.</div>}
      </div>
