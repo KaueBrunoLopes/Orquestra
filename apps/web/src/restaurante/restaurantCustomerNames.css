@@ -1,0 +1,33 @@
+/* 3.9-F: nome de identificação visível apenas para operadores autenticados.
+   Mantém hierarquia de mesa/chamado e versões de densidade sem cortes inesperados. */
+.restaurant-portal .restaurant-tile-customer{
+ display:block;min-width:0;max-width:100%;margin-top:6px;
+ font-size:10px;font-weight:800;line-height:1.4;color:inherit;
+ overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.restaurant-portal .restaurant-compact-identity{
+ display:flex;flex:1 1 auto;min-width:0;flex-direction:column;justify-content:center;gap:2px;
+}
+.restaurant-portal .restaurant-compact-customer{
+ display:block;min-width:0;max-width:100%;font-size:9px;line-height:1.3;
+ font-weight:750;opacity:.89;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.restaurant-portal .restaurant-call-item .restaurant-call-customer{
+ font-size:11px;line-height:1.45;color:#58434f;
+ padding:6px 9px;border-radius:9px;
+ background:rgba(255,255,255,.54);
+ overflow-wrap:anywhere;
+}
+.restaurant-portal .restaurant-call-item .restaurant-call-customer strong{
+ font-size:11px;letter-spacing:0;line-height:1.45;color:inherit;
+}
+.restaurant-portal .restaurant-modal-request .restaurant-modal-customer{
+ font-size:11px;line-height:1.4;font-weight:750;color:#67505c;
+ overflow-wrap:anywhere;
+}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-call-item .restaurant-call-customer{
+ color:#f2e7ef;background:rgba(255,255,255,.07);
+}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-modal-request .restaurant-modal-customer{
+ color:#efdbeb;
+}
