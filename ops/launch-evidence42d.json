@@ -87,12 +87,12 @@
       "scope": "Wrangler deploy --dry-run packaged homologation Worker without publishing; not live rollback or previous-version deployment"
     },
     "R06_token_metadata_readonly": {
-      "status": "passed_remote_metadata_only",
+      "status": "passed_remote_readonly",
       "reference": "https://github.com/KaueBrunoLopes/Orquestra/actions/runs/44977358209",
       "scope": "Cloudflare API token responded ACTIVE_METADATA_ONLY; no conclusion about scopes, least privilege, MFA or future validity."
     },
     "R06_homolog_secret_binding_names": {
-      "status": "passed_names_only",
+      "status": "passed_remote_readonly",
       "reference": "https://github.com/KaueBrunoLopes/Orquestra/actions/runs/44977358209",
       "scope": "Worker homolog has ADMIN_ENCRYPTION_KEY, CUSTOMER_DATA_KEY, CUSTOMER_IDENTITY_LEGAL_APPROVED by NAME; values, rotation, recovery and backup not assessed."
     },
