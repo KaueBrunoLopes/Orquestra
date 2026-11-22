@@ -33,6 +33,8 @@ jobs:
       - run: python services/api/test/pacote2_seguranca_test.py
       - run: python services/api/test/security41c_auth_sql_test.py
       - run: python services/api/test/security41d_privacy_retention_test.py
+      # 3.9: SQLite descartável para clientes identificados, isolamento, revogação e FK.
+      - run: python services/api/test/customer_identification_sql_test.py
       - run: python services/api/test/operational42_health_sql_test.py
       - run: python scripts/free_first_restore_drill.py
       # 4.2-D: falha transacional, checksum adulterado, snapshot WAL e restauração em banco isolado.
