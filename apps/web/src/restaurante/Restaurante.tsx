@@ -417,8 +417,8 @@ export function Restaurante(){
      <button type="button" className="restaurant-menu-trigger" onClick={()=>setSidebarCollapsed(v=>!v)} aria-controls="restaurant-navigation" aria-expanded={!sidebarCollapsed} aria-label={sidebarCollapsed?'Abrir menu':'Recolher menu'}>{sidebarCollapsed?<PanelLeftOpen size={21}/>:<PanelLeftClose size={21}/>}</button>
      <div className="restaurant-page-heading">
       <div className="restaurant-heading-inline">
-       <h1>{tab==='dashboard'?'Gestão de mesas':tab==='history'?'Histórico de atendimentos':tab==='settings'?'Configurações':tab==='guest-info'?'Informações do restaurante':tab==='quick-catalog'?'Solicitações rápidas':'Dispositivos autorizados'}</h1>
-       <span className="restaurant-heading-context">CENTRAL OPERACIONAL <span aria-hidden="true">/</span> {data?.restaurant||'Restaurante'}</span>
+       <h1 className={tab==='dashboard'?'restaurant-central-title':undefined}>{tab==='dashboard'?'CENTRAL OPERACIONAL / '+(data?.restaurant||'Restaurante'):tab==='history'?'Histórico de atendimentos':tab==='settings'?'Configurações':tab==='guest-info'?'Informações do restaurante':tab==='quick-catalog'?'Solicitações rápidas':'Dispositivos autorizados'}</h1>
+       {tab!=='dashboard'&&<span className="restaurant-heading-context">CENTRAL OPERACIONAL <span aria-hidden="true">/</span> {data?.restaurant||'Restaurante'}</span>}
        <p>{tab==='dashboard'?'Acompanhe mesas e chamados em tempo real.':'Gerencie sua operação com segurança.'}</p>
       </div>
      </div>

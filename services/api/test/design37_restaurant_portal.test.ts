@@ -74,10 +74,13 @@ test('3.7-B1: vidro/sombras/blur/skeleton responsivos, só no restaurante',()=>{
 test('3.7-B1: cabeçalho horizontal compacto e mapa sem título Mesas duplicado',()=>{
  const heading=ui.slice(ui.indexOf('<header className="restaurant-topbar">'),ui.indexOf('</header>',ui.indexOf('<header className="restaurant-topbar">')));
  assert.match(heading,/className="restaurant-heading-inline"/);
- const title=heading.indexOf("<h1>{tab==='dashboard'?'Gestão de mesas'");
- const context=heading.indexOf('className="restaurant-heading-context"');
+ const title=heading.indexOf("className={tab==='dashboard'?'restaurant-central-title':undefined}");
+ const context=heading.indexOf('{tab!==\'dashboard\'&&<span className="restaurant-heading-context"');
  const description=heading.indexOf('Acompanhe mesas e chamados em tempo real.');
- assert.ok(title>=0&&context>title&&description>context,'título, restaurante e descrição compartilham linha flexível');
+ assert.ok(title>=0&&context>title&&description>context,'título operacional e descrição ficam na mesma região do cabeçalho');
+ assert.ok(heading.includes("'CENTRAL OPERACIONAL / '+(data?.restaurant||'Restaurante')"),'título usa o nome público do restaurante');
+ assert.ok(!heading.includes("'Gestão de mesas'"),'título anterior deve ser removido');
+ assert.match(css,/\.restaurant-portal \.restaurant-heading-inline \.restaurant-central-title\{/);
  assert.match(ui,/<section className="restaurant-rooms-glass" aria-labelledby="restaurant-tables-title">/);
  assert.match(ui,/<h2 id="restaurant-tables-title">Mapa do salão<\/h2>/);
  assert.doesNotMatch(ui,/<h2 id="restaurant-tables-title">Mesas<\/h2>/);

@@ -950,6 +950,17 @@
 }
 
 
+/* Cabeçalho operacional: nome público pode ser longo sem estourar o mobile. */
+.restaurant-portal .restaurant-heading-inline .restaurant-central-title{
+ flex:0 1 auto;max-width:100%;overflow-wrap:anywhere;
+ font-size:clamp(19px,1.85vw,28px);letter-spacing:-.035em;
+}
+@media(max-width:590px){
+ .restaurant-portal .restaurant-heading-inline .restaurant-central-title{
+  font-size:clamp(18px,4.4vw,22px);
+ }
+}
+
 /* ORQUESTRA 3.7-B2: modos Auto/Confortável/Compacto com cor operacional preservada. */
 .restaurant-portal .restaurant-density-toolbar{
  position:relative;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;
