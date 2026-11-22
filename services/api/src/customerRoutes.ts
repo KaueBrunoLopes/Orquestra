@@ -16,6 +16,8 @@ type Deps={
  now:()=>string;
  changes:(result:{meta?:{changes?:number}})=>number;
  randomId:(prefix?:string)=>string;
+ /** Avisa operadores para buscar nomes autenticados, sem dados pessoais em WS. */
+ notifyDashboardRefresh?:(restaurantId:string)=>void;
 };
 const tagPath=/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})\/identification$/;
 
@@ -88,6 +90,10 @@ export async function handleCustomerRoute(req:Request,url:URL,env:Env,d:Deps):Pr
   ]);
   const status=await d.one(db,'SELECT status FROM customer_identifications WHERE restaurant_id=? AND client_session_id=?',client.restaurant_id,client.id);
   if(!status)d.fail(409,'CUSTOMER_VISIT_EXPIRED');
+  // Um cliente pode se identificar após já haver chamado pendente.
+  // Evento opaco faz o painel buscar o estado autenticado atualizado.
+  if(d.changes(results[1])&&status.status==='IDENTIFIED')
+   d.notifyDashboardRefresh?.(client.restaurant_id);
   return d.json({completed:true,identified:status.status==='IDENTIFIED'},d.changes(results[1])?201:200);
  }
 
@@ -116,6 +122,7 @@ export async function handleCustomerRoute(req:Request,url:URL,env:Env,d:Deps):Pr
   await d.exec(db,'INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at,metadata) VALUES(?,?,?,?,?,?,?,?,?)',
    d.randomId('aud_'),auth.restaurant_id,'RESTAURANT',auth.id,'CUSTOMER_IDENTIFICATION_SETTINGS','RESTAURANT',auth.restaurant_id,at,
    JSON.stringify({enabled:body.enabled,version:updated?.version}));
+  d.notifyDashboardRefresh?.(auth.restaurant_id);
   return d.json({saved:true,enabled:body.enabled,version:Number(updated?.version),configured:customerCollectionReady(env),keyConfigured:customerKeyAvailable(env.CUSTOMER_DATA_KEY),privacyApproved:env.CUSTOMER_IDENTITY_LEGAL_APPROVED==='true'});
  }
  if(m==='GET'&&p==='/api/v1/restaurant/customers'){
@@ -156,6 +163,7 @@ export async function handleCustomerRoute(req:Request,url:URL,env:Env,d:Deps):Pr
      .bind(d.randomId('aud_'),auth.restaurant_id,'RESTAURANT',auth.id,'CUSTOMER_DELETED','CUSTOMER',id,at)
    ]);
    if(d.changes(result[1])!==1)d.fail(409,'CUSTOMER_UPDATE_CONFLICT');
+   d.notifyDashboardRefresh?.(auth.restaurant_id);
    return d.json({deleted:true});
   }
   if(body.intent!=='CORRECT_CUSTOMER')d.fail(422,'CUSTOMER_CORRECTION_INVALID');
@@ -176,6 +184,7 @@ export async function handleCustomerRoute(req:Request,url:URL,env:Env,d:Deps):Pr
      auth.restaurant_id,id,encrypted.nameCipher,encrypted.phoneCipher)
   ]);
   if(d.changes(result[0])!==1)d.fail(409,'CUSTOMER_UPDATE_CONFLICT');
+  d.notifyDashboardRefresh?.(auth.restaurant_id);
   return d.json({saved:true});
  }
 

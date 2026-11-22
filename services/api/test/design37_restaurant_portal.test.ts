@@ -20,7 +20,8 @@ test('3.7-B1: sidebar recolhível, branding existente e navegação real',()=>{
  assert.match(ui,/if\(key==='history'\)void loadHistory\(\)/);
  assert.match(ui,/if\(key==='devices'\)void loadSessions\(\)/);
  assert.match(api,/SELECT s\.id,s\.restaurant_id,s\.account_id,s\.expires_at,s\.revoked_at,r\.status,r\.timezone,r\.name,r\.logo_url,r\.primary_color,r\.accent_color/);
- assert.match(api,/return json\(\{restaurant:auth\.name,logoUrl:auth\.logo_url,primaryColor:auth\.primary_color,accentColor:auth\.accent_color,tables:withMenuActivity/);
+ assert.match(api,/return json\(\{restaurant:auth\.name,logoUrl:auth\.logo_url,primaryColor:auth\.primary_color,accentColor:auth\.accent_color,tables:tablesWithCustomers/);
+ assert.match(api,/const tablesWithCustomers=withMenuActivity\.map/);
  assert.match(live,/logoUrl\?:string\|null;primaryColor\?:string;accentColor\?:string/);
 });
 test('3.7-B1: mapa de mesas à esquerda, coluna de chamados à direita e cartões clicáveis',()=>{
@@ -50,7 +51,7 @@ test('3.7-B1: atendimento e liberação continuam na mesma API com confirmação
  assert.match(ui,/\/restaurant\/stream/);
  assert.match(ui,/applyRestaurantEvent\(snapshot\.current,event\)/);
  assert.match(ui,/snapshot\.current=dashboard;setData\(dashboard\)/);
- assert.match(ui,/if\(result\.newRequest\)notifyNewRequest\(\)/);
+ assert.match(ui,/if\(result\.newRequest\)\{notifyNewRequest\(\);scheduleSync\(\);\}/);
  assert.match(ui,/hasNewPendingRequests\(snapshot\.current,dashboard\)/);
  assert.match(ui,/if\(recoveredRequest\)notifyNewRequest\(\)/);
  assert.match(ui,/className="restaurant-sound" onClick=\{\(\)=>void activateSound\(true\)\}/);

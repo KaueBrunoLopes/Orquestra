@@ -130,3 +130,17 @@ O aceite anterior da LGPD cobriu um sistema **sem** nome/telefone de consumidore
 **Próximos passos preservados:** `customer_identity_e2e_homolog_acceptance` continua não aprovado; verificar secret `CUSTOMER_DATA_KEY` sem exibir seu valor, e somente então programar `CUSTOMER_IDENTITY_LEGAL_APPROVED='true'` na configuração restrita de homologação mediante revisão operacional e controle de acesso. **Não ligar a coleta ou alterar `main` automaticamente** por causa deste registro. Cada restaurante ainda mantém a identificação **OFF** por padrão, com acionamento opcional.
 
 **Lançamento continua bloqueado:** `releaseApproved=false`; aprovação jurídica declarada é apenas um dos gates exigidos.
+
+## 11. Visibilidade operacional dos nomes — ajuste 3.9-F
+
+**Motivação:** teste manual com NFC confirmou que o formulário abriu e registrou nome/telefone, porém o painel operacional não mostrava o cliente no card da mesa nem no chamado.
+
+**Entrega:** `GET /api/v1/restaurant/dashboard` autenticado agora traz somente **nomes** (sem telefone) de visitantes identificados da **ocupação atual** e de participantes específicos dos chamados pendentes. A interface apresenta o nome em três lugares: card de mesa (inclusive modo compacto), lista de chamados e detalhe da mesa. Dois celulares na mesma mesa são tratados como pessoas distintas; chamadas únicas/deduplicadas podem ter múltiplos participantes identificados. O nome da pessoa não é adivinhado a partir do primeiro ocupante. Se ninguém se identificar, o atendimento mantém o mesmo aspecto e funcionamento.
+
+**Privacidade/escopo:** a informação é resolvida após `restaurantAuth`, com joins por `restaurant_id`, sessões e ocupação ativa; a chave criptográfica decifra **só o nome** no Worker. O telefone nunca aparece na resposta do dashboard, no card, no chamado, no WebSocket ou na outbox. O HTTP tem `cache-control: no-store`. Ao desligar a identificação, fechar a mesa, revogar a sessão ou apagar o cadastro, os nomes não ficam expostos em snapshots novos.
+
+**Tempo real:** a identidade recém-registrada, corrigida ou eliminada gera `sync.required` com motivo técnico genérico, **sem dados pessoais**. O painel busca a fonte de verdade D1 usando a sessão autenticada. Um `request.created` continua aparecendo imediatamente via delta e tocando som; em seguida, uma atualização HTTP acrescenta o nome sem disparar novo alerta. A recuperação por reconexão/HTTP segue preservada.
+
+**Validação:** testes de funções com criptografia real, 2 restaurantes, 2 celulares, chamados padrão/rápidos, opt-out, cifragem inválida e sem segredo; testes SQLite reais da query, fechamento, desativação, sessão e isolamento; regressões de dashboard, UI, WS, conta, som e quick requests. Falta revisão visual e teste manual final no celular/painel após deploy de homologação. `main` não deve ser alterada.
+
+**Importante:** a feature é sempre opcional por restaurante, e o cliente pode dispensar a identificação. Nomes de visitantes não viram identidade legal verificada nem autorização de marketing.

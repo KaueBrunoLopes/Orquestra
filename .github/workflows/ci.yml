@@ -71,6 +71,8 @@ jobs:
       - run: python services/api/test/design37_table_view_mode_sql_test.py
       - run: python services/api/test/design38_guest_content_sql_test.py
       - run: python services/api/test/design38_quick_requests_sql_test.py
+      # 3.9-F: nomes por participante e mesa, somente no painel autenticado.
+      - run: python services/api/test/customer_dashboard_names_sql_test.py
       - run: python services/api/test/design38_nfc_button_order_sql_test.py
       - run: python services/api/test/design38_google_reviews_sql_test.py
       - run: python services/api/test/etapa38d_cross_feature_test.py
