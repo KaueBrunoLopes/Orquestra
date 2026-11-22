@@ -15,7 +15,7 @@ import {
  */
 const source=readFileSync(new URL('../../../apps/web/src/restaurante/Restaurante.tsx',import.meta.url),'utf8');
 const begin=source.indexOf("useEffect(()=>{\n  if(!auth)return;\n  const socketUrl=");
-const ending="},[auth,refresh,scheduleSync]);";
+const ending="},[auth,refresh,scheduleSync,notifyNewRequest]);";
 const end=source.indexOf(ending,begin);
 assert.ok(begin>=0&&end>begin,'bloco real de reconexão do frontend não encontrado');
 const callback=source.slice(begin+'useEffect('.length,end+1);
@@ -102,6 +102,7 @@ function harness(){
  let rendered=baseSnapshot(1,0);
  let connected=false;
  let refreshes=0;
+ let alerted=0;
  let disposed:()=>void;
  let syncTimerValue:number|null=null;
  const state={current:baseSnapshot(1,0)};
@@ -137,7 +138,7 @@ function harness(){
    },180);
   },
   parseStreamEvent,applyRestaurantEvent,shouldRefreshSnapshot,
-  playTone:(_id:string)=>{throw Error('audio deve permanecer desligado neste teste');},
+  notifyNewRequest:()=>{alerted++;},
   Date,Math,JSON
  };
  const sandbox=vm.createContext(context);
@@ -150,6 +151,7 @@ function harness(){
   get rendered(){return rendered;},
   get connected(){return connected;},
   get refreshes(){return refreshes;},
+  get alerted(){return alerted;},
   get timers(){return [...timers.values()].map(x=>x.due-now);},
   get intervals(){return [...intervals.values()].map(x=>x.delay);},
   dispose:()=>disposed()
@@ -253,4 +255,21 @@ test('R02 direto: desmontagem cancela reconexão agendada (sem conexões órfãs
  h.advance(30_000);
  assert.equal(h.sockets.length,count);
  assert.equal(h.connected,false);
+});
+
+
+test('R02 direto: evento WebSocket de novo chamado toca uma vez, duplicado nao toca',()=>{
+ const h=harness(),socket=h.sockets[0];
+ socket.open();socket.receive('pong');
+ const created=JSON.stringify({
+  eventId:'evt_som_2',restaurantId:'rst_ficticio',type:'request.created',version:2,
+  payload:{requestId:'req_som_2',tableId:'tbl_ficticia',
+   tableLabel:'Mesa de teste',createdAt:'2026-11-21T21:00:00Z',type:'WAITER'}
+ });
+ socket.receive(created);
+ assert.equal(h.rendered.pendingRequests.length,1);
+ assert.equal(h.alerted,1,'primeiro WS avisa');
+ socket.receive(created);
+ assert.equal(h.alerted,1,'WS duplicado nao repete');
+ h.dispose();
 });
