@@ -82,6 +82,11 @@ export async function unprotectIdentity(secret:string,tenant:string,data:{name_c
  ]);
  return {name,phone};
 }
+/** Apenas o nome, sem trazer o telefone para o painel de atendimento. */
+export async function unprotectCustomerName(secret:string,tenant:string,nameCipher:string):Promise<string>{
+ return decrypted(secret,tenant,'name',nameCipher);
+}
+
 export async function occupancyLookup(secret:string,tenant:string,occupancyId:string){
  return keyedDigest(secret,'visit:'+tenant,occupancyId);
 }
