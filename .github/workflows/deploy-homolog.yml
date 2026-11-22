@@ -171,7 +171,7 @@ jobs:
       # Secret gerado no runner e enviado diretamente ao Worker. NÃO imprimir chave.
       # Não ativa restaurantes automaticamente nem altera manifest de lançamento.
       - name: "3.9-E - Provisionar identificacao somente em homologacao (uso unico)"
-        if: ${{ startsWith(github.event.head_commit.message, 'ops(3.9-E): ativar identificacao homolog - uso unico') }}
+        if: "${{ startsWith(github.event.head_commit.message, 'ops(3.9-E): ativar identificacao homolog - uso unico') }}"
         env:
           ORQUESTRA_ACTIVATE_CUSTOMER_IDENTITY: "once"
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
