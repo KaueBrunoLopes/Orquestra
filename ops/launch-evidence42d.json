@@ -85,6 +85,31 @@
       "status": "passed_synthetic",
       "reference": "https://github.com/KaueBrunoLopes/Orquestra/actions/runs/44961941313",
       "scope": "Wrangler deploy --dry-run packaged homologation Worker without publishing; not live rollback or previous-version deployment"
+    },
+    "R06_token_metadata_readonly": {
+      "status": "passed_remote_readonly",
+      "reference": "https://github.com/KaueBrunoLopes/Orquestra/actions/runs/44977358209",
+      "scope": "Cloudflare API token responded ACTIVE_METADATA_ONLY; no conclusion about scopes, least privilege, MFA or future validity."
+    },
+    "R06_homolog_secret_binding_names": {
+      "status": "passed_remote_readonly",
+      "reference": "https://github.com/KaueBrunoLopes/Orquestra/actions/runs/44977358209",
+      "scope": "Worker homolog has ADMIN_ENCRYPTION_KEY, CUSTOMER_DATA_KEY, CUSTOMER_IDENTITY_LEGAL_APPROVED by NAME; values, rotation, recovery and backup not assessed."
+    },
+    "R06_cloudflare_access_path_policy": {
+      "status": "not_verified",
+      "reference": "https://github.com/KaueBrunoLopes/Orquestra/actions/runs/44977358209",
+      "scope": "ACCESS_HOST_OR_PATH_NOT_CONFIRMED: no exact hostname/path Access application confirmed by current account API scope; worker-level/global and other configurations may exist. Not proof of no Access."
+    },
+    "R06_account_rulesets_readability": {
+      "status": "not_verified",
+      "reference": "https://github.com/KaueBrunoLopes/Orquestra/actions/runs/44977358209",
+      "scope": "ACCOUNT_RULESETS_NOT_READABLE: cannot confirm account WAF or custom-domain zone protection; do not infer disabled."
+    },
+    "R06_github_branch_enforcement": {
+      "status": "not_verified",
+      "reference": "https://github.com/KaueBrunoLopes/Orquestra/pull/99#issuecomment-7073083389",
+      "scope": "Branch protection GET for main/homolog returned 403 Resource not accessible by integration; private repository rulesets GET returned 403 with plan notice. Enforcement must be checked by authorized GitHub administrator."
     }
   },
   "launchGates": {

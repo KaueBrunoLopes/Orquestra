@@ -52,3 +52,32 @@ Fontes oficiais:
 A auditoria remota é **leitura**. Conclusões baseadas em respostas reais precisam estar no log do GitHub Actions e no comentário do PR de auditoria; nunca converter desconhecimento (`UNKNOWN`) em aprovado. O manifesto `ops/launch-evidence42d.json` permanece com os gates de segurança `approved:false` e `releaseApproved:false`, mesmo que a nova varredura consiga listar metadados.
 
 **Próxima decisão operacional:** após o resultado read-only, configurar/revisar controles de Access/WAF e a estratégia de domínio definitivo em uma etapa separada, com ensaio de compatibilidade WebSocket, antes de alterar qualquer regra.
+
+## 5. Resultado efetivo da auditoria remota — GitHub Actions #44977358209
+
+**Execução:** [auditoria somente leitura — run #44977358209](https://github.com/KaueBrunoLopes/Orquestra/actions/runs/44977358209). O job foi **aprovado tecnicamente**, incluindo os testes de restrição de URLs, status HTTP, sanitização, regras de alvo e ausência de comandos mutantes. Isso significa que a auditoria executou, **não** que todos os controles de segurança foram aprovados. Prova rastreável também no [comentário de evidências do PR #99](https://github.com/KaueBrunoLopes/Orquestra/pull/99#issuecomment-7073083389).
+
+| Verificação remota | Resultado | Interpretação correta |
+| --- | --- | --- |
+| Token da API Cloudflare | `ACTIVE_METADATA_ONLY` | Token respondeu como ativo; privilégios e expiração/rotação ainda exigem revisão |
+| `ADMIN_ENCRYPTION_KEY` | Nome presente | Valor, formato, custódia e política de recuperação não avaliados |
+| `CUSTOMER_DATA_KEY` | Nome presente | Não comprova cópia independente ou capacidade de recuperar dados após perder a chave |
+| `CUSTOMER_IDENTITY_LEGAL_APPROVED` | Nome presente | Não comprova isoladamente o conteúdo/valor do segredo |
+| Cloudflare Access | `ACCESS_HOST_OR_PATH_NOT_CONFIRMED` / 0 apps do alvo confirmado | App exato e paths não comprovados no escopo lido. **Não** concluir que Access está desligado |
+| Account WAF | `ACCOUNT_RULESETS_NOT_READABLE` | Sem permissão/evidência para declarar proteção real do WAF |
+| Zona/domínio de produção | `NOT_VERIFIED_BY_API` | O host de homologação é `workers.dev`; o domínio definitivo exigirá revisão por zona |
+| MFA remoto/roles | `NOT_VERIFIED_BY_API` | Exigem evidência autenticada e revisão de políticas |
+| Branch Protection GitHub | `403 Resource not accessible by integration` | A ferramenta não pôde comprovar enforcement. Rulesets privados responderam 403 com aviso de plano |
+| Decisão comercial | `BLOCKED_PENDING_EVIDENCE` | Gates técnicos de segurança continuam **PENDENTES** |
+
+### Encaminhamento objetivo dos bloqueios
+
+**Segurança de infraestrutura:** revisar com acesso de administrador (ou um token **somente leitura** com escopo adequado) as políticas Access do host/paths de /restaurante, /admin e APIs associadas; verificar WAF e limites do domínio definitivo, incluindo compatibilidade com a rota WebSocket e sem bloquear a experiência pública NFC.
+
+**Segurança do repositório:** confirmar quem pode publicar em `main`, aprovações de PR e segregação de credenciais de produção; registrar limitações de rulesets da conta GitHub, se houver. Não presumir proteções ativas pelo fato de existir um workflow.
+
+**Segredos:** registrar procedimento verificável de guarda/rotação/recuperação da chave de dados pessoais **sem copiar segredo para logs, ChatGPT ou repositório**. Em produção usar chave nova e custódia controlada; nunca copiar a chave descartável da homologação.
+
+**Validação funcional de segurança:** teste HTTP/WS remoto com operadores fictícios, duas empresas, múltiplos dispositivos e sessão revogada, registrando apenas resultados e métricas sanitizadas. Testes sintéticos atuais não substituem essa comprovação.
+
+**Gate:** `cloudflare_account_and_zone_security_review=false` e `access_mfa_secrets_and_waf_review=false` até evidências específicas. `releaseApproved=false`. Nenhuma regra, token, configuração da Cloudflare, `main` ou produção foi modificada nesta auditoria.
