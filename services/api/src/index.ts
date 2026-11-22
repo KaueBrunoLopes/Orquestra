@@ -517,7 +517,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
     GROUP BY json_extract(e.payload,'$.payload.occupancyId')`,
     auth.restaurant_id,new Date(today()-120_000).toISOString());
   const activityByVisit=new Map(menuRows.map(row=>[row.occupancy_id,row.menu_viewed_at]));
-  const withMenuActivity=tables.map(t=>({...t,
+  const withMenuActivity:Row[]=tables.map(t=>({...t,
    menu_viewed_at:t.occupancy_id?activityByVisit.get(t.occupancy_id)??null:null}));
   const requests=await all(db,`SELECT r.id,r.table_session_id,r.type,r.created_at,t.id AS table_id,t.label AS table_label FROM service_requests r
     JOIN table_sessions ts ON ts.id=r.table_session_id JOIN tables t ON t.id=ts.table_id
