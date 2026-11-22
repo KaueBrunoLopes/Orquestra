@@ -14,6 +14,8 @@ import {canPurge, clientSessionRevocationCode, csvRows, immutableTagUrl, monthKe
 import {DEFAULT_BRAND,normalizedColor,validBrandColors,validBrandUrl,validWelcomeMessage,validWelcomeSubtitle,validTimezone} from './branding';
 import {createRecoveryCodes,decryptTotp,digest,hashPassword,normalizeRecoveryCode,randomId,randomToken,verifyPassword,verifyTotp} from './crypto';
 import {cleanupInactiveSessions} from './privacyRetention';
+import {handleCustomerRoute} from './customerRoutes';
+import {customerKeyAvailable} from './customerIdentity';
 import {ADMIN_MAINTENANCE_SQL,ADMIN_PENDING_OUTBOX_SQL,maintenanceState,queueState,runWithMaintenanceHeartbeat} from './operationalHealth';
 import type {Database,Env,Prepared} from './platform';
 
@@ -157,16 +159,17 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
 
  let matched=p.match(/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})$/);
  if(m==='GET'&&matched){
-  const tag=await one(db,`SELECT n.public_tag_id,n.status AS tag_status,n.retired_at AS tag_retired_at,t.id AS table_id,t.label,t.status AS table_status,r.name,r.logo_url,r.cover_url,r.menu_url,r.primary_color,r.accent_color,r.welcome_message,r.welcome_subtitle,r.status AS restaurant_status,gc.content_json AS guest_content_json,qc.content_json AS quick_catalog_json,bo.order_json AS nfc_button_order_json,tc.enabled AS tooru_contact_enabled,tc.url AS tooru_contact_url
+  const tag=await one(db,`SELECT n.public_tag_id,n.status AS tag_status,n.retired_at AS tag_retired_at,t.id AS table_id,t.label,t.status AS table_status,r.name,r.logo_url,r.cover_url,r.menu_url,r.primary_color,r.accent_color,r.welcome_message,r.welcome_subtitle,r.status AS restaurant_status,gc.content_json AS guest_content_json,qc.content_json AS quick_catalog_json,bo.order_json AS nfc_button_order_json,tc.enabled AS tooru_contact_enabled,tc.url AS tooru_contact_url,ci.enabled AS identification_enabled
    FROM nfc_tags n JOIN tables t ON t.id=n.table_id AND t.restaurant_id=n.restaurant_id JOIN restaurants r ON r.id=n.restaurant_id
    LEFT JOIN restaurant_guest_content gc ON gc.restaurant_id=n.restaurant_id
    LEFT JOIN restaurant_quick_catalog qc ON qc.restaurant_id=n.restaurant_id
    LEFT JOIN restaurant_nfc_button_order bo ON bo.restaurant_id=n.restaurant_id
    LEFT JOIN tooru_contact_settings tc ON tc.id=1
+   LEFT JOIN restaurant_customer_settings ci ON ci.restaurant_id=n.restaurant_id
    WHERE n.public_tag_id=?`,matched[1]);
   if(!tag)fail(404,'TAG_INVALID');
   if(tag.tag_status!=='ACTIVE'||tag.tag_retired_at||tag.table_status!=='ACTIVE'||tag.restaurant_status!=='ACTIVE')fail(403,'TABLE_BLOCKED');
-  return json({restaurant:tag.name,logoUrl:tag.logo_url,coverUrl:tag.cover_url,menuUrl:tag.menu_url,primaryColor:tag.primary_color,accentColor:tag.accent_color,welcomeMessage:tag.welcome_message,welcomeSubtitle:tag.welcome_subtitle,table:tag.label,guestInfo:publicGuestInfo(parseGuestContent(tag.guest_content_json)),quickItems:publicQuickItems(parseQuickCatalog(tag.quick_catalog_json)),buttonOrder:parseNfcButtonOrder(tag.nfc_button_order_json),tooruContactUrl:publicTooruContactUrl(tag.tooru_contact_enabled,tag.tooru_contact_url)});
+  return json({restaurant:tag.name,logoUrl:tag.logo_url,coverUrl:tag.cover_url,menuUrl:tag.menu_url,primaryColor:tag.primary_color,accentColor:tag.accent_color,welcomeMessage:tag.welcome_message,welcomeSubtitle:tag.welcome_subtitle,table:tag.label,guestInfo:publicGuestInfo(parseGuestContent(tag.guest_content_json)),quickItems:publicQuickItems(parseQuickCatalog(tag.quick_catalog_json)),buttonOrder:parseNfcButtonOrder(tag.nfc_button_order_json),tooruContactUrl:publicTooruContactUrl(tag.tooru_contact_enabled,tag.tooru_contact_url),identificationEnabled:!!tag.identification_enabled&&customerKeyAvailable(env.CUSTOMER_DATA_KEY)});
  }
  // 3.8-C: somente a sessão REVOGADA por conta concluída pode ler o convite.
  // Não reabre mesa, não reautoriza POST e não altera cookie ou sessão.
@@ -223,6 +226,9 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
   }
   return withCookie(json({session:'ACTIVE',tableId:tag.table_id}),cookie(env,'tooru_client',token,60*60*12));
  }
+
+ const customerResponse=await handleCustomerRoute(req,url,env,{clientAuth,restaurantAuth,readBody,one,all,exec,throttlePublic,throttle,fail,json,now,changes,randomId});
+ if(customerResponse)return customerResponse;
 
  // P3.1: atividade informativa na outbox já existente (sem migration D1).
  matched=p.match(/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})\/menu-view$/);
@@ -1235,6 +1241,12 @@ async function purge(env:Env){
  await exec(db,'DELETE FROM security_rate_limits WHERE window_start<?',new Date(today()-2*86400000).toISOString());
  await exec(db,'DELETE FROM idempotency_records WHERE expires_at<?',now());
  await exec(db,'DELETE FROM event_outbox WHERE delivered_at IS NOT NULL AND delivered_at<?',new Date(today()-2*86400000).toISOString());
+ // 3.9: vinculo da visita expira antes do expurgo das sessoes; cadastro segue separado.
+ await exec(db,`DELETE FROM customer_identifications WHERE rowid IN(
+   SELECT ci.rowid FROM customer_identifications ci
+   JOIN client_sessions cs ON cs.id=ci.client_session_id AND cs.restaurant_id=ci.restaurant_id
+   JOIN table_sessions ts ON ts.id=ci.table_session_id AND ts.restaurant_id=ci.restaurant_id
+   WHERE cs.revoked_at IS NOT NULL OR ts.closed_at IS NOT NULL LIMIT 100)`);
  // 4.1-D: após apagar chamados e participantes em cascata, descartar apenas
  // sessões/ocupações inativas sem referências, em lotes pequenos.
  await cleanupInactiveSessions(db);
