@@ -18,6 +18,8 @@ export const REQUIRED_GATES=[
  'access_mfa_secrets_and_waf_review',
  'cpu_do_cron_outbox_real_observability',
  'lgpd_owner_signoff',
+ 'customer_identity_privacy_signoff',
+ 'customer_identity_e2e_homolog_acceptance',
  'contracts_retention_backup_and_incident_terms',
  'physical_nfc_field_validation',
  'commercial_onboarding_and_support',
