@@ -17,6 +17,7 @@ import {cleanupInactiveSessions} from './privacyRetention';
 import {handleCustomerRoute} from './customerRoutes';
 import {customerCollectionReady} from './customerIdentity';
 import {cleanupInactiveCustomers} from './customerLifecycle';
+import {loadDashboardCustomerNames} from './customerDashboardNames';
 import {ADMIN_MAINTENANCE_SQL,ADMIN_PENDING_OUTBOX_SQL,maintenanceState,queueState,runWithMaintenanceHeartbeat} from './operationalHealth';
 import type {Database,Env,Prepared} from './platform';
 
@@ -228,7 +229,17 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
   return withCookie(json({session:'ACTIVE',tableId:tag.table_id}),cookie(env,'tooru_client',token,60*60*12));
  }
 
- const customerResponse=await handleCustomerRoute(req,url,env,{clientAuth,restaurantAuth,readBody,one,all,exec,throttlePublic,throttle,fail,json,now,changes,randomId});
+ const customerResponse=await handleCustomerRoute(req,url,env,{clientAuth,restaurantAuth,readBody,one,all,exec,throttlePublic,throttle,fail,json,now,changes,randomId,
+  // Atualização opaca via WS: nomes e números NUNCA entram na outbox/evento.
+  // O painel autenticado faz GET /dashboard para obter apenas os nomes.
+  notifyDashboardRefresh:(restaurantId:string)=>{
+   ctx.waitUntil((async()=>{
+    const at=now();
+    await db.batch(newEvent(db,restaurantId,'sync.required',{reason:'customer.visibility'},at));
+    await drainEvents(env,restaurantId);
+   })().catch(()=>{/* O polling de recuperação mantém o painel funcional. */}));
+  }
+ });
  if(customerResponse)return customerResponse;
 
  // P3.1: atividade informativa na outbox já existente (sem migration D1).
@@ -518,9 +529,14 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
     JOIN tables t ON t.id=ts.table_id AND t.restaurant_id=q.restaurant_id
     WHERE q.restaurant_id=? AND q.status='PENDING'
     ORDER BY q.created_at LIMIT 250`,auth.restaurant_id);
-  const orderedRequests=sortedOperationalRequests([...requests,...quickPending]).slice(0,250);
+  const names=await loadDashboardCustomerNames(db,auth.restaurant_id,env.CUSTOMER_DATA_KEY,customerCollectionReady(env));
+   const tablesWithCustomers=withMenuActivity.map(t=>({
+    ...t,customerNames:t.occupancy_id?names.byVisit.get(t.occupancy_id)??[]:[]
+   }));
+   const orderedRequests=sortedOperationalRequests([...requests,...quickPending]).slice(0,250)
+    .map(r=>({...r,customerNames:names.byRequest.get(r.id)??[]}));
   const version=await one(db,'SELECT last_version FROM restaurant_event_counters WHERE restaurant_id=?',auth.restaurant_id);
-  return json({restaurant:auth.name,logoUrl:auth.logo_url,primaryColor:auth.primary_color,accentColor:auth.accent_color,tables:withMenuActivity,pendingRequests:orderedRequests,serverTime:now(),snapshotVersion:version?.last_version??0,expiresAt:auth.expires_at});
+  return json({restaurant:auth.name,logoUrl:auth.logo_url,primaryColor:auth.primary_color,accentColor:auth.accent_color,tables:tablesWithCustomers,pendingRequests:orderedRequests,serverTime:now(),snapshotVersion:version?.last_version??0,expiresAt:auth.expires_at});
  }
  matched=p.match(/^\/api\/v1\/restaurant\/quick-requests\/(qreq_[a-f0-9-]+)\/complete$/);
  if(m==='POST'&&matched){
