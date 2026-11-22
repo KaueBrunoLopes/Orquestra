@@ -50,7 +50,7 @@ export async function handleCustomerRoute(req:Request,url:URL,env:Env,d:Deps):Pr
   if(body.action==='SKIP'){
    const outcome=await d.exec(db,
     'INSERT OR IGNORE INTO customer_identifications(restaurant_id,client_session_id,table_session_id,status,created_at) '+
-    'SELECT cs.restaurant_id,cs.id,cs.table_session_id,\\'SKIPPED\\',? '+active,
+    'SELECT cs.restaurant_id,cs.id,cs.table_session_id,\'SKIPPED\',? '+active,
     at,client.id,client.restaurant_id);
    const status=await d.one(db,'SELECT status FROM customer_identifications WHERE restaurant_id=? AND client_session_id=?',client.restaurant_id,client.id);
    if(!status)d.fail(409,'CUSTOMER_VISIT_EXPIRED');
@@ -68,15 +68,15 @@ export async function handleCustomerRoute(req:Request,url:URL,env:Env,d:Deps):Pr
     ' AND NOT EXISTS(SELECT 1 FROM customer_identifications ci WHERE ci.restaurant_id=cs.restaurant_id AND ci.client_session_id=cs.id))')
     .bind(customerId,client.restaurant_id,protectedIdentity.nameCipher,protectedIdentity.phoneCipher,protectedIdentity.phoneLookupDigest,at,at,client.id,client.restaurant_id),
    db.prepare('INSERT OR IGNORE INTO customer_identifications(restaurant_id,client_session_id,table_session_id,customer_id,status,created_at) '+
-    'SELECT cs.restaurant_id,cs.id,cs.table_session_id,c.id,\\'IDENTIFIED\\',? FROM restaurant_customers c JOIN client_sessions cs ON cs.restaurant_id=c.restaurant_id '+
+    'SELECT cs.restaurant_id,cs.id,cs.table_session_id,c.id,\'IDENTIFIED\',? FROM restaurant_customers c JOIN client_sessions cs ON cs.restaurant_id=c.restaurant_id '+
     'JOIN table_sessions ts ON ts.id=cs.table_session_id AND ts.restaurant_id=cs.restaurant_id '+
     'JOIN tables t ON t.id=ts.table_id AND t.restaurant_id=cs.restaurant_id '+
     'JOIN restaurants r ON r.id=cs.restaurant_id '+
     'JOIN nfc_tags n ON n.id=cs.nfc_tag_id AND n.restaurant_id=cs.restaurant_id AND n.table_id=t.id '+
     'JOIN restaurant_customer_settings cfg ON cfg.restaurant_id=cs.restaurant_id AND cfg.enabled=1 '+
     'WHERE c.phone_lookup_digest=? AND cs.id=? AND cs.restaurant_id=? AND cs.revoked_at IS NULL AND ts.closed_at IS NULL '+
-    'AND t.status=\\'ACTIVE\\' AND r.status=\\'ACTIVE\\' AND cs.access_epoch=t.access_epoch '+
-    'AND n.status=\\'ACTIVE\\' AND n.retired_at IS NULL AND n.access_epoch=cs.tag_access_epoch')
+    'AND t.status=\'ACTIVE\' AND r.status=\'ACTIVE\' AND cs.access_epoch=t.access_epoch '+
+    'AND n.status=\'ACTIVE\' AND n.retired_at IS NULL AND n.access_epoch=cs.tag_access_epoch')
     .bind(at,protectedIdentity.phoneLookupDigest,client.id,client.restaurant_id),
    db.prepare('INSERT OR IGNORE INTO customer_visits(id,restaurant_id,customer_id,occupancy_digest,created_at) '+
     'SELECT ?,ci.restaurant_id,ci.customer_id,?,? FROM customer_identifications ci '+
