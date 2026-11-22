@@ -30,7 +30,8 @@ export async function loadDashboardCustomerNames(
  const identities=(await db.prepare(`SELECT ci.table_session_id,ci.client_session_id,ci.customer_id,c.name_cipher
    FROM customer_identifications ci
    JOIN restaurant_customer_settings cfg ON cfg.restaurant_id=ci.restaurant_id AND cfg.enabled=1
-   JOIN client_sessions cs ON cs.restaurant_id=ci.restaurant_id AND cs.id=ci.client_session_id AND cs.revoked_at IS NULL
+   JOIN client_sessions cs ON cs.restaurant_id=ci.restaurant_id AND cs.id=ci.client_session_id
+    AND cs.table_session_id=ci.table_session_id AND cs.revoked_at IS NULL
    JOIN table_sessions ts ON ts.restaurant_id=ci.restaurant_id AND ts.id=ci.table_session_id AND ts.closed_at IS NULL
    JOIN restaurant_customers c ON c.restaurant_id=ci.restaurant_id AND c.id=ci.customer_id
    WHERE ci.restaurant_id=? AND ci.status='IDENTIFIED'
@@ -62,12 +63,16 @@ export async function loadDashboardCustomerNames(
  const participants=(await db.prepare(`SELECT rp.request_id,rp.client_session_id
    FROM request_participants rp
    JOIN service_requests r ON r.restaurant_id=rp.restaurant_id AND r.id=rp.request_id AND r.status='PENDING'
+   JOIN client_sessions cs ON cs.restaurant_id=rp.restaurant_id AND cs.id=rp.client_session_id
+    AND cs.table_session_id=r.table_session_id
    JOIN table_sessions ts ON ts.restaurant_id=r.restaurant_id AND ts.id=r.table_session_id AND ts.closed_at IS NULL
    WHERE rp.restaurant_id=?
    UNION ALL
    SELECT qp.request_id,qp.client_session_id
    FROM quick_request_participants qp
    JOIN quick_requests q ON q.restaurant_id=qp.restaurant_id AND q.id=qp.request_id AND q.status='PENDING'
+   JOIN client_sessions cs ON cs.restaurant_id=qp.restaurant_id AND cs.id=qp.client_session_id
+    AND cs.table_session_id=q.table_session_id
    JOIN table_sessions ts ON ts.restaurant_id=q.restaurant_id AND ts.id=q.table_session_id AND ts.closed_at IS NULL
    WHERE qp.restaurant_id=?
    ORDER BY request_id,client_session_id LIMIT 1500`).bind(restaurantId,restaurantId).all<ParticipantRow>()).results;
