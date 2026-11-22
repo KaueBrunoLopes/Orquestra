@@ -1,7 +1,7 @@
 /** Eventos do painel: mudança pontual somente com versões consecutivas e payload completo.
  * Em qualquer dúvida, o servidor D1 continua sendo a fonte da verdade. */
-export type Table = {id:string;label:string;status:string;occupancy_id:string|null;opened_at:string|null;menu_viewed_at?:string|null;pending_count:number};
-export type Pending = {id:string;table_id:string;table_label:string;type:'BILL'|'WAITER'|'QUICK';created_at:string;itemId?:string;itemLabel?:string};
+export type Table = {id:string;label:string;status:string;occupancy_id:string|null;opened_at:string|null;menu_viewed_at?:string|null;pending_count:number;customerNames?:string[]};
+export type Pending = {id:string;table_id:string;table_label:string;type:'BILL'|'WAITER'|'QUICK';created_at:string;itemId?:string;itemLabel?:string;customerNames?:string[]};
 export function pendingPriority(type:Pending['type']):number{return type==='BILL'?0:type==='WAITER'?1:2;}
 export type Dashboard = {restaurant:string;logoUrl?:string|null;primaryColor?:string;accentColor?:string;tables:Table[];pendingRequests:Pending[];serverTime:string;snapshotVersion:number;expiresAt:string};
 export type StreamEvent = {eventId:string;restaurantId:string;type:string;version:number;payload:Record<string,unknown>};
@@ -46,7 +46,7 @@ export function applyRestaurantEvent(current:Dashboard|null,event:StreamEvent):E
   if(!table||!table.occupancy_id)return {kind:'sync'};
   if(current.pendingRequests.some(r=>r.id===p.requestId))return {kind:'delta',snapshot:{...current,snapshotVersion:event.version}};
   const item:Pending={id:p.requestId,table_id:p.tableId,table_label:p.tableLabel,type:p.type,created_at:p.createdAt,
-   ...(p.type==='QUICK'?{itemId:p.itemId as string,itemLabel:p.itemLabel as string}:{})};
+   customerNames:[],...(p.type==='QUICK'?{itemId:p.itemId as string,itemLabel:p.itemLabel as string}:{})};
   const pending=[...current.pendingRequests,item].sort((a,b)=>pendingPriority(a.type)-pendingPriority(b.type)||a.created_at.localeCompare(b.created_at)).slice(0,250);
   return {kind:'delta',newRequest:true,snapshot:{...current,snapshotVersion:event.version,pendingRequests:pending,tables:current.tables.map(t=>t.id===p.tableId?{...t,pending_count:t.pending_count+1,menu_viewed_at:null}:t)}};
  }
