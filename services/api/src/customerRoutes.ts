@@ -151,8 +151,8 @@ export async function handleCustomerRoute(req:Request,url:URL,env:Env,d:Deps):Pr
     db.prepare("UPDATE customer_identifications SET status='SKIPPED',customer_id=NULL WHERE restaurant_id=? AND customer_id=?").bind(auth.restaurant_id,id),
     db.prepare('DELETE FROM restaurant_customers WHERE restaurant_id=? AND id=? AND name_cipher=? AND phone_cipher=?')
      .bind(auth.restaurant_id,id,row.name_cipher,row.phone_cipher),
-    db.prepare(\`INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at)
-     SELECT ?,?,?,?,?,?,?,? WHERE changes()>0\`)
+    db.prepare(`INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at)
+     SELECT ?,?,?,?,?,?,?,? WHERE changes()>0`)
      .bind(d.randomId('aud_'),auth.restaurant_id,'RESTAURANT',auth.id,'CUSTOMER_DELETED','CUSTOMER',id,at)
    ]);
    if(d.changes(result[1])!==1)d.fail(409,'CUSTOMER_UPDATE_CONFLICT');
@@ -165,13 +165,13 @@ export async function handleCustomerRoute(req:Request,url:URL,env:Env,d:Deps):Pr
   const encrypted=await protectIdentity(env.CUSTOMER_DATA_KEY!,auth.restaurant_id,normalized);
   const at=d.now();
   const result=await db.batch([
-   db.prepare(\`UPDATE OR IGNORE restaurant_customers SET name_cipher=?,phone_cipher=?,phone_lookup_digest=?
-    WHERE restaurant_id=? AND id=? AND name_cipher=? AND phone_cipher=?\`)
+   db.prepare(`UPDATE OR IGNORE restaurant_customers SET name_cipher=?,phone_cipher=?,phone_lookup_digest=?
+    WHERE restaurant_id=? AND id=? AND name_cipher=? AND phone_cipher=?`)
     .bind(encrypted.nameCipher,encrypted.phoneCipher,encrypted.phoneLookupDigest,
      auth.restaurant_id,id,row.name_cipher,row.phone_cipher),
-   db.prepare(\`INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at)
+   db.prepare(`INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at)
     SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM restaurant_customers
-     WHERE restaurant_id=? AND id=? AND name_cipher=? AND phone_cipher=?)\`)
+     WHERE restaurant_id=? AND id=? AND name_cipher=? AND phone_cipher=?)`)
     .bind(d.randomId('aud_'),auth.restaurant_id,'RESTAURANT',auth.id,'CUSTOMER_CORRECTED','CUSTOMER',id,at,
      auth.restaurant_id,id,encrypted.nameCipher,encrypted.phoneCipher)
   ]);
