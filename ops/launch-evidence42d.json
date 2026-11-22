@@ -135,6 +135,18 @@
       "evidenceLevel": "owner_attestation",
       "scope": "LGPD approval reported; not an independent legal audit"
     },
+    "customer_identity_privacy_signoff": {
+      "approved": false,
+      "owner": "TOORU Owner / Legal",
+      "evidence": null,
+      "scope": "New 3.9 collection of name/mobile: legal basis, purpose, retention/deletion, controller responsibility, key management and privacy notice. Prior LGPD owner attestation does NOT cover the new processing."
+    },
+    "customer_identity_e2e_homolog_acceptance": {
+      "approved": false,
+      "owner": "Product / Security",
+      "evidence": null,
+      "scope": "3.9 remote NFC on/off, two-tenant isolation, mobile, table closure, reconnect, secret provisioning and no cross-feature regression with synthetic data."
+    },
     "contracts_retention_backup_and_incident_terms": {
       "approved": false,
       "owner": "Legal / Operations",

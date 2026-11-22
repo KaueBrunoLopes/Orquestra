@@ -115,7 +115,7 @@ test('3.8-C2: transição animada só após POST positivo de BILL, sem fechar a 
  assert.match(client,/if\(ownsPendingBill&&!billThanksDismissed.current\)setBillThankYouOpen\(true\)/);
  assert.match(client,/!closed&&!billThankYouOpen&&<section className="client-experience-intro"/);
  assert.match(client,/Rever agradecimento e avaliação/);
- assert.match(client,/sessionGeneration\.current\+\+;reviewLookupVersion\.current\+\+;setReviewUrl\(null\);billThanksDismissed\.current=false;setBillThankYouOpen\(false\)/);
+ assert.match(client,/sessionGeneration\.current\+\+;identityChecked\.current=false;setIdentityOpen\(false\);setIdentityNotice\(''\);reviewLookupVersion\.current\+\+;setReviewUrl\(null\);billThanksDismissed\.current=false;setBillThankYouOpen\(false\)/);
 });
 
 test('3.8-C2: entrada única do agradecimento e do convite Google, sem atraso em cascata',()=>{

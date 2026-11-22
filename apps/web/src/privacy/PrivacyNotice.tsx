@@ -17,6 +17,7 @@ export function PrivacyNotice(){
    <section>
     <h2>O que é registrado</h2>
     <p>O cliente não precisa criar uma conta nem informar nome ou documento para chamar o garçom ou pedir a conta. Para o serviço funcionar, o sistema registra identificadores técnicos de tag NFC, restaurante, mesa, visita e sessão, os tipos e horários dos pedidos, os estados do atendimento e os eventos necessários à operação.</p>
+    <p>Se o restaurante habilitar a identificação opcional na tag NFC, o visitante poderá informar nome e celular para se identificar na visita. Ele também pode continuar sem informar esses dados e utilizar o atendimento normalmente. Nome e telefone são protegidos por criptografia e ficam acessíveis somente ao restaurante da visita mediante autenticação. A identificação não autoriza mensagens promocionais e o número informado não é confirmado por SMS.</p>
     <p>O acesso da equipe utiliza contas e sessões autenticadas. O sistema mantém registros de segurança e auditoria. Tokens de sessão são armazenados como resumos criptográficos, não em texto puro no banco; os controles contra excesso de tentativas utilizam identificadores derivados por hash.</p>
    </section>
    <section>
@@ -28,6 +29,7 @@ export function PrivacyNotice(){
     <h2>Conservação e descarte</h2>
     <p>Chamados concluídos ou encerrados ficam disponíveis para histórico operacional até a janela de expurgo mensal, a partir do dia 5 do mês seguinte, conforme o fuso horário do restaurante. Chamados pendentes não são descartados por esse processo.</p>
     <p>O sistema também possui limpeza periódica de registros de auditoria antigos (30 dias), sessões inativas ou expiradas (após 30 dias), códigos de recuperação já consumidos (após 30 dias) e ocupações encerradas (após 90 dias, sem vínculos pendentes). A remoção ocorre em lotes, de maneira gradual, e pode levar mais de um ciclo de processamento.</p>
+    <p>Quando existe identificação opcional, o vínculo operacional com a sessão termina após o atendimento, mas o cadastro do restaurante pode permanecer para relacionamento, sujeito à finalidade, ao prazo e ao procedimento de exclusão que precisam ser definidos pelo responsável antes do lançamento. A desativação da funcionalidade não apaga automaticamente cadastros anteriores.</p>
     <p>As tags NFC instaladas nas mesas têm endereços permanentes. O expurgo de uma visita não modifica o endereço da tag. Prazos de backups, retenções legais e situações excepcionais dependerão de política contratual e jurídica definitiva.</p>
    </section>
    <section>

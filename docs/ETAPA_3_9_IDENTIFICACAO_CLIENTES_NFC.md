@@ -91,3 +91,18 @@ O aceite anterior da LGPD cobriu um sistema **sem** nome/telefone de consumidore
 - **Não autorizado ainda:** implementação, migração, gravação real, cobrança por módulo, divulgação/comercialização, disparos de WhatsApp ou liberação de produção.
 
 **Documento complementar:** `docs/ROADMAP_CONSOLIDADO_POS_DESIGN_2026-11-20.md`. A partir deste adendo, a regra histórica "NFC sem nome/telefone" passa a valer **somente quando a funcionalidade 3.9 está desativada**.
+
+## 8. Implementação inicial em homologação — lote de código 3.9-A/B/C (pré-aceite)
+
+**Implementado no branch de feature para revisão:**
+- Migração aditiva `0015_customer_identification.sql`: flag OFF por padrão, cadastros por tenant cifrados, dedup HMAC, visitas agregadas sem ID de ocupação em texto e vínculo de sessão exclusivo.
+- Criptografia AES-GCM + HMAC com HKDF e domínio de tenant, chave separada `CUSTOMER_DATA_KEY` em segredo do Worker; nunca no Git. Falha fechada sem chave, inclusive na resposta de metadados NFC. A TOORU precisa configurar a chave em homologação antes de testar cadastro — **não automatizar** esse segredo sem autorização.
+- Novas rotas de identificação por cookie/tag, configuração versionada por restaurante e listagem privada paginada; sem PII em outbox, WebSocket, logs intencionais ou histórico CSV.
+- Modal de identificação com `Continuar sem identificar`, gestão em aba `Clientes` do restaurante, limpeza incremental do vínculo após encerramento de sessão/ocupação, informação pública de privacidade.
+- Regressões e testes da migração, criptografia, isolamento, telas e 4.2 adicionados ao CI.
+
+**NÃO aprovado / NÃO implementado neste lote:** chave provisionada remotamente, testes remotos autenticados, verificação visual iOS/Android, processo formal de correção/eliminação/exportação por titular, política de retenção de cadastro inativo e limpeza automática de cadastro (prazo sujeito a parecer), importação/campanhas/WhatsApp, confirmação de telefone por OTP, proteção de acesso em diferentes perfis operacionais, revisão contratual e lançamento. O texto jurídico é ainda informativo de homologação; a ativação para dados reais depende de aprovação.
+
+**Gate formal:** manter `releaseApproved:false`; foram acrescentados `customer_identity_privacy_signoff` e `customer_identity_e2e_homolog_acceptance` como P0 distintos, ambos **não aprovados**. Os dois aceites anteriores do proprietário permanecem registrados e não foram retroativamente apagados. O lançamento só será liberado com **15 gates** integralmente evidenciados.
+
+**Manual seguro para ensaio real posterior:** em homologação, configurar `CUSTOMER_DATA_KEY` como segredo de 32 bytes aleatórios base64url (método `wrangler secret put CUSTOMER_DATA_KEY --config services/api/wrangler.homolog.toml`) sem divulgar chave. Testar apenas com nome/telefone fictícios, duas unidades, múltiplos aparelhos, opt-out, revogação e demais casos da seção 5. Nenhuma gravação com clientes reais enquanto privacidade, retenção e contratos não estiverem aprovados.
