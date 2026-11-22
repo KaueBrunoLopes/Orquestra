@@ -29,13 +29,14 @@ export function PrivacyNotice(){
     <h2>Conservação e descarte</h2>
     <p>Chamados concluídos ou encerrados ficam disponíveis para histórico operacional até a janela de expurgo mensal, a partir do dia 5 do mês seguinte, conforme o fuso horário do restaurante. Chamados pendentes não são descartados por esse processo.</p>
     <p>O sistema também possui limpeza periódica de registros de auditoria antigos (30 dias), sessões inativas ou expiradas (após 30 dias), códigos de recuperação já consumidos (após 30 dias) e ocupações encerradas (após 90 dias, sem vínculos pendentes). A remoção ocorre em lotes, de maneira gradual, e pode levar mais de um ciclo de processamento.</p>
-    <p>Quando existe identificação opcional, o vínculo operacional com a sessão termina após o atendimento, mas o cadastro do restaurante pode permanecer para relacionamento, sujeito à finalidade, ao prazo e ao procedimento de exclusão que precisam ser definidos pelo responsável antes do lançamento. A desativação da funcionalidade não apaga automaticamente cadastros anteriores.</p>
+    <p>Quando a identificação opcional está ativa, o vínculo operacional com a visita termina após o atendimento. O cadastro separado do restaurante pode ser conservado conforme a finalidade e os prazos informados pelo responsável. Na versão de homologação, há um limite técnico preliminar: cadastros sem novas visitas por 365 dias são eliminados gradualmente. Esse prazo e a política de backups ainda precisam de validação jurídica antes do lançamento comercial. Desativar a coleta não apaga automaticamente os registros anteriores.</p>
     <p>As tags NFC instaladas nas mesas têm endereços permanentes. O expurgo de uma visita não modifica o endereço da tag. Prazos de backups, retenções legais e situações excepcionais dependerão de política contratual e jurídica definitiva.</p>
    </section>
    <section>
     <h2>Seus direitos e o canal de atendimento</h2>
     <p>Para questões sobre uma visita ou pedido registrado em determinado estabelecimento, procure o canal oficial do restaurante onde ocorreu o atendimento. A definição formal dos papéis de controlador e operador e dos canais de privacidade da TOORU será indicada nos documentos definitivos antes da ativação comercial.</p>
     <p>Pedidos de acesso, correção, eliminação e outros direitos previstos na Lei Geral de Proteção de Dados devem passar por identificação proporcional e análise do responsável, considerando os requisitos legais de conservação.</p>
+    <p>O restaurante dispõe, no painel autenticado, de ferramentas para corrigir e excluir um cadastro após verificar a solicitação. A exclusão da base ativa não altera o histórico operacional de chamados; cópias de segurança podem ter ciclos de retenção distintos, que serão formalizados antes da ativação comercial.</p>
    </section>
    <footer className="privacy-footer">
     <a href="/" referrerPolicy="no-referrer">ORQUESTRA · TOORU</a>

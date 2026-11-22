@@ -1,0 +1,20 @@
+.restaurant-portal .restaurant-customer-backdrop{position:fixed;z-index:95;inset:0;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(22,13,22,.72);backdrop-filter:blur(5px)}
+.restaurant-portal .restaurant-customer-dialog{width:min(100%,480px);max-height:90dvh;overflow:auto;position:relative;padding:30px 27px;background:#fffaf8;border-radius:20px;box-shadow:0 30px 85px rgba(17,7,14,.34);color:#34272c}
+.restaurant-portal .restaurant-customer-dialog-close{position:absolute;right:17px;top:17px;width:34px;height:34px;border:0;border-radius:50%;background:#f4e8e5;color:#5c4650;display:grid;place-items:center}
+.restaurant-portal .restaurant-customer-eyebrow{display:block;margin-bottom:8px;letter-spacing:.14em;font-size:10px;font-weight:850;color:#8b0f14}
+.restaurant-portal .restaurant-customer-dialog h2{font-size:23px;margin:0 0 9px;color:#362830}
+.restaurant-portal .restaurant-customer-dialog p{font-size:12px;line-height:1.55;margin-bottom:20px;color:#76646a}
+.restaurant-portal .restaurant-customer-dialog label{color:#56454c}
+.restaurant-portal .restaurant-customer-dialog input{width:100%;font-size:13px}
+.restaurant-portal .restaurant-customer-dialog-hint{display:flex;gap:9px;align-items:flex-start;border-radius:10px;padding:12px;background:#f5ede9;color:#69555e;font-size:11px;line-height:1.5;margin-bottom:18px}
+.restaurant-portal .restaurant-customer-dialog-hint svg{flex:none}
+.restaurant-portal .restaurant-customer-dialog-actions{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.restaurant-portal .restaurant-customer-danger{background:#a4212a;border-color:#a4212a}
+.restaurant-portal .restaurant-customer-delete-alert{display:flex;align-items:flex-start;gap:12px;background:#fff0eb;color:#8c3134;border:1px solid #f0c8be;border-radius:11px;padding:13px;font-size:12px;line-height:1.55;margin:16px 0}
+.restaurant-portal .restaurant-customer-delete-alert svg{flex:none}
+.restaurant-portal .restaurant-customer-scroll-actions{white-space:nowrap}
+.restaurant-portal .restaurant-customer-scroll-actions button{font-size:11px}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-customer-dialog{background:#292631;color:#f0e7ea;border:1px solid #59515b}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-customer-dialog h2,.restaurant-portal[data-restaurant-theme="dark"] .restaurant-customer-dialog label{color:#f0e7ea}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-customer-dialog p{color:#b9acb4}
+@media(max-width:540px){.restaurant-portal .restaurant-customer-backdrop{align-items:flex-end;padding:0}.restaurant-portal .restaurant-customer-dialog{border-radius:22px 22px 0 0;width:100%;max-height:93dvh;padding:27px 22px calc(22px + env(safe-area-inset-bottom))}}

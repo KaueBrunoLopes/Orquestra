@@ -15,7 +15,8 @@ import {DEFAULT_BRAND,normalizedColor,validBrandColors,validBrandUrl,validWelcom
 import {createRecoveryCodes,decryptTotp,digest,hashPassword,normalizeRecoveryCode,randomId,randomToken,verifyPassword,verifyTotp} from './crypto';
 import {cleanupInactiveSessions} from './privacyRetention';
 import {handleCustomerRoute} from './customerRoutes';
-import {customerKeyAvailable} from './customerIdentity';
+import {customerCollectionReady} from './customerIdentity';
+import {cleanupInactiveCustomers} from './customerLifecycle';
 import {ADMIN_MAINTENANCE_SQL,ADMIN_PENDING_OUTBOX_SQL,maintenanceState,queueState,runWithMaintenanceHeartbeat} from './operationalHealth';
 import type {Database,Env,Prepared} from './platform';
 
@@ -169,7 +170,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    WHERE n.public_tag_id=?`,matched[1]);
   if(!tag)fail(404,'TAG_INVALID');
   if(tag.tag_status!=='ACTIVE'||tag.tag_retired_at||tag.table_status!=='ACTIVE'||tag.restaurant_status!=='ACTIVE')fail(403,'TABLE_BLOCKED');
-  return json({restaurant:tag.name,logoUrl:tag.logo_url,coverUrl:tag.cover_url,menuUrl:tag.menu_url,primaryColor:tag.primary_color,accentColor:tag.accent_color,welcomeMessage:tag.welcome_message,welcomeSubtitle:tag.welcome_subtitle,table:tag.label,guestInfo:publicGuestInfo(parseGuestContent(tag.guest_content_json)),quickItems:publicQuickItems(parseQuickCatalog(tag.quick_catalog_json)),buttonOrder:parseNfcButtonOrder(tag.nfc_button_order_json),tooruContactUrl:publicTooruContactUrl(tag.tooru_contact_enabled,tag.tooru_contact_url),identificationEnabled:!!tag.identification_enabled&&customerKeyAvailable(env.CUSTOMER_DATA_KEY)});
+  return json({restaurant:tag.name,logoUrl:tag.logo_url,coverUrl:tag.cover_url,menuUrl:tag.menu_url,primaryColor:tag.primary_color,accentColor:tag.accent_color,welcomeMessage:tag.welcome_message,welcomeSubtitle:tag.welcome_subtitle,table:tag.label,guestInfo:publicGuestInfo(parseGuestContent(tag.guest_content_json)),quickItems:publicQuickItems(parseQuickCatalog(tag.quick_catalog_json)),buttonOrder:parseNfcButtonOrder(tag.nfc_button_order_json),tooruContactUrl:publicTooruContactUrl(tag.tooru_contact_enabled,tag.tooru_contact_url),identificationEnabled:!!tag.identification_enabled&&customerCollectionReady(env)});
  }
  // 3.8-C: somente a sessão REVOGADA por conta concluída pode ler o convite.
  // Não reabre mesa, não reautoriza POST e não altera cookie ou sessão.
@@ -1250,6 +1251,7 @@ async function purge(env:Env){
  // 4.1-D: após apagar chamados e participantes em cascata, descartar apenas
  // sessões/ocupações inativas sem referências, em lotes pequenos.
  await cleanupInactiveSessions(db);
+ await cleanupInactiveCustomers(db);
  await drainEvents(env);
 }
 

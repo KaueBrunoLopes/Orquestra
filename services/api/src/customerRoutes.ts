@@ -1,5 +1,5 @@
 import type {Database,Env} from './platform';
-import {customerKeyAvailable,normalizeCustomerIdentity,occupancyLookup,protectIdentity,unprotectIdentity} from './customerIdentity';
+import {customerCollectionReady,customerKeyAvailable,normalizeCustomerIdentity,occupancyLookup,protectIdentity,unprotectIdentity} from './customerIdentity';
 
 type Row=Record<string,any>;
 type Deps={
@@ -26,7 +26,7 @@ export async function handleCustomerRoute(req:Request,url:URL,env:Env,d:Deps):Pr
  if(matched&&(m==='GET'||m==='POST')){
   const client=await d.clientAuth(req,db,matched[1]);
   const config=await d.one(db,'SELECT enabled FROM restaurant_customer_settings WHERE restaurant_id=?',client.restaurant_id);
-  const enabled=Number(config?.enabled)===1&&customerKeyAvailable(env.CUSTOMER_DATA_KEY);
+  const enabled=Number(config?.enabled)===1&&customerCollectionReady(env);
   const previous=await d.one(db,'SELECT status FROM customer_identifications WHERE restaurant_id=? AND client_session_id=?',client.restaurant_id,client.id);
   if(m==='GET')return d.json({enabled,completed:!!previous,identified:previous?.status==='IDENTIFIED'});
   if(!enabled)d.fail(409,'CUSTOMER_IDENTIFICATION_UNAVAILABLE');
@@ -94,13 +94,14 @@ export async function handleCustomerRoute(req:Request,url:URL,env:Env,d:Deps):Pr
  if(m==='GET'&&p==='/api/v1/restaurant/customer-identification'){
   const auth=await d.restaurantAuth(req,db);
   const current=await d.one(db,'SELECT enabled,version FROM restaurant_customer_settings WHERE restaurant_id=?',auth.restaurant_id);
-  return d.json({enabled:!!current?.enabled,version:Number(current?.version??0),configured:customerKeyAvailable(env.CUSTOMER_DATA_KEY)});
+  return d.json({enabled:!!current?.enabled,version:Number(current?.version??0),configured:customerCollectionReady(env),keyConfigured:customerKeyAvailable(env.CUSTOMER_DATA_KEY),privacyApproved:env.CUSTOMER_IDENTITY_LEGAL_APPROVED==='true'});
  }
  if(m==='PUT'&&p==='/api/v1/restaurant/customer-identification'){
   const auth=await d.restaurantAuth(req,db),body=await d.readBody(req);
   if(typeof body.enabled!=='boolean'||typeof body.version!=='number'||!Number.isSafeInteger(body.version)||body.version<0)
    d.fail(422,'INVALID_CUSTOMER_SETTING');
   if(body.enabled&&!customerKeyAvailable(env.CUSTOMER_DATA_KEY))d.fail(503,'CUSTOMER_DATA_KEY_UNAVAILABLE');
+  if(body.enabled&&env.CUSTOMER_IDENTITY_LEGAL_APPROVED!=='true')d.fail(403,'CUSTOMER_PRIVACY_APPROVAL_REQUIRED');
   await d.throttle(db,'customer-settings',auth.id,15,60_000);
   const before=await d.one(db,'SELECT version FROM restaurant_customer_settings WHERE restaurant_id=?',auth.restaurant_id);
   if(Number(before?.version??0)!==body.version)d.fail(409,'CUSTOMER_SETTINGS_CONFLICT');
@@ -115,7 +116,7 @@ export async function handleCustomerRoute(req:Request,url:URL,env:Env,d:Deps):Pr
   await d.exec(db,'INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at,metadata) VALUES(?,?,?,?,?,?,?,?,?)',
    d.randomId('aud_'),auth.restaurant_id,'RESTAURANT',auth.id,'CUSTOMER_IDENTIFICATION_SETTINGS','RESTAURANT',auth.restaurant_id,at,
    JSON.stringify({enabled:body.enabled,version:updated?.version}));
-  return d.json({saved:true,enabled:body.enabled,version:Number(updated?.version),configured:true});
+  return d.json({saved:true,enabled:body.enabled,version:Number(updated?.version),configured:customerCollectionReady(env),keyConfigured:customerKeyAvailable(env.CUSTOMER_DATA_KEY),privacyApproved:env.CUSTOMER_IDENTITY_LEGAL_APPROVED==='true'});
  }
  if(m==='GET'&&p==='/api/v1/restaurant/customers'){
   const auth=await d.restaurantAuth(req,db);
@@ -129,5 +130,54 @@ export async function handleCustomerRoute(req:Request,url:URL,env:Env,d:Deps):Pr
   })));
   return d.json({customers,page,hasMore:rows.length>20});
  }
+ // Correção e eliminação: somente operador autenticado do PRÓPRIO restaurante.
+ // Uma sessão do cliente NFC nunca pode usar essas rotas.
+ const customerMatch=p.match(/^\/api\/v1\/restaurant\/customers\/(cust_[a-f0-9-]+)$/);
+ if(customerMatch&&(m==='PATCH'||m==='DELETE')){
+  const auth=await d.restaurantAuth(req,db);
+  if(!customerKeyAvailable(env.CUSTOMER_DATA_KEY))d.fail(503,'CUSTOMER_DATA_KEY_UNAVAILABLE');
+  await d.throttle(db,'customer-record-write',auth.id,12,60_000);
+  const body=await d.readBody(req);
+  const id=customerMatch[1];
+  const row=await d.one(db,'SELECT id,name_cipher,phone_cipher,phone_lookup_digest FROM restaurant_customers WHERE restaurant_id=? AND id=?',auth.restaurant_id,id);
+  if(!row)d.fail(404,'CUSTOMER_NOT_FOUND');
+  const current=await unprotectIdentity(env.CUSTOMER_DATA_KEY!,auth.restaurant_id,{name_cipher:row.name_cipher,phone_cipher:row.phone_cipher});
+  if(m==='DELETE'){
+   if(body.intent!=='DELETE_CUSTOMER'||body.confirmName!==current.name)d.fail(422,'CUSTOMER_DELETE_CONFIRMATION');
+   // A sessão operacional continua válida para WAITER/BILL/QUICK. Vínculo pessoal
+   // vira SKIPPED antes de excluir o cliente; suas visitas agregadas caem por CASCADE.
+   const at=d.now();
+   const result=await db.batch([
+    db.prepare("UPDATE customer_identifications SET status='SKIPPED',customer_id=NULL WHERE restaurant_id=? AND customer_id=?").bind(auth.restaurant_id,id),
+    db.prepare('DELETE FROM restaurant_customers WHERE restaurant_id=? AND id=? AND name_cipher=? AND phone_cipher=?')
+     .bind(auth.restaurant_id,id,row.name_cipher,row.phone_cipher),
+    db.prepare(`INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at)
+     SELECT ?,?,?,?,?,?,?,? WHERE changes()>0`)
+     .bind(d.randomId('aud_'),auth.restaurant_id,'RESTAURANT',auth.id,'CUSTOMER_DELETED','CUSTOMER',id,at)
+   ]);
+   if(d.changes(result[1])!==1)d.fail(409,'CUSTOMER_UPDATE_CONFLICT');
+   return d.json({deleted:true});
+  }
+  if(body.intent!=='CORRECT_CUSTOMER')d.fail(422,'CUSTOMER_CORRECTION_INVALID');
+  const normalized=normalizeCustomerIdentity(body);
+  if(!normalized)d.fail(422,'INVALID_CUSTOMER_IDENTITY');
+  if(normalized.name===current.name&&normalized.phone===current.phone)return d.json({saved:true,unchanged:true});
+  const encrypted=await protectIdentity(env.CUSTOMER_DATA_KEY!,auth.restaurant_id,normalized);
+  const at=d.now();
+  const result=await db.batch([
+   db.prepare(`UPDATE OR IGNORE restaurant_customers SET name_cipher=?,phone_cipher=?,phone_lookup_digest=?
+    WHERE restaurant_id=? AND id=? AND name_cipher=? AND phone_cipher=?`)
+    .bind(encrypted.nameCipher,encrypted.phoneCipher,encrypted.phoneLookupDigest,
+     auth.restaurant_id,id,row.name_cipher,row.phone_cipher),
+   db.prepare(`INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at)
+    SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM restaurant_customers
+     WHERE restaurant_id=? AND id=? AND name_cipher=? AND phone_cipher=?)`)
+    .bind(d.randomId('aud_'),auth.restaurant_id,'RESTAURANT',auth.id,'CUSTOMER_CORRECTED','CUSTOMER',id,at,
+     auth.restaurant_id,id,encrypted.nameCipher,encrypted.phoneCipher)
+  ]);
+  if(d.changes(result[0])!==1)d.fail(409,'CUSTOMER_UPDATE_CONFLICT');
+  return d.json({saved:true});
+ }
+
  return null;
 }

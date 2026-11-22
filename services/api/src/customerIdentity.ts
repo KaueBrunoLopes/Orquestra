@@ -29,6 +29,12 @@ function keyBytes(secret:string|undefined):Uint8Array|null{
 }
 export function customerKeyAvailable(secret:string|undefined):boolean{return !!keyBytes(secret);}
 
+/** Liberação em duas etapas. Chave válida não equivale a aprovação jurídica.
+ * Habilitar só após aceite formal da nova finalidade; sem flag -> coleta bloqueada. */
+export function customerCollectionReady(env:{CUSTOMER_DATA_KEY?:string;CUSTOMER_IDENTITY_LEGAL_APPROVED?:string}):boolean{
+ return customerKeyAvailable(env.CUSTOMER_DATA_KEY)&&env.CUSTOMER_IDENTITY_LEGAL_APPROVED==='true';
+}
+
 async function derive(secret:string,info:string,algorithm:'AES-GCM'|'HMAC'):Promise<CryptoKey>{
  const bytes=keyBytes(secret);
  if(!bytes)throw new Error('CUSTOMER_DATA_KEY_UNAVAILABLE');
