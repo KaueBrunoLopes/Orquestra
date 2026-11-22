@@ -8,8 +8,8 @@ test('4.2-D: liberação comercial continua bloqueada mesmo com CI e Time Travel
  const actual=evaluateLaunch(manifest);
  assert.equal(actual.ready,false);
  assert.equal(actual.total,15);
- assert.equal(actual.approved,2);
- assert.equal(actual.blockers.length,14);
+ assert.equal(actual.approved,3);
+ assert.equal(actual.blockers.length,13);
  assert.match(safeReport(actual),/BLOQUEADO PARA LANÇAMENTO/);
  assert.equal(manifest.activePlan,'free');
  assert.equal(manifest.productionBranch,'main');
@@ -29,7 +29,9 @@ test('4.2-D: evidencia sintética, relato e bookmark não aprovam automaticament
  assert.equal(x.evidence.R06_access_app_configuration.status,'not_verified');
  assert.equal(x.evidence.R06_waf_configuration.status,'not_verified');
  assert.equal(x.launchGates.d1_remote_restore_in_isolated_fixture.approved,false);
- assert.equal(x.launchGates.customer_identity_privacy_signoff.approved,false);
+ assert.equal(x.launchGates.customer_identity_privacy_signoff.approved,true);
+ assert.equal(x.launchGates.customer_identity_privacy_signoff.evidenceLevel,'owner_attestation');
+ assert.match(x.launchGates.customer_identity_privacy_signoff.evidence,/github\.com\/KaueBrunoLopes\/Orquestra\/pull\/95#issuecomment-/);
  assert.equal(x.launchGates.customer_identity_e2e_homolog_acceptance.approved,false);
  assert.equal(x.launchGates.websocket_remote_reconnect_and_revocation.approved,false);
  assert.equal(evaluateLaunch(x).ready,false);
@@ -60,6 +62,9 @@ test('4.2-D: manifesto inválido e mudança de branch não podem gerar status re
 test('4.2-D: LGPD e NFC físico atestados pelo proprietário sem liberar contratos, backups ou onboarding',()=>{
  const result=evaluateLaunch(manifest);
  assert.equal(manifest.launchGates.lgpd_owner_signoff.approved,true);
+ assert.equal(manifest.launchGates.customer_identity_privacy_signoff.approved,true);
+ assert.equal(manifest.launchGates.customer_identity_privacy_signoff.evidenceLevel,'owner_attestation');
+ assert.equal(manifest.launchGates.customer_identity_e2e_homolog_acceptance.approved,false);
  assert.equal(manifest.launchGates.physical_nfc_field_validation.approved,true);
  assert.equal(manifest.launchGates.lgpd_owner_signoff.evidenceLevel,'owner_attestation');
  assert.equal(manifest.launchGates.physical_nfc_field_validation.evidenceLevel,'owner_attestation');
@@ -69,6 +74,6 @@ test('4.2-D: LGPD e NFC físico atestados pelo proprietário sem liberar contrat
  assert.equal(manifest.launchGates.commercial_onboarding_and_support.approved,false);
  assert.ok(result.blockers.includes('contracts_retention_backup_and_incident_terms'));
  assert.ok(result.blockers.includes('commercial_onboarding_and_support'));
- assert.equal(result.approved,2);
+ assert.equal(result.approved,3);
  assert.equal(result.ready,false);
 });

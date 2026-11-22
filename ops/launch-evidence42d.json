@@ -136,10 +136,11 @@
       "scope": "LGPD approval reported; not an independent legal audit"
     },
     "customer_identity_privacy_signoff": {
-      "approved": false,
+      "approved": true,
       "owner": "TOORU Owner / Legal",
-      "evidence": null,
-      "scope": "New 3.9 collection of name/mobile: legal basis, purpose, retention/deletion, controller responsibility, key management and privacy notice. Prior LGPD owner attestation does NOT cover the new processing."
+      "evidence": "https://github.com/KaueBrunoLopes/Orquestra/pull/95#issuecomment-7072392926",
+      "scope": "3.9 name/mobile processing: legal approval expressly reported by TOORU owner. No independent legal documents reviewed; contract/retention/backup terms tracked separately, real E2E and collection activation still blocked.",
+      "evidenceLevel": "owner_attestation"
     },
     "customer_identity_e2e_homolog_acceptance": {
       "approved": false,

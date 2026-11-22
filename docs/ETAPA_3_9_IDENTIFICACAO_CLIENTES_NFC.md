@@ -120,3 +120,13 @@ O aceite anterior da LGPD cobriu um sistema **sem** nome/telefone de consumidore
 **Requisitos para encerrar 3.9-D em termos de negócio:** responsável aprovar finalidade, política de retenção efetiva, prazos de backup/restore, mecanismo de contato e verificação de titulares, evidência de segurança de secrets e revisão do procedimento de exclusão de restaurante. Sem isso, marcar implementação técnica pronta mas aceite jurídico **PENDENTE**.
 
 **Testes:** `customer_identification.test.ts`, `customer_lifecycle.test.ts`, `customer_identification_sql_test.py`, `customer_lifecycle_sql_test.py`, regressões existentes de QR/NFC, conta, solicitações rápidas, Google, WebSocket, auth e privacidade. Faltam execução real com celular, Cloudflare Access/WAF, secret em homolog, cliente sintético, teste remoto multi-tenant, carga e formalização de política (pacote 3.9-E). `main` e produção não são alteradas.
+
+## 10. Atualização do aceite jurídico informado — 21/11/2026
+
+**Declaração recebida do responsável pela TOORU:** “Aprovação jurídica aprovada”, especificamente para a nova funcionalidade de identificação voluntária de clientes por nome e telefone (3.9). O projeto registra o aceite do responsável como `owner_attestation` no gate `customer_identity_privacy_signoff`, com evidência rastreável no [comentário do PR #95](https://github.com/KaueBrunoLopes/Orquestra/pull/95#issuecomment-7072392926).
+
+**Limite da evidência:** essa declaração não foi acompanhada de parecer ou documentação jurídica independente verificada nesta execução. A aprovação informada não substitui os gates separados de contratos/retenção/backups, políticas finais, segurança ou validação E2E com equipamentos reais. Os prazos técnicos de 365 dias ainda devem constar da política de retenção efetiva.
+
+**Próximos passos preservados:** `customer_identity_e2e_homolog_acceptance` continua não aprovado; verificar secret `CUSTOMER_DATA_KEY` sem exibir seu valor, e somente então programar `CUSTOMER_IDENTITY_LEGAL_APPROVED='true'` na configuração restrita de homologação mediante revisão operacional e controle de acesso. **Não ligar a coleta ou alterar `main` automaticamente** por causa deste registro. Cada restaurante ainda mantém a identificação **OFF** por padrão, com acionamento opcional.
+
+**Lançamento continua bloqueado:** `releaseApproved=false`; aprovação jurídica declarada é apenas um dos gates exigidos.
