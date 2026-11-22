@@ -124,7 +124,7 @@ export async function handleCustomerRoute(req:Request,url:URL,env:Env,d:Deps):Pr
   if(!Number.isSafeInteger(page)||page<0||page>200)d.fail(422,'CUSTOMER_PAGE_INVALID');
   const rows=await d.all(db,'SELECT id,name_cipher,phone_cipher,first_seen_at,last_seen_at,visit_count FROM restaurant_customers WHERE restaurant_id=? ORDER BY last_seen_at DESC,id DESC LIMIT 21 OFFSET ?',auth.restaurant_id,page*20);
   const customers=await Promise.all(rows.slice(0,20).map(async row=>({
-   id:row.id,...await unprotectIdentity(env.CUSTOMER_DATA_KEY!,auth.restaurant_id,row),
+   id:row.id,...await unprotectIdentity(env.CUSTOMER_DATA_KEY!,auth.restaurant_id,{name_cipher:row.name_cipher,phone_cipher:row.phone_cipher}),
    firstSeenAt:row.first_seen_at,lastSeenAt:row.last_seen_at,visitCount:row.visit_count
   })));
   return d.json({customers,page,hasMore:rows.length>20});
