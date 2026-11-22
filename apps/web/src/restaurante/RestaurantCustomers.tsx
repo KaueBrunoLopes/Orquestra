@@ -57,7 +57,7 @@ export function RestaurantCustomers(){
   {notice&&<div className="notice success" role="status"><Check size={18}/>{notice}</div>}
   <div className="restaurant-customers-config">
    <div><strong>Solicitar identificação na abertura do NFC</strong><p>Quando ativado, o cliente poderá informar nome e celular ou continuar sem se identificar. O atendimento não depende desse cadastro.</p></div>
-   <label className="toggle"><input type="checkbox" checked={!!config?.enabled} disabled={!config||saving||loading||!config.configured} onChange={e=>void toggle(e.target.checked)}/> {config?.enabled?'Ativado':'Desativado'}</label>
+   <label className="toggle"><input type="checkbox" checked={!!config?.enabled} disabled={!config||saving||loading||(!config.configured&&!config.enabled)} onChange={e=>void toggle(e.target.checked)}/> {config?.enabled?'Ativado':'Desativado'}</label>
   </div>
   {config&&!config.configured&&<div className="restaurant-customers-warning" role="status"><ShieldCheck size={18}/> A chave de proteção de clientes ainda não foi configurada neste ambiente. A coleta permanece bloqueada por segurança; a TOORU deverá habilitar a chave antes do uso.</div>}
   <div className="restaurant-customers-note"><ShieldCheck size={17}/> Nome e telefone são dados pessoais protegidos. Não utilize esta lista para marketing sem finalidade e base legal próprias. O encerramento da mesa não é exclusão automática do cadastro.</div>
