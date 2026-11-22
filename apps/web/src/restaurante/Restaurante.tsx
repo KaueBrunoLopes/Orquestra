@@ -318,12 +318,13 @@ export function Restaurante(){
  async function login(e:React.FormEvent){
   e.preventDefault();
   // Tentativa de liberar audio ainda no gesto de login (antes da chamada API).
-  const audioReady=soundRef.current!.unlock();
+  // A permissao de audio nunca deve bloquear o login se o browser adiar resume().
+  void soundRef.current!.unlock().then(unlocked=>{
+   audioPrefs.current.unlocked=unlocked;setAudioUnlocked(unlocked);
+  });
   setBusy(true);setError('');
   try{
    await post('/auth/login',{restaurantSlug:slug,password});
-   const unlocked=await audioReady;
-   audioPrefs.current.unlocked=unlocked;setAudioUnlocked(unlocked);
    setPassword('');authGeneration.current++;setAuth(true);await refresh();
   }catch(e){setError(humanError(e));}finally{setBusy(false);}
  }
