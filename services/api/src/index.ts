@@ -168,17 +168,18 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
 
  let matched=p.match(/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})$/);
  if(m==='GET'&&matched){
-  const tag=await one(db,`SELECT n.public_tag_id,n.status AS tag_status,n.retired_at AS tag_retired_at,t.id AS table_id,t.label,t.status AS table_status,r.name,r.logo_url,r.cover_url,r.menu_url,r.primary_color,r.accent_color,r.welcome_message,r.welcome_subtitle,r.status AS restaurant_status,gc.content_json AS guest_content_json,qc.content_json AS quick_catalog_json,bo.order_json AS nfc_button_order_json,tc.enabled AS tooru_contact_enabled,tc.url AS tooru_contact_url,ci.enabled AS identification_enabled
+  const tag=await one(db,`SELECT n.public_tag_id,n.status AS tag_status,n.retired_at AS tag_retired_at,t.id AS table_id,t.label,t.status AS table_status,r.name,r.logo_url,r.cover_url,r.menu_url,r.primary_color,r.accent_color,r.welcome_message,r.welcome_subtitle,r.status AS restaurant_status,gc.content_json AS guest_content_json,qc.content_json AS quick_catalog_json,bo.order_json AS nfc_button_order_json,tc.enabled AS tooru_contact_enabled,tc.url AS tooru_contact_url,ci.enabled AS identification_enabled,COALESCE(vm.menu_enabled,0) AS native_menu_enabled
    FROM nfc_tags n JOIN tables t ON t.id=n.table_id AND t.restaurant_id=n.restaurant_id JOIN restaurants r ON r.id=n.restaurant_id
    LEFT JOIN restaurant_guest_content gc ON gc.restaurant_id=n.restaurant_id
    LEFT JOIN restaurant_quick_catalog qc ON qc.restaurant_id=n.restaurant_id
    LEFT JOIN restaurant_nfc_button_order bo ON bo.restaurant_id=n.restaurant_id
    LEFT JOIN tooru_contact_settings tc ON tc.id=1
    LEFT JOIN restaurant_customer_settings ci ON ci.restaurant_id=n.restaurant_id
+   LEFT JOIN vertice_restaurant_modules vm ON vm.restaurant_id=n.restaurant_id
    WHERE n.public_tag_id=?`,matched[1]);
   if(!tag)fail(404,'TAG_INVALID');
   if(tag.tag_status!=='ACTIVE'||tag.tag_retired_at||tag.table_status!=='ACTIVE'||tag.restaurant_status!=='ACTIVE')fail(403,'TABLE_BLOCKED');
-  return json({restaurant:tag.name,logoUrl:tag.logo_url,coverUrl:tag.cover_url,menuUrl:tag.menu_url,primaryColor:tag.primary_color,accentColor:tag.accent_color,welcomeMessage:tag.welcome_message,welcomeSubtitle:tag.welcome_subtitle,table:tag.label,guestInfo:publicGuestInfo(parseGuestContent(tag.guest_content_json)),quickItems:publicQuickItems(parseQuickCatalog(tag.quick_catalog_json)),buttonOrder:parseNfcButtonOrder(tag.nfc_button_order_json),tooruContactUrl:publicTooruContactUrl(tag.tooru_contact_enabled,tag.tooru_contact_url),identificationEnabled:!!tag.identification_enabled&&customerCollectionReady(env)});
+  return json({restaurant:tag.name,logoUrl:tag.logo_url,coverUrl:tag.cover_url,menuUrl:tag.menu_url,primaryColor:tag.primary_color,accentColor:tag.accent_color,welcomeMessage:tag.welcome_message,welcomeSubtitle:tag.welcome_subtitle,table:tag.label,guestInfo:publicGuestInfo(parseGuestContent(tag.guest_content_json)),quickItems:publicQuickItems(parseQuickCatalog(tag.quick_catalog_json)),buttonOrder:parseNfcButtonOrder(tag.nfc_button_order_json),tooruContactUrl:publicTooruContactUrl(tag.tooru_contact_enabled,tag.tooru_contact_url),identificationEnabled:!!tag.identification_enabled&&customerCollectionReady(env),nativeMenuEnabled:tag.native_menu_enabled===1});
  }
  // 3.8-C: somente a sessão REVOGADA por conta concluída pode ler o convite.
  // Não reabre mesa, não reautoriza POST e não altera cookie ou sessão.
