@@ -1,0 +1,21 @@
+.vertice-public-overlay{position:fixed;inset:0;z-index:1200;display:grid;place-items:center;background:rgba(0,0,0,.66);padding:16px}
+.vertice-public-dialog{width:min(100%,840px);max-height:min(92vh,900px);display:flex;flex-direction:column;background:#F4EDE4;color:#171717;border-radius:20px;overflow:hidden;box-shadow:0 25px 70px rgba(0,0,0,.3)}
+.vertice-public-header{padding:22px 24px 16px;display:flex;align-items:flex-start;justify-content:space-between;gap:16px;border-bottom:1px solid #d8cec5}
+.vertice-public-header h2{font-size:clamp(1.5rem,5vw,2rem);margin:6px 0 0;font-weight:700;letter-spacing:-.025em}
+.vertice-public-eyebrow{color:#8B0F14;font-weight:700;font-size:.69rem;letter-spacing:.13em}
+.vertice-public-close{display:grid;place-items:center;flex:none;width:38px;height:38px;border:1px solid #d8cec5;background:transparent;border-radius:50%;color:inherit;cursor:pointer}
+.vertice-public-body{padding:20px 24px 30px;overflow-y:auto;min-height:120px;overscroll-behavior:contain}
+.vertice-public-category{margin-bottom:27px}
+.vertice-public-category h3{margin:0 0 12px;font-size:1.15rem;border-bottom:1px solid #d8cec5;padding-bottom:10px}
+.vertice-public-products{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.vertice-public-product{border:1px solid #dfd7ce;border-radius:12px;overflow:hidden;background:#fff;min-width:0;display:flex;flex-direction:column}
+.vertice-public-product img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block}
+.vertice-public-product>div{padding:15px;display:grid;align-content:start;gap:7px}
+.vertice-public-product h4{font-size:1rem;margin:0;overflow-wrap:anywhere}
+.vertice-public-product p{font-size:.83rem;line-height:1.45;color:#666;margin:0;overflow-wrap:anywhere}
+.vertice-public-product strong{font-size:1rem;color:#8B0F14}
+.vertice-public-product.is-sold-out{opacity:.63}
+.vertice-public-sold-out{display:inline-block;width:max-content;padding:4px 9px;border:1px solid #bba9a6;border-radius:20px;font-weight:600;font-size:.75rem}
+.vertice-public-footer{padding:13px 24px;background:#eae1d8;border-top:1px solid #d8cec5;font-size:.79rem;color:#514b48}
+.vertice-public-empty{display:grid;place-items:center;text-align:center;gap:10px;padding:30px}
+@media(max-width:560px){.vertice-public-overlay{padding:0;place-items:end stretch}.vertice-public-dialog{max-height:96dvh;width:100%;border-radius:20px 20px 0 0}.vertice-public-products{grid-template-columns:1fr}.vertice-public-header,.vertice-public-body{padding-left:18px;padding-right:18px}}
