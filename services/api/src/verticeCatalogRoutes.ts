@@ -6,7 +6,7 @@ import {normalizeCategory,normalizeProduct,readVerticeModules,isCategoryId,isPro
 
 type Row=Record<string,any>;
 type Helpers={
- auth:(req:Request,db:Database)=>Promise<{restaurant_id:string}>;
+ auth:(req:Request,db:Database)=>Promise<Row>;
  one:(db:Database,sql:string,...values:unknown[])=>Promise<Row|null>;
  all:(db:Database,sql:string,...values:unknown[])=>Promise<Row[]>;
  readBody:(req:Request)=>Promise<any>;
