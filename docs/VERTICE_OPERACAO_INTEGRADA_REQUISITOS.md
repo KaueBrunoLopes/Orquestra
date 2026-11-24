@@ -68,7 +68,7 @@ Evoluir o Vértice de atendimento NFC/chamados para uma operação integrada, co
 1. **Rodadas aditivas:** uma comanda de mesa aberta aceita múltiplos envios; cada rodada, item e ação deve ter identificador e instante próprios, preços congelados no lançamento e idempotência para evitar cobrança ou produção duplicadas.
 2. **Cadeira versus consumo coletivo:** itens do garçom podem referenciar uma cadeira numerada ou a mesa. Itens enviados pelo NFC ficam classificados como **coletivos**, sem conversão posterior em pedido individual. Rateio de preço na conta não altera o vínculo original.
 3. **Mapa automático:** quantidade de cadeiras definida por mesa; layout visual gerado a partir desse número e opção de lista simples. Renumeração com comanda ativa precisa preservar referências antigas e não alterar autoria/contas retroativamente.
-4. **Produção personalizada com marcos estáveis:** configuração de estágios visuais e fluxo por setor não pode apagar os fatos mínimos `recebido`, `em preparação`, `pronto`, `entregue` e `cancelado`. A condição `pronto` não significa `entregue`.
+4. **Produção personalizada com marcos estáveis:** configuração de estágios visuais e fluxo por setor não pode apagar os fatos mínimos `recebido`, `em preparação`, `pronto`, `entrega presumida registrada automaticamente` e `cancelado`. A transição para `pronto` registra entrega *presumida* por decisão da Rodada 5, não prova de recebimento físico.
 5. **Alteração/cancelamento após preparo:** deve ocorrer como operação auditável (autor, motivo se exigido, estado anterior, instante, impacto no valor), emitir comunicação imediata à cozinha, tratar disputa com mudança de estado simultânea e impedir que um ticket já cancelado seja silenciosamente entregue. Regra para cobrança de produção iniciada ainda precisa de confirmação na entrevista.
 6. **Impressão resiliente:** cada tentativa de impressão e reimpressão deve ser identificada; falha não remove pedido da tela nem dispara produção duplicada. Impressão automática silenciosa pode exigir agente local ou hardware homologado, não sendo garantida por navegador puro.
 7. **Internet indisponível:** proibir inclusão, edição, cancelamento e transferência enquanto sem conectividade confirmada; após reconectar, atualizar o estado no servidor antes de permitir qualquer mudança. Não criar fila offline invisível.
@@ -101,7 +101,9 @@ Evoluir o Vértice de atendimento NFC/chamados para uma operação integrada, co
 - **Impressão fase 2:** registrar especificação futura (não implementar agora), agentes de impressão autenticados, formato térmico, ACK físico quando suportado, deduplicação, reenvio seguro e backup por setor. Materialização da fila deve preservar status por job.
 - **Cardápio imediato:** servidor mantém versão/coerência; todos os pontos de venda consultam catálogo atualizado, com invalidação de cache. Pedidos confirmados congelam nome/valor do item em snapshot, sem mudanças retroativas mesmo que produto seja removido ou preço mude. Fechamentos usam ledger de itens/ajustes, não o cardápio vivo.
 - **KDS (painel cozinha):** tela digital dedicada, acessível em tablet, computador ou monitor; a estação lê itens, observações e mesa/setor, controla status e informa o salão em tempo real. Impressora não é condição para produzir.
-- **Modelo SaaS:** isolamento por restaurante, habilitação por pacote, configurações por unidade, rebaixamento de plano sem apagar histórico, dados e auditoria; contratos devem refletir limites e canais de suporte. Nenhum preço ## 7. Rodada 5 — decisões confirmadas pelo proprietário
+- **Modelo SaaS:** isolamento por restaurante, habilitação por pacote, configurações por unidade, rebaixamento de plano sem apagar histórico, dados e auditoria; contratos devem refletir limites e canais de suporte. Nenhum preço ilustrativo de estudo equivale a oferta comercial aprovada.
+
+## 7. Rodada 5 — decisões confirmadas pelo proprietário
 
 | Tema | Definição aprovada |
 | --- | --- |
