@@ -15,6 +15,7 @@ import {DEFAULT_BRAND,normalizedColor,validBrandColors,validBrandUrl,validWelcom
 import {createRecoveryCodes,decryptTotp,digest,hashPassword,normalizeRecoveryCode,randomId,randomToken,verifyPassword,verifyTotp} from './crypto';
 import {cleanupInactiveSessions} from './privacyRetention';
 import {handleCustomerRoute} from './customerRoutes';
+import {handleVerticeCatalogRoute} from './verticeCatalogRoutes';
 import {customerCollectionReady} from './customerIdentity';
 import {cleanupInactiveCustomers} from './customerLifecycle';
 import {loadDashboardCustomerNames} from './customerDashboardNames';
@@ -157,6 +158,12 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
  // X-Forwarded-For é informável pelo cliente e não pode contornar os limites de tentativa.
  // Sem IP atribuído pela borda Cloudflare, usar bucket conservador comum.
  const ip=req.headers.get('cf-connecting-ip')||'unknown';
+ // P0/P1: catálogo modular, OFF por padrão; não interfere no NFC/chamados legados.
+ const vertice=await handleVerticeCatalogRoute(req,url,db,{
+   auth:restaurantAuth,one,all,readBody,fail,json,now,newEvent,
+   notify:(restaurantId:string)=>ctx.waitUntil(drainEvents(env,restaurantId))
+ });
+ if(vertice)return vertice;
  if(m==='GET'&&p==='/api/v1/health')return json({ok:true,version:'0.1.0',mode:env.ENVIRONMENT});
 
  let matched=p.match(/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})$/);
