@@ -35,7 +35,8 @@ TIMESTAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 NAME="vertice-homolog-d1-${TIMESTAMP}"
 DEST="$OUTDIR/$NAME.sql.gpg"
 [[ ! -e "$DEST" ]] || { echo "BLOQUEADO: arquivo já existe"; exit 2; }
-TEMP="$(mktemp -d)"
+# SQL transitorio fica no mesmo volume privado controlado pelo proprietario.
+TEMP="$(mktemp -d "$OUTDIR/.vertice-export-XXXXXXXX")"
 cleanup(){
  if [[ -f "$TEMP/d1.sql" ]]; then
   chmod 600 "$TEMP/d1.sql" || true
