@@ -213,9 +213,9 @@ Cada módulo demanda **branch de feature a partir de homologação**, migração
 ## 11. Decisões mínimas ainda necessárias
 
 1. **Rateio — definição de "participante":** quantas pessoas? Recomendação: quantidade digitada pelo caixa no fechamento e distribuída em centavos, não deduzida do cadastro de cadeiras ou de dispositivos NFC. O rateio em partes iguais já está aprovado.
-2. **Entrega automática — significado:** confirmar a consequência operacional da opção escolhida: `READY` registra "entrega presumida" sem interação do salão. Tecnicamente não se pode declarar entrega física comprovada, e o cliente pode aguardar mesmo com o pedido marcado entregue.
+2. **Entrega automática — requisito já aprovado:** a marcação `READY` **sempre** gera entrega registrada automaticamente pelo sistema, sem interação do salão, com `deliveryEvidence=AUTO_ASSUMED`. Não é preciso reconfirmar a decisão. Para evitar falsa comprovação física, a interface e relatórios devem apresentar a origem presumida do registro; o cliente ainda pode estar aguardando o prato.
 3. **Cancelamento em preparo — política padrão:** proposta de manter cobrança até caixa/gerente aplicar ajuste, evitando estorno automático por funcionário sem autorização; permitir ao restaurante configurar quais cancelamentos elegíveis geram solicitação de ajuste, nunca autorização de estorno por garçom.
 4. **Exceção gerencial de encerramento:** recomendar somente com lançamento de ajuste/baixa e motivo, nunca com perda silenciosa do saldo.
 5. **Preço e limites comerciais definitivos:** dependem de dados reais de suporte/infraestrutura e revisão tributária, não são bloqueio para começar P1 e P2 após aceite da especificação.
 
-Esses pontos devem ser fechados antes de implementar P3/P6 e os detalhes de entrega da P4. O documento pode orientar implementação futura, mas **não a autoriza automaticamente**.
+As decisões verdadeiramente em aberto (número de participantes, política financeira padrão, exceção gerencial e preços/limites) devem ser fechadas antes de implementar os fluxos críticos de P3/P6. O comportamento automático de READY em P4 já está decidido. O documento pode orientar implementação futura, mas **não a autoriza automaticamente**.
