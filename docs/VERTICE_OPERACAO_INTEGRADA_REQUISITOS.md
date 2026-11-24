@@ -1,6 +1,6 @@
 # Vértice — Nova fase | Operação integrada de salão, pedidos e cozinha
 
-**Status:** levantamento de requisitos em andamento. **Rodadas concluídas:** 1, 2, 3, 4 e 5. **Próxima etapa:** validar as poucas decisões de interpretação restantes e aprovar a especificação técnica antes da implementação. **Implementação:** NÃO INICIADA. **Lançamento em produção:** PAUSADO por decisão do proprietário.
+**Status:** requisitos de produto APROVADOS pelo proprietário após Rodadas 1–5 em 24/11/2026. Interpretações do rateio, cancelamento e exceção de fechamento igualmente APROVADAS; resta validação técnica e comercial. **Desenvolvimento autorizado em branch isolada**; produção e `main` continuam bloqueadas. **Implementação:** NÃO INICIADA. **Lançamento em produção:** PAUSADO por decisão do proprietário.
 
 ## 1. Objetivo e compatibilidade
 
@@ -118,27 +118,26 @@ Evoluir o Vértice de atendimento NFC/chamados para uma operação integrada, co
 ### 7.1 Precedência e conciliação com as rodadas anteriores
 
 1. **Entrega automática substitui a recomendação anterior de confirmação manual.** O sistema deverá guardar os fatos `READY` e `DELIVERY_AUTO_RECORDED` com mesmo processo lógico e origem `SYSTEM`, de modo que seja possível distinguir "pronto" de "entregue fisicamente". O painel do salão pode destacar "pedido pronto — entrega presumida", sem exigir ação extra do garçom. **Não declarar prova de entrega física**.
-2. **Rateio igualitário não altera a cadeira original:** os itens NFC continuam pertencendo à **mesa**, como decidido na Rodada 3. O rateio gera alocações financeiras para N participantes escolhidos no fechamento. O número exato de participantes ainda é uma decisão essencial (não presumir número de cadeiras/celulares).
-3. **Cancelamento de produção ≠ estorno:** qualquer garçom pode cancelar item/pedido mesmo em preparo (Rodada 3), sempre com registro e aviso à cozinha; **somente caixa/gerente** podem realizar desconto/estorno (Rodada 5) respeitando política configurada por restaurante (Rodada 4). Item cancelado pode permanecer cobrável até a decisão financeira.
+2. **Rateio igualitário não altera a cadeira original:** os itens NFC continuam pertencendo à **mesa**, como decidido na Rodada 3. O rateio gera alocações financeiras para N participantes escolhidos no fechamento. O **caixa informa expressamente N participantes** na pré-conta/fechamento; não presumir número de cadeiras/celulares.
+3. **Cancelamento de produção ≠ estorno:** qualquer garçom pode cancelar item/pedido mesmo em preparo (Rodada 3), sempre com registro e aviso à cozinha; **somente caixa/gerente** podem realizar desconto/estorno (Rodada 5) respeitando política configurada por restaurante (Rodada 4). Por padrão, **item cancelado continua cobrável** até que caixa ou gerente registre ajuste financeiro autorizado.
 4. **BILL legado versus módulo financeiro:** no modo **sem comandas** permanece o comportamento atual de atendimento e encerramento. No modo **com comandas**, completar o chamado `BILL` somente reconhece a solicitação e abre/conduz conferência; não revoga sessão NFC nem libera mesa. Liberação ocorre na operação financeira protegida, quando saldo e pendências estão resolvidos, com exceção gerencial auditada.
 5. **KDS sempre digital na primeira versão:** imprimir/reimprimir são complementos manuais. Um job manual persistido não significa que o equipamento imprimiu de verdade. A impressão silenciosa automática permanece fora do escopo inicial.
 6. **Cardápio com publicação imediata:** `esgotado` pode permanecer visível e sinalizado, mas pedidos novos são rejeitados no servidor, inclusive em concorrência com cachês antigos. Histórico e preços já confirmados permanecem imutáveis.
 7. **Transição de cadeiras:** acrescentar/renumerar nunca reescreve identidade histórica; a remoção com itens só sucede após transferência autorizada e registrada. Remover assento com pagamento já alocado também exige reconciliação financeira, ainda que não existam itens pendentes.
 
-## 8. Pendências de interpretação para aceitação final
+## 8. Decisões complementares aprovadas — fechamento de escopo
 
-Estas definições **não impedem consolidar o desenho**, mas precisam de resposta antes de liberar implementação de fluxos críticos:
+Em 24/11/2026, o proprietário confirmou as três propostas técnicas/operacionais remanescentes com "Decisões ok!" e autorizou o início do desenvolvimento, preservando o legado.
 
-- **Participantes no rateio:** são as pessoas indicadas pelo caixa na pré-conta, o total de cadeiras ocupadas ou outro critério? A quantidade de cadeiras configuradas não comprova quantas pessoas estão consumindo. Proposta: caixa informa o número de participantes e o sistema divide em centavos, distribuindo resíduos determinística e transparentemente.
-- **Entrega presumida — decisão fechada:** assim que a cozinha marca **pronto**, o sistema registra automaticamente entrega presumida com origem `AUTO_ASSUMED`, sem exigir ação do salão e sem declarar confirmação física. A UI e os relatórios devem diferenciar esse evento de entrega efetivamente comprovada; não é uma decisão pendente.
-- **Política financeira de cancelamento:** definir o padrão inicial (cancelado na produção pode seguir cobrável até ação de caixa/gerente, ou restaurante decide cobrar automaticamente) e política por unidade. Proposta conservadora: manter cobrável até ação financeira autorizada.
-- **Fechamento excepcional:** gerente poderá liberar mesa com consumo ainda pendente? Proposta: exigir lançamento explícito de perdão/baixa com justificativa e trilha auditável; nunca apenas esconder saldo.
-- **Limites comerciais e técnicos:** número de operadores simultâneos, dispositivos autorizados, setores e KDS, SLA, impostos reais, tamanhos de foto e impressoras homologadas dependem de teste e cotação; proposta preliminar em documento comercial.
+1. **Rateio coletivo NFC:** o caixa escolhe a quantidade **N ≥ 1** de participantes no fechamento; o valor coletivo é dividido igualmente em centavos. A sobra de centavos é distribuída de modo determinístico e auditável; não inferir N de cadeiras nem de celulares.
+2. **Cancelamento durante preparo:** qualquer garçom pode cancelar produção conforme a regra já aprovada. A **cobrança permanece intacta por padrão** até caixa ou gerente efetuar ajuste/estorno financeiro autorizado. Não misturar status de produção com lançamento financeiro.
+3. **Exceção gerencial:** o gerente só poderá encerrar mesa com saldo pendente após lançar explicitamente baixa/ajuste de valor e motivo, com log de autoria e horário. Sem lançamento, bloquear. Não permitir saldo desaparecer silenciosamente.
+4. **Entrega presumida automática:** decisão anteriormente aprovada, mantida: `READY` registra `DELIVERY_AUTO_RECORDED` com origem `AUTO_ASSUMED`; não significa prova de entrega física.
 
-os somente após aferição de carga/uso e custo de aquisição.
+**Ainda não constituem decisões de produto pendentes:** preços definitivos, SLA/limites, custo tributário e marcas exatas de impressoras precisam ser aferidos e homologados. Não criar planos pagos, integração de impressão automática ou recursos extras sem aprovação específica.
 
 ## 9. Próximos artefatos (ainda não implementados)
 
-Antes de implementar: conferir as interpretações da seção 8 e obter aprovação formal da [especificação técnica e plano por módulos](./VERTICE_OPERACAO_INTEGRADA_ESPECIFICACAO_TECNICA_PLANO.md). O plano detalha matrizes de permissão, estados e transições, modelo aditivo sugerido, processos por origem, reversões, integração ao fluxo BILL e testes de regressão.
+Decisões da seção 8 foram aprovadas; iniciar com P0 em branch isolada e testes internos. A [especificação técnica e plano por módulos](./VERTICE_OPERACAO_INTEGRADA_ESPECIFICACAO_TECNICA_PLANO.md) orienta a sequência, sem aprovar deploy em produção. O plano detalha matrizes de permissão, estados e transições, modelo aditivo sugerido, processos por origem, reversões, integração ao fluxo BILL e testes de regressão.
 
 **Regras de governança:** usar branch dedicada, PRs pequenos, testes locais e homologação. Manter `main` preservada e os gates de lançamento fechados; o lançamento permanece pausado até decisão expressa posterior.
