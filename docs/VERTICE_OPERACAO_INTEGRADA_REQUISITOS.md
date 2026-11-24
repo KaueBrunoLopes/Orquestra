@@ -1,6 +1,6 @@
 # Vértice — Nova fase | Operação integrada de salão, pedidos e cozinha
 
-**Status:** levantamento de requisitos em andamento. **Rodadas concluídas:** 1, 2 e 3. **Próxima etapa:** entrevista — Rodada 4 (equipe, equipamentos, configurações e planos comerciais). **Implementação:** NÃO INICIADA. **Lançamento em produção:** PAUSADO por decisão do proprietário.
+**Status:** levantamento de requisitos em andamento. **Rodadas concluídas:** 1, 2, 3 e 4. **Próxima etapa:** decisões finais de operação e arquitetura (Rodada 5). **Implementação:** NÃO INICIADA. **Lançamento em produção:** PAUSADO por decisão do proprietário.
 
 ## 1. Objetivo e compatibilidade
 
@@ -75,17 +75,49 @@ Evoluir o Vértice de atendimento NFC/chamados para uma operação integrada, co
 8. **Dinheiro e fechamento:** pagamentos externos parciais registrados não equivalem a transação processada pelo Vértice; saldo auditável, operação de exceção gerencial identificada e vedação de encerramento inconsistente.
 9. **Legado intacto:** manter botões NFC de garçom/conta, solicitações rápidas, identificação facultativa e eventos operacionais. O novo pedido de conta pode iniciar fechamento financeiro, mas **não** deve liberar a mesa automaticamente enquanto houver saldo ou itens pendentes; este detalhe exige reconciliação e testes de regressão.
 
-## 6. Rodada 4 — assuntos ainda abertos
+## 6. Rodada 4 — decisões confirmadas pelo proprietário
 
-- Identidade individual de funcionários: login próprio, identificação simplificada de dispositivo ou PIN, recuperação, troca de turno, revogação e limites de dispositivos.
-- Matriz de permissões: quem vê preços, concede desconto, transfere, cancela após preparo, marca pronto/entregue, registra pagamento, opera impressora, configura cardápio e gerencia equipe; distinguir política da função e permissão excepcional.
-- Administração por restaurante: número de mesas/cadeiras, categorias/produtos/preços/fotos, setores, estágios, habilitação por módulo, políticas NFC, reimpressão, notificações, horários e disponibilidade.
-- Impressão: impressoras térmicas 58/80 mm, rede ou USB/Bluetooth; computador/serviço local sempre ligado, mobilidade, falha sem papel, filas por setor, layout de ticket, prioridades, confirmação e duplicatas.
-- Comercialização: pacotes, cobrança por restaurante/unidade, usuário, mesa, impressora ou volume; implantação/hardware, limites de uso, suporte, operação sazonal e futura integração de PDV como recurso não aprovado.
-- Pendências operacionais posteriores: preço e cobrança de prato já em preparo cancelado; o que constitui pendência de encerramento; pagamento de consumo coletivo; mudança de quantidade de cadeiras com mesa ocupada; retorno à rede após fechamento; eventos de status personalizados e garantias operacionais.
+| Tema | Definição aprovada |
+| --- | --- |
+| Acesso dos funcionários | Usuário **individual** com PIN em dispositivo previamente autorizado; gerência utiliza autenticação reforçada |
+| Gestão de permissões | Perfis-base de **garçom, cozinha, caixa e gerente** com permissões configuráveis e exceções individuais |
+| Cancelamento durante preparo | Política de cobrança configurada por restaurante; **cancelamento da produção e ajuste financeiro são ações separadas e auditáveis**. A Rodada 3 mantém a faculdade de **qualquer garçom cancelar a produção** |
+| Compatibilidade de impressoras | Lista oficial de modelos homologados; priorizar impressoras de rede e USB, demais tecnologias somente em fase futura |
+| Entrega de impressão | **Inicialmente somente impressão manual**; impressão automática é fase posterior e NÃO integra a primeira entrega dos novos módulos |
+| Falhas de impressão | Registro de fila persistente, alerta, reimpressão com trilha de auditoria e configuração de impressora reserva; na fase manual o sistema registra solicitação/acionamento, **sem afirmar que a impressora fisicamente imprimiu** sem mecanismo de confirmação |
+| Administração de recursos | Restaurante administra o dia a dia; TOORU configura implantação, integrações e habilita somente recursos contratados |
+| Publicação do cardápio | Cada alteração **salva e validada** fica imediatamente visível, sem fluxo de rascunho/publicação futura |
+| Comercialização | **Três pacotes progressivos**, com módulos adicionais opcionais |
+| Referência de cobrança | **Mensalidade por unidade de restaurante**, ajustada por faixas de mesas e módulos |
+| Equipamentos / implantação | Pode fornecer TOORU ou restaurante; implantação cobrada separadamente da mensalidade e hardware |
+| Prioridade da cozinha | **Painel de leitura e gestão digital é obrigatório e central**, impressão é opcional e complementar, nunca substituto do painel |
 
-## 7. Próximos artefatos (ainda não implementados)
+### 6.1 Consequências técnicas e restrições
 
-Após a Rodada 4, refinamentos operacionais e aprovação formal: documento de requisitos versionado, matriz de perfis/permissões, estados e transições, modelo de dados aditivo, limites de impressão e dispositivos suportados, fluxos por tipo de pedido, wireframes de painéis e mapa de cadeiras, decisões de UX, testes de regressão e plano comercial em pacotes.
+- **Credenciais:** PIN individual não é licença para credenciais compartilhadas. Precisam existir cadastro e desligamento de funcionário, vínculo do dispositivo, proteção contra força bruta, rate limiting, logout, trocas de turno, registro de autor da operação e autenticação reforçada da gestão. Nunca guardar PIN em claro.
+- **Permissões:** autorizações aplicadas **no servidor**, não apenas escondendo botões; privilégios opcionais individuais não podem ultrapassar as regras de integridade ou o escopo do restaurante. O papel de gerente não implica poder modificar saldo arbitrariamente sem auditoria.
+- **Cancelamentos:** qualquer garçom cancela produção sob política aprovada; lançamento do estorno/ajuste financeiro segue configuração e autorização próprias. Se preparo já começou, notificar estação, mostrar confirmação, preservar registro original e evitar disputa com ticket já pronto. Ver Rodada 5 para política de conta, reembolso e estado final.
+- **Impressão fase 1:** botão de imprimir/reimprimir em pedido e fila por setor, logs, tentativa e alerta. O processo da cozinha funciona integralmente pelo KDS sem impressora. A **fila persistente de jobs** não equivale a envio automático ou impressão silenciosa. Impressão automática posterior requer seleção de equipamento/agente ou integração aprovada; não prometer esta função no pacote inicial.
+- **Impressão fase 2:** registrar especificação futura (não implementar agora), agentes de impressão autenticados, formato térmico, ACK físico quando suportado, deduplicação, reenvio seguro e backup por setor. Materialização da fila deve preservar status por job.
+- **Cardápio imediato:** servidor mantém versão/coerência; todos os pontos de venda consultam catálogo atualizado, com invalidação de cache. Pedidos confirmados congelam nome/valor do item em snapshot, sem mudanças retroativas mesmo que produto seja removido ou preço mude. Fechamentos usam ledger de itens/ajustes, não o cardápio vivo.
+- **KDS (painel cozinha):** tela digital dedicada, acessível em tablet, computador ou monitor; a estação lê itens, observações e mesa/setor, controla status e informa o salão em tempo real. Impressora não é condição para produzir.
+- **Modelo SaaS:** isolamento por restaurante, habilitação por pacote, configurações por unidade, rebaixamento de plano sem apagar histórico, dados e auditoria; contratos devem refletir limites e canais de suporte. Nenhum preço ilustrativo de estudo equivale a oferta comercial aprovada.
+
+## 7. Rodada 5 — pendências finais para fechar a arquitetura
+
+1. **Alocação de pagamentos:** definir como pagamentos externos são registrados, quem lança, como desfazer erro, como ratear consumo coletivo NFC entre pessoas e como preservar o histórico de caixa.
+2. **Transição de mesa/conta legada:** a solicitação **BILL** atual pode liberar mesa depois de atendida; quando o módulo de comandas está ativo, a liberação deve exigir estados financeiros coerentes e uma regra de migração configurável **sem alterar restaurantes usando apenas o sistema legado**.
+3. **Mudança de quantidade de cadeiras em atendimento:** permitir e rastrear adição/remoção/renumeração sem corromper as comandas já registradas.
+4. **Política de cancelamento e responsabilidade:** situação de prato cancelado no meio do preparo, quantidade, estorno, descontos e compensações, inclusive impressões já efetuadas.
+5. **Ciclo mínimo comum de status:** fases personalizáveis não podem suprimir o controle de enviado/em preparo/pronto/entregue/cancelado; atribuir autorização a quem marca "entregue" e separar cozinha versus salão.
+6. **Política de instabilidade:** a opção de não funcionar offline bloqueia operação no aparelho desconectado. Definir procedimento de contingência manual do restaurante, evitando prometer disponibilidade offline.
+7. **Impressão manual:** modelo de comprovante (itens, mesa, cadeira quando de garçom, observação, horário, setor, operador), reimpressão com marcação de duplicata e filas digitais. Seleção de hardware só após homologação física.
+8. **Setores e dispositivos:** número de KDS simultâneos, limite de usuários/mesas por pacote e políticas de login individual por dispositivo; não incluir preço de equipamento não cotado.
+9. **Cardápio:** indisponibilidade de produtos e autoria das alterações, evitando aceitar pedido para item excluído enquanto o cliente ainda vê versão antiga.
+10. **Comercial:** aprovar preços, horas de implantação e atendimento, limites de suporte e impostos efetivos somente após aferição de carga/uso e custo de aquisição.
+
+## 8. Próximos artefatos (ainda não implementados)
+
+Após a Rodada 5, refinamentos operacionais e aprovação formal: documento de requisitos versionado, matriz de perfis/permissões, estados e transições, modelo de dados aditivo, limites de impressão e dispositivos suportados, fluxos por tipo de pedido, wireframes de painéis e mapa de cadeiras, decisões de UX, testes de regressão e plano comercial em pacotes.
 
 **Regras de governança:** usar branch dedicada, PRs pequenos, testes locais e homologação. Manter `main` preservada e os gates de lançamento fechados; o lançamento permanece pausado até decisão expressa posterior.
