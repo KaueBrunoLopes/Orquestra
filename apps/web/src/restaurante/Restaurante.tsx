@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useRef,useState,type CSSProperties} from 'react';
-import {Bell,Check,Clock3,LogOut,RefreshCcw,Settings2,Volume2,VolumeX,Wifi,WifiOff,Download,LockKeyhole,Monitor,DoorOpen,PanelLeftClose,PanelLeftOpen,LayoutGrid,BellRing,UsersRound,Armchair,ReceiptText,X,ChevronRight,Info,CheckCircle2,Sun,Moon} from 'lucide-react';
+import {Bell,Check,Clock3,LogOut,RefreshCcw,Settings2,Volume2,VolumeX,Wifi,WifiOff,Download,LockKeyhole,Monitor,DoorOpen,PanelLeftClose,PanelLeftOpen,LayoutGrid,BellRing,UsersRound,Armchair,ReceiptText,BookOpen,X,ChevronRight,Info,CheckCircle2,Sun,Moon} from 'lucide-react';
 import {api,post,patch,humanError,localized,ApiError} from '../shared/api';
 import {applyRestaurantEvent,hasNewPendingRequests,parseStreamEvent,shouldRefreshSnapshot,type Dashboard,type Table} from './live';
 import {RestaurantNotificationSound} from './sound';
@@ -12,6 +12,7 @@ import {QuickCatalogEditor} from './QuickCatalogEditor';
 import {NfcButtonOrderEditor} from './NfcButtonOrderEditor';
 import {GoogleReviewEditor} from './GoogleReviewEditor';
 import {RestaurantCustomers} from './RestaurantCustomers';
+import {VerticeMenuEditor} from './VerticeMenuEditor';
 import {compactWaitTimeLabel,isTableViewMode,resolveTableViewMode,type TableViewMode} from './tableView';
 import './restaurantDark.css';
 import './restaurantCustomerNames.css';
@@ -65,7 +66,7 @@ export function Restaurante(){
   return()=>window.removeEventListener('storage',sync);
  },[]);
  const [data,setData]=useState<Dashboard|null>(null),[settings,setSettings]=useState<Settings>({soundEnabled:true,soundId:'soft',sounds:['soft','classic','discreet'],tableViewMode:'AUTO'});
- const [tab,setTab]=useState<'dashboard'|'history'|'settings'|'devices'|'guest-info'|'quick-catalog'|'customers'>('dashboard'),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ const [tab,setTab]=useState<'dashboard'|'history'|'settings'|'devices'|'guest-info'|'quick-catalog'|'customers'|'vertice-menu'>('dashboard'),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  // Avisos temporários ficam fora do fluxo de layout.
  const [actionNotice,setActionNotice]=useState<{message:string}|null>(null);
  useEffect(()=>{
@@ -78,6 +79,7 @@ export function Restaurante(){
  },[actionNotice]);
  function showActionNotice(message:string){setActionNotice({message});}
  const [settingsLoaded,setSettingsLoaded]=useState(false);
+ const [verticeMenuEnabled,setVerticeMenuEnabled]=useState(false);
  const [tableViewSaving,setTableViewSaving]=useState(false);
  const [guestContentDirty,setGuestContentDirty]=useState(false);
  const [quickCatalogDirty,setQuickCatalogDirty]=useState(false);
@@ -202,6 +204,15 @@ export function Restaurante(){
    .then(result=>{if(active)setSettings({...result,tableViewMode:isTableViewMode(result.tableViewMode)?result.tableViewMode:'AUTO'});})
    .catch(e=>{if(active)setError(humanError(e));})
    .finally(()=>{if(active)setSettingsLoaded(true);});
+  return()=>{active=false;};
+ },[auth]);
+ // Novo catálogo somente quando contratado. Falhas não interrompem o painel legado.
+ useEffect(()=>{
+  if(!auth){setVerticeMenuEnabled(false);return;}
+  let active=true;
+  void api<{modules:{menu:boolean}}>('/restaurant/vertice/modules')
+   .then(r=>{if(active)setVerticeMenuEnabled(r.modules.menu===true);})
+   .catch(()=>{if(active)setVerticeMenuEnabled(false);});
   return()=>{active=false;};
  },[auth]);
  useEffect(()=>{
@@ -417,7 +428,7 @@ export function Restaurante(){
  const occupiedCount=data?.tables.filter(t=>t.occupancy_id).length||0;
  const freeCount=data?.tables.filter(t=>t.status==='ACTIVE'&&!t.occupancy_id).length||0;
  const effectiveTableView=resolveTableViewMode(settings.tableViewMode,data?.tables.length||0);
- const navItems=[['dashboard','Mesas e chamados',LayoutGrid],['customers','Clientes',UsersRound],['history','Histórico',Clock3],['guest-info','Informações aos clientes',Info],['quick-catalog','Solicitações rápidas',BellRing],['settings','Configurações',Settings2],['devices','Dispositivos',LockKeyhole]] as const;
+ const navItems=[['dashboard','Mesas e chamados',LayoutGrid],...(verticeMenuEnabled?[['vertice-menu','Cardápio Vértice',BookOpen] as const]:[]),['customers','Clientes',UsersRound],['history','Histórico',Clock3],['guest-info','Informações aos clientes',Info],['quick-catalog','Solicitações rápidas',BellRing],['settings','Configurações',Settings2],['devices','Dispositivos',LockKeyhole]] as const;
  const closeTableDialog=()=>{const previousId=selectedTableId;setSelectedTableId(null);if(previousId)window.requestAnimationFrame(()=>document.getElementById('restaurant-table-'+previousId)?.focus());};
  return <div className={'portal restaurant-portal '+(sidebarCollapsed?'is-collapsed':'is-expanded')} style={theme} data-restaurant-theme={restaurantColorMode}>
   {actionNotice&&<div className="restaurant-toast-layer">
@@ -581,6 +592,7 @@ export function Restaurante(){
    </>)}
   {tab==='guest-info'&&<GuestContentEditor onDirtyChange={setGuestContentDirty}/>}
   {tab==='quick-catalog'&&<QuickCatalogEditor onDirtyChange={setQuickCatalogDirty}/>}
+   {tab==='vertice-menu'&&verticeMenuEnabled&&<VerticeMenuEditor/>}
   {tab==='customers'&&<RestaurantCustomers/>}
   {tab==='history'&&<section className="panel"><div className="eyebrow">CONSULTA MENSAL</div><h2>Histórico de chamados</h2><p>Os chamados encerrados de um mês ficam disponíveis até o dia 4 do mês seguinte. O expurgo começa no dia 5.</p><div className="inline-controls"><input type="month" value={month} onChange={e=>setMonth(e.target.value)}/><button className="btn small" onClick={()=>void loadHistory()}>Consultar</button><a className="btn secondary small" href={`/api/v1/restaurant/history/export.csv?month=${month}`}><Download size={16}/> Exportar CSV</a></div><div className="history-list">{history.map(r=><div className="history-row" key={r.id_chamado}><span>Mesa {r.mesa}</span><span>{r.tipo==='BILL'?'Conta':r.tipo==='QUICK'?'Rápido · '+r.item:'Garçom'}</span><span>{r.status==='ATTENDED'?'Atendido':'Encerrado'}</span><span>{localized(r.criado_em)}</span></div>)}{!history.length&&<p className="hint">Nenhum registro nesta consulta.</p>}</div></section>}
   {tab==='settings'&&<><NfcButtonOrderEditor onDirtyChange={setNfcOrderDirty}/><GoogleReviewEditor onDirtyChange={setGoogleReviewDirty}/><section className="panel restaurant-table-preferences">
