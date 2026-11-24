@@ -1,6 +1,6 @@
 # Vértice — Especificação funcional e arquitetura proposta | Salão + Comandas + Cozinha
 
-**Versão:** 0.1 / levantamento de requisitos concluído nas Rodadas 1–5 (24/11/2026). **Estado:** PROPOSTA PARA ACEITE; alguns detalhes críticos continuam pendentes de interpretação (ver seção 11). **Código:** nenhuma implementação autorizada por este documento. **PR de requisitos:** #101, branch `docs/vertice-operacao-integrada-requisitos`. **Produção e lançamento:** pausados, `main` preservada.
+**Versão:** 0.1 / levantamento de requisitos concluído nas Rodadas 1–5 (24/11/2026). **Estado:** regras de produto APROVADAS em 24/11/2026; desenvolvimento de P0/P1 autorizado em branch isolada, sem deploy em produção. **PR de requisitos:** #101, branch `docs/vertice-operacao-integrada-requisitos`. **Produção e lançamento:** pausados, `main` preservada.
 
 **Documentos vinculados:**
 - [Decisões aprovadas e precedência](./VERTICE_OPERACAO_INTEGRADA_REQUISITOS.md);
@@ -210,12 +210,15 @@ Cada módulo demanda **branch de feature a partir de homologação**, migração
 - Migrar por etapas e com flags: **instalação de tabelas aditivas não ativa operação nova**. Rollback de Worker não reverte automaticamente D1; não bloquear convidados por falha do novo KDS.
 - Infraestrutura de produção, `main` e regras Cloudflare atuais estão **fora deste PR**. Nenhum deploy ou uso de clientes reais está autorizado.
 
-## 11. Decisões mínimas ainda necessárias
+## 11. Decisões complementares aprovadas e dependências externas
 
-1. **Rateio — definição de "participante":** quantas pessoas? Recomendação: quantidade digitada pelo caixa no fechamento e distribuída em centavos, não deduzida do cadastro de cadeiras ou de dispositivos NFC. O rateio em partes iguais já está aprovado.
-2. **Entrega automática — requisito já aprovado:** a marcação `READY` **sempre** gera entrega registrada automaticamente pelo sistema, sem interação do salão, com `deliveryEvidence=AUTO_ASSUMED`. Não é preciso reconfirmar a decisão. Para evitar falsa comprovação física, a interface e relatórios devem apresentar a origem presumida do registro; o cliente ainda pode estar aguardando o prato.
-3. **Cancelamento em preparo — política padrão:** proposta de manter cobrança até caixa/gerente aplicar ajuste, evitando estorno automático por funcionário sem autorização; permitir ao restaurante configurar quais cancelamentos elegíveis geram solicitação de ajuste, nunca autorização de estorno por garçom.
-4. **Exceção gerencial de encerramento:** recomendar somente com lançamento de ajuste/baixa e motivo, nunca com perda silenciosa do saldo.
-5. **Preço e limites comerciais definitivos:** dependem de dados reais de suporte/infraestrutura e revisão tributária, não são bloqueio para começar P1 e P2 após aceite da especificação.
+**Três decisões aprovadas pelo proprietário em 24/11/2026:**
+1. N participantes do rateio NFC **informado pelo caixa**, sem inferir cadeiras ou dispositivos; parcelas em centavos, diferença de arredondamento distribuída de modo estável.
+2. Cancelamento operacional mantém cobrança **até ajuste autorizado** por caixa/gerente, registrando evento financeiro independente.
+3. Gerente só encerra com pendência mediante **baixa/ajuste explícito e justificado**; nada é apagado silenciosamente.
 
-As decisões verdadeiramente em aberto (número de participantes, política financeira padrão, exceção gerencial e preços/limites) devem ser fechadas antes de implementar os fluxos críticos de P3/P6. O comportamento automático de READY em P4 já está decidido. O documento pode orientar implementação futura, mas **não a autoriza automaticamente**.
+**Entrega automática já aprovada:** `READY → DELIVERY_AUTO_RECORDED` com `deliveryEvidence=AUTO_ASSUMED` e alerta ao salão, sem afirmar comprovação física.
+
+**Dependências de terceiros que não impedem P0/P1:** cadastro de dispositivos, tokens Cloudflare e políticas WAF/Access, aprovação de compra de impressora homologada, DNS/domínio de produção, eventual plano pago, tributação efetiva e preços de venda. Quando precisarem de ação do proprietário, pedir apenas configuração administrativa; nunca pedir segredos em chat.
+
+**Limite desta autorização:** implementar e testar novos módulos em branches de desenvolvimento e, após revisão/testes e salvaguardas de D1, homologação. Produção/`main` continuam bloqueadas até go-live explícito.
