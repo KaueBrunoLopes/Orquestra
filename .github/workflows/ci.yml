@@ -24,6 +24,8 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: python services/api/test/schema_test.py
+      # Vértice P0/P1: migração 0016 e catálogo executados apenas em SQLite descartável.
+      - run: python services/api/test/vertice_p0_p1_catalog_sql_test.py
       - run: python services/api/test/queries_test.py
       - run: python services/api/test/sprint02_integration_test.py
       - run: python services/api/test/tenant_isolation_test.py
