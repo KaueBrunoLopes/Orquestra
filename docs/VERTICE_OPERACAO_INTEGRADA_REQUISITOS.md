@@ -1,6 +1,6 @@
 # Vértice — Nova fase | Operação integrada de salão, pedidos e cozinha
 
-**Status:** levantamento de requisitos em andamento. **Rodadas concluídas:** 1, 2, 3 e 4. **Próxima etapa:** decisões finais de operação e arquitetura (Rodada 5). **Implementação:** NÃO INICIADA. **Lançamento em produção:** PAUSADO por decisão do proprietário.
+**Status:** levantamento de requisitos em andamento. **Rodadas concluídas:** 1, 2, 3, 4 e 5. **Próxima etapa:** validar as poucas decisões de interpretação restantes e aprovar a especificação técnica antes da implementação. **Implementação:** NÃO INICIADA. **Lançamento em produção:** PAUSADO por decisão do proprietário.
 
 ## 1. Objetivo e compatibilidade
 
@@ -42,7 +42,7 @@ Evoluir o Vértice de atendimento NFC/chamados para uma operação integrada, co
 1. Fonte única de produtos, pedidos, itens, estágios, preços e pagamentos externos; visões e permissões próprias para garçom, cozinha, salão, caixa e NFC.
 2. Pedido NFC permanece em **consumo coletivo da mesa**, sem cadeira vinculada (Rodada 3); a eventual distribuição do valor coletivo no fechamento será tratada como rateio financeiro, **não** como alteração retroativa da autoria do pedido. Itens lançados pelo garçom podem pertencer à cadeira numerada.
 3. Transições semânticas mínimas para manter coerência entre painéis (recebido/em produção/pronto/entregue/cancelado), com subetapas personalizadas pelo restaurante e transições auditáveis, sem permitir que a customização suprima invariantes.
-4. Pedido pronto não significa entregue; fechamento da mesa não pode ocultar consumos ainda não cobrados. Valores de itens do pedido devem ser capturados no lançamento, e mudanças de preços posteriores no catálogo não podem retroagir para pedidos já confirmados.
+4. Pedido pronto marca entrega **presumida automaticamente** por decisão da Rodada 5, sem constituir prova de entrega física; fechamento da mesa não pode ocultar consumos ainda não cobrados. Valores de itens do pedido devem ser capturados no lançamento, e mudanças de preços posteriores no catálogo não podem retroagir para pedidos já confirmados.
 5. Impressão automática sem um canal estável/impressora compatível exige agente/serviço local ou solução homologada. Browser puro não garante impressão silenciosa universal. Falha de impressão nunca pode causar perda do pedido nem gerar duplicação de produção.
 6. Planejar idempotência para envio de pedido, reconexão, fila, reimpressão e registro de pagamento, com isolamento por restaurante.
 7. Separar configurações de módulos e contratos por pacote, sem impedir o funcionamento das funções legadas quando módulos de pedidos não forem contratados.
@@ -101,23 +101,42 @@ Evoluir o Vértice de atendimento NFC/chamados para uma operação integrada, co
 - **Impressão fase 2:** registrar especificação futura (não implementar agora), agentes de impressão autenticados, formato térmico, ACK físico quando suportado, deduplicação, reenvio seguro e backup por setor. Materialização da fila deve preservar status por job.
 - **Cardápio imediato:** servidor mantém versão/coerência; todos os pontos de venda consultam catálogo atualizado, com invalidação de cache. Pedidos confirmados congelam nome/valor do item em snapshot, sem mudanças retroativas mesmo que produto seja removido ou preço mude. Fechamentos usam ledger de itens/ajustes, não o cardápio vivo.
 - **KDS (painel cozinha):** tela digital dedicada, acessível em tablet, computador ou monitor; a estação lê itens, observações e mesa/setor, controla status e informa o salão em tempo real. Impressora não é condição para produzir.
-- **Modelo SaaS:** isolamento por restaurante, habilitação por pacote, configurações por unidade, rebaixamento de plano sem apagar histórico, dados e auditoria; contratos devem refletir limites e canais de suporte. Nenhum preço ilustrativo de estudo equivale a oferta comercial aprovada.
+- **Modelo SaaS:** isolamento por restaurante, habilitação por pacote, configurações por unidade, rebaixamento de plano sem apagar histórico, dados e auditoria; contratos devem refletir limites e canais de suporte. Nenhum preço ## 7. Rodada 5 — decisões confirmadas pelo proprietário
 
-## 7. Rodada 5 — pendências finais para fechar a arquitetura
+| Tema | Definição aprovada |
+| --- | --- |
+| Pedido de conta via NFC | Notifica a equipe e prepara a conferência financeira; **a mesa somente é liberada após encerramento financeiro**, quando módulo de comandas estiver ativo |
+| Consumo coletivo originado no NFC | **Valor dividido igualmente entre os participantes**; os itens continuam registrados como **coletivos** na comanda original |
+| Cadeiras durante atendimento | É possível **adicionar cadeiras livremente**; remover cadeira com consumo somente depois de transferir seus itens, sem apagar histórico |
+| Descontos e estornos | **Somente caixa e gerente** podem registrar descontos e estornos financeiros |
+| Produtos esgotados | Marcar como **esgotado**; bloquear novos pedidos; preservar pedidos já realizados e seus valores históricos |
+| Entrega | **Ao marcar o prato como pronto, a entrega será registrada automaticamente**, conforme decisão expressa da Rodada 5. Trata-se de *entrega presumida pelo sistema*, não confirmação física por pessoa; exibir essa distinção de forma adequada |
+| Imprimir e reimprimir | O restaurante define os perfis autorizados; cada tentativa e reimpressão precisa de registro/auditoria |
 
-1. **Alocação de pagamentos:** definir como pagamentos externos são registrados, quem lança, como desfazer erro, como ratear consumo coletivo NFC entre pessoas e como preservar o histórico de caixa.
-2. **Transição de mesa/conta legada:** a solicitação **BILL** atual pode liberar mesa depois de atendida; quando o módulo de comandas está ativo, a liberação deve exigir estados financeiros coerentes e uma regra de migração configurável **sem alterar restaurantes usando apenas o sistema legado**.
-3. **Mudança de quantidade de cadeiras em atendimento:** permitir e rastrear adição/remoção/renumeração sem corromper as comandas já registradas.
-4. **Política de cancelamento e responsabilidade:** situação de prato cancelado no meio do preparo, quantidade, estorno, descontos e compensações, inclusive impressões já efetuadas.
-5. **Ciclo mínimo comum de status:** fases personalizáveis não podem suprimir o controle de enviado/em preparo/pronto/entregue/cancelado; atribuir autorização a quem marca "entregue" e separar cozinha versus salão.
-6. **Política de instabilidade:** a opção de não funcionar offline bloqueia operação no aparelho desconectado. Definir procedimento de contingência manual do restaurante, evitando prometer disponibilidade offline.
-7. **Impressão manual:** modelo de comprovante (itens, mesa, cadeira quando de garçom, observação, horário, setor, operador), reimpressão com marcação de duplicata e filas digitais. Seleção de hardware só após homologação física.
-8. **Setores e dispositivos:** número de KDS simultâneos, limite de usuários/mesas por pacote e políticas de login individual por dispositivo; não incluir preço de equipamento não cotado.
-9. **Cardápio:** indisponibilidade de produtos e autoria das alterações, evitando aceitar pedido para item excluído enquanto o cliente ainda vê versão antiga.
-10. **Comercial:** aprovar preços, horas de implantação e atendimento, limites de suporte e impostos efetivos somente após aferição de carga/uso e custo de aquisição.
+### 7.1 Precedência e conciliação com as rodadas anteriores
 
-## 8. Próximos artefatos (ainda não implementados)
+1. **Entrega automática substitui a recomendação anterior de confirmação manual.** O sistema deverá guardar os fatos `READY` e `DELIVERY_AUTO_RECORDED` com mesmo processo lógico e origem `SYSTEM`, de modo que seja possível distinguir "pronto" de "entregue fisicamente". O painel do salão pode destacar "pedido pronto — entrega presumida", sem exigir ação extra do garçom. **Não declarar prova de entrega física**.
+2. **Rateio igualitário não altera a cadeira original:** os itens NFC continuam pertencendo à **mesa**, como decidido na Rodada 3. O rateio gera alocações financeiras para N participantes escolhidos no fechamento. O número exato de participantes ainda é uma decisão essencial (não presumir número de cadeiras/celulares).
+3. **Cancelamento de produção ≠ estorno:** qualquer garçom pode cancelar item/pedido mesmo em preparo (Rodada 3), sempre com registro e aviso à cozinha; **somente caixa/gerente** podem realizar desconto/estorno (Rodada 5) respeitando política configurada por restaurante (Rodada 4). Item cancelado pode permanecer cobrável até a decisão financeira.
+4. **BILL legado versus módulo financeiro:** no modo **sem comandas** permanece o comportamento atual de atendimento e encerramento. No modo **com comandas**, completar o chamado `BILL` somente reconhece a solicitação e abre/conduz conferência; não revoga sessão NFC nem libera mesa. Liberação ocorre na operação financeira protegida, quando saldo e pendências estão resolvidos, com exceção gerencial auditada.
+5. **KDS sempre digital na primeira versão:** imprimir/reimprimir são complementos manuais. Um job manual persistido não significa que o equipamento imprimiu de verdade. A impressão silenciosa automática permanece fora do escopo inicial.
+6. **Cardápio com publicação imediata:** `esgotado` pode permanecer visível e sinalizado, mas pedidos novos são rejeitados no servidor, inclusive em concorrência com cachês antigos. Histórico e preços já confirmados permanecem imutáveis.
+7. **Transição de cadeiras:** acrescentar/renumerar nunca reescreve identidade histórica; a remoção com itens só sucede após transferência autorizada e registrada. Remover assento com pagamento já alocado também exige reconciliação financeira, ainda que não existam itens pendentes.
 
-Após a Rodada 5, refinamentos operacionais e aprovação formal: documento de requisitos versionado, matriz de perfis/permissões, estados e transições, modelo de dados aditivo, limites de impressão e dispositivos suportados, fluxos por tipo de pedido, wireframes de painéis e mapa de cadeiras, decisões de UX, testes de regressão e plano comercial em pacotes.
+## 8. Pendências de interpretação para aceitação final
+
+Estas definições **não impedem consolidar o desenho**, mas precisam de resposta antes de liberar implementação de fluxos críticos:
+
+- **Participantes no rateio:** são as pessoas indicadas pelo caixa na pré-conta, o total de cadeiras ocupadas ou outro critério? A quantidade de cadeiras configuradas não comprova quantas pessoas estão consumindo. Proposta: caixa informa o número de participantes e o sistema divide em centavos, distribuindo resíduos determinística e transparentemente.
+- **Entrega presumida:** confirmar se a intenção é realmente dar baixa automática como entregue assim que a cozinha marcar "pronto", **mesmo sem ação de retirada no salão**. O sistema registrará `AUTO`, nunca `CONFIRMED` manualmente.
+- **Política financeira de cancelamento:** definir o padrão inicial (cancelado na produção pode seguir cobrável até ação de caixa/gerente, ou restaurante decide cobrar automaticamente) e política por unidade. Proposta conservadora: manter cobrável até ação financeira autorizada.
+- **Fechamento excepcional:** gerente poderá liberar mesa com consumo ainda pendente? Proposta: exigir lançamento explícito de perdão/baixa com justificativa e trilha auditável; nunca apenas esconder saldo.
+- **Limites comerciais e técnicos:** número de operadores simultâneos, dispositivos autorizados, setores e KDS, SLA, impostos reais, tamanhos de foto e impressoras homologadas dependem de teste e cotação; proposta preliminar em documento comercial.
+
+os somente após aferição de carga/uso e custo de aquisição.
+
+## 9. Próximos artefatos (ainda não implementados)
+
+Antes de implementar: conferir as interpretações da seção 8 e obter aprovação formal da [especificação técnica e plano por módulos](./VERTICE_OPERACAO_INTEGRADA_ESPECIFICACAO_TECNICA_PLANO.md). O plano detalha matrizes de permissão, estados e transições, modelo aditivo sugerido, processos por origem, reversões, integração ao fluxo BILL e testes de regressão.
 
 **Regras de governança:** usar branch dedicada, PRs pequenos, testes locais e homologação. Manter `main` preservada e os gates de lançamento fechados; o lançamento permanece pausado até decisão expressa posterior.
