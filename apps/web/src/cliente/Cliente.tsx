@@ -4,13 +4,14 @@ import {api,post,humanError,makeIdempotency,ApiError} from '../shared/api';
 import {serviceStatusMessage,type ServiceType} from './waiterFeedback';
 import {GuestInfoSheet,hasGuestInfo,type PublicGuestInfo} from './GuestInfoSheet';
 import {QuickRequestSheet,type QuickPublicItem,type QuickOwnRequest} from './QuickRequestSheet';
+import {VerticePublicMenu} from './VerticePublicMenu';
 import {BillThankYou} from './BillThankYou';
 import {CustomerIdentificationSheet} from './CustomerIdentificationSheet';
 import {DEFAULT_NFC_BUTTON_ORDER,normalizeNfcButtonOrder,type NfcButtonId} from '../../../../services/api/src/nfcButtonOrder';
 import {safeGoogleReviewUrl} from '../../../../services/api/src/googleReview';
 import {safeTooruContactUrl} from '../../../../services/api/src/tooruContact';
 
-type PublicInfo={restaurant:string;logoUrl:string|null;coverUrl:string|null;menuUrl:string|null;table:string;primaryColor:string;accentColor:string;welcomeMessage:string;welcomeSubtitle:string;guestInfo?:PublicGuestInfo;quickItems?:QuickPublicItem[];buttonOrder?:NfcButtonId[];tooruContactUrl?:string|null;identificationEnabled?:boolean};
+type PublicInfo={restaurant:string;logoUrl:string|null;coverUrl:string|null;menuUrl:string|null;table:string;primaryColor:string;accentColor:string;welcomeMessage:string;welcomeSubtitle:string;guestInfo?:PublicGuestInfo;quickItems?:QuickPublicItem[];buttonOrder?:NfcButtonId[];tooruContactUrl?:string|null;identificationEnabled?:boolean;nativeMenuEnabled?:boolean};
 type MyRequest={id:string;type:ServiceType;status:'PENDING'|'ATTENDED'|'CLOSED'};
 type TablePending=Record<ServiceType,boolean>;
 
@@ -44,13 +45,15 @@ export function Cliente({publicTagId}:{publicTagId:string}){
  const [online,setOnline]=useState(navigator.onLine);
  const [initialLoading,setInitialLoading]=useState(true);
  const [guestOpen,setGuestOpen]=useState(false),[quickOpen,setQuickOpen]=useState(false);
+ const [nativeMenuOpen,setNativeMenuOpen]=useState(false);
  const closeGuestInfo=useCallback(()=>setGuestOpen(false),[]);
  const closeQuickRequests=useCallback(()=>setQuickOpen(false),[]);
+ const closeNativeMenu=useCallback(()=>setNativeMenuOpen(false),[]);
  const quickCatalogRef=useRef<QuickPublicItem[]>([]),quickLoadVersion=useRef(0);
  const [quickRequests,setQuickRequests]=useState<QuickOwnRequest[]>([]);
  const [quickPending,setQuickPending]=useState<string[]>([]);
  const [quickStatusKnown,setQuickStatusKnown]=useState(false);
- useEffect(()=>{if(closed||unavailable){setGuestOpen(false);setQuickOpen(false);setIdentityOpen(false);setQuickPending([]);setQuickRequests([]);setQuickStatusKnown(false);}},[closed,unavailable]);
+ useEffect(()=>{if(closed||unavailable){setGuestOpen(false);setQuickOpen(false);setNativeMenuOpen(false);setIdentityOpen(false);setQuickPending([]);setQuickRequests([]);setQuickStatusKnown(false);}},[closed,unavailable]);
  async function checkIdentification(){
   if(!identityEnabledRef.current||identityChecked.current||identityChecking.current||closedRef.current||blockedRef.current||!navigator.onLine)return;
   identityChecking.current=true;
@@ -326,7 +329,17 @@ async function load(){
      <>
       <div className="client-experience-actions" aria-label="Opções de atendimento">
        {buttonOrder.map(action=>{
-        if(action==='MENU')return restaurant.menuUrl?<a key={action} className="menu-link client-action client-action-light" href={restaurant.menuUrl}
+        if(action==='MENU'&&restaurant.nativeMenuEnabled)return <button type="button" key={action}
+          className="menu-link client-action client-action-light" disabled={!ready}
+          onClick={()=>{
+           setNativeMenuOpen(true);
+           if(ready&&online)void post(`/public/tags/${encodeURIComponent(publicTagId)}/menu-view`,{}).catch(()=>{});
+          }} aria-haspopup="dialog" aria-expanded={nativeMenuOpen}>
+          <span className="client-action-icon"><BookOpen size={28} aria-hidden="true"/></span>
+          <span className="client-action-copy"><strong>Ver Cardápio</strong><small>Veja nossos produtos e disponibilidade.</small></span>
+          <ChevronRight size={18} className="client-action-chevron" aria-hidden="true"/>
+         </button>;
+         if(action==='MENU')return restaurant.menuUrl?<a key={action} className="menu-link client-action client-action-light" href={restaurant.menuUrl}
          target="_blank" rel="noopener noreferrer"
          onClick={()=>{if(ready&&online)void post(`/public/tags/${encodeURIComponent(publicTagId)}/menu-view`,{}).catch(()=>{/* cardápio continua disponível mesmo se o registro de atividade falhar */});}}>
          <span className="client-action-icon"><BookOpen size={28} aria-hidden="true"/></span>
@@ -374,6 +387,7 @@ async function load(){
    {quickOpen&&restaurant.quickItems?.length&&ready&&!closed&&!unavailable&&<QuickRequestSheet items={restaurant.quickItems}
     pendingItems={quickPending} requests={quickRequests} ready={quickStatusKnown} online={online} busy={busy}
     onRequest={requestQuick} onClose={closeQuickRequests}/>}
+    {nativeMenuOpen&&restaurant.nativeMenuEnabled&&ready&&!closed&&!unavailable&&<VerticePublicMenu tagId={publicTagId} onClose={closeNativeMenu}/>}
    <footer className="client-footer client-experience-footer">
     <div className="client-footer-brand"><img src="/tooru-mark.svg" alt="" width={27} height={27}/><span>Uma experiência, criada pela <strong>TOORU</strong></span></div>
     {restaurant.tooruContactUrl&&safeTooruContactUrl(restaurant.tooruContactUrl)&&<a className="client-tooru-contact" href={restaurant.tooruContactUrl}
