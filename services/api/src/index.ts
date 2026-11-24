@@ -265,7 +265,10 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
     WHERE cs.id=? AND cs.table_session_id=? AND cs.restaurant_id=?
      AND cs.revoked_at IS NULL AND ts.closed_at IS NULL AND cs.access_epoch=t.access_epoch
      AND cs.tag_access_epoch=n.access_epoch AND n.status='ACTIVE' AND n.retired_at IS NULL
-     AND t.status='ACTIVE' AND r.status='ACTIVE' AND r.menu_url IS NOT NULL AND length(trim(r.menu_url))>0
+     AND t.status='ACTIVE' AND r.status='ACTIVE'
+     AND ((r.menu_url IS NOT NULL AND length(trim(r.menu_url))>0)
+       OR EXISTS(SELECT 1 FROM vertice_restaurant_modules vm
+         WHERE vm.restaurant_id=r.id AND vm.menu_enabled=1))
    )`;
   const results=await db.batch(newEvent(db,client.restaurant_id,'menu.viewed',
     {tableId:client.table_id,occupancyId:client.table_session_id,viewedAt:at},at,
