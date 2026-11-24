@@ -86,8 +86,6 @@ Evoluir o Vértice de atendimento NFC/chamados para uma operação integrada, co
 
 ## 7. Próximos artefatos (ainda não implementados)
 
-## 6. Próximos artefatos (ainda não implementados)
-
-Após as Rodadas 3+ e aprovação formal: documento de requisitos versionado, matriz de perfis/permissões, estados e transições, modelo de dados aditivo, limites de impressão e dispositivos suportados, fluxos por tipo de pedido, wireframes de painéis e mapa de cadeiras, decisões de UX, testes de regressão e plano comercial em pacotes.
+Após a Rodada 4, refinamentos operacionais e aprovação formal: documento de requisitos versionado, matriz de perfis/permissões, estados e transições, modelo de dados aditivo, limites de impressão e dispositivos suportados, fluxos por tipo de pedido, wireframes de painéis e mapa de cadeiras, decisões de UX, testes de regressão e plano comercial em pacotes.
 
 **Regras de governança:** usar branch dedicada, PRs pequenos, testes locais e homologação. Manter `main` preservada e os gates de lançamento fechados; o lançamento permanece pausado até decisão expressa posterior.
