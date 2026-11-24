@@ -1,0 +1,41 @@
+/* Vértice — catálogo nativo independente, isolado por entitlement. */
+.vertice-menu-panel{display:grid;gap:18px;max-width:1400px;margin:0 auto;padding-bottom:32px}
+.vertice-menu-header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.vertice-menu-header h2{font-size:clamp(1.4rem,2.5vw,2rem);margin:6px 0}
+.vertice-menu-header p{max-width:680px;line-height:1.5;opacity:.78;margin:0}
+.vertice-menu-explanation{display:flex;align-items:flex-start;gap:10px;line-height:1.5;padding:12px 14px;border:1px solid color-mix(in srgb,currentColor 15%,transparent);border-radius:12px;font-size:.86rem;opacity:.84}
+.vertice-menu-explanation svg{flex:none}
+.vertice-menu-layout{display:grid;grid-template-columns:minmax(200px,270px) minmax(0,1fr);gap:18px;align-items:start}
+.vertice-menu-categories,.vertice-menu-main,.vertice-menu-form{border:1px solid color-mix(in srgb,currentColor 14%,transparent);background:var(--restaurant-card,#fff);border-radius:16px;padding:18px}
+.vertice-menu-categories{display:grid;gap:16px}
+.vertice-menu-categories h3,.vertice-menu-main h3{margin:0;font-size:1rem}
+.vertice-menu-category-list{display:grid;gap:7px}
+.vertice-menu-category-list button{font:inherit;color:inherit;text-align:left;background:transparent;border:1px solid color-mix(in srgb,currentColor 13%,transparent);padding:11px;border-radius:10px;cursor:pointer;display:grid;gap:4px}
+.vertice-menu-category-list button.selected{border-color:var(--restaurant-primary,#8b0f14);background:color-mix(in srgb,var(--restaurant-primary,#8b0f14) 6%,transparent)}
+.vertice-menu-category-list small{font-size:.72rem;opacity:.65}
+.vertice-menu-editor{display:grid;gap:12px}
+.vertice-menu-editor label,.vertice-menu-form label{display:grid;gap:7px;font-size:.83rem;font-weight:600}
+.vertice-menu-editor input,.vertice-menu-form input,.vertice-menu-form select,.vertice-menu-form textarea{width:100%;min-width:0;padding:10px 11px;border-radius:9px;font:inherit;color:inherit;background:transparent;border:1px solid color-mix(in srgb,currentColor 24%,transparent)}
+.vertice-menu-editor label.toggle{display:flex;align-items:center}
+.vertice-menu-editor label.toggle input{width:auto}
+.vertice-menu-text-action{background:none;border:0;padding:6px 0;color:var(--restaurant-primary,#8b0f14);font:inherit;text-decoration:underline;text-underline-offset:4px;cursor:pointer;text-align:left}
+.vertice-menu-main{min-width:0;display:grid;gap:18px}
+.vertice-menu-section-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.vertice-menu-section-head small{opacity:.7}
+.vertice-menu-product-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}
+.vertice-menu-product{border:1px solid color-mix(in srgb,currentColor 14%,transparent);border-radius:12px;overflow:hidden;min-width:0}
+.vertice-menu-photo{aspect-ratio:16/9;display:grid;place-items:center;background:color-mix(in srgb,currentColor 5%,transparent);overflow:hidden;opacity:.9}
+.vertice-menu-photo img{display:block;width:100%;height:100%;object-fit:cover}
+.vertice-menu-product-detail{padding:12px;display:grid;gap:8px}
+.vertice-menu-product-detail h4{margin:0;font-size:1rem}
+.vertice-menu-product-detail p{margin:0;opacity:.7;font-size:.84rem;overflow-wrap:anywhere}
+.vertice-menu-product-meta{display:flex;justify-content:space-between;gap:10px;align-items:center;font-size:.86rem}
+.vertice-menu-product-meta span{opacity:.7}
+.vertice-menu-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.vertice-menu-actions .btn{white-space:normal}
+.vertice-menu-form{display:grid;gap:16px;background:transparent}
+.vertice-menu-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.vertice-menu-span{grid-column:1/-1}
+.vertice-menu-empty{display:grid;gap:9px;justify-items:center;text-align:center;padding:24px;opacity:.7}
+@media(max-width:850px){.vertice-menu-layout{grid-template-columns:1fr}.vertice-menu-categories,.vertice-menu-main{padding:14px}}
+@media(max-width:520px){.vertice-menu-form-grid{grid-template-columns:1fr}.vertice-menu-header .btn{width:100%}}
