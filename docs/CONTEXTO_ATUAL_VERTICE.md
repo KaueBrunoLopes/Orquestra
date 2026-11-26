@@ -1,0 +1,142 @@
+# VÉRTICE — CONTEXTO OPERACIONAL VIVO / HANDOFF ENTRE CHATS
+
+**Atualização:** 26/11/2026 (Brasil). **Última verificação efetiva do GitHub:** 26/11/2026; commits de código mais recentes encontrados em 24/11/2026.  
+**Produto:** Vértice, da TOORU Soluções Empresariais (antigo nome do produto: Orquestra). **Repositório privado:** `KaueBrunoLopes/Orquestra`.  
+**Natureza deste documento:** ponto de entrada **operacional e mutável** para qualquer novo chat, desenvolvedor ou agente. **Não** é aprovação de implantação. Em conflitos, decisões de produto nos documentos congelados e evidências reais de GitHub/Cloudflare têm precedência. **Nunca declarar uma tarefa executada apenas por estar documentada.**
+
+> **LEIA PRIMEIRO — STATUS EM UMA FRASE:** 41 decisões de produto + 3 complementos aprovados; código anterior e requisitos congelados; P0/P1 e **fundação** do P2 desenvolvidos em branches com CI verde; PRs #101–#103 abertos, sem merge em homolog/produção. O bloqueio imediato é **confirmar BitLocker 100% e proteção ativada no PC da TOORU, executar backup criptografado do D1 homolog em mídia independente e comprovar restore isolado**. O responsável ainda **NÃO enviou o resultado final** do BitLocker. Não avançar deploy/migration remota até concluir esse gate.
+
+## 1. Missão, metas e modo de trabalho da TOORU
+
+A TOORU quer transformar o atendimento NFC já operante em homologação em uma plataforma SaaS **modular** para restaurantes, sem perder nenhuma função anterior, com: experiência mais confortável/ágil para o cliente, menos necessidade de procurar o garçom, organização do salão, tomada de pedidos, produção, comanda/conta, rastreabilidade e controle da operação.
+
+**Diretrizes de execução dadas pelo responsável:**
+- Avançar autonomamente em análise, documentação, código, testes sintéticos/local/CI e preparação de branches/PRs; **acionar o proprietário somente quando indispensável** para decisões, configurações de computador/conta, segredos, pagamentos ou autorizações de operação real.
+- Projetar barato e escalável; política **Free-first**, sem contratação ou upgrade automático de Cloudflare/GitHub/IA.
+- Usar testes e evidências reais. Distinguir `implementado em branch`, `CI aprovado`, `publicado em homolog`, `testado remotamente` e `liberado em produção`.
+- Operar com mudanças reversíveis, migrações aditivas, testes multiempresa e checkpoints.
+- Interface moderna, clara, responsiva e profissional, sem estética genérica; branding TOORU bordô `#8B0F14` e creme `#F4EDE4`, adaptável às marcas dos restaurantes.
+
+## 2. Arquitetura e estado funcional preexistente (legado)
+
+**Stack:** monorepo Node/npm, frontend React + TypeScript + Vite; backend Cloudflare Workers TypeScript; Cloudflare D1 (SQL/SQLite), Durable Objects com WebSocket Hibernation, outbox persistente e Cron; CI via GitHub Actions. Interfaces no mesmo host por política de cookie: cliente NFC `/t/{publicTagId}`, restaurante `/restaurante`, TOORU `/admin`. Ambiente homolog: `https://orquestra-homolog.kauenegeko.workers.dev` (não usar como URL permanente de NFC comercial). Banco exclusivo homolog: `orquestra-homolog-db`; configuração: `services/api/wrangler.homolog.toml`.
+
+**Já implementado no histórico de homologação, sujeito a comprovação remota específica:** placa/tag NFC permanente e abertura de atendimento, chamar garçom, pedir conta, solicitações rápidas, cardápio externo/informações, avaliação Google após conta, identificação opcional (nome/telefone) sob regras LGPD, dashboard com salas/mesas/chamados, múltiplos operadores e isolamento por restaurante, WebSocket/reconexão, painel Admin com MFA, modo escuro, indicadores de consumo, Cron/outbox, encerramento/liberação e administração de cadastros. PRs #92 (som), #94–#98 (identificação/privacidade/exibição), #99–#100 (auditoria) constam mesclados em `chore/homolog-cloudflare`. Isso **não significa que cada fluxo está homologado ponta a ponta em produção**.
+
+**Risco crítico conhecido:** a conclusão de chamado `BILL` no legado libera a mesa. No novo modo com comanda/financeiro, `BILL` precisa **apenas solicitar conferência** e a mesa só pode ser liberada após fechamento financeiro. Proteger também rotas de liberação manual, liberação geral, suspensão/arquivamento. **Com o módulo novo OFF, preservar comportamento legado.**
+
+## 3. Estado do GitHub confirmado em 26/11/2026
+
+| Recurso | Estado verificável |
+|---|---|
+| Repositório | `KaueBrunoLopes/Orquestra` **privado**, default `main` |
+| `main` | SHA `18ff4f05b5b28ea14ccecc4ffbfeb71f158d86f6`, sem alteração pelas expansões |
+| `chore/homolog-cloudflare` | SHA `fc07f94b53234aa65406d5552fb7f45370431aed`, legado antes das expansões |
+| Snapshot do código | `snapshot/vertice-pre-expansao-2026-11-24` → **`fc07f94b53234aa65406d5552fb7f45370431aed`** |
+| Snapshot dos requisitos | `snapshot/vertice-requisitos-aprovados-2026-11-24` → **`8fe97b841fc343aeb062a418f61ed8019947f8ea`** |
+| PR #101 — documentação | **aberto, não mesclado**; branch `docs/vertice-operacao-integrada-requisitos` → base homolog |
+| PR #102 — P0/P1 | **draft aberto, não mesclado**; `feat/vertice-p0-base-catalogo` → base PR #101; SHA `7b8f787f7f79fa9842ab2f5f7bdf01eb84bd0920` |
+| PR #103 — P2 | **draft aberto, não mesclado**; `feat/vertice-p2-permissoes-cadeiras` → base PR #102; SHA pré-atualização documental `fe08bee96ff2e0463482dea53b0803223dba7296` |
+| CI dos últimos SHAs funcionais | P0/P1 **success**, run `45426075197`; P2 **success**, run `45427080656` (24/11/2026) |
+| D1 remoto | **Sem backup externo criptografado + restauração isolada confirmados**; não aplicar migrations 0016/0017 remotamente |
+| Segurança/go-live | `ops/launch-evidence42d.json` registra `releaseApproved=false`; várias aprovações continuam `false` |
+
+PRs:
+- https://github.com/KaueBrunoLopes/Orquestra/pull/101
+- https://github.com/KaueBrunoLopes/Orquestra/pull/102
+- https://github.com/KaueBrunoLopes/Orquestra/pull/103
+
+**Observação de temporalidade:** após adicionar este arquivo à branch P2, o SHA de ponta da branch mudará **somente por documentação**. Os SHAs acima são referências ao estado funcional auditado; reconsultar GitHub para o SHA atual e CI correspondente. Não alterar as referências de snapshots.
+
+## 4. Decisões de produto APROVADAS — síntese fiel (41 decisões + 3 complementos)
+
+O documento-mestre **congelado** tem a matriz completa em `docs/VERTICE_DOCUMENTO_MESTRE_APROVADO_2026-11-24.md`. Não editar como se fosse rascunho. Requisitos detalhados em `VERTICE_OPERACAO_INTEGRADA_REQUISITOS.md` e especificação em `VERTICE_OPERACAO_INTEGRADA_ESPECIFICACAO_TECNICA_PLANO.md`.
+
+**R1:** origem do pedido configurável (garçom, cliente NFC ou ambos); mapa e lista de cadeiras; cozinha unificada ou setorizada; total por mesa/cadeira; modos digital/manual/automático de impressão (automático futuro).  
+**R2:** pedido NFC vinculado **à mesa**, nunca à cadeira; aprovação NFC pelo garçom ou automática; etapas de preparo configuráveis; catálogo com categorias, produto, foto, descrição, preço (sem adicionais/combos/estoque); perfis/permissões; fechamento e pagamentos **externos**; pacotes SaaS.  
+**R3:** comanda aberta em rodadas aditivas; cadeiras numeradas/geradas automaticamente por quantidade; NFC coletivo; status por item e aviso parcial ao salão; garçom autorizado pode cancelar mesmo em preparo sem estornar dinheiro; notas curtas; impressão setorizada, fila persistente, reimpressão auditada; sem internet **bloquear lançamento**, sem fila offline; transferências rastreadas; fechamento com pagamentos parciais e proteção de pendências.  
+**R4:** identidades individuais e PIN por dispositivo autorizado, gerência com autenticação reforçada; RBAC e exceções limitadas; evento operacional de cancelamento separado de ajuste financeiro; impressoras homologadas rede/USB; **impressão manual primeiro**, automática depois; retry/fila/reimpressão auditada; TOORU controla contratação/implantação, restaurante controla operação; catálogo publicado imediatamente; três pacotes + módulos, cobrança por unidade/faixa de mesas; hardware e implantação separados. **KDS digital é obrigatório, impressão não é pré-requisito.**  
+**R5:** pedir conta pelo NFC avisa equipe e inicia conferência, **sem liberar mesa até fechar financeiramente**; valor de consumo NFC coletivo dividido igual; cadeiras podem ser acrescentadas em mesa ocupada e só removidas após transferir consumo; desconto/estorno só caixa/gerência; produto esgotado bloqueia novos pedidos preservando histórico; ao marcar `READY`, registrar entrega automaticamente como **presumida** (`AUTO_ASSUMED`), nunca prova física; autorizações de impressão e reimpressão configuráveis e auditadas.
+
+**3 complementos aprovados:** (1) caixa determina expressamente `N` participantes para rateio em centavos exatos com resíduo determinístico; (2) cancelamento de preparo **não** perdoa cobrança até ajuste financeiro por caixa/gerência; (3) exceção gerencial para fechar com pendência exige lançamento de baixa/ajuste com motivo e auditoria, sem apagar saldo silenciosamente.
+
+**Invariantes de engenharia:** D1 como fonte da verdade; isolamento `restaurant_id` em todas as queries/mutações/WS; FK composta; PIN protegido e nunca em logs; preços em centavos inteiros; snapshot de preço e nome no pedido; idempotência por operação; estados por item, ledger financeiro imutável, controle de concorrência; módulos/entitlements **OFF** por padrão, sem regressão de NFC/chamados antigos.
+
+**Exclusões da primeira entrega:** PDV fiscal, TEF, processamento Pix/cartão, emissão fiscal, estoque, ficha técnica, delivery, integrações PDV, combos/adicionais/variações e impressão automática silenciosa.
+
+## 5. Desenvolvimento P0–P7: o que realmente foi entregue
+
+| Pacote | Comprovado em branch | O que falta |
+|---|---|---|
+| P0/P1 (PR #102) | Migration aditiva `0016_vertice_catalog_p0.sql`; flags de módulos OFF, catálogo por tenant, preço em centavos, disponibilidade, versionamento, regras puras, endpoints API, snapshots e testes TS/SQLite/Worker; CI verde | Interfaces completas do cadastro/cardápio, ativação controlada, testes E2E remotos e integração após gate de backup |
+| P2 (PR #103) | Migration `0017`; estrutura funcionários/dispositivos/sessões/permissões/cadeiras; limites financeiros; PIN derivado PBKDF2 100k + pepper; MFA em ações sensíveis; mapa automático; testes TS e SQL com 17 migrações; CI verde | Login staff **ativo**, aprovação/revogação de dispositivo remota, rate limit/bloqueio de tentativas, recuperação de acesso e telas. **NÃO habilitar staff** |
+| P3 | Não iniciado como entrega confirmada | Comanda, itens, rodadas, NFC por mesa, idempotência e transferência |
+| P4 | Não iniciado como entrega confirmada | KDS digital e etapas/alertas do salão |
+| P5 | Não iniciado como entrega confirmada | Impressão manual setorizada e fila/reimpressão auditada |
+| P6 | Não iniciado como entrega confirmada | Ledger/caixa, rateio, pagamentos externos, CANCEL versus estorno, `BILL` e liberação segura |
+| P7 | Não iniciado como entrega confirmada | E2E real, carga, isolamento, recuperação, piloto controlado e preparo comercial |
+
+**Segredo futuro:** `STAFF_PIN_PEPPER` deverá ser provisionado em Cloudflare por operador autorizado **antes de testes remotos de autenticação staff**. Nunca pedir o valor no chat, copiar para GitHub ou presumir que já foi configurado.
+
+## 6. ONDE PARAMOS — interação no computador da TOORU
+
+A última barreira **não é código**, mas a garantia de recuperação do banco antes de qualquer migração remota.
+
+**O proprietário relatou ter feito:**
+1. Git Bash/Node/Wrangler operacionais; `npx wrangler whoami` executado anteriormente (não pressupor validade atual da sessão).
+2. Chave pública GPG/Kleopatra preparada, `gpg --list-keys` funcional e diretório informado `/c/VerticeBackups` (reconfirmar existência, acesso e destinatário da chave).
+3. Iniciou criptografia BitLocker na unidade `C:`. A **última saída efetivamente fornecida** foi: `Status da Conversão: Criptografia em Andamento`; `11,8%`; `Método: XTS-AES 128`; `Status de Proteção: Proteção Desativada`; protetores `TPM` + `Senha Numérica`.
+4. Depois disse “provavelmente finalizou” e pediu “execute”. **NÃO enviou uma nova saída do `manage-bde`**. Logo, 100%/Proteção Ativada **NÃO ESTÃO CONFIRMADOS**.
+5. Nenhuma evidência da execução do backup, cópia independente, descriptografia ou restore isolado foi fornecida. **Não afirmar conclusão.**
+
+**PRIMEIRÍSSIMA AÇÃO PARA O PRÓXIMO CHAT:** solicitar só estes três campos de `manage-bde -status C:` no **CMD como administrador**: `Status da Conversão`, `Porcentagem Criptografada`, `Status de Proteção`. Esperado: `Totalmente Criptografado`, `100%`, `Proteção Ativada`. **Não clicar “Desligar BitLocker”.** Confirmar chave de recuperação do BitLocker guardada com segurança fora do PC (não compartilhar). O assistente **não executa comandos no computador do usuário** e não deve afirmar que executou.
+
+**Depois da confirmação do disco e custódia da chave:**
+- No Git Bash, entrar na cópia local do repositório certo (não presumir o caminho), verificar `git remote -v`, `git status --short`, branch e presença do script. Não sobrescrever trabalho local. O arquivo `scripts/vertice_backup_homolog_encrypt.sh` existe nas branches P0/P1 e P2, **não foi visto na main**.
+- Revisar `services/api/wrangler.homolog.toml` e garantir **somente homologação**. Confirmar `npx wrangler whoami` e identidade/conta corretas. Revalidar `gpg --list-keys`, diretório em volume criptografado, espaço, permissões e ambiente.
+- O script valida ambiente/banco, exige **variáveis locais** `VERTICE_BACKUP_HOMOLOG_CONFIRM=YES_HOMOLOG_ONLY`, `VERTICE_BACKUP_GPG_RECIPIENT` (chave **pública** existente) e `VERTICE_BACKUP_DIRECTORY` (diretório fora do repo, ex. `/c/VerticeBackups`). **Não preencher identificador GPG com adivinhação e não pedir chaves privadas**. Orientar um comando por vez e somente quando todos os gates estiverem confirmados.
+- O script usa `wrangler d1 export --remote` **somente no D1 homolog**, produz um arquivo SQL temporário `d1.sql` **em claro** no diretório de backup, cifra para `.sql.gpg`, remove o temporário e gera `.sha256`. Por isso **exige disco/volume criptografado e privado**. Atenção: a exportação pode temporariamente afetar a base remota; escolher janela segura. Não rodar o script ainda se BitLocker estiver suspenso/desativado ou o diretório estiver em outro volume sem proteção.
+- Após exportação: conferir checksum do arquivo cifrado, copiar cópia **para mídia/cofre externo independente** (também protegido), garantir custódia da chave de descriptografia fora do mesmo local, testar descriptografia sem expor SQL e **restaurar em DB isolado**, com escopo/custo/aprovação específicos. Não importar dados pessoais em CI, não restaurar `orquestra-homolog-db` ativo, não aplicar migrations remotas até teste de recuperação e registro de evidências.
+
+**Scripts/runbooks existentes:** `scripts/vertice_backup_homolog_encrypt.sh`, `docs/VERTICE_MARCO_RECUPERACAO_PRE_EXPANSAO.md`, `docs/RUNBOOK_OPERACAO_RECUPERACAO_VERTICE.md` e `docs/ETAPA_4_2_OPERACAO_BACKUPS_MONITORAMENTO.md`.
+
+## 7. Gates de segurança e produto NÃO liberados
+
+- Recuperação total **PARCIAL**: dois snapshots Git confiáveis, **mas código Git não recupera D1, secrets, Access/WAF, Workers/DO ou mídia NFC**. Time Travel D1 é janela móvel; não é backup externo permanente.
+- **Não verificados remotamente:** autenticação HTTP/WS com cookies reais, reconexão/revogação remota, p95/erros do Worker real, restore D1 isolado, rollback Worker remoto, inventário/custódia de secrets, configuração Cloudflare Access/WAF exata por hostname/paths, RBAC/MFA remoto e enforcement de branch protection GitHub (API respondeu 403).
+- Access aplicado de forma errada a Worker pode prejudicar WebSocket; rotas públicas NFC devem continuar acessíveis conforme desenho.
+- LGPD/NFC físicos têm **aprovação declarada pelo responsável**, não equivalem a auditoria jurídica independente ou relatório de campo. Contratos, retenção, backup, RPO/RTO, suporte e onboarding comercial ainda exigem fechamento.
+- `ops/launch-evidence42d.json` é a fonte para os gates `approved:false`; não alterar para verde sem evidência verificável.
+- `ops/free-first-policy.json`: `activePlan=free`, automações de backup externo e restore remotos desabilitadas; revisão de capacidade em **70%** e decisão em **85%** são limiares **indicativos** atuais; custos e limites de fornecedor devem ser reconfirmados antes de comprar. **Não contratar sem aprovação.**
+
+## 8. Modelo comercial e go-to-market
+
+**Aprovado:** 3 pacotes progressivos e módulos opcionais; cobrança por restaurante e faixa de mesas; equipamentos/placas NFC e implantação à parte. **Não aprovado:** preços definitivos, impostos, SLA, fabricantes de impressora e conteúdo final de cada oferta.
+
+**Simulação interna NÃO aprovada:** Atendimento R$149/mês + implantação R$590; Operação R$299 + R$1.290; Gestão R$499 + R$2.590; acréscimo preliminar R$79/mês por faixa adicional de 20 mesas. Não publicar tabela, prometer SLA ou vender funcionalidades P3–P7 como prontas. Cálculo tributário de referência do estudo **não** é alíquota fiscal validada da TOORU.
+
+**Posicionamento:** vender ganhos de experiência, praticidade, organização, agilidade e controle do restaurante, não apenas as funcionalidades do QR/NFC.
+
+## 9. Próxima sequência de execução — instruções para outro chat/agente
+
+1. **Reconsultar GitHub e estado atual** de branches/PRs/checks. Ler **este arquivo primeiro**, depois documento-mestre e especificação. Não usar texto antigo (“implementação não iniciada”) como status atual; é um registro histórico pré-P0.
+2. **Pedir somente a saída BitLocker que falta**. Se 100% e proteção ativa, confirmar custódia da recovery key, diretório e credenciais locais; orientar passo a passo o backup (o usuário usa Windows/Git Bash). Não repetir instalações que já passaram; não presumir acesso remoto ao PC.
+3. **Validar backup externo criptografado** com checksum, segunda cópia independente e **restore seguro isolado**, registrando evidência sanitizada e atualizando este contexto. Sem esse gate, continuar apenas tarefas de código/teste **local e PR**, sem publicar/migrar.
+4. **Completar P2 em branch segura**, iniciando sessão staff real, autorização de aparelho, lockout, recuperação e UI, com auditoria de tenants. Preservar PRs encadeados e módulos OFF.
+5. Seguir P3 → P4 → P5 → P6 → P7, com testes TS/SQLite/Worker/CI a cada etapa e interfaces prontas. Resolver risco `BILL`/saldo antes de habilitar módulo financeiro.
+6. **Somente após gates efetivamente verificados:** revisar merge/implantação em homolog com autorização técnica, testar fluxos remotos com dados fictícios, organizar piloto, política de custos/SLA, jurídico/segurança, e **pedir aprovação explícita de produção** antes de mexer em `main`.
+7. **Atualizar este handoff ao final de cada avanço relevante**, incluindo data UTC, branch/SHA, PR, teste executado + evidência, pendências e *primeira ação exigida do proprietário*. Não modificar commits-snapshot e não inserir segredos/PII.
+
+**Proibido até nova autorização/evidência:** force push/reset destrutivo, alteração de `main`, migrações remotas, restauração in-place, deploy comercial, ativação de novos módulos, compras automáticas, exportação de dados pessoais para logs/GitHub/ChatGPT, afirmar backup ou BitLocker concluído por suposição.
+
+## 10. Índice canônico
+
+- `docs/VERTICE_DOCUMENTO_MESTRE_APROVADO_2026-11-24.md` — 41 decisões + 3 complementos (congelado).
+- `docs/VERTICE_OPERACAO_INTEGRADA_REQUISITOS.md` — detalhamento R1–R5 (histórico do congelamento, não status vivo).
+- `docs/VERTICE_OPERACAO_INTEGRADA_ESPECIFICACAO_TECNICA_PLANO.md` — modelos, máquinas de estado, APIs propostas, testes e fases P0–P7.
+- `docs/VERTICE_MARCO_RECUPERACAO_PRE_EXPANSAO.md` — SHA, limitação de recuperação e gate do D1.
+- `docs/ETAPA_4_1_AUDITORIA_FINAL_SEGURANCA_HOMOLOG.md` — lacunas Access/WAF/GitHub.
+- `docs/ETAPA_4_2_D_RELATORIO_CONSOLIDADO.md` e `ops/launch-evidence42d.json` — tipo de evidência/gates.
+- `docs/VERTICE_OPERACAO_INTEGRADA_PROPOSTA_COMERCIAL_CUSTOS.md` — hipóteses de preços e infra, não oferta aprovada.
+- `scripts/vertice_backup_homolog_encrypt.sh` — exportação somente de homolog, criptografia GPG, não executada nesta conversa.
+- `README.md` — visão da estrutura/execução histórica.
