@@ -1,5 +1,8 @@
 # TOORU — Atendimento NFC para Restaurantes
 
+> **Retomada do Vértice (26/11/2026):** leia primeiro [CONTEXTO_ATUAL_VERTICE.md](docs/CONTEXTO_ATUAL_VERTICE.md). Esse documento é o handoff operacional vivo: decisões, branches, testes, bloqueios e próximo passo. A documentação histórica abaixo não comprova autorização de produção.
+
+
 **Estado atual:** projeto ORQUESTRA em desenvolvimento, com Worker de **homologação Cloudflare** publicado e CI em GitHub. Não é uma implantação aprovada para clientes reais. Base histórica: especificações TOORU v1.2, DEC-001–DEC-046.
 
 ## Arquitetura
