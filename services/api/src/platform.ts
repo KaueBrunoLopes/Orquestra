@@ -27,6 +27,8 @@ export interface Env {
  CF_ANALYTICS_READ_TOKEN?:string;
  CF_ANALYTICS_ACCOUNT_ID?:string;
  PUBLIC_TAG_ORIGIN?:string;
+ /** Vértice P2: pepper do KDF de PIN da equipe (>=32 caracteres). Segredo do Worker; ausência bloqueia login/cadastro (503). */
+ STAFF_PIN_PEPPER?:string;
 }
 export interface HubState {
  acceptWebSocket(socket:WebSocket):void;

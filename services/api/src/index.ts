@@ -16,6 +16,7 @@ import {createRecoveryCodes,decryptTotp,digest,hashPassword,normalizeRecoveryCod
 import {cleanupInactiveSessions} from './privacyRetention';
 import {handleCustomerRoute} from './customerRoutes';
 import {handleVerticeCatalogRoute} from './verticeCatalogRoutes';
+import {handleVerticeStaffRoute} from './verticeStaffRoutes';
 import {customerCollectionReady} from './customerIdentity';
 import {cleanupInactiveCustomers} from './customerLifecycle';
 import {loadDashboardCustomerNames} from './customerDashboardNames';
@@ -164,6 +165,11 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    notify:(restaurantId:string)=>ctx.waitUntil(drainEvents(env,restaurantId))
  });
  if(vertice)return vertice;
+ // P2: equipe individual (PIN + aparelho pareado), módulo staff OFF por padrão; sem efeito no legado.
+ const verticeStaff=await handleVerticeStaffRoute(req,url,db,env,{
+   restaurantAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies
+ });
+ if(verticeStaff)return verticeStaff;
  if(m==='GET'&&p==='/api/v1/health')return json({ok:true,version:'0.1.0',mode:env.ENVIRONMENT});
 
  let matched=p.match(/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})$/);
