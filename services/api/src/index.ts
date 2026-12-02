@@ -17,6 +17,7 @@ import {createRecoveryCodes,decryptTotp,digest,hashPassword,normalizeRecoveryCod
 import {cleanupInactiveSessions} from './privacyRetention';
 import {handleCustomerRoute} from './customerRoutes';
 import {handleVerticeCatalogRoute} from './verticeCatalogRoutes';
+import {handleVerticeFinanceRoute} from './routes/verticeFinanceRoutes';
 import {handleVerticePrintRoute} from './routes/verticePrintRoutes';
 import {handleVerticeKitchenRoute} from './routes/verticeKitchenRoutes';
 import {handleVerticeOperationControls} from './routes/verticeOperationControls';
@@ -172,6 +173,8 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    restaurantAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies
  });
  if(verticeStaff)return verticeStaff;
+ const finance=await handleVerticeFinanceRoute(req,url,db,{restaurantAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies,newEvent,notify:(rid:string)=>ctx.waitUntil(drainEvents(env,rid))});
+ if(finance)return finance;
  const printing=await handleVerticePrintRoute(req,url,db,{restaurantAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies,newEvent,notify:(rid:string)=>ctx.waitUntil(drainEvents(env,rid))});
  if(printing)return printing;
  const kitchen=await handleVerticeKitchenRoute(req,url,db,{restaurantAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies,newEvent,notify:(rid:string)=>ctx.waitUntil(drainEvents(env,rid))});
@@ -606,9 +609,10 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
   if(!request)fail(404,'REQUEST_NOT_FOUND');
   if(request.status!=='PENDING')fail(409,'REQUEST_STATE_CONFLICT');
   const at=now(),bill=request.type==='BILL';
+  const financialMode=bill&&!!(await one(db,`SELECT 1 AS active WHERE EXISTS(SELECT 1 FROM vertice_restaurant_modules WHERE restaurant_id=? AND orders_enabled=1) OR EXISTS(SELECT 1 FROM vertice_checks WHERE restaurant_id=? AND table_session_id=? AND closed_at IS NULL)`,auth.restaurant_id,auth.restaurant_id,request.table_session_id));
   const operations:Prepared[]=[db.prepare(`UPDATE service_requests SET status='ATTENDED',completed_at=?,completed_by_session_id=?
     WHERE id=? AND restaurant_id=? AND status='PENDING'`).bind(at,auth.id,request.id,auth.restaurant_id)];
-  if(bill){
+  if(bill&&!financialMode){
     operations.push(db.prepare(`UPDATE service_requests SET status='CLOSED',closed_at=?,close_reason='BILL_COMPLETED'
      WHERE table_session_id=? AND restaurant_id=? AND id<>? AND status='PENDING' AND EXISTS
      (SELECT 1 FROM service_requests WHERE id=? AND status='ATTENDED' AND completed_by_session_id=? AND completed_at=?)`)
@@ -640,7 +644,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    'EXISTS(SELECT 1 FROM service_requests WHERE id=? AND completed_at=? AND completed_by_session_id=?)',[request.id,at,auth.id]));
   const results=await db.batch(operations);if(!changes(results[0]))fail(409,'REQUEST_STATE_CONFLICT');
   ctx.waitUntil(drainEvents(env,auth.restaurant_id));
-  return json({status:'ATTENDED',tableReleased:bill});
+  return json({status:'ATTENDED',tableReleased:bill&&!financialMode});
  }
 
  // P3.5: operação em massa restrita a um único tenant, atômica em D1.
@@ -1312,6 +1316,7 @@ export default {
    try{return await route(req,env,ctx);}catch(err){
      if(err instanceof HttpError)return json({error:{code:err.code,message:err.message}},err.status);
      if(err instanceof Error&&err.message.includes('VERTICE_CHECK_OPEN'))return json({error:{code:'VERTICE_CHECK_OPEN',message:'Feche a comanda antes de liberar a mesa.'}},409);
+     if(err instanceof Error&&/VERTICE_FINANCIAL_(PENDING|RECONCILIATION)/.test(err.message))return json({error:{code:'VERTICE_FINANCIAL_CONFLICT',message:'Reconcilie os valores antes de concluir a operação.'}},409);
      console.error('API failure',err instanceof Error?err.name:'Unknown');
      return json({error:{code:'SERVICE_UNAVAILABLE',message:'Não foi possível concluir a operação.'}},503);
    }

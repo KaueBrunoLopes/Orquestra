@@ -1,0 +1,23 @@
+import type {Database,Prepared} from '../platform';
+import {verticeStaffAuth,staffMay,type StaffHelpers} from '../verticeStaffRoutes';
+import {financeQueue,billSnapshot,financialEntry,closeFinancialCheck,FINANCIAL_KINDS,permissionFor} from '../domain/verticeFinance';
+type Helpers=StaffHelpers&{newEvent:(db:Database,rid:string,type:string,payload:unknown,at:string,predicate?:string,params?:unknown[])=>Prepared[];notify:(rid:string)=>void};
+export async function handleVerticeFinanceRoute(req:Request,url:URL,db:Database,h:Helpers):Promise<Response|null>{
+ const base='/api/v1/vertice/finance/';if(!url.pathname.startsWith(base))return null;
+ const route=url.pathname.slice(base.length),p=await verticeStaffAuth(req,db,h),rid=p.restaurantId;
+ const flags=await h.one(db,'SELECT billing_enabled,orders_enabled FROM vertice_restaurant_modules WHERE restaurant_id=?',rid);
+ if(!flags||flags.billing_enabled!==1||flags.orders_enabled!==1)h.fail(404,'FINANCE_UNAVAILABLE');
+ if(!staffMay(p,'VIEW_BILL'))h.fail(403,'FINANCE_FORBIDDEN');
+ if(route==='queue'&&req.method==='GET')return h.json({checks:await financeQueue(db,rid)});
+ const match=route.match(/^checks\/(vck_[a-f0-9-]{16,64})(?:\/(entries|close))?$/);if(!match)h.fail(404,'NOT_FOUND');
+ if(!match[2]&&req.method==='GET'){const result=await billSnapshot(db,rid,match[1]);if(!result)h.fail(404,'NOT_FOUND');return h.json(result);}
+ if(req.method!=='POST'||!match[2])h.fail(405,'METHOD_NOT_ALLOWED');
+ const raw=await h.readBody(req);
+ if(match[2]==='entries'){
+ if(!raw||!FINANCIAL_KINDS.includes(raw.kind))h.fail(422,'FINANCE_INVALID');
+ if(!staffMay(p,permissionFor(raw.kind)))h.fail(403,'FINANCE_FORBIDDEN');
+ }else if(!staffMay(p,'REGISTER_PAYMENT'))h.fail(403,'FINANCE_FORBIDDEN');
+ const result=match[2]==='close'?await closeFinancialCheck(db,p,match[1],raw,h.now(),h.newEvent):await financialEntry(db,p,match[1],raw,h.now(),h.newEvent);
+ if(!result.ok)h.fail(result.error==='FINANCE_INVALID'?422:result.error==='FINANCE_FORBIDDEN'?403:409,result.error);
+ h.notify(rid);return h.json(result,result.reused?200:201);
+}
