@@ -29,6 +29,7 @@ export function createInitialPrintJobs(db:Database,rid:string,roundId:string|nul
  JOIN vertice_restaurant_modules v ON v.restaurant_id=i.restaurant_id
  WHERE i.restaurant_id=? AND (? IS NULL OR i.round_id=?) AND c.closed_at IS NULL
  AND i.state IN ('RECEIVED','IN_PREPARATION','READY') AND v.manual_print_enabled=1 AND v.kds_enabled=1 AND v.orders_enabled=1
+ AND NOT EXISTS(SELECT 1 FROM vertice_print_jobs existing WHERE existing.restaurant_id=i.restaurant_id AND existing.round_id=i.round_id AND existing.station_key=COALESCE(i.station_id,'central'))
  GROUP BY i.restaurant_id,i.round_id,COALESCE(i.station_id,'central') LIMIT 100) g
  WHERE (${predicate}) AND NOT EXISTS(SELECT 1 FROM vertice_print_jobs j WHERE j.restaurant_id=g.restaurant_id AND j.round_id=g.round_id AND j.station_key=g.station_key)`)
  .bind(at,rid,roundId,roundId,...params);
@@ -63,19 +64,20 @@ export async function printQueue(db:Database,rid:string){
 }
 export async function refreshTicket(db:Database,p:StaffPrincipal,jobId:string,raw:any,at:string,newEvent:EventFactory){
  if(!raw||!keyValid(raw.idempotencyKey)||!Number.isSafeInteger(raw.expectedVersion)||raw.expectedVersion<1||Object.keys(raw).some(k=>!['idempotencyKey','expectedVersion'].includes(k)))return fail('PRINT_INVALID');
- const rid=p.restaurantId,id=randomId('vpj_'),guard=staffWriteGuard(p,'REPRINT_ORDER',at),fingerprint=await digest(JSON.stringify([jobId,raw.expectedVersion,p.staffId]));
+ const rid=p.restaurantId,id=randomId('vpj_'),firstGuard=staffWriteGuard(p,'PRINT_ORDER',at),reprintGuard=staffWriteGuard(p,'REPRINT_ORDER',at),fingerprint=await digest(JSON.stringify([jobId,raw.expectedVersion,p.staffId]));
  const prior=async()=>{
   const old=await db.prepare('SELECT id,creation_fingerprint,ticket_version FROM vertice_print_jobs WHERE restaurant_id=? AND creation_key=?').bind(rid,raw.idempotencyKey).first<any>();
   return old?(old.creation_fingerprint!==fingerprint?fail('IDEMPOTENCY_CONFLICT'):{ok:true as const,reused:true,jobId:old.id,ticketVersion:old.ticket_version}):null;
  };
  const replay=await prior();if(replay)return replay;
+ const attempted=`EXISTS(SELECT 1 FROM vertice_print_attempts a JOIN vertice_print_jobs k ON k.restaurant_id=a.restaurant_id AND k.id=a.job_id WHERE k.restaurant_id=j.restaurant_id AND k.round_id=j.round_id AND k.station_key=j.station_key)`;
  const predicate='EXISTS(SELECT 1 FROM vertice_print_jobs WHERE restaurant_id=? AND id=?)';
  const rs=await db.batch([
   db.prepare(`INSERT INTO vertice_print_jobs(id,restaurant_id,round_id,station_key,ticket_version,ticket_json,creation_key,creation_fingerprint,created_at)
    SELECT ?,j.restaurant_id,j.round_id,j.station_key,j.ticket_version+1,${ticket('j.round_id','j.station_key','j.restaurant_id')},?,?,? FROM vertice_print_jobs j
-   WHERE j.restaurant_id=? AND j.id=? AND j.ticket_version=? AND ${latest} AND ${active} AND ${enabled} AND ${guard.sql}
+   WHERE j.restaurant_id=? AND j.id=? AND j.ticket_version=? AND ${latest} AND ${active} AND ${enabled} AND ((NOT ${attempted} AND ${firstGuard.sql}) OR (${attempted} AND ${reprintGuard.sql}))
    AND j.ticket_json<>${ticket('j.round_id','j.station_key','j.restaurant_id')}
-   AND NOT EXISTS(SELECT 1 FROM vertice_print_jobs k WHERE k.restaurant_id=j.restaurant_id AND k.creation_key=?)`).bind(id,raw.idempotencyKey,fingerprint,at,rid,jobId,raw.expectedVersion,...guard.args,raw.idempotencyKey),
+   AND NOT EXISTS(SELECT 1 FROM vertice_print_jobs k WHERE k.restaurant_id=j.restaurant_id AND k.creation_key=?)`).bind(id,raw.idempotencyKey,fingerprint,at,rid,jobId,raw.expectedVersion,...firstGuard.args,...reprintGuard.args,raw.idempotencyKey),
   ...newEvent(db,rid,'sync.required',{reason:'VERTICE_PRINT_TICKET_UPDATED'},at,predicate,[rid,id])
  ]);
  if(Number(rs[0]?.meta?.changes??0)!==1)return (await prior())??fail('PRINT_CONFLICT');

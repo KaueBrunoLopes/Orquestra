@@ -17,6 +17,7 @@ import {createRecoveryCodes,decryptTotp,digest,hashPassword,normalizeRecoveryCod
 import {cleanupInactiveSessions} from './privacyRetention';
 import {handleCustomerRoute} from './customerRoutes';
 import {handleVerticeCatalogRoute} from './verticeCatalogRoutes';
+import {handleVerticePrintRoute} from './routes/verticePrintRoutes';
 import {handleVerticeKitchenRoute} from './routes/verticeKitchenRoutes';
 import {handleVerticeOperationControls} from './routes/verticeOperationControls';
 import {handleVerticeOrderRoute} from './routes/verticeOrderRoutes';
@@ -171,6 +172,8 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    restaurantAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies
  });
  if(verticeStaff)return verticeStaff;
+ const printing=await handleVerticePrintRoute(req,url,db,{restaurantAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies,newEvent,notify:(rid:string)=>ctx.waitUntil(drainEvents(env,rid))});
+ if(printing)return printing;
  const kitchen=await handleVerticeKitchenRoute(req,url,db,{restaurantAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies,newEvent,notify:(rid:string)=>ctx.waitUntil(drainEvents(env,rid))});
  if(kitchen)return kitchen;
  const controls=await handleVerticeOperationControls(req,url,db,{restaurantAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies,newEvent,notify:(rid:string)=>ctx.waitUntil(drainEvents(env,rid))});
