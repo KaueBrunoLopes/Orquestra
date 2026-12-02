@@ -17,6 +17,7 @@ import {createRecoveryCodes,decryptTotp,digest,hashPassword,normalizeRecoveryCod
 import {cleanupInactiveSessions} from './privacyRetention';
 import {handleCustomerRoute} from './customerRoutes';
 import {handleVerticeCatalogRoute} from './verticeCatalogRoutes';
+import {handleVerticeOrderRoute} from './routes/verticeOrderRoutes';
 import {handleVerticeStaffRoute} from './verticeStaffRoutes';
 import {customerCollectionReady} from './customerIdentity';
 import {cleanupInactiveCustomers} from './customerLifecycle';
@@ -168,6 +169,8 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    restaurantAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies
  });
  if(verticeStaff)return verticeStaff;
+ const verticeOrder=await handleVerticeOrderRoute(req,url,db,{restaurantAuth,clientAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies,newEvent,notify:(rid:string)=>ctx.waitUntil(drainEvents(env,rid))});
+ if(verticeOrder)return verticeOrder;
  if(m==='GET'&&p==='/api/v1/health')return json({ok:true,version:'0.1.0',mode:env.ENVIRONMENT});
 
  let matched=p.match(/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})$/);
@@ -1290,6 +1293,7 @@ export default {
  async fetch(req:Request,env:Env,ctx:ExecutionContextLike):Promise<Response>{
    try{return await route(req,env,ctx);}catch(err){
      if(err instanceof HttpError)return json({error:{code:err.code,message:err.message}},err.status);
+     if(err instanceof Error&&err.message.includes('VERTICE_CHECK_OPEN'))return json({error:{code:'VERTICE_CHECK_OPEN',message:'Feche a comanda antes de liberar a mesa.'}},409);
      console.error('API failure',err instanceof Error?err.name:'Unknown');
      return json({error:{code:'SERVICE_UNAVAILABLE',message:'Não foi possível concluir a operação.'}},503);
    }
