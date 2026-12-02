@@ -20,7 +20,8 @@ try{
   return json(404,{error:{code:'NOT_FOUND'}});
  });
  await page.goto('http://127.0.0.1:4173/equipe');
- await page.getByLabel('Mesa',{exact:true}).selectOption('tbl_a');
+ await page.getByRole('heading',{name:'Pedidos por mesa'}).waitFor();
+ await page.getByRole('combobox',{name:'Mesa',exact:true}).selectOption('tbl_a');
  await page.getByLabel('Produto',{exact:true}).selectOption('vmp_test');
  await page.getByLabel('Cadeira',{exact:true}).selectOption('2');
  await page.getByLabel('Quantidade',{exact:true}).fill('2');
@@ -34,7 +35,7 @@ try{
  await page.getByRole('button',{name:'Confirmar pedido'}).click();
  await page.getByText('Envio não confirmado.',{exact:false}).waitFor();
  assert.equal(commands.length,1);
- assert.equal(await page.getByLabel('Mesa',{exact:true}).isDisabled(),true);
+ assert.equal(await page.getByRole('combobox',{name:'Mesa',exact:true}).isDisabled(),true);
  await page.getByRole('button',{name:'Verificar o mesmo envio'}).click();
  await page.getByText('Pedido registrado:',{exact:false}).waitFor();
  assert.equal(commands.length,2);
