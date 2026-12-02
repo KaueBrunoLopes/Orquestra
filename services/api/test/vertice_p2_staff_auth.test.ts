@@ -313,7 +313,15 @@ test('Vértice P2 auth: fluxo completo — cadastro, pareamento, PIN, bloqueio, 
  const otherLogin=await call('POST','/api/v1/vertice/staff/login',{jar:{tooru_vdev:otherDevice},body:{staffId:gil.data.id,pin:'739104'}});
  assert.equal(otherLogin.status,201);
  const otherManager={tooru_vdev:otherDevice,tooru_staff:cookieValue(otherLogin.setCookies,'tooru_staff')!};
- assert.equal((await call('POST',mfa+'recover',{jar:otherManager,body:{code:proof.data.recoveryCodes[1]}})).status,200);
+ // Cinco provas anteriores consumiram o limite do mesmo gerente, não do aparelho.
+ const nextProof={jar:otherManager,body:{code:proof.data.recoveryCodes[1]}};
+ // Simula o bucket esgotado independentemente da posição do relógio na janela.
+ const proofKey=sha('rst_a:'+gil.data.id),proofWindow=new Date(Math.floor(Date.now()/900000)*900000).toISOString();
+ sqlite.prepare("INSERT INTO security_rate_limits(scope,key_digest,window_start,attempts) VALUES('staff-mfa-proof',?,?,5) ON CONFLICT(scope,key_digest) DO UPDATE SET window_start=excluded.window_start,attempts=5").run(proofKey,proofWindow);
+ assert.equal((await call('POST',mfa+'recover',nextProof)).status,429);
+ // Avança apenas a janela da fixture local; nenhuma mudança no rate limit de produção.
+ sqlite.prepare("UPDATE security_rate_limits SET window_start=? WHERE scope='staff-mfa-proof' AND key_digest=?").run('2000-01-01T00:00:00.000Z',proofKey);
+ assert.equal((await call('POST',mfa+'recover',nextProof)).status,200);
  assert.equal((await call('POST',`/api/v1/restaurant/vertice/devices/${deviceId}/revoke`,{portal:'a',jar:otherManager})).status,204);
  assert.equal((await call('GET','/api/v1/vertice/staff/me',{jar:gilSession})).status,401);
  const revoked=await call('GET','/api/v1/vertice/staff/roster',{jar:device});
