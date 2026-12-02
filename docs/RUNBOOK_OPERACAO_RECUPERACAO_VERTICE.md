@@ -6,6 +6,10 @@ Mantidos os nomes já cadastrados dos secrets do Vértice: VERTICE_HOMOLOG_BACKU
 
 Artefato privado de 90 dias: d1.enc, d1.enc.manifest.json, d1.enc.sha256, restore-report.json. Baixar cópia independente e guardar a frase separadamente. Gate de deploy permanece bloqueado sem run real bem-sucedido, restauração, hash, origem e SHA autorizado. Sem migração, deploy ou restauração remota neste PR.
 
+## Evidência histórica verificada e compatibilidade transitória (02/12/2026)
+
+Run real 46925531425 attempt 2, artefato 15632111370, revisão 47015e2df2c2546718359b37366e9d6ba13ee92e: arquivo ZIP baixado e conferido com CRC e SHA-256 do log de upload. Relatório interno comprova restauração SQLite isolada do D1 homolog, prefixo de 15 migrações, integridade OK e zero FK. SHA-256 do conteúdo cifrado 2f610a90b430ba5bf79ebaef1bf0732700f2dfbf6958697d5c98a01d855656d0. A restauração original ocorreu no runner, não foi repetida com passphrase nesta sessão. O gate aceita somente essa evidência histórica pinada, mantendo proprietário, repositório, workflow, SHA, attempt, hash, tamanho, banco, integridade e prazo de 24h. Válida até 03/12/2026 16:29:52Z. Não autoriza automaticamente migração/deploy, exige VERTICE_HOMOLOG_BACKUP_RUN_ID e VERTICE_HOMOLOG_APPROVED_DEPLOY_SHA exato. Após expiração, exigir novo backup real TOORUBK1; não estender prazo nem reaplicar etiqueta sem diagnóstico. Novos backups seguem exclusivamente o padrão Revendas. Autorização da revisão #105 de 02/12 às 17:15:03Z já confirmada; novo run real não identificado. Não repetir configuração de secrets.
+
 ## Runbook anterior (histórico; formato GPG substituído para novas execuções)
 
 # VÉRTICE / ORQUESTRA — Runbook de estabilidade e recuperação pré-lançamento
