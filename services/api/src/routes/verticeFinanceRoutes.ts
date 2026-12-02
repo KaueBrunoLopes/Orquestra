@@ -7,6 +7,18 @@ export async function handleVerticeFinanceRoute(req:Request,url:URL,db:Database,
  const base='/api/v1/vertice/finance/';if(!url.pathname.startsWith(base))return null;
  const route=url.pathname.slice(base.length),p=await verticeStaffAuth(req,db,h),rid=p.restaurantId;
  const flags=await h.one(db,'SELECT billing_enabled,orders_enabled FROM vertice_restaurant_modules WHERE restaurant_id=?',rid);
+ if(route==='basic/adjust'){
+  if(!flags||flags.orders_enabled!==1||flags.billing_enabled===1)h.fail(404,'FINANCE_UNAVAILABLE');
+  if(req.method!=='POST')h.fail(405,'METHOD_NOT_ALLOWED');
+  if(!staffMay(p,'VIEW_BILL')||!staffMay(p,permissionFor('CANCEL_ADJUSTMENT')))h.fail(403,'FINANCE_FORBIDDEN');
+  const raw=await h.readBody(req);
+  if(!raw||typeof raw!=='object'||Array.isArray(raw)||typeof raw.checkId!=='string'||!/^vck_[A-Za-z0-9_-]{1,100}$/.test(raw.checkId)||raw.kind!=='CANCEL_ADJUSTMENT')h.fail(422,'FINANCE_INVALID');
+  const {checkId,...entry}=raw;
+  const result=await financialEntry(db,p,checkId,entry,h.now(),h.newEvent,true);
+  if(!result.ok)h.fail(result.error==='FINANCE_INVALID'?422:result.error==='FINANCE_FORBIDDEN'?403:409,result.error);
+  if(!result.reused)h.notify(rid);
+  return h.json(result,result.reused?200:201);
+ }
  if(route==='basic/queue'||route==='basic/settle'){
   if(!flags||flags.orders_enabled!==1)h.fail(404,'FINANCE_UNAVAILABLE');
   if(!staffMay(p,'VIEW_BILL')||!staffMay(p,'REGISTER_PAYMENT'))h.fail(403,'FINANCE_FORBIDDEN');

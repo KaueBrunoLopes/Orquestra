@@ -1,12 +1,14 @@
 import {useEffect,useRef,useState} from 'react';
 import {api,post,ApiError,humanError,makeIdempotency} from '../shared/api';
-type Occupancy={occupancyId:string;tableId:string;tableLabel:string;revision:number;balanceCents:number;pendingItems:number};
+type Cancelled={id:string;productName:string;quantity:number;chargedCents:number};
+type Occupancy={occupancyId:string;tableId:string;tableLabel:string;revision:number;balanceCents:number;pendingItems:number;checkId?:string|null;cancelledItems?:Cancelled[]};
 type Queue={billing:boolean;occupancies:Occupancy[]};
 const base='/vertice/finance/basic/';
 const money=(c:number)=>(c/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-export function StaffBasicSettlement({csrfToken,onPendingChange}:{csrfToken:string;onPendingChange:(p:boolean)=>void}){
+export function StaffBasicSettlement({csrfToken,onPendingChange,canAdjust=false}:{csrfToken:string;onPendingChange:(p:boolean)=>void;canAdjust?:boolean}){
  const [data,setData]=useState<Queue|null>(null),[selection,setSelection]=useState(''),[method,setMethod]=useState('');
  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[uncertain,setUncertain]=useState(false);
+ const [reason,setReason]=useState('');
  const lock=useRef(false),pending=useRef<Record<string,unknown>|null>(null);
  const selected=data?.occupancies.find(x=>x.occupancyId===selection);
  async function load(){
@@ -16,6 +18,17 @@ export function StaffBasicSettlement({csrfToken,onPendingChange}:{csrfToken:stri
  useEffect(()=>{void load();},[]);
  useEffect(()=>{onPendingChange(uncertain);return()=>onPendingChange(false);},[uncertain]);
  useEffect(()=>{if(!uncertain)return;const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue='';};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[uncertain]);
+ // Item cancelado continua cobrado até caixa ou gerente com MFA registrar o ajuste (decisão de 02/12/2026).
+ async function adjust(item:Cancelled){
+  if(lock.current||!navigator.onLine||!selected?.checkId||reason.trim().length<2)return;
+  if(!window.confirm('Descontar '+money(item.chargedCents)+' de '+item.productName+' cancelado?'))return;
+  lock.current=true;setBusy(true);setError('');setNotice('');
+  try{
+   await post(base+'adjust',{checkId:selected.checkId,kind:'CANCEL_ADJUSTMENT',itemId:item.id,amountCents:item.chargedCents,reason:reason.trim(),expectedRevision:selected.revision,idempotencyKey:makeIdempotency()},{'X-CSRF-Token':csrfToken});
+   setReason('');setNotice('Desconto do item cancelado registrado.');
+  }catch(e){setError(e instanceof ApiError&&e.code==='FINANCE_CONFLICT'?'Saldo ou comanda mudou. Confira novamente.':humanError(e));}
+  finally{lock.current=false;setBusy(false);await load();}
+ }
  async function settle(){
   if(lock.current||!navigator.onLine)return;
   if(!pending.current){
@@ -39,6 +52,9 @@ export function StaffBasicSettlement({csrfToken,onPendingChange}:{csrfToken:stri
  <button type="button" className="btn secondary small" disabled={busy||uncertain} onClick={()=>void load()}>Atualizar atendimentos</button>
  {data&&<label>Mesa para encerramento<select value={selection} disabled={busy||uncertain} onChange={e=>{setSelection(e.target.value);setMethod('');}}><option value="">Selecione</option>{data.occupancies.map(x=><option key={x.occupancyId} value={x.occupancyId}>Mesa {x.tableLabel} — {money(x.balanceCents)}</option>)}</select></label>}
  {selected&&<><strong>Saldo a quitar: {money(selected.balanceCents)}</strong>{selected.pendingItems>0&&<p>Produção pendente: {selected.pendingItems} item(ns). Encerre a produção antes de quitar.</p>}
+ {canAdjust&&!!selected.cancelledItems?.length&&<div aria-label="Itens cancelados ainda cobrados"><p>Itens cancelados que continuam no saldo. Desconte somente se o cliente não deve pagar por eles.</p>
+ <label>Motivo do desconto<input value={reason} maxLength={160} disabled={busy||uncertain} onChange={e=>setReason(e.target.value)}/></label>
+ <ul>{selected.cancelledItems.map(item=><li key={item.id}>{item.quantity}× {item.productName} — {money(item.chargedCents)} <button type="button" className="btn secondary small" disabled={busy||uncertain||reason.trim().length<2} onClick={()=>void adjust(item)}>Descontar</button></li>)}</ul></div>}
  {selected.balanceCents>0&&<label>Meio externo<select value={method} disabled={busy||uncertain} onChange={e=>setMethod(e.target.value)}><option value="">Selecione</option><option value="PIX">PIX</option><option value="CASH">Dinheiro</option><option value="CARD">Cartão</option><option value="OTHER">Outro</option></select></label>}
  <button className="btn" disabled={busy||uncertain||selected.pendingItems>0||selected.balanceCents<0||selected.balanceCents>0&&!method} onClick={()=>void settle()}>Confirmar quitação e liberar mesa</button></>}
  {uncertain&&<button className="btn secondary" disabled={busy} onClick={()=>void settle()}>Consultar mesmo fechamento</button>}

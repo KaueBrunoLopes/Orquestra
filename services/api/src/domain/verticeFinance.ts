@@ -44,7 +44,10 @@ export async function financeQueue(db:Database,rid:string){
  JOIN tables t ON t.restaurant_id=s.restaurant_id AND t.id=s.table_id
  WHERE c.restaurant_id=? AND c.closed_at IS NULL AND s.closed_at IS NULL ORDER BY t.label,t.id`).bind(rid).all()).results;
 }
-export async function financialEntry(db:Database,p:StaffPrincipal,checkId:string,raw:unknown,at:string,newEvent:EventFactory){
+/** basic=true: somente CANCEL_ADJUSTMENT, apenas quando o caixa avançado está DESLIGADO (fechamento básico).
+ * Mesmas garantias: item cancelado da comanda, valor até o ainda cobrado, revisão, idempotência, permissão APPLY_REFUND
+ * (caixa por padrão; gerente apenas com MFA verificado) e auditoria imutável. */
+export async function financialEntry(db:Database,p:StaffPrincipal,checkId:string,raw:unknown,at:string,newEvent:EventFactory,basic=false){
  if(!raw||typeof raw!=='object'||Array.isArray(raw))return fail('FINANCE_INVALID');
  const x=raw as Record<string,unknown>,kind=x.kind as Kind,reason=clean(x.reason,160);
  if(Object.keys(x).some(k=>!['kind','amountCents','itemId','seatNumber','paymentMethod','relatedEntryId','reason','expectedRevision','idempotencyKey'].includes(k))||
@@ -56,6 +59,7 @@ export async function financialEntry(db:Database,p:StaffPrincipal,checkId:string
  (kind==='PAYMENT'?typeof method!=='string'||!['CASH','PIX','CARD','OTHER'].includes(method):method!==null)||
  (kind==='PAYMENT_REVERSAL'?!validId(related,'vfe_'):related!==null))return fail('FINANCE_INVALID');
  if(kind==='WRITE_OFF'&&(p.role!=='MANAGER'||!p.managerMfaVerified))return fail('FINANCE_FORBIDDEN');
+ if(basic&&kind!=='CANCEL_ADJUSTMENT')return fail('FINANCE_INVALID');
  const rid=p.restaurantId,id=randomId('vfe_'),guard=staffWriteGuard(p,permissionFor(kind),at),rev=Number(x.expectedRevision);
  const fingerprint=await digest(JSON.stringify([checkId,kind,amount,item,seat,method,related,reason,rev]));
  async function replay(){
@@ -74,7 +78,7 @@ export async function financialEntry(db:Database,p:StaffPrincipal,checkId:string
  const rs=await db.batch([
  db.prepare(`INSERT INTO vertice_financial_entries(id,restaurant_id,check_id,item_id,actor_staff_id,kind,amount_cents,seat_number,payment_method,related_entry_id,reason,idempotency_key,fingerprint,result_revision,occurred_at)
  SELECT ?,c.restaurant_id,c.id,?,?,?,?,${seatExpr},?,?,?,?,?,?,? FROM vertice_checks c JOIN table_sessions s ON s.restaurant_id=c.restaurant_id AND s.id=c.table_session_id
- JOIN vertice_restaurant_modules v ON v.restaurant_id=c.restaurant_id WHERE c.restaurant_id=? AND c.id=? AND c.revision=? AND c.closed_at IS NULL AND s.closed_at IS NULL AND v.billing_enabled=1 AND v.orders_enabled=1 AND ${guard.sql}
+ JOIN vertice_restaurant_modules v ON v.restaurant_id=c.restaurant_id WHERE c.restaurant_id=? AND c.id=? AND c.revision=? AND c.closed_at IS NULL AND s.closed_at IS NULL AND v.billing_enabled=${basic?0:1} AND v.orders_enabled=1 AND ${guard.sql}
  AND NOT EXISTS(SELECT 1 FROM vertice_financial_entries WHERE restaurant_id=c.restaurant_id AND idempotency_key=?)
  AND (?<>'WRITE_OFF' OR EXISTS(SELECT 1 FROM vertice_staff_members m JOIN vertice_staff_sessions ms ON ms.restaurant_id=m.restaurant_id AND ms.staff_id=m.id WHERE m.restaurant_id=c.restaurant_id AND m.id=? AND m.role='MANAGER' AND ms.id=? AND ms.mfa_verified_at IS NOT NULL))
  AND ${more}`).bind(id,item,p.staffId,kind,amount,kind==='PAYMENT_REVERSAL'?related:seat,method,related,reason,x.idempotencyKey,fingerprint,rev+1,at,rid,checkId,rev,...guard.args,x.idempotencyKey,kind,p.staffId,p.sessionId,...extra),

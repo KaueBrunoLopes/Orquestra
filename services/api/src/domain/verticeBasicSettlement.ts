@@ -12,14 +12,23 @@ const fail=(error:string)=>({ok:false as const,error});
 const balance=(check:string)=>`COALESCE((SELECT SUM(signed_cents) FROM vertice_financial_effects WHERE restaurant_id=s.restaurant_id AND check_id=${check}),0)`;
 const empty=(check:string)=>`NOT EXISTS(SELECT 1 FROM vertice_order_items WHERE restaurant_id=s.restaurant_id AND current_check_id=${check}) AND NOT EXISTS(SELECT 1 FROM vertice_financial_entries WHERE restaurant_id=s.restaurant_id AND check_id=${check})`;
 export async function basicSettlementQueue(db:Database,rid:string,billing:boolean){
- const rows=await db.prepare(`SELECT s.id AS occupancyId,t.id AS tableId,t.label AS tableLabel,COALESCE(c.revision,0) AS revision,
+ const rows=await db.prepare(`SELECT s.id AS occupancyId,t.id AS tableId,t.label AS tableLabel,COALESCE(c.revision,0) AS revision,c.id AS checkId,
  ${balance('c.id')} AS balanceCents,
  (SELECT COUNT(*) FROM vertice_order_items i WHERE i.restaurant_id=s.restaurant_id AND i.current_check_id=c.id AND i.state NOT IN ('READY','CANCELLED')) AS pendingItems
  FROM table_sessions s JOIN tables t ON t.id=s.table_id AND t.restaurant_id=s.restaurant_id
  LEFT JOIN vertice_checks c ON c.table_session_id=s.id AND c.restaurant_id=s.restaurant_id
  WHERE s.restaurant_id=? AND s.closed_at IS NULL AND t.status='ACTIVE' AND c.closed_at IS NULL
  AND (?=0 OR (${empty('c.id')})) ORDER BY t.label,t.id LIMIT 500`).bind(rid,billing?1:0).all();
- return {billing,occupancies:rows.results};
+ if(billing)return {billing,occupancies:rows.results.map((r:any)=>({...r,cancelledItems:[]}))};
+ // Decisão do proprietário (02/12/2026): sem caixa avançado, caixa ou gerente com MFA
+ // ajusta no fechamento básico o item cancelado que continua cobrado (cobrança intacta por padrão).
+ const cancelled=await db.prepare(`SELECT i.id,i.current_check_id AS checkId,i.product_name AS productName,i.quantity,
+ COALESCE((SELECT SUM(signed_cents) FROM vertice_financial_effects WHERE restaurant_id=i.restaurant_id AND item_id=i.id),0) AS chargedCents
+ FROM vertice_order_items i JOIN vertice_checks c ON c.restaurant_id=i.restaurant_id AND c.id=i.current_check_id
+ WHERE i.restaurant_id=? AND c.closed_at IS NULL AND i.state='CANCELLED' ORDER BY i.id LIMIT 500`).bind(rid).all();
+ const byCheck=new Map<string,any[]>();
+ for(const item of cancelled.results as any[]){if(Number(item.chargedCents)<=0)continue;const list=byCheck.get(item.checkId)??[];list.push({id:item.id,productName:item.productName,quantity:item.quantity,chargedCents:item.chargedCents});byCheck.set(item.checkId,list);}
+ return {billing,occupancies:rows.results.map((r:any)=>({...r,cancelledItems:r.checkId?byCheck.get(r.checkId)??[]:[]}))};
 }
 export async function settleBasicOccupancy(db:Database,p:StaffPrincipal,raw:unknown,at:string,newEvent:EventFactory){
  if(!raw||typeof raw!=='object'||Array.isArray(raw))return fail('FINANCE_INVALID');

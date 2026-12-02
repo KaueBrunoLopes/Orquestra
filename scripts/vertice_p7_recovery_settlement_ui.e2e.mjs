@@ -76,5 +76,32 @@ try{
  assert.equal(commands.length,2);assert.equal(settled,true);
  assert.equal(await p2.evaluate(()=>localStorage.length+sessionStorage.length),0);
  await c2.close();
- console.log('P7: MFA replacement and one-time codes; basic settlement production guard and same-key retry: OK (API simulada).');
+ // Decisão 02/12/2026: caixa (ou gerente com MFA) desconta no fechamento básico o item cancelado ainda cobrado.
+ const c3=await browser.newContext({viewport:{width:393,height:852}}),p3=await c3.newPage();
+ let adjusted=null;
+ await p3.route('**/api/v1/**',async route=>{
+  const req=route.request(),p=new URL(req.url()).pathname,m=req.method();
+  const json=(status,body)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
+  if(p.endsWith('/staff/me'))return json(200,principal('CASHIER',false,['VIEW_BILL','REGISTER_PAYMENT','APPLY_REFUND']));
+  if(p.endsWith('/finance/basic/queue'))return json(200,{billing:false,occupancies:[{occupancyId:'occ_adj',tableId:'tbl_adj',tableLabel:'08',revision:adjusted?4:3,checkId:'vck_adj',balanceCents:adjusted?2000:6200,pendingItems:0,
+   cancelledItems:adjusted?[]:[{id:'voi_adj',productName:'Massa Teste',quantity:1,chargedCents:4200}]}]});
+  if(m==='POST'&&p.endsWith('/finance/basic/adjust')){
+   assert.equal(req.headers()['x-csrf-token'],csrf);adjusted=req.postDataJSON();
+   return json(201,{ok:true,reused:false,entryId:'vfe_adj',revision:4});
+  }
+  return json(404,{error:{code:'NOT_FOUND'}});
+ });
+ p3.on('dialog',d=>d.accept());await p3.goto(url);
+ const b3=p3.getByRole('region',{name:'Encerramento simplificado'});
+ await b3.getByLabel('Mesa para encerramento').selectOption('occ_adj');
+ const discount=b3.getByRole('button',{name:'Descontar'});
+ assert.equal(await discount.isDisabled(),true);
+ await b3.getByLabel('Motivo do desconto').fill('Massa cancelada, cliente não paga');
+ await discount.click();
+ await b3.getByText('Desconto do item cancelado registrado.',{exact:true}).waitFor();
+ assert.deepEqual({...adjusted,idempotencyKey:undefined},{checkId:'vck_adj',kind:'CANCEL_ADJUSTMENT',itemId:'voi_adj',amountCents:4200,reason:'Massa cancelada, cliente não paga',expectedRevision:3,idempotencyKey:undefined});
+ await b3.getByText('Saldo a quitar: R$',{exact:false}).filter({hasText:'20,00'}).waitFor();
+ assert.equal(await b3.getByRole('button',{name:'Descontar'}).count(),0);
+ await c3.close();
+ console.log('P7: MFA replacement and one-time codes; basic settlement production guard, same-key retry and cancelled-item adjustment: OK (API simulada).');
 }finally{await browser.close();}
