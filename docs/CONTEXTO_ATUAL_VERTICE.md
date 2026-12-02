@@ -1,5 +1,10 @@
 # VÉRTICE — CONTEXTO OPERACIONAL VIVO / HANDOFF ENTRE CHATS
 
+## CONTINUIDADE — ACEITE INICIAL E BACKUP POS-EXPANSAO — 02/12/2026
+
+- Proprietário acessou os painéis normalmente e não identificou erros; aceite inicial declarado, não equivale a regressão completa, isolamento ou WebSocket autenticado. Próxima validação: dois restaurantes fictícios, dois operadores, NFC/chamados, conta/mesa, reconexão, isolamento e aceite visual. Módulos OFF até teste controlado.
+- Candidato isolado integration/vertice-pos-homolog-backup-2026-12-02: adequação dos scripts de backup à baseline remota 30, rejeição do backup anterior de 15 e retirada da exceção histórica GPG, preservando autorização por etiqueta do proprietário, branch/base restritas, 24h, checksum, D1 local + SQLite e SHA exato. Testes sintéticos adicionais de rejeição de prefixo anterior/incompleto. Não executar backup remoto, merge ou deploy até CI e autorização própria. Homologação continua no SHA 9245cd7dde50829f00ff85a2bf9a0179992bdaa0.
+
 ## CHECKPOINT VIGENTE — PUBLICAÇÃO EM HOMOLOGAÇÃO CONCLUÍDA — 02/12/2026 18:05 UTC
 
 **Este checkpoint substitui todos os status de pré-publicação abaixo; manter o histórico para auditoria.** O proprietário confirmou as três variáveis Actions e o PR #122 foi promovido por fast-forward sem force de fc07f94b53234aa65406d5552fb7f45370431aed para 9245cd7dde50829f00ff85a2bf9a0179992bdaa0 exclusivamente em chore/homolog-cloudflare. PR fechado/merged pelo GitHub com SHA idêntico. main não alterada pela operação. Não recadastrar variáveis ou secrets para repetir a publicação.

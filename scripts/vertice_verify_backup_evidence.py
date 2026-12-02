@@ -7,14 +7,9 @@ import pathlib
 import re
 import sys
 
-# Compatibilidade única para o marco de recuperação ANTERIOR à padronização.
-# Confirmado por download do ZIP e conferência independente em 02/12/2026.
-# Não autoriza novos backups GPG nem remove limite de 24h ou aprovação do SHA.
-LEGACY_RUN_ID = 46925531425
-LEGACY_ATTEMPT = 2
-LEGACY_SOURCE_SHA = "47015e2df2c2546718359b37366e9d6ba13ee92e"
-LEGACY_ENCRYPTED_SHA = "2f610a90b430ba5bf79ebaef1bf0732700f2dfbf6958697d5c98a01d855656d0"
-LEGACY_ENCRYPTED_BYTES = 73631
+# Baseline remota confirmada em 02/12/2026; atualizar somente apos nova migracao comprovada.
+BASELINE_COUNT = 30
+BACKUP_BRANCH = "integration/vertice-pos-homolog-backup-2026-12-02"
 
 def verify(folder, repository, now=None):
     now = now or dt.datetime.now(dt.timezone.utc)
@@ -24,7 +19,7 @@ def verify(folder, repository, now=None):
         if not condition:
             raise ValueError("backup evidence rejected")
     require(run["conclusion"] == "success" and run["status"] == "completed")
-    require(run["event"] == "pull_request" and run["head_branch"] == "ops/vertice-d1-backup-actions")
+    require(run["event"] == "pull_request" and run["head_branch"] == BACKUP_BRANCH)
     require(run["head_repository"]["full_name"].lower() == repository.lower())
     require(run["actor"]["login"] == "KaueBrunoLopes")
     require(run["path"].split("@")[0] == ".github/workflows/vertice-backup-homolog.yml")
@@ -37,25 +32,18 @@ def verify(folder, repository, now=None):
     require(report["integrity"] is True)
     require(report["foreignKeyViolations"] == 0 and report["remoteRestore"] is False)
     migrations = report["appliedMigrations"]
-    require(isinstance(migrations, list) and len(migrations) == 15)
-    expected = sorted(p.name for p in pathlib.Path("database/migrations").glob("*.sql") if p.name[:4].isdigit() and int(p.name[:4]) <= 15)
+    require(isinstance(migrations, list) and len(migrations) == BASELINE_COUNT)
+    expected = sorted(p.name for p in pathlib.Path("database/migrations").glob("*.sql") if p.name[:4].isdigit() and int(p.name[:4]) <= BASELINE_COUNT)
     require(migrations == expected)
-    legacy = run.get("id") == LEGACY_RUN_ID
-    if legacy:
-        require(repository.lower() == "kauebrunolopes/orquestra")
-        require(run.get("run_attempt") == LEGACY_ATTEMPT and run["head_sha"] == LEGACY_SOURCE_SHA)
-        require(report["restore"] == "isolated-sqlite")
-        require(report["encryptedBytes"] == LEGACY_ENCRYPTED_BYTES and report["encryptedSha256"] == LEGACY_ENCRYPTED_SHA)
-        require(not (folder / "d1.enc").exists() and not (folder / "d1.enc.manifest.json").exists())
-        encrypted = folder / "d1.sql.gpg"
-    else:
-        require(report["restore"] == "isolated-d1-local+sqlite" and report["localD1Restore"] is True and report["cryptoFormat"] == "TOORUBK1")
-        encrypted = folder / "d1.enc"
-        with encrypted.open("rb") as f:
-            require(f.read(8) == b"TOORUBK1")
-        manifest = json.loads((folder / "d1.enc.manifest.json").read_text())
-        require(manifest["format"] == "TOORUBK1" and manifest["file"] == "d1.enc")
-        require(manifest["encryptedSha256"] == report["encryptedSha256"])
+    require([int(name[:4]) for name in expected] == list(range(1, BASELINE_COUNT + 1)))
+    require(report["restore"] == "isolated-d1-local+sqlite" and report["localD1Restore"] is True and report["cryptoFormat"] == "TOORUBK1")
+    require(not (folder / "d1.sql.gpg").exists())
+    encrypted = folder / "d1.enc"
+    with encrypted.open("rb") as f:
+        require(f.read(8) == b"TOORUBK1")
+    manifest = json.loads((folder / "d1.enc.manifest.json").read_text())
+    require(manifest["format"] == "TOORUBK1" and manifest["file"] == "d1.enc")
+    require(manifest["encryptedSha256"] == report["encryptedSha256"])
     require(encrypted.stat().st_size == report["encryptedBytes"] and encrypted.stat().st_size >= 52)
     with encrypted.open("rb") as f:
         digest = hashlib.file_digest(f, "sha256").hexdigest()

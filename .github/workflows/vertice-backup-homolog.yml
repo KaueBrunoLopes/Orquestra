@@ -35,8 +35,8 @@ jobs:
       github.event.label.name == 'vertice-backup-homolog' &&
       github.event.sender.login == 'KaueBrunoLopes' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.head.ref == 'ops/vertice-d1-backup-actions' &&
-      github.event.pull_request.base.ref == 'feat/vertice-p2-login-staff'
+      github.event.pull_request.head.ref == 'integration/vertice-pos-homolog-backup-2026-12-02' &&
+      github.event.pull_request.base.ref == 'chore/homolog-cloudflare'
     concurrency:
       group: orquestra-deploy-homolog
       cancel-in-progress: false

@@ -154,8 +154,8 @@ jobs:
           test -n "$CLOUDFLARE_ACCOUNT_ID"
       # A política Free-first proíbe exportação automática no deploy.
       # Backup separado, autorizado pelo proprietário, e evidência válida são obrigatórios.
-      # Evidência histórica GPG é aceita somente pelo run/SHA/hash pinados, ainda válida por 24h;
-      # todos os novos backups exigem TOORUBK1 e restore D1 local no verificador.
+      # Backup pre-expansao GPG nao autoriza novas publicacoes.
+      # Exigir TOORUBK1, baseline 30, validade de 24h e restore D1 local.
       - name: Validar evidencia de backup autorizado antes de qualquer migracao
         shell: bash
         env:

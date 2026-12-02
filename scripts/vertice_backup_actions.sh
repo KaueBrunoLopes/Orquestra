@@ -5,7 +5,7 @@ umask 077
 mode="${1:?modo obrigatorio}"
 dump="${2:?dump obrigatorio}"
 out="${3:?diretorio obrigatorio}"
-case "$mode" in synthetic|remote-export) count=15;; synthetic-prefix) count="$(find database/migrations -name '*.sql' | wc -l)";; *) exit 2;; esac
+case "$mode" in synthetic) count=15;; remote-export) count=30;; synthetic-prefix) count="$(find database/migrations -name '*.sql' | wc -l)";; *) exit 2;; esac
 test -s "$dump"
 test "${#BACKUP_PASSPHRASE}" -ge 20
 mkdir -p "$out"
