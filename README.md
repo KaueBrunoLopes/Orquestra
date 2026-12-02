@@ -1,6 +1,6 @@
 # TOORU — Atendimento NFC para Restaurantes
 
-> **Retomada do Vértice (26/11/2026):** leia primeiro [CONTEXTO_ATUAL_VERTICE.md](docs/CONTEXTO_ATUAL_VERTICE.md). Esse documento é o handoff operacional vivo: decisões, branches, testes, bloqueios e próximo passo. A documentação histórica abaixo não comprova autorização de produção.
+> **Continuidade do Vértice (02/12/2026):** leia o [contexto operacional atualizado](docs/CONTEXTO_ATUAL_VERTICE.md). Para começar um chat novo, copie o [prompt de retomada](docs/PROMPT_NOVA_CONVERSA_VERTICE.md). O roadmap inclui P2-UX: redesign somente visual do painel do restaurante inspirado no Figma do Revendas. Backup D1 via GitHub Actions planejado; BitLocker não é condição obrigatória. Este README contém histórico; não autoriza deploy.
 
 
 **Estado atual:** projeto ORQUESTRA em desenvolvimento, com Worker de **homologação Cloudflare** publicado e CI em GitHub. Não é uma implantação aprovada para clientes reais. Base histórica: especificações TOORU v1.2, DEC-001–DEC-046.
