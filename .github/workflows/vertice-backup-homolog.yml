@@ -1,0 +1,97 @@
+name: Vertice - backup D1 homolog isolado
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    if: github.event.action != 'labeled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CI: 'true'
+      WRANGLER_SEND_METRICS: 'false'
+      BACKUP_PASSPHRASE: synthetic-test-only-20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - name: Testar formato TOORUBK1 e rejeitar adulteracao
+        run: node --experimental-strip-types --test scripts/vertice_backup_crypto.test.ts
+      - name: Export e restore D1 local da baseline
+        run: bash scripts/vertice_backup_synthetic.sh synthetic
+      - name: Export e restore D1 local do prefixo completo
+        run: bash scripts/vertice_backup_synthetic.sh synthetic-prefix
+      - name: Verificar gate de recuperacao antes de migracao
+        run: python3 scripts/vertice_backup_gate_test.py
+  backup:
+    if: >-
+      github.event.action == 'labeled' &&
+      github.event.label.name == 'vertice-backup-homolog' &&
+      github.event.sender.login == 'KaueBrunoLopes' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref == 'ops/vertice-d1-backup-actions' &&
+      github.event.pull_request.base.ref == 'feat/vertice-p2-login-staff'
+    concurrency:
+      group: orquestra-deploy-homolog
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CI: 'true'
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - name: Verificar exclusivamente o destino homolog
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.VERTICE_HOMOLOG_BACKUP_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          BACKUP_PASSPHRASE: ${{ secrets.VERTICE_HOMOLOG_BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "Falta VERTICE_HOMOLOG_BACKUP_API_TOKEN"; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "Falta CLOUDFLARE_ACCOUNT_ID"; exit 1; }
+          test "${#BACKUP_PASSPHRASE}" -ge 20 || { echo "Falta VERTICE_HOMOLOG_BACKUP_PASSPHRASE (20+ caracteres)"; exit 1; }
+          config=services/api/wrangler.homolog.toml
+          grep -Fxq 'name = "orquestra-homolog"' "$config"
+          grep -Fxq 'database_name = "orquestra-homolog-db"' "$config"
+          grep -Fxq 'database_id = "eb3fafcf-c853-40a1-8acb-38b5e9210284"' "$config"
+          grep -Fxq 'ENVIRONMENT = "homologation"' "$config"
+      - name: Exportar D1 homolog sem migrar ou publicar
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.VERTICE_HOMOLOG_BACKUP_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          umask 077
+          npx --no-install wrangler d1 export orquestra-homolog-db --remote --config services/api/wrangler.homolog.toml --output "$RUNNER_TEMP/vertice-dump.sql" > "$RUNNER_TEMP/vertice-export.log" 2>&1 || { echo "Exportacao falhou; nenhum backup validado"; exit 1; }
+          test -s "$RUNNER_TEMP/vertice-dump.sql"
+      - name: Cifrar TOORUBK1 e comprovar restauracao D1 local
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.VERTICE_HOMOLOG_BACKUP_PASSPHRASE }}
+        run: bash scripts/vertice_backup_actions.sh remote-export "$RUNNER_TEMP/vertice-dump.sql" "$RUNNER_TEMP/vertice-evidence"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vertice-homolog-d1-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/vertice-evidence/d1.enc
+            ${{ runner.temp }}/vertice-evidence/d1.enc.sha256
+            ${{ runner.temp }}/vertice-evidence/d1.enc.manifest.json
+            ${{ runner.temp }}/vertice-evidence/restore-report.json
+          retention-days: 90
+          if-no-files-found: error
+      - name: Limpar temporarios
+        if: always()
+        run: rm -f "$RUNNER_TEMP/vertice-dump.sql" "$RUNNER_TEMP/vertice-export.log"

@@ -6,6 +6,7 @@ on:
       - 'scripts/vertice_staff_ui.e2e.mjs'
       - 'scripts/vertice_order_ui.e2e.mjs'
       - 'scripts/vertice_integrated_ui.e2e.mjs'
+      - 'scripts/vertice_blue_gray_ui.e2e.mjs'
       - '.github/workflows/vertice-staff-ui.yml'
 permissions:
   contents: read
@@ -41,3 +42,4 @@ jobs:
           node scripts/vertice_staff_ui.e2e.mjs
           node scripts/vertice_order_ui.e2e.mjs
           node scripts/vertice_integrated_ui.e2e.mjs
+          node scripts/vertice_blue_gray_ui.e2e.mjs

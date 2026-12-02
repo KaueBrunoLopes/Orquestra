@@ -32,6 +32,17 @@ jobs:
       - run: python services/api/test/vertice_p2_staff_auth_sql_test.py
       # Snapshot de recuperação: teste somente sintético; NÃO exporta D1 no CI.
       - run: node --test scripts/vertice_backup_homolog_encrypt.test.mjs
+      # P7: teste real do formato Revendas, D1 local descartável e gate fail-closed.
+      - name: Validar backup TOORUBK1 exclusivamente local
+        env:
+          CI: 'true'
+          WRANGLER_SEND_METRICS: 'false'
+          BACKUP_PASSPHRASE: synthetic-test-only-20
+        run: |
+          node --experimental-strip-types --test scripts/vertice_backup_crypto.test.ts
+          python3 scripts/vertice_backup_gate_test.py
+          bash scripts/vertice_backup_synthetic.sh synthetic
+          bash scripts/vertice_backup_synthetic.sh synthetic-prefix
       - run: python services/api/test/queries_test.py
       - run: python services/api/test/sprint02_integration_test.py
       - run: python services/api/test/tenant_isolation_test.py
