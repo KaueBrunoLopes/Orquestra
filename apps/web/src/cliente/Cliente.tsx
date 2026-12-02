@@ -387,7 +387,7 @@ async function load(){
    {quickOpen&&restaurant.quickItems?.length&&ready&&!closed&&!unavailable&&<QuickRequestSheet items={restaurant.quickItems}
     pendingItems={quickPending} requests={quickRequests} ready={quickStatusKnown} online={online} busy={busy}
     onRequest={requestQuick} onClose={closeQuickRequests}/>}
-    {nativeMenuOpen&&restaurant.nativeMenuEnabled&&ready&&!closed&&!unavailable&&<VerticePublicMenu tagId={publicTagId} onClose={closeNativeMenu}/>}
+    {nativeMenuOpen&&restaurant.nativeMenuEnabled&&ready&&!closed&&!unavailable&&<VerticePublicMenu tagId={publicTagId} onClose={closeNativeMenu} online={online}/>}
    <footer className="client-footer client-experience-footer">
     <div className="client-footer-brand"><img src="/tooru-mark.svg" alt="" width={27} height={27}/><span>Uma experiência, criada pela <strong>TOORU</strong></span></div>
     {restaurant.tooruContactUrl&&safeTooruContactUrl(restaurant.tooruContactUrl)&&<a className="client-tooru-contact" href={restaurant.tooruContactUrl}
