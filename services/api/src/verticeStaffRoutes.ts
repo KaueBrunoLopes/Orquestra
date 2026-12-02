@@ -3,6 +3,7 @@
  * O portal do restaurante (login compartilhado atual) administra equipe e aparelhos.
  * Funcionários entram com PIN somente em aparelho pareado; nenhuma rota aqui abre mesa, conclui BILL ou libera sessão NFC.
  */
+import {handleStaffMfa} from './auth/staffMfaRoutes';
 import {csrfAllowed,sessionCsrfToken} from './auth/requestSecurity';
 import type {Database,Env} from './platform';
 import {readVerticeModules,type ModuleDatabaseRow} from './verticeCatalog';
@@ -66,17 +67,17 @@ async function deviceAuth(req:Request,db:Database,h:StaffHelpers){
 
 export type StaffPrincipal={
  sessionId:string;restaurantId:string;staffId:string;deviceId:string;
- role:StaffRole;displayName:string;expiresAt:string;
+ role:StaffRole;displayName:string;expiresAt:string;managerMfaVerified:boolean;
  permissions:Partial<Record<Permission,boolean>>;
 };
 /** Autorizador para P3+ (comandas, KDS, caixa). Revalida tudo a cada requisição: sem cache de permissão revogada.
- * MFA de gerência individual ainda NÃO existe: ações que exigem MFA permanecem negadas (fail-closed). */
+ * MFA gerencial é vinculado à sessão, nunca inferido do PIN ou aparelho. */
 export async function verticeStaffAuth(req:Request,db:Database,h:StaffHelpers):Promise<StaffPrincipal>{
  const jar=h.cookies(req);
  const token=jar[STAFF_SESSION_COOKIE],deviceToken=jar[STAFF_DEVICE_COOKIE];
  if(!token)h.fail(401,'STAFF_AUTH_REQUIRED');
  if(!deviceToken)h.fail(401,'STAFF_DEVICE_REQUIRED');
- const row=await h.one(db,`SELECT s.id,s.restaurant_id,s.staff_id,s.device_id,s.expires_at,s.revoked_at,
+ const row=await h.one(db,`SELECT s.id,s.restaurant_id,s.staff_id,s.device_id,s.expires_at,s.revoked_at,s.mfa_verified_at,
   m.display_name,m.role,m.status AS staff_status,d.status AS device_status,d.device_token_digest,
   r.status AS restaurant_status
   FROM vertice_staff_sessions s
@@ -96,10 +97,11 @@ export async function verticeStaffAuth(req:Request,db:Database,h:StaffHelpers):P
  ]);
  return {sessionId:row.id,restaurantId:row.restaurant_id,staffId:row.staff_id,deviceId:row.device_id,
   role:row.role,displayName:row.display_name,expiresAt:row.expires_at,
+  managerMfaVerified:row.role==='MANAGER'&&typeof row.mfa_verified_at==='string',
   permissions:effectivePermissionOverrides(grants as any,overrides as any)};
 }
 export function staffMay(p:StaffPrincipal,permission:Permission):boolean{
- return canStaffPerform({role:p.role,active:true,deviceAuthorized:true,managerMfaVerified:false,permissions:p.permissions},permission);
+ return canStaffPerform({role:p.role,active:true,deviceAuthorized:true,managerMfaVerified:p.managerMfaVerified,permissions:p.permissions},permission);
 }
 export function allowedPermissions(p:StaffPrincipal):Permission[]{
  return STAFF_PERMISSIONS.filter(x=>staffMay(p,x));
@@ -187,9 +189,9 @@ export async function handleVerticeStaffRoute(req:Request,url:URL,db:Database,en
   const rs=await db.batch([
    db.prepare(`INSERT INTO vertice_staff_sessions(id,restaurant_id,staff_id,device_id,token_digest,created_at,expires_at)
     SELECT ?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM vertice_staff_members WHERE id=? AND restaurant_id=? AND status='ACTIVE'
-     AND (locked_until IS NULL OR locked_until<=?))
+     AND (locked_until IS NULL OR locked_until<=?) AND pin_hash=?)
     AND EXISTS(SELECT 1 FROM vertice_staff_devices WHERE id=? AND restaurant_id=? AND status='AUTHORIZED')`)
-    .bind(sessionId,rid,staff.id,device.id,await h.digest(token),at,expiresAt,staff.id,rid,at,device.id,rid),
+    .bind(sessionId,rid,staff.id,device.id,await h.digest(token),at,expiresAt,staff.id,rid,at,staff.pin_hash,device.id,rid),
    db.prepare(`UPDATE vertice_staff_members SET failed_pin_attempts=0 WHERE id=? AND restaurant_id=?
     AND EXISTS(SELECT 1 FROM vertice_staff_sessions WHERE id=?)`).bind(staff.id,rid,sessionId),
    audit(db,rid,'STAFF',staff.id,'STAFF_LOGIN','SESSION',sessionId,at,'EXISTS(SELECT 1 FROM vertice_staff_sessions WHERE id=?)',[sessionId])
@@ -199,11 +201,14 @@ export async function handleVerticeStaffRoute(req:Request,url:URL,db:Database,en
   response.headers.append('Set-Cookie',staffCookie(env,STAFF_SESSION_COOKIE,token,Math.floor(STAFF_SESSION_TTL_MS/1000)));
   return response;
  }
+ if(path.startsWith('/api/v1/vertice/staff/mfa/')){
+  return handleStaffMfa(req,path,db,env,h,await verticeStaffAuth(req,db,h));
+ }
  if(path==='/api/v1/vertice/staff/me'){
   if(m!=='GET')h.fail(405,'METHOD_NOT_ALLOWED');
   const p=await verticeStaffAuth(req,db,h);
   return h.json({staffId:p.staffId,displayName:p.displayName,role:p.role,deviceId:p.deviceId,
-   expiresAt:p.expiresAt,permissions:allowedPermissions(p),managerMfaVerified:false,
+   expiresAt:p.expiresAt,permissions:allowedPermissions(p),managerMfaVerified:p.managerMfaVerified,
    csrfToken:await sessionCsrfToken('staff-session',h.cookies(req)[STAFF_SESSION_COOKIE],h.digest)});
  }
  if(path==='/api/v1/vertice/staff/logout'){
@@ -261,10 +266,10 @@ export async function handleVerticeStaffRoute(req:Request,url:URL,db:Database,en
    db.prepare(`UPDATE vertice_staff_members SET display_name=COALESCE(?,display_name),role=COALESCE(?,role),
      status=COALESCE(?,status),revision=revision+1,updated_at=? WHERE id=? AND restaurant_id=? AND revision=?`)
     .bind(patch.displayName??null,patch.role??null,patch.status??null,at,id,rid,patch.revision),
-   // Desativar encerra imediatamente os turnos abertos do funcionário.
+   // Alterar perfil ou desativar encerra imediatamente os turnos abertos.
    db.prepare(`UPDATE vertice_staff_sessions SET revoked_at=? WHERE restaurant_id=? AND staff_id=? AND revoked_at IS NULL
-    AND EXISTS(SELECT 1 FROM vertice_staff_members WHERE id=? AND restaurant_id=? AND revision=? AND status='DISABLED')`)
-    .bind(at,rid,id,id,rid,next),
+    AND EXISTS(SELECT 1 FROM vertice_staff_members WHERE id=? AND restaurant_id=? AND revision=? AND (status='DISABLED' OR ?=1))`)
+    .bind(at,rid,id,id,rid,next,patch.role!==undefined?1:0),
    audit(db,rid,'RESTAURANT',actor,patch.status==='DISABLED'?'STAFF_DISABLED':'STAFF_UPDATED','STAFF',id,at,
     'EXISTS(SELECT 1 FROM vertice_staff_members WHERE id=? AND restaurant_id=? AND revision=?)',[id,rid,next])
   ]);
