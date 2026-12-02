@@ -44,10 +44,10 @@ const staff=(t:string)=>`tooru_staff=staff-token-${t}; tooru_vdev=device-token-$
 const guest=(t:string)=>'tooru_client=guest-token-'+t;
 const pStaff=(t:string)=>'/api/v1/vertice/orders/tables/tbl_'+t;
 const pGuest=(t:string)=>'/api/v1/public/tags/'+tag(t)+'/vertice/orders';
-async function call(path:string,cookie:string,body?:unknown,csrf?:string|null){
+async function call(path:string,cookie:string,body?:unknown,csrf?:string|null,method?:string){
  const headers:Record<string,string>={cookie,'cf-connecting-ip':'198.51.100.7'};
  if(body!==undefined){headers.origin=origin;headers['content-type']='application/json';if(csrf)headers['x-csrf-token']=csrf;}
- const res=await worker.fetch(new Request(origin+path,{method:body===undefined?'GET':'POST',headers,body:body===undefined?undefined:JSON.stringify(body)}),env,ctx);
+ const res=await worker.fetch(new Request(origin+path,{method:method??(body===undefined?'GET':'POST'),headers,body:body===undefined?undefined:JSON.stringify(body)}),env,ctx);
  const value=await res.text();return {status:res.status,data:value?JSON.parse(value):null};
 }
 const cmd=(key:string,version:number,productRevision=1,seatNumber:number|null=1)=>({idempotencyKey:key.padEnd(24,'0'),expectedVersion:version,items:[{productId:pid,productRevision,quantity:2,seatNumber,note:'Sem cebola'}]});
@@ -97,5 +97,25 @@ test('P3: módulos OFF, CSRF, rodada, replay, concorrência, NFC coletivo, preç
  db.exec("UPDATE vertice_restaurant_modules SET orders_enabled=0 WHERE restaurant_id='rst_a'");
  assert.throws(()=>db.prepare("UPDATE table_sessions SET closed_at=? WHERE id='occ_a'").run(at),/VERTICE_CHECK_OPEN/);
  assert.equal(count('vertice_check_rounds'),3);assert.equal(count('vertice_order_items'),3);
+ await Promise.all(waits);assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
+});
+
+test('P3: configuração exige gerente com MFA e versão; bootstrap não mistura restaurantes',async()=>{
+ db.exec("UPDATE vertice_restaurant_modules SET orders_enabled=1 WHERE restaurant_id='rst_a'");
+ db.exec("UPDATE vertice_staff_members SET role='MANAGER' WHERE id='vst_a'");
+ const path='/api/v1/vertice/orders/settings',csrf=sha('vertice-csrf:v1:staff-session:staff-token-a');
+ assert.equal((await call(path,staff('b'))).status,403);
+ assert.equal((await call(path,staff('a'))).status,403);
+ db.prepare("UPDATE vertice_staff_sessions SET mfa_verified_at=? WHERE id='vss_a'").run(at);
+ const before=await call(path,staff('a'));assert.equal(before.status,200);assert.equal(before.data.revision,1);
+ const change={revision:1,orderMode:'NFC',nfcNeedsApproval:false};
+ assert.equal((await call(path,staff('a'),change,null,'PATCH')).status,403);
+ const updated=await call(path,staff('a'),change,csrf,'PATCH');assert.equal(updated.status,200,JSON.stringify(updated.data));assert.equal(updated.data.revision,2);
+ assert.equal((await call(path,staff('a'),change,csrf,'PATCH')).status,409);
+ assert.equal((await call('/api/v1/vertice/orders/bootstrap',staff('a'))).status,403);
+ const back=await call(path,staff('a'),{...change,orderMode:'BOTH',revision:2},csrf,'PATCH');assert.equal(back.status,200);
+ const boot=await call('/api/v1/vertice/orders/bootstrap',staff('a'));assert.equal(boot.status,200);assert.deepEqual(boot.data.tables.map((t:any)=>t.id),['tbl_a']);assert.deepEqual(boot.data.products,[]);
+ assert.equal((db.prepare("SELECT order_mode FROM vertice_order_settings WHERE restaurant_id='rst_b'").get() as any).order_mode,'BOTH');
+ assert.equal((db.prepare("SELECT count(*) AS n FROM vertice_staff_audit WHERE action='ORDER_SETTINGS_CHANGED'").get() as any).n,2);
  await Promise.all(waits);assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
 });
