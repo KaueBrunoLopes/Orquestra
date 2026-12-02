@@ -6,6 +6,12 @@
 
 > **LEIA PRIMEIRO — STATUS:** candidato integrado único [PR #122](https://github.com/KaueBrunoLopes/Orquestra/pull/122), branch `integration/vertice-p7-consolidado-2026-12-02`. P0–P7 implementados no candidato com as ressalvas abaixo; não publicados. Qualidade e Chromium aprovados no SHA `763697f0b7701226a717a3384b398ef49d58047c`. Prova adicional D1 local aprovada no SHA `ee9662a6f8ba73dcf129e849743158d6af1986b8`: qualidade e Chromium success. Backup histórico real validado; gate preserva prazo de 24h, verificação integral e autorização do SHA de deploy. Não reaplicar etiqueta nem recadastrar secrets por rotina. Nenhuma alteração em homolog/produção.
 
+## CONTINUIDADE — preparo de homologação controlada — 02/12/2026
+
+- Head documental anterior `5296b0b455693fdf6234009c6f6b689b1f13e3ac`: CI geral 46934278143 e Chromium 46934278125, ambos completed/success. Comparação com homolog `fc07f94b53234aa65406d5552fb7f45370431aed`: ahead 185, behind 0. Não fazer merge convencional: gera SHA diferente do SHA exato autorizado pelo gate.
+- Novo gate do deploy valida dois workflows de push do candidato no SHA exato, repositório, branch, caminho do workflow e tentativa mais recente. Falha fechada sem aprovação ou CI. Teste adicional faz upgrade de 0015 com dados sintéticos de dois tenants já existentes e valida preservação de sessões, NFC, chamados e módulos OFF; repete em CI e pre-deploy. Também repete prova D1 local integrada no pre-deploy. Evidências da nova revisão a verificar.
+- Promoção futura: somente fast-forward sem force e com expected SHA da homologação, depois de autorização da revisão exata e backup real ainda válido. Não usar merge/squash/rebase pelo botão padrão do PR. Preservar main, não ativar módulos automaticamente. GitHub connector não expõe escrita/leitura de Actions variables nem Worker secrets; nunca pedir valores secretos pelo chat. A autorização de backup histórico não é autorização de publicação.
+
 ## CONTINUIDADE — ciclos de segurança, operação e evidência P7 — 02/12/2026
 
 **Este bloco prevalece sobre estados antigos abaixo.** Consultar sempre o head real de #122; manter evolução concentrada no candidato, sem proliferar branches.

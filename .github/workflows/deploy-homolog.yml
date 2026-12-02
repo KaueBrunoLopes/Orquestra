@@ -30,11 +30,27 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Conferir revisao aprovada e CI exato antes do pre-deploy
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPROVED_DEPLOY_SHA: ${{ vars.VERTICE_HOMOLOG_APPROVED_DEPLOY_SHA }}
+        run: |
+          set -euo pipefail
+          test "$APPROVED_DEPLOY_SHA" = "$GITHUB_SHA"
+          evidence="$(mktemp)"
+          trap 'rm -f "$evidence"' EXIT
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&event=push&per_page=100" > "$evidence"
+          python3 scripts/vertice_verify_candidate_checks.py "$evidence" "$GITHUB_REPOSITORY" "$GITHUB_SHA"
       - run: npm ci --no-audit --no-fund
       - run: npm audit --omit=dev --audit-level=high
       - run: npm run typecheck
       - run: npm test
       - run: python services/api/test/schema_test.py
+      - run: python scripts/vertice_candidate_gate_test.py
+      - run: python scripts/vertice_baseline_upgrade_test.py
+      - name: Prova P7 com Worker e D1 local descartavel
+        run: node scripts/vertice_d1_integrated_local.mjs
       - run: python services/api/test/queries_test.py
       - run: python services/api/test/sprint02_integration_test.py
       - run: python services/api/test/tenant_isolation_test.py

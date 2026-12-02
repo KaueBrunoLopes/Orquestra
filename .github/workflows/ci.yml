@@ -45,6 +45,8 @@ jobs:
           bash scripts/vertice_backup_synthetic.sh synthetic-prefix
       - name: Prova P7 com Worker e D1 local descartavel
         run: node scripts/vertice_d1_integrated_local.mjs
+      - run: python scripts/vertice_candidate_gate_test.py
+      - run: python scripts/vertice_baseline_upgrade_test.py
       - run: python services/api/test/queries_test.py
       - run: python services/api/test/sprint02_integration_test.py
       - run: python services/api/test/tenant_isolation_test.py
