@@ -29,6 +29,8 @@ export interface Env {
  PUBLIC_TAG_ORIGIN?:string;
  /** Vértice P2: pepper do KDF de PIN da equipe (>=32 caracteres). Segredo do Worker; ausência bloqueia login/cadastro (503). */
  STAFF_PIN_PEPPER?:string;
+ /** Chave AES-GCM exclusiva do MFA staff, 32 bytes base64url. Nunca reutilizar chave administrativa. */
+ STAFF_MFA_ENCRYPTION_KEY?:string;
 }
 export interface HubState {
  acceptWebSocket(socket:WebSocket):void;

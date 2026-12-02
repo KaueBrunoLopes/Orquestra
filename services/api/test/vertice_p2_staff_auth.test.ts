@@ -4,7 +4,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
+import {createHash,createHmac} from 'node:crypto';
 import {readdirSync,readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {build} from 'esbuild';
@@ -116,11 +116,17 @@ const legacyCount=()=>sqlite.prepare('SELECT (SELECT count(*) FROM auth_sessions
 const legacyBefore=legacyCount().n;
 
 type Jar=Record<string,string>;
-async function call(method:string,path:string,{jar={},body,portal}:{jar?:Jar;body?:unknown;portal?:'a'|'b'}={}){
+async function call(method:string,path:string,{jar={},body,portal,csrf,site}:{jar?:Jar;body?:unknown;portal?:'a'|'b';csrf?:string|null;site?:string}={}){
  const cookies={...jar,...(portal?{tooru_rest:'portal-token-'+portal}:{})};
  const headers:Record<string,string>={'cf-connecting-ip':'198.51.100.7'};
  if(Object.keys(cookies).length)headers.cookie=Object.entries(cookies).map(([k,v])=>`${k}=${v}`).join('; ');
- if(method!=='GET'){headers.origin=ORIGIN;headers['content-type']='application/json';}
+ if(method!=='GET'){
+  headers.origin=ORIGIN;headers['content-type']='application/json';
+  if(site)headers['sec-fetch-site']=site;
+  const token=portal?cookies.tooru_rest:cookies.tooru_staff;
+  const scope=portal?'restaurant-staff-management':'staff-session';
+  if(csrf!==null&&token)headers['x-csrf-token']=csrf??sha('vertice-csrf:v1:'+scope+':'+token);
+ }
  const res=await worker.fetch(new Request(ORIGIN+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body)}),env,ctx);
  const setCookies=res.headers.getSetCookie?.()??[];
  const text=await res.text();
@@ -155,6 +161,15 @@ test('Vértice P2 auth: fluxo completo — cadastro, pareamento, PIN, bloqueio, 
  assert.equal((await call('POST','/api/v1/restaurant/vertice/staff',{portal:'a',body:{displayName:'Ana',role:'ROOT',pin:'482915'}})).status,422);
  const ana=await call('POST','/api/v1/restaurant/vertice/staff',{portal:'a',body:{displayName:'Ana',role:'WAITER',pin:'482915'}});
  assert.equal(ana.status,201);
+ const portalMe=await call('GET','/api/v1/restaurant/vertice/staff',{portal:'a'});
+ assert.equal(portalMe.data.csrfToken,sha('vertice-csrf:v1:restaurant-staff-management:portal-token-a'));
+ const csrfBody={displayName:'Não criar',role:'WAITER',pin:'482915'};
+ for(const csrf of [null,'0'.repeat(64),sha('vertice-csrf:v1:restaurant-staff-management:portal-token-b')]){
+  const denied=await call('POST','/api/v1/restaurant/vertice/staff',{portal:'a',body:csrfBody,csrf});
+  assert.equal(denied.status,403);assert.equal(denied.data.error.code,'CSRF_FAILED');
+ }
+ assert.equal((await call('POST','/api/v1/restaurant/vertice/staff',{portal:'a',body:csrfBody,site:'cross-site'})).status,403);
+ assert.equal((await call('GET','/api/v1/restaurant/vertice/staff',{portal:'a'})).data.staff.length,1);
  const gil=await call('POST','/api/v1/restaurant/vertice/staff',{portal:'a',body:{displayName:'Gil',role:'MANAGER',pin:'739104'}});
  assert.equal(gil.status,201);
  const stored=sqlite.prepare('SELECT pin_hash,pin_salt FROM vertice_staff_members WHERE id=?').get(ana.data.id) as any;
@@ -211,6 +226,13 @@ test('Vértice P2 auth: fluxo completo — cadastro, pareamento, PIN, bloqueio, 
  const me=await call('GET','/api/v1/vertice/staff/me',{jar:session});
  assert.equal(me.status,200);
  assert.equal(me.data.role,'WAITER');
+ assert.equal(me.data.csrfToken,sha('vertice-csrf:v1:staff-session:'+staffCookie));
+ assert.notEqual(me.data.csrfToken,portalMe.data.csrfToken);
+ for(const csrf of [null,portalMe.data.csrfToken,'0'.repeat(64)]){
+  const denied=await call('POST','/api/v1/vertice/staff/logout',{jar:session,csrf});
+  assert.equal(denied.status,403);assert.equal(denied.data.error.code,'CSRF_FAILED');
+ }
+ assert.equal((await call('GET','/api/v1/vertice/staff/me',{jar:session})).status,200);
  assert.ok(me.data.permissions.includes('CANCEL_PREPARATION'));
  assert.equal(me.data.permissions.includes('APPLY_REFUND'),false);
 
@@ -220,6 +242,39 @@ test('Vértice P2 auth: fluxo completo — cadastro, pareamento, PIN, bloqueio, 
  assert.equal(gilMe.data.permissions.includes('MANAGE_STAFF'),false);
  assert.equal(gilMe.data.permissions.includes('APPLY_REFUND'),false);
  assert.ok(gilMe.data.permissions.includes('APPLY_DISCOUNT'));
+ const gilMfaJar={...device,tooru_staff:cookieValue(gilLogin.setCookies,'tooru_staff')!};
+ const mfa='/api/v1/vertice/staff/mfa/';
+ assert.equal((await call('GET',mfa+'status',{jar:gilMfaJar})).data.configured,false);
+ assert.equal((await call('POST',mfa+'enroll',{jar:gilMfaJar,body:{}})).status,503);
+ env.STAFF_MFA_ENCRYPTION_KEY=Buffer.alloc(32,42).toString('base64url');
+ assert.equal((await call('GET',mfa+'status',{jar:session})).status,403);
+ assert.equal((await call('POST',mfa+'enroll',{jar:{...gilMfaJar,tooru_rest:'portal-token-b'},body:{}})).status,403);
+ assert.equal((await call('POST',mfa+'enroll',{jar:{...gilMfaJar,tooru_rest:'portal-token-a'},body:{},csrf:null})).status,403);
+ const enrolled=await call('POST',mfa+'enroll',{jar:{...gilMfaJar,tooru_rest:'portal-token-a'},body:{}});
+ assert.equal(enrolled.status,201);
+ assert.match(enrolled.data.secret,/^[A-Z2-7]{32}$/);
+ const factor=sqlite.prepare('SELECT * FROM vertice_staff_mfa WHERE staff_id=?').get(gil.data.id) as any;
+ assert.equal(factor.activated_at,null);assert.equal(factor.secret_ciphertext.includes(enrolled.data.secret),false);
+ const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';let acc=0,bits=0;const secretBytes:number[]=[];
+ for(const ch of enrolled.data.secret){acc=(acc<<5)|alphabet.indexOf(ch);bits+=5;if(bits>=8){bits-=8;secretBytes.push((acc>>>bits)&255);}}
+ const counter=Buffer.alloc(8);counter.writeBigUInt64BE(BigInt(Math.floor(Date.now()/30000)));
+ const mac=createHmac('sha1',Buffer.from(secretBytes)).update(counter).digest(),offset=mac[19]&15;
+ const code=String((mac.readUInt32BE(offset)&0x7fffffff)%1000000).padStart(6,'0');
+ assert.equal((await call('POST',mfa+'verify',{jar:gilMfaJar,body:{code:'bad'}})).status,401);
+ const proof=await call('POST',mfa+'verify',{jar:gilMfaJar,body:{code}});
+ assert.equal(proof.status,200);assert.equal(proof.data.recoveryCodes.length,10);
+ const verified=await call('GET','/api/v1/vertice/staff/me',{jar:gilMfaJar});
+ assert.equal(verified.data.managerMfaVerified,true);assert.ok(verified.data.permissions.includes('MANAGE_STAFF'));
+ assert.equal((await call('POST',mfa+'verify',{jar:gilMfaJar,body:{code}})).status,401,'TOTP reutilizado');
+ assert.equal((await call('POST',mfa+'enroll',{jar:{...gilMfaJar,tooru_rest:'portal-token-a'},body:{}})).status,409);
+ const freshLogin=await call('POST','/api/v1/vertice/staff/login',{jar:device,body:{staffId:gil.data.id,pin:'739104'}});
+ const freshJar={...device,tooru_staff:cookieValue(freshLogin.setCookies,'tooru_staff')!};
+ assert.equal((await call('GET','/api/v1/vertice/staff/me',{jar:freshJar})).data.managerMfaVerified,false);
+ assert.equal((await call('POST',mfa+'recover',{jar:freshJar,body:{code:proof.data.recoveryCodes[0]}})).status,200);
+ assert.equal((await call('POST',mfa+'recover',{jar:freshJar,body:{code:proof.data.recoveryCodes[0]}})).status,401);
+ assert.equal((await call('GET','/api/v1/vertice/staff/me',{jar:freshJar})).data.managerMfaVerified,true);
+ assert.equal(JSON.stringify(sqlite.prepare('SELECT * FROM vertice_staff_mfa_recovery').all()).includes(proof.data.recoveryCodes[0]),false);
+ assert.equal(JSON.stringify(sqlite.prepare('SELECT * FROM vertice_staff_audit').all()).includes(enrolled.data.secret),false);
 
  // Sessão presa ao aparelho: cookie copiado para outro aparelho não vale.
  const p2=await call('POST','/api/v1/restaurant/vertice/devices/pairings',{portal:'a',body:{label:'Tablet cozinha'}});

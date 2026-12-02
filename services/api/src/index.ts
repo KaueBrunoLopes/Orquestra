@@ -1,3 +1,4 @@
+import {originAllowed} from './auth/requestSecurity';
 import {RestaurantHub} from './hub';
 import {getCapacitySnapshot} from './platformCapacity';
 import {BodyReadError,parseBoundedJson} from './body';
@@ -31,7 +32,7 @@ const now=()=>new Date().toISOString();
 const isValidUrl=(value:unknown)=>{try{const u=new URL(String(value));return u.protocol==='https:';}catch{return false;}};
 class HttpError extends Error{constructor(public status:number,public code:string,message?:string){super(message??code);}}
 function fail(status:number,code:string,message?:string):never{throw new HttpError(status,code,message);}
-const json=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer'}});
+const json=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','x-frame-options':'DENY'}});
 const readBody=async(r:Request)=>{try{return await parseBoundedJson(r);}catch(e){if(e instanceof BodyReadError)fail(e.status,e.code);throw e;}};
 const one=async(db:Database,sql:string,...args:unknown[]):Promise<Row|null>=>db.prepare(sql).bind(...args).first<Row>();
 const all=async(db:Database,sql:string,...args:unknown[]):Promise<Row[]>=> (await db.prepare(sql).bind(...args).all<Row>()).results;
@@ -43,10 +44,7 @@ const cookie=(env:Env,name:string,value:string,maxAge:number)=>`${name}=${value}
 const noCookie=(env:Env,name:string)=>cookie(env,name,'',0);
 const withCookie=(response:Response,value:string)=>{response.headers.append('Set-Cookie',value);return response;};
 const checkOrigin=(r:Request,env:Env)=>{
- if(!['POST','PATCH','PUT','DELETE'].includes(r.method))return;
- const origin=r.headers.get('origin');
- const allowed=[env.APP_ORIGIN,...(env.ENVIRONMENT==='development'?['http://localhost:5173','http://127.0.0.1:5173','http://127.0.0.1:8787']:[])];
- if(!origin||!allowed.includes(origin))fail(403,'ORIGIN_REJECTED');
+ if(!originAllowed(r,env.APP_ORIGIN,env.ENVIRONMENT==='development'))fail(403,'ORIGIN_REJECTED');
 };
 async function throttle(db:Database,scope:string,identifier:string,limit:number,windowMs:number){
  const key=await digest(identifier);const window=new Date(Math.floor(today()/windowMs)*windowMs).toISOString();
