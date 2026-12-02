@@ -21,7 +21,7 @@ try{
    if(loginAttempts===1)return respond(423,{error:{code:'STAFF_PIN_LOCKED'}});
    logged=true;return respond(201,{expiresAt:new Date(Date.now()+3600000).toISOString()});
   }
-  if(path.endsWith('/staff/logout')&&method==='POST'){assert.equal(request.headers()['x-csrf-token'],'a'.repeat(64));logged=false;return route.fulfill({status:204});}
+  if(path.endsWith('/staff/logout')&&method==='POST'){assert.equal(req.headers()['x-csrf-token'],'a'.repeat(64));logged=false;return route.fulfill({status:204});}
   return respond(404,{error:{code:'NOT_FOUND'}});
  });
  await page.goto('http://127.0.0.1:4173/equipe');
