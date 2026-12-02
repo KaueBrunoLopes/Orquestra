@@ -10,6 +10,59 @@ type Helpers=StaffHelpers&{
 const staffPath=/^\/api\/v1\/vertice\/orders\/tables\/(tbl_[A-Za-z0-9_-]{1,80})\/(context|rounds)$/;
 const publicPath=/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})\/vertice\/orders\/(context|rounds)$/;
 export async function handleVerticeOrderRoute(req:Request,url:URL,db:Database,h:Helpers):Promise<Response|null>{
+ const settings=url.pathname==='/api/v1/vertice/orders/settings';
+ const bootstrap=url.pathname==='/api/v1/vertice/orders/bootstrap';
+ if(settings||bootstrap){
+  const principal=await verticeStaffAuth(req,db,h),rid=principal.restaurantId;
+  if(!staffMay(principal,settings?'CONFIGURE_OPERATION':'CREATE_ORDER'))h.fail(403,'ORDER_NOT_AUTHORIZED');
+  const modules=await h.one(db,'SELECT menu_enabled,orders_enabled,staff_enabled FROM vertice_restaurant_modules WHERE restaurant_id=?',rid);
+  if(!modules||modules.menu_enabled!==1||modules.orders_enabled!==1||modules.staff_enabled!==1)h.fail(404,'ORDERS_UNAVAILABLE');
+  const current=await h.one(db,'SELECT order_mode,nfc_needs_approval,revision FROM vertice_order_settings WHERE restaurant_id=?',rid);
+  if(bootstrap){
+   if(req.method!=='GET')h.fail(405,'METHOD_NOT_ALLOWED');
+   if(!current)h.fail(404,'ORDERS_UNAVAILABLE');
+   if(current.order_mode==='NFC')h.fail(403,'ORDER_ORIGIN_DISABLED');
+   const [tables,products]=await Promise.all([
+    h.all(db,`SELECT t.id,t.label FROM tables t JOIN table_sessions s ON s.restaurant_id=t.restaurant_id AND s.table_id=t.id
+     WHERE t.restaurant_id=? AND t.status='ACTIVE' AND s.closed_at IS NULL ORDER BY t.label,t.id`,rid),
+    h.all(db,`SELECT p.id,p.name,p.price_cents AS priceCents,p.revision,p.availability FROM vertice_menu_products p
+     JOIN vertice_menu_categories c ON c.restaurant_id=p.restaurant_id AND c.id=p.category_id
+     WHERE p.restaurant_id=? AND c.visible=1 AND p.availability='AVAILABLE' ORDER BY c.position,p.position,p.id LIMIT 750`,rid)
+   ]);
+   return h.json({tables,products});
+  }
+  const csrfToken=await sessionCsrfToken('staff-session',h.cookies(req)[STAFF_SESSION_COOKIE],h.digest);
+  if(req.method==='GET')return h.json({orderMode:current?.order_mode??null,nfcNeedsApproval:current?current.nfc_needs_approval===1:null,revision:current?.revision??0,csrfToken});
+  if(req.method!=='PATCH')h.fail(405,'METHOD_NOT_ALLOWED');
+  const body=await h.readBody(req);
+  if(!['WAITER','NFC','BOTH'].includes(body.orderMode)||typeof body.nfcNeedsApproval!=='boolean'||
+     !Number.isSafeInteger(body.revision)||body.revision<0||Object.keys(body).some(k=>!['orderMode','nfcNeedsApproval','revision'].includes(k)))h.fail(422,'ORDER_SETTINGS_INVALID');
+  const nonce=crypto.randomUUID(),at=h.now(),next=body.revision+1;
+  const predicate='EXISTS(SELECT 1 FROM vertice_order_settings WHERE restaurant_id=? AND mutation_id=?)';
+  const changed=await db.batch([
+   db.prepare(`INSERT INTO vertice_order_settings(restaurant_id,order_mode,nfc_needs_approval,revision,updated_at,mutation_id)
+    SELECT ?,?,?,?,?,? WHERE (?=0 OR EXISTS(SELECT 1 FROM vertice_order_settings WHERE restaurant_id=? AND revision=?))
+    AND EXISTS(SELECT 1 FROM vertice_staff_sessions s
+      JOIN vertice_staff_members m ON m.restaurant_id=s.restaurant_id AND m.id=s.staff_id
+      JOIN vertice_staff_devices d ON d.restaurant_id=s.restaurant_id AND d.id=s.device_id
+      JOIN restaurants r ON r.id=s.restaurant_id JOIN vertice_restaurant_modules v ON v.restaurant_id=r.id
+      WHERE s.id=? AND s.restaurant_id=? AND s.staff_id=? AND s.device_id=? AND s.revoked_at IS NULL AND s.expires_at>?
+      AND s.mfa_verified_at IS NOT NULL AND m.status='ACTIVE' AND m.role='MANAGER' AND d.status='AUTHORIZED' AND r.status='ACTIVE'
+      AND v.menu_enabled=1 AND v.orders_enabled=1 AND v.staff_enabled=1
+      AND COALESCE((SELECT allowed FROM vertice_staff_overrides WHERE restaurant_id=m.restaurant_id AND staff_id=m.id AND permission='CONFIGURE_OPERATION'),
+       (SELECT allowed FROM vertice_role_grants WHERE restaurant_id=m.restaurant_id AND role=m.role AND permission='CONFIGURE_OPERATION'),1)=1)
+    ON CONFLICT(restaurant_id) DO UPDATE SET order_mode=excluded.order_mode,nfc_needs_approval=excluded.nfc_needs_approval,
+    revision=excluded.revision,updated_at=excluded.updated_at,mutation_id=excluded.mutation_id WHERE vertice_order_settings.revision=?`)
+   .bind(rid,body.orderMode,body.nfcNeedsApproval?1:0,next,at,nonce,body.revision,rid,body.revision,principal.sessionId,rid,principal.staffId,principal.deviceId,at,body.revision),
+   db.prepare(`INSERT INTO vertice_staff_audit(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at)
+    SELECT ?,?,'STAFF',?,'ORDER_SETTINGS_CHANGED','STAFF',?,? WHERE ${predicate}`)
+   .bind('vsa_'+crypto.randomUUID(),rid,principal.staffId,principal.staffId,at,rid,nonce),
+   ...h.newEvent(db,rid,'sync.required',{reason:'VERTICE_ORDER_SETTINGS_CHANGED'},at,predicate,[rid,nonce])
+  ]);
+  if(Number(changed[0]?.meta?.changes??0)!==1)h.fail(409,'ORDER_SETTINGS_CONFLICT');
+  h.notify(rid);
+  return h.json({orderMode:body.orderMode,nfcNeedsApproval:body.nfcNeedsApproval,revision:next,csrfToken});
+ }
  const staff=url.pathname.match(staffPath),guest=url.pathname.match(publicPath);
  if(!staff&&!guest)return null;
  const action=(staff??guest)![2];
