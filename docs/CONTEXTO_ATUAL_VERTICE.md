@@ -6,6 +6,14 @@
 
 > **LEIA PRIMEIRO — STATUS EM UMA FRASE:** 41 decisões de produto + 3 complementos aprovados; código anterior e requisitos congelados; P0/P1, **fundação** do P2 e **login individual da equipe (P2-B)** desenvolvidos em branches; PRs #101–#104 abertos (o #104 é o backend P2-B, CI verde em 27/11/2026), sem merge em homolog/produção. O bloqueio antes das migrações remotas é **executar backup D1 homolog criptografado e comprovar restauração isolada**, preferencialmente via GitHub Actions (padrão Revendas), sem exigir BitLocker no Windows. **Workflow implementado em PR #105, ainda sem execução real comprovada**. Não avançar deploy/migration remota até concluir esse gate.
 
+## SEGURANÇA PADRÃO REVENDAS — 02/12/2026 (diretriz permanente)
+
+- Responsável determinou manter as proteções existentes e alinhar estrutura, lógica e novos módulos ao padrão de segurança do Revendas. Referência obrigatória: [VERTICE_PADRAO_SEGURANCA_REVENDAS.md](VERTICE_PADRAO_SEGURANCA_REVENDAS.md), commit 4170d9975737a7e7fdb1ffa038096ed503ddd314. Não compartilhar credenciais, bancos ou ambientes; decisões congeladas do Vértice permanecem.
+- **PR [#107](https://github.com/KaueBrunoLopes/Orquestra/pull/107)** (draft, branch `security/vertice-revendas-baseline`, SHA `9e11db32e0ae005e79aff716817486aa97bd3e86`): módulo `auth/requestSecurity.ts` com CSRF vinculado à sessão e separado por escopo (portal/equipe); validação de Origin e Fetch Metadata; token em memória no frontend; anti-framing das respostas JSON; testes negativos de CSRF e isolamento. Mantém cookies, tempos de sessão, NFC, WS, regras de negócio e limites existentes; nenhum schema, secret ou ambiente alterado.
+- CI geral [46903970989](https://github.com/KaueBrunoLopes/Orquestra/actions/runs/46903970989) e Chromium [46903970560](https://github.com/KaueBrunoLopes/Orquestra/actions/runs/46903970560) **success** no SHA acima. Testes locais/simulados, não validação remota. PR aberto, sem merge/deploy.
+- P3 PR #106: CI [46902941252](https://github.com/KaueBrunoLopes/Orquestra/actions/runs/46902941252) success no SHA 50c8d96db0bed770a1acf58c11e3a768d2048c7d. Ainda apenas regras puras. Antes de integrar P3+, incorporar os guardas de segurança aprovados.
+- Próximo incremento: MFA individual gerencial (TOTP cifrado, anti-replay, recuperação auditada), extensão incremental de CSRF para catálogo e demais rotas autenticadas, verificação de cabeçalhos HTML/WS e regressão. Não declarar paridade integral ainda. Backup D1 real e restore continuam bloqueados por configuração segura; P2-UX continua com limite Figma. Nada remoto aplicado.
+
 ## AVANÇO P2-B — 02/12/2026 (prevalece sobre registros anteriores)
 
 - PR #105: CI específico 46901445794 e validação geral 46901445355 **success**. Nenhum backup real/restore remoto executado. Mantidos os dois secrets e o disparo autorizado indicados abaixo; não repetir a implementação.
