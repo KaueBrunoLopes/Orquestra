@@ -63,6 +63,7 @@ A auditoria remota é **leitura**. Conclusões baseadas em respostas reais preci
 | `ADMIN_ENCRYPTION_KEY` | Nome presente | Valor, formato, custódia e política de recuperação não avaliados |
 | `CUSTOMER_DATA_KEY` | Nome presente | Não comprova cópia independente ou capacidade de recuperar dados após perder a chave |
 | `CUSTOMER_IDENTITY_LEGAL_APPROVED` | Nome presente | Não comprova isoladamente o conteúdo/valor do segredo |
+| `STAFF_PIN_PEPPER` / `STAFF_MFA_ENCRYPTION_KEY` | Não conferidos nesta execução (incluídos na lista em 02/12/2026, candidato sem push) | Próxima execução confere só o nome; formato e custódia não avaliados |
 | Cloudflare Access | `ACCESS_HOST_OR_PATH_NOT_CONFIRMED` / 0 apps do alvo confirmado | App exato e paths não comprovados no escopo lido. **Não** concluir que Access está desligado |
 | Account WAF | `ACCOUNT_RULESETS_NOT_READABLE` | Sem permissão/evidência para declarar proteção real do WAF |
 | Zona/domínio de produção | `NOT_VERIFIED_BY_API` | O host de homologação é `workers.dev`; o domínio definitivo exigirá revisão por zona |

@@ -21,8 +21,11 @@ const DB_ID='eb3fafcf-c853-40a1-8acb-38b5e9210284';
 const API='https://api.cloudflare.com/client/v4';
 const EXPECTED_REPO='KaueBrunoLopes/Orquestra';
 const EXPECTED_REF='refs/heads/chore/homolog-cloudflare';
+// Somente NOMES. STAFF_* (P2, equipe individual) sao exigidos pelo codigo publicado
+// para ativar Equipe/MFA; presenca do nome nao comprova formato (>=32 / 43 Base64URL).
 export const EXPECTED_SECRET_NAMES=Object.freeze([
- 'ADMIN_ENCRYPTION_KEY','CUSTOMER_DATA_KEY','CUSTOMER_IDENTITY_LEGAL_APPROVED'
+ 'ADMIN_ENCRYPTION_KEY','CUSTOMER_DATA_KEY','CUSTOMER_IDENTITY_LEGAL_APPROVED',
+ 'STAFF_PIN_PEPPER','STAFF_MFA_ENCRYPTION_KEY'
 ]);
 const ACCOUNT=/^[a-f0-9]{32}$/i;
 const STATUS=Object.freeze({
