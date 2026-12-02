@@ -134,6 +134,42 @@ jobs:
           set -euo pipefail
           test -n "$CLOUDFLARE_API_TOKEN"
           test -n "$CLOUDFLARE_ACCOUNT_ID"
+      # Gate obrigatório: recuperação real independente antes de QUALQUER escrita D1.
+      # Usa os secrets próprios do backup, não o token de deploy. Falha interrompe o job.
+      - name: Exportar, cifrar e restaurar D1 homolog antes de migrar
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.VERTICE_HOMOLOG_BACKUP_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          VERTICE_BACKUP_PASSPHRASE: ${{ secrets.VERTICE_HOMOLOG_BACKUP_PASSPHRASE }}
+          CI: 'true'
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          test "${#VERTICE_BACKUP_PASSPHRASE}" -ge 32
+          config=services/api/wrangler.homolog.toml
+          grep -Fxq 'name = "orquestra-homolog"' "$config"
+          grep -Fxq 'database_name = "orquestra-homolog-db"' "$config"
+          grep -Fxq 'database_id = "eb3fafcf-c853-40a1-8acb-38b5e9210284"' "$config"
+          grep -Fxq 'ENVIRONMENT = "homologation"' "$config"
+          npx --no-install wrangler d1 export orquestra-homolog-db --remote --config "$config" --output "$RUNNER_TEMP/predeploy-d1.sql" > "$RUNNER_TEMP/predeploy-export.log" 2>&1 || { echo "Exportacao falhou; deploy bloqueado"; exit 1; }
+          bash scripts/vertice_backup_actions.sh predeploy "$RUNNER_TEMP/predeploy-d1.sql" "$RUNNER_TEMP/predeploy-evidence"
+      - name: Guardar backup criptografado antes de qualquer migracao
+        uses: actions/upload-artifact@v4
+        with:
+          name: vertice-homolog-predeploy-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/predeploy-evidence/d1.sql.gpg
+            ${{ runner.temp }}/predeploy-evidence/d1.sql.gpg.sha256
+            ${{ runner.temp }}/predeploy-evidence/restore-report.json
+          retention-days: 90
+          if-no-files-found: error
+      - name: Limpar temporarios do backup
+        if: always()
+        run: rm -f "$RUNNER_TEMP/predeploy-d1.sql" "$RUNNER_TEMP/predeploy-export.log"
       # Previamente ao Wrangler, reconciliar SOMENTE o histórico 0005 quando
       # todos os objetos da migração já estiverem presentes no D1 de homologação.
       # Divergência, parcialidade ou permissões insuficientes interrompem a publicação.
