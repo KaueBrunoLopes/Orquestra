@@ -11,7 +11,7 @@ try{
   requests.push([method,path]);
   const respond=(status,body)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
   const denied=()=>respond(401,{error:{code:'STAFF_AUTH_REQUIRED',message:'Acesso necessário'}});
-  if(path.endsWith('/staff/me'))return logged?respond(200,{staffId:'vst_test',displayName:'Operador teste',role:'WAITER',expiresAt:new Date(Date.now()+3600000).toISOString(),managerMfaVerified:false}):denied();
+  if(path.endsWith('/staff/me'))return logged?respond(200,{staffId:'vst_test',displayName:'Operador teste',role:'WAITER',expiresAt:new Date(Date.now()+3600000).toISOString(),managerMfaVerified:false,csrfToken:'a'.repeat(64)}):denied();
   if(path.endsWith('/staff/roster'))return paired?respond(200,{staff:[{id:'vst_test',displayName:'Operador teste',role:'WAITER'}]}):denied();
   if(path.endsWith('/devices/pair')&&method==='POST'){
    assert.deepEqual(req.postDataJSON(),{restaurantSlug:'teste',code:'ABC123'});paired=true;return respond(201,{deviceId:'vsd_test'});
@@ -21,7 +21,7 @@ try{
    if(loginAttempts===1)return respond(423,{error:{code:'STAFF_PIN_LOCKED'}});
    logged=true;return respond(201,{expiresAt:new Date(Date.now()+3600000).toISOString()});
   }
-  if(path.endsWith('/staff/logout')&&method==='POST'){logged=false;return route.fulfill({status:204});}
+  if(path.endsWith('/staff/logout')&&method==='POST'){assert.equal(request.headers()['x-csrf-token'],'a'.repeat(64));logged=false;return route.fulfill({status:204});}
   return respond(404,{error:{code:'NOT_FOUND'}});
  });
  await page.goto('http://127.0.0.1:4173/equipe');
