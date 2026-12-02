@@ -3,6 +3,7 @@
  * O portal do restaurante (login compartilhado atual) administra equipe e aparelhos.
  * Funcionários entram com PIN somente em aparelho pareado; nenhuma rota aqui abre mesa, conclui BILL ou libera sessão NFC.
  */
+import {csrfAllowed,sessionCsrfToken} from './auth/requestSecurity';
 import type {Database,Env} from './platform';
 import {readVerticeModules,type ModuleDatabaseRow} from './verticeCatalog';
 import {canStaffPerform,createStaffPinHash,verifyStaffPin,validStaffPin,STAFF_PERMISSIONS,type Permission,type StaffRole} from './verticeStaffSeats';
@@ -88,6 +89,7 @@ export async function verticeStaffAuth(req:Request,db:Database,h:StaffHelpers):P
  // A sessão só vale no aparelho em que foi aberta.
  if(row.device_token_digest!==await h.digest(deviceToken))h.fail(401,'STAFF_SESSION_EXPIRED');
  await staffModuleOn(db,h,row.restaurant_id);
+ if(!await csrfAllowed(req,'staff-session',token,h.digest))h.fail(403,'CSRF_FAILED');
  const [grants,overrides]=await Promise.all([
   h.all(db,'SELECT permission,allowed FROM vertice_role_grants WHERE restaurant_id=? AND role=?',row.restaurant_id,row.role),
   h.all(db,'SELECT permission,allowed FROM vertice_staff_overrides WHERE restaurant_id=? AND staff_id=?',row.restaurant_id,row.staff_id)
@@ -201,7 +203,8 @@ export async function handleVerticeStaffRoute(req:Request,url:URL,db:Database,en
   if(m!=='GET')h.fail(405,'METHOD_NOT_ALLOWED');
   const p=await verticeStaffAuth(req,db,h);
   return h.json({staffId:p.staffId,displayName:p.displayName,role:p.role,deviceId:p.deviceId,
-   expiresAt:p.expiresAt,permissions:allowedPermissions(p),managerMfaVerified:false});
+   expiresAt:p.expiresAt,permissions:allowedPermissions(p),managerMfaVerified:false,
+   csrfToken:await sessionCsrfToken('staff-session',h.cookies(req)[STAFF_SESSION_COOKIE],h.digest)});
  }
  if(path==='/api/v1/vertice/staff/logout'){
   if(m!=='POST')h.fail(405,'METHOD_NOT_ALLOWED');
@@ -219,6 +222,8 @@ export async function handleVerticeStaffRoute(req:Request,url:URL,db:Database,en
  // ---------- Portal do restaurante: equipe e aparelhos ----------
  const auth=await h.restaurantAuth(req,db),rid=auth.restaurant_id as string,actor=auth.id as string;
  await staffModuleOn(db,h,rid);
+ const portalToken=h.cookies(req).tooru_rest;
+ if(!await csrfAllowed(req,'restaurant-staff-management',portalToken,h.digest))h.fail(403,'CSRF_FAILED');
  if(path===PORTAL_STAFF&&m==='GET'){
   const at=h.now();
   const [staff,devices]=await Promise.all([
@@ -227,7 +232,8 @@ export async function handleVerticeStaffRoute(req:Request,url:URL,db:Database,en
    h.all(db,`SELECT id,label,status,authorized_at AS authorizedAt,revoked_at AS revokedAt
     FROM vertice_staff_devices WHERE restaurant_id=? ORDER BY status,authorized_at DESC LIMIT 200`,rid)
   ]);
-  return h.json({staff:staff.map(s=>({...s,locked:isPinLocked(s.lockedUntil,at)})),devices});
+  return h.json({staff:staff.map(s=>({...s,locked:isPinLocked(s.lockedUntil,at)})),devices,
+   csrfToken:await sessionCsrfToken('restaurant-staff-management',portalToken,h.digest)});
  }
  if(path===PORTAL_STAFF&&m==='POST'){
   if(!staffPepperReady(env.STAFF_PIN_PEPPER))h.fail(503,'STAFF_AUTH_NOT_CONFIGURED');
