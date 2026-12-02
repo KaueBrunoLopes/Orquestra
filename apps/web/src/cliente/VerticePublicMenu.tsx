@@ -1,16 +1,20 @@
 import {useEffect,useRef,useState} from 'react';
 import {BookOpen,RefreshCcw,X} from 'lucide-react';
+import {OrderComposer} from '../shared/OrderComposer';
 import {api,humanError} from '../shared/api';
 import './VerticePublicMenu.css';
 
 type Category={id:string;name:string;position:number};
 type Product={id:string;categoryId:string;name:string;description:string;priceCents:number;
- photoUrl:string|null;availability:'AVAILABLE'|'SOLD_OUT';position:number};
+ photoUrl:string|null;availability:'AVAILABLE'|'SOLD_OUT';position:number;revision:number};
 type MenuResponse={categories:Category[];products:Product[]};
 const money=(cents:number)=>Number(cents/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-/** Consulta somente leitura; pedidos NFC serão habilitados no pacote P3. */
-export function VerticePublicMenu({tagId,onClose}:{tagId:string;onClose:()=>void}){
+/** Cardápio consultivo por padrão; pedidos apenas após autorização/contexto do servidor. */
+export function VerticePublicMenu({tagId,onClose,online}:{tagId:string;onClose:()=>void;online:boolean}){
  const [menu,setMenu]=useState<MenuResponse|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(true);
+ const [orderPending,setOrderPending]=useState(false),[ordersEnabled,setOrdersEnabled]=useState(false);
+ const pendingRef=useRef(false);pendingRef.current=orderPending;
+ const requestClose=()=>{if(!pendingRef.current)onClose();};
  const dialog=useRef<HTMLElement>(null),close=useRef<HTMLButtonElement>(null);
  const refresh=()=>{
   setLoading(true);setError('');
@@ -23,9 +27,9 @@ export function VerticePublicMenu({tagId,onClose}:{tagId:string;onClose:()=>void
   const before=document.activeElement instanceof HTMLElement?document.activeElement:null;
   close.current?.focus();
   const onKey=(e:KeyboardEvent)=>{
-   if(e.key==='Escape'){e.preventDefault();onClose();}
+   if(e.key==='Escape'){e.preventDefault();if(!pendingRef.current)onClose();}
    if(e.key!=='Tab')return;
-   const items=Array.from(dialog.current?.querySelectorAll<HTMLElement>('button:not(:disabled)')||[]);
+   const items=Array.from(dialog.current?.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),a[href]')||[]);
    if(!items.length)return;
    if(e.shiftKey&&document.activeElement===items[0]){e.preventDefault();items[items.length-1].focus();}
    else if(!e.shiftKey&&document.activeElement===items[items.length-1]){e.preventDefault();items[0].focus();}
@@ -34,11 +38,11 @@ export function VerticePublicMenu({tagId,onClose}:{tagId:string;onClose:()=>void
   return()=>{document.removeEventListener('keydown',onKey);before?.focus();};
  },[onClose]);
  useEffect(()=>{refresh();},[tagId]);
- return <div className="vertice-public-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}>
+ return <div className="vertice-public-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)requestClose();}}>
   <section className="vertice-public-dialog" ref={dialog} role="dialog" aria-modal="true" aria-labelledby="vertice-menu-title">
    <header className="vertice-public-header">
     <div><span className="vertice-public-eyebrow">CARDÁPIO DO RESTAURANTE</span><h2 id="vertice-menu-title">Explore o cardápio</h2></div>
-    <button ref={close} className="vertice-public-close" aria-label="Fechar cardápio" onClick={onClose}><X size={21}/></button>
+    <button ref={close} className="vertice-public-close" aria-label="Fechar cardápio" disabled={orderPending} onClick={requestClose}><X size={21}/></button>
    </header>
    <div className="vertice-public-body">
     {loading?<p role="status">Carregando produtos…</p>:error?<div className="notice error" role="alert"><p>{error}</p><button type="button" className="btn small" onClick={refresh}><RefreshCcw size={15}/> Tentar novamente</button></div>:!menu?.products.length?
@@ -60,8 +64,9 @@ export function VerticePublicMenu({tagId,onClose}:{tagId:string;onClose:()=>void
       </section>;
      })
     }
+    {menu&&<OrderComposer endpoint={'/public/tags/'+encodeURIComponent(tagId)+'/vertice/orders'} products={menu.products} online={online} onRefresh={refresh} onPendingChange={setOrderPending} onEnabledChange={setOrdersEnabled}/>}
    </div>
-   <footer className="vertice-public-footer">Cardápio informativo. Para solicitar atendimento, utilize a opção Chamar Garçom.</footer>
+   <footer className="vertice-public-footer">{ordersEnabled?'Os pedidos são vinculados à mesa.':'Cardápio informativo. Para solicitar atendimento, utilize a opção Chamar Garçom.'}</footer>
   </section>
  </div>;
 }
