@@ -48,6 +48,8 @@ jobs:
           db.close()
           PY
           bash scripts/vertice_backup_actions.sh synthetic-prefix "$RUNNER_TEMP/d1-prefix-test.sql" "$RUNNER_TEMP/prefix-evidence"
+      - name: Verificar gate de recuperacao antes de migracao
+        run: python3 scripts/vertice_backup_gate_test.py
   backup:
     if: >-
       github.event.action == 'labeled' &&
