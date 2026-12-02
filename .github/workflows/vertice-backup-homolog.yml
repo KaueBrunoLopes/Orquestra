@@ -31,6 +31,23 @@ jobs:
         env:
           VERTICE_BACKUP_PASSPHRASE: synthetic-test-not-a-secret-0123456789
         run: bash scripts/vertice_backup_actions.sh synthetic "$RUNNER_TEMP/d1-test.sql" "$RUNNER_TEMP/test-evidence"
+      - name: Testar prefixo completo de migracoes sem acesso remoto
+        env:
+          VERTICE_BACKUP_PASSPHRASE: synthetic-prefix-not-a-secret-0123456789
+        run: |
+          set -euo pipefail
+          python3 - "$RUNNER_TEMP/d1-prefix-test.sql" <<'PY'
+          import pathlib, sqlite3, sys
+          db = sqlite3.connect(":memory:")
+          migrations = sorted(pathlib.Path("database/migrations").glob("*.sql"))
+          for p in migrations:
+              db.executescript(p.read_text(encoding="utf-8"))
+          db.execute("CREATE TABLE IF NOT EXISTS d1_migrations(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE)")
+          db.executemany("INSERT INTO d1_migrations(name) VALUES(?)", [(p.name,) for p in migrations])
+          pathlib.Path(sys.argv[1]).write_text("\n".join(db.iterdump()), encoding="utf-8")
+          db.close()
+          PY
+          bash scripts/vertice_backup_actions.sh synthetic-prefix "$RUNNER_TEMP/d1-prefix-test.sql" "$RUNNER_TEMP/prefix-evidence"
   backup:
     if: >-
       github.event.action == 'labeled' &&
