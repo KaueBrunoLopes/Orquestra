@@ -25,18 +25,23 @@ def verify(folder, repository, now=None):
     require(report["ok"] is True and report["mode"] == "remote-export")
     require(report["database"] == "orquestra-homolog-db")
     require(report["databaseId"] == "eb3fafcf-c853-40a1-8acb-38b5e9210284")
-    require(report["restore"] == "isolated-sqlite" and report["integrity"] is True)
+    require(report["restore"] == "isolated-d1-local+sqlite" and report["localD1Restore"] is True and report["cryptoFormat"] == "TOORUBK1" and report["integrity"] is True)
     require(report["foreignKeyViolations"] == 0 and report["remoteRestore"] is False)
     migrations = report["appliedMigrations"]
     require(isinstance(migrations, list) and len(migrations) == 15)
     expected = sorted(p.name for p in pathlib.Path("database/migrations").glob("*.sql") if p.name[:4].isdigit() and int(p.name[:4]) <= 15)
     require(migrations == expected)
-    encrypted = folder / "d1.sql.gpg"
-    require(encrypted.stat().st_size == report["encryptedBytes"] and encrypted.stat().st_size > 0)
+    encrypted = folder / "d1.enc"
+    require(encrypted.stat().st_size == report["encryptedBytes"] and encrypted.stat().st_size >= 52)
+    with encrypted.open("rb") as f:
+        require(f.read(8) == b"TOORUBK1")
+    manifest = json.loads((folder / "d1.enc.manifest.json").read_text())
+    require(manifest["format"] == "TOORUBK1" and manifest["file"] == "d1.enc")
+    require(manifest["encryptedSha256"] == report["encryptedSha256"])
     with encrypted.open("rb") as f:
         digest = hashlib.file_digest(f, "sha256").hexdigest()
     require(re.fullmatch("[0-9a-f]{64}", report["encryptedSha256"]) is not None and digest == report["encryptedSha256"])
-    require((folder / "d1.sql.gpg.sha256").read_text().strip() == digest + "  d1.sql.gpg")
+    require((folder / "d1.enc.sha256").read_text().strip() == digest + "  d1.enc")
 
 if __name__ == "__main__":
     try:

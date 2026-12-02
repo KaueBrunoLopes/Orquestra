@@ -26,15 +26,16 @@ with tempfile.TemporaryDirectory() as td:
     repo='KaueBrunoLopes/Orquestra'
     sha='a'*40
     run={'conclusion':'success','status':'completed','event':'pull_request','head_branch':'ops/vertice-d1-backup-actions','head_repository':{'full_name':repo},'actor':{'login':'KaueBrunoLopes'},'path':'.github/workflows/vertice-backup-homolog.yml','run_started_at':now.isoformat(),'head_sha':sha}
-    payload=b'fixture'
+    payload=b'TOORUBK1'+b'fixture'*10
     digest=hashlib.sha256(payload).hexdigest()
-    report={'ok':True,'mode':'remote-export','database':'orquestra-homolog-db','databaseId':'eb3fafcf-c853-40a1-8acb-38b5e9210284','restore':'isolated-sqlite','integrity':True,'foreignKeyViolations':0,'remoteRestore':False,'sourceCommit':sha,'appliedMigrations':available[:15],'encryptedBytes':len(payload),'encryptedSha256':digest}
-    (evidence/'d1.sql.gpg').write_bytes(payload)
-    (evidence/'d1.sql.gpg.sha256').write_text(digest+'  d1.sql.gpg\n')
+    report={'ok':True,'mode':'remote-export','database':'orquestra-homolog-db','databaseId':'eb3fafcf-c853-40a1-8acb-38b5e9210284','restore':'isolated-d1-local+sqlite','localD1Restore':True,'cryptoFormat':'TOORUBK1','integrity':True,'foreignKeyViolations':0,'remoteRestore':False,'sourceCommit':sha,'appliedMigrations':available[:15],'encryptedBytes':len(payload),'encryptedSha256':digest}
+    (evidence/'d1.enc').write_bytes(payload)
+    (evidence/'d1.enc.sha256').write_text(digest+'  d1.enc\n')
+    (evidence/'d1.enc.manifest.json').write_text(json.dumps({'format':'TOORUBK1','file':'d1.enc','encryptedSha256':digest}))
     (evidence/'run.json').write_text(json.dumps(run))
     (evidence/'restore-report.json').write_text(json.dumps(report))
     verify_evidence(evidence,repo,now)
-    for field,value in [('mode','synthetic'),('sourceCommit','b'*40),('encryptedSha256','0'*64),('appliedMigrations',[])]:
+    for field,value in [('mode','synthetic'),('localD1Restore',False),('cryptoFormat','GPG'),('sourceCommit','b'*40),('encryptedSha256','0'*64),('appliedMigrations',[])]:
         (evidence/'restore-report.json').write_text(json.dumps({**report,field:value}))
         try:
             verify_evidence(evidence,repo,now)
@@ -51,8 +52,8 @@ with tempfile.TemporaryDirectory() as td:
         raise AssertionError('expired evidence accepted')
 with tempfile.TemporaryDirectory() as td:
     temp=pathlib.Path(td)
-    encrypted=temp/'fake-encrypted.gpg'
-    encrypted.write_bytes(b'synthetic-only; GPG is tested separately')
+    encrypted=temp/'fake-encrypted.enc'
+    encrypted.write_bytes(b'synthetic-only; TOORUBK1 is tested separately')
     report=temp/'report.json'
     def dump(names, history=None, remove_trigger=False):
         db=sqlite3.connect(':memory:')

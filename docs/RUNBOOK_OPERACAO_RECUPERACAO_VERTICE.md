@@ -1,3 +1,13 @@
+# PADRÃO VIGENTE — Backup Vértice alinhado ao Revendas (02/12/2026)
+
+O workflow autorizado PR #105 utiliza a implementação `scripts/backup-crypto.ts` do Revendas (SHA de blob 96eeaacf03df6a1c62436212de206b237398128a) e `scripts/restore-check.ts` adaptado do Revendas (blob 7f616dac01c990e19972dde57bb24967be294c88). TOORUBK1, AES-256-GCM, scrypt N=32768 r=8 p=1, sal/IV aleatórios, manifesto SHA-256/contagens, frase mínima de 20 caracteres. O mesmo fluxo usa Wrangler D1 local descartável, sem conexão remota na restauração; verifica contagens, FK, migrações exatas e conferência adicional SQLite de objetos/colunas e integridade. Export real ainda depende de autorização do proprietário, exclusivamente homolog. Não confundir com script GPG antigo, mantido somente para compatibilidade histórica e descontinuado neste fluxo. Não é necessário instalar GPG/Kleopatra.
+
+Mantidos os nomes já cadastrados dos secrets do Vértice: VERTICE_HOMOLOG_BACKUP_API_TOKEN, VERTICE_HOMOLOG_BACKUP_PASSPHRASE e CLOUDFLARE_ACCOUNT_ID. Não reutilizar frase ou token do Revendas. Não reduzir a entropia de uma frase forte existente. Não compartilhar segredos no chat. Se a frase estiver ausente ou tiver menos de 20 caracteres, corrigir apenas esse secret no repositório do Vértice. Para disparar a revisão NOVA do PR #105, o proprietário retira e reaplica a etiqueta vertice-backup-homolog; reexecutar um run antigo usa código antigo.
+
+Artefato privado de 90 dias: d1.enc, d1.enc.manifest.json, d1.enc.sha256, restore-report.json. Baixar cópia independente e guardar a frase separadamente. Gate de deploy permanece bloqueado sem run real bem-sucedido, restauração, hash, origem e SHA autorizado. Sem migração, deploy ou restauração remota neste PR.
+
+## Runbook anterior (histórico; formato GPG substituído para novas execuções)
+
 # VÉRTICE / ORQUESTRA — Runbook de estabilidade e recuperação pré-lançamento
 
 **Revisão:** 21/11/2026. **Dono:** TOORU Soluções Empresariais.
