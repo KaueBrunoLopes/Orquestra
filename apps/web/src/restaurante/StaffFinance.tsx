@@ -11,7 +11,7 @@ const cents=(s:string)=>{const match=s.trim().match(/^(\d{1,10})(?:[,.](\d{1,2})
 const base='/vertice/finance/';
 export function StaffFinance({csrfToken,permissions,managerVerified,onPendingChange}:{csrfToken:string;permissions:string[];managerVerified:boolean;onPendingChange:(pending:boolean)=>void}){
  const [checks,setChecks]=useState<Check[]|null>(null),[selected,setSelected]=useState(''),[bill,setBill]=useState<Bill|null>(null);
- const [kind,setKind]=useState<Kind>('PAYMENT'),[amount,setAmount]=useState(''),[item,setItem]=useState(''),[seat,setSeat]=useState(''),[method,setMethod]=useState('PIX'),[related,setRelated]=useState(''),[reason,setReason]=useState(''),[participants,setParticipants]=useState('1');
+ const [kind,setKind]=useState<Kind>('PAYMENT'),[amount,setAmount]=useState(''),[item,setItem]=useState(''),[seat,setSeat]=useState(''),[method,setMethod]=useState('PIX'),[related,setRelated]=useState(''),[reason,setReason]=useState(''),[participants,setParticipants]=useState('');
  const [busy,setBusy]=useState(false),[uncertain,setUncertain]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const lock=useRef(false),pending=useRef<{path:string;body:Record<string,unknown>}|null>(null),loadVersion=useRef(0);
  const may=(p:string)=>permissions.includes(p),canPay=may('REGISTER_PAYMENT'),canDiscount=may('APPLY_DISCOUNT'),canRefund=may('APPLY_REFUND');

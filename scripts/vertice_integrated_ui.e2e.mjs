@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import {chromium} from 'playwright';
+const browser=await chromium.launch({headless:true});
+try{
+ const context=await browser.newContext({viewport:{width:393,height:852}}),page=await context.newPage(),csrf='a'.repeat(64);
+ const flow=[{state:'RECEIVED',label:'Recebido'},{state:'IN_PREPARATION',label:'Em preparo'},{state:'READY',label:'Pronto'}];
+ let step=0,printAttempts=0,events=[],paid=0,closed=false,commands=[];
+ const item=()=>({id:'voi_test',name:'Prato de teste',quantity:1,note:'Sem cebola',state:flow[step].state,step,revision:step+1,flow,stationId:null,stationName:'Fila central',tableId:'tbl_a',tableLabel:'01',seatNumber:null,deliveryEvidence:step===2?'AUTO_ASSUMED':null});
+ const ticket=[{id:'voi_test',name:'Prato de teste',quantity:1,note:'Sem cebola',tableLabel:'01',seatNumber:null,cancelled:0,stationName:'Fila central'}];
+ const bill=()=>({id:'vck_test',tableLabel:'01',revision:step+paid+(closed?1:0),grossCents:1000,adjustmentsCents:0,paidCents:paid,balanceCents:1000-paid,collectiveCents:1000,seats:[],items:[{id:'voi_test',name:'Prato de teste',quantity:1,state:flow[step].state,seatNumber:null,netCents:1000}],entries:paid?[{id:'vfe_test',kind:'PAYMENT',amountCents:paid,paymentMethod:'PIX',reason:'Pagamento de teste',occurredAt:new Date().toISOString()}]:[],closedAt:closed?new Date().toISOString():null,closure:closed?{participants:3,shares:[334,333,333]}:null});
+ await page.addInitScript(()=>{window.print=()=>{window.__printCalled=(window.__printCalled??0)+1;};});
+ await page.route('**/api/v1/**',async route=>{
+  const req=route.request(),p=new URL(req.url()).pathname,method=req.method();
+  const json=(status,data)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
+  if(p.endsWith('/staff/me'))return json(200,{staffId:'vst_test',displayName:'Equipe teste',role:'CASHIER',expiresAt:new Date(Date.now()+3600000).toISOString(),managerMfaVerified:false,csrfToken:csrf,permissions:['VIEW_TABLES','VIEW_KDS','UPDATE_KDS','PRINT_ORDER','REPRINT_ORDER','VIEW_BILL','REGISTER_PAYMENT']});
+  if(method==='GET'){
+   if(p.endsWith('/kitchen/queue'))return json(200,{items:[item()],truncated:false});
+   if(p.endsWith('/kitchen/salon'))return json(200,{items:step===2?[item()]:[],truncated:false});
+   if(p.endsWith('/print/jobs'))return json(200,{jobs:[{id:'vpj_test',roundId:'vrd_test',stationKey:'central',ticketVersion:1,ticket,stale:false,attemptCount:printAttempts,lastAttemptId:printAttempts?'vpa_test':null,events}],profiles:{},truncated:false});
+   if(p.endsWith('/finance/queue'))return json(200,{checks:closed?[]:[bill()]});
+   if(p.endsWith('/finance/checks/vck_test'))return json(200,bill());
+  }else{
+   assert.equal(req.headers()['x-csrf-token'],csrf);
+   const body=req.postDataJSON();
+   if(p.endsWith('/advance')){assert.equal(body.expectedRevision,step+1);step++;return json(201,{revision:step+1,state:flow[step].state});}
+   if(p.endsWith('/print/jobs/vpj_test/attempts')){printAttempts++;assert.equal(body.action,printAttempts===1?'PRINT':'REPRINT');return json(201,{attemptId:'vpa_test',action:body.action,printerSlot:'BROWSER',printerLabel:null,ticket,ticketVersion:1});}
+   if(p.endsWith('/print/attempts/vpa_test/events')){events.push({eventType:body.eventType});return json(201,{ok:true});}
+   if(p.endsWith('/finance/checks/vck_test/entries')){
+    commands.push(body);assert.equal(body.amountCents,1000);assert.equal(body.paymentMethod,'PIX');
+    if(commands.length===1){paid=1000;return route.abort('failed');}
+    assert.deepEqual(commands[0],commands[1]);return json(200,{entryId:'vfe_test',revision:step+paid,reused:true});
+   }
+   if(p.endsWith('/finance/checks/vck_test/close')){assert.equal(paid,1000);assert.equal(step,2);assert.equal(body.participants,3);closed=true;return json(201,{shares:[334,333,333]});}
+  }
+  return json(404,{error:{code:'NOT_FOUND'}});
+ });
+ page.on('dialog',dialog=>dialog.accept());
+ await page.goto('http://127.0.0.1:4173/equipe');
+ await page.getByRole('heading',{name:'Produção e salão'}).waitFor();
+ await page.getByRole('button',{name:'Avançar: Em preparo'}).click();
+ await page.getByRole('button',{name:'Avançar: Pronto'}).click();
+ await page.getByText('Pronto · entrega presumida pelo sistema (não confirmação física)',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Preparar impressão'}).click();
+ await page.getByRole('button',{name:'Registrar abertura da prévia'}).click();
+ await page.getByRole('button',{name:'Abrir diálogo de impressão'}).click();
+ assert.equal(await page.evaluate(()=>window.__printCalled),1);
+ await page.getByLabel('Motivo da falha (opcional)').fill('Sem papel');
+ await page.getByRole('button',{name:'Relatar falha'}).click();
+ await page.getByText('Falha relatada',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Reimprimir (2ª via)'}).click();
+ await page.getByRole('heading',{name:'2ª VIA — REIMPRESSÃO'}).waitFor();
+ await page.getByRole('button',{name:'Resultado desconhecido'}).click();
+ await page.getByRole('combobox',{name:'Comanda'}).selectOption('vck_test');
+ await page.getByLabel('Valor em reais').fill('10,00');
+ await page.getByLabel('Justificativa').fill('Pagamento de teste');
+ assert.equal(await page.getByRole('button',{name:'Fechar conta e liberar mesa'}).isDisabled(),true);
+ await page.getByRole('button',{name:'Registrar lançamento'}).click();
+ await page.getByText('Envio não confirmado. Consulte o mesmo lançamento, sem registrar outro pagamento.').waitFor();
+ assert.equal(commands.length,1);
+ await page.getByRole('button',{name:'Consultar mesmo lançamento'}).click();
+ await page.getByText('Operação registrada.',{exact:true}).waitFor();
+ assert.equal(commands.length,2);
+ await page.getByLabel('Participantes no consumo coletivo').fill('3');
+ await page.getByRole('button',{name:'Fechar conta e liberar mesa'}).click();
+ await page.getByText('Encerrada · rateio registrado para 3 participantes.').waitFor();
+ assert.equal(closed,true);assert.equal(paid,1000);assert.equal(printAttempts,2);
+ assert.equal(await page.evaluate(()=>localStorage.length+sessionStorage.length),0);
+ console.log('P7: produção, entrega presumida, impressão manual, falha, reimpressão, pagamento idempotente e encerramento no navegador com API simulada: OK.');
+ await context.close();
+}finally{await browser.close();}
