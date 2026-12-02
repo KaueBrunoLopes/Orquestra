@@ -5,6 +5,7 @@
 import type {Database,Prepared} from '../platform';
 import {digest,randomId} from '../crypto';
 import {prepareOrderRound,roundFingerprint,normalizeRound,type RoundInput} from '../domain/verticeOrders';
+import {currentKitchen,DEFAULT_KITCHEN,routeProduct} from './verticeKitchenConfig';
 import type {MenuAvailability} from '../verticeCatalog';
 
 export type OrderActor=
@@ -12,7 +13,7 @@ export type OrderActor=
  |{origin:'NFC';restaurantId:string;clientSessionId:string;tagId:string};
 type ContextRow={
  table_session_id:string;table_id:string;restaurant_id:string;seat_count:number;check_id:string|null;
- check_revision:number;check_closed_at:string|null;menu_enabled:number;orders_enabled:number;staff_enabled:number;
+ check_revision:number;check_closed_at:string|null;menu_enabled:number;orders_enabled:number;staff_enabled:number;kds_enabled:number;
  order_mode:'WAITER'|'NFC'|'BOTH'|null;nfc_needs_approval:number|null;
 };
 type Existing={id:string;check_id:string;origin:string;actor_ref:string;fingerprint:string;result_revision:number;total_cents:number;table_session_id:string};
@@ -22,7 +23,7 @@ export async function orderContext(db:Database,rid:string,tableId:string){
  return db.prepare(`SELECT ts.id AS table_session_id,t.id AS table_id,ts.restaurant_id,
  COALESCE(s.seat_count,4) AS seat_count,c.id AS check_id,COALESCE(c.revision,0) AS check_revision,c.closed_at AS check_closed_at,
  COALESCE(v.menu_enabled,0) AS menu_enabled,COALESCE(v.orders_enabled,0) AS orders_enabled,
- COALESCE(v.staff_enabled,0) AS staff_enabled,o.order_mode,o.nfc_needs_approval
+ COALESCE(v.staff_enabled,0) AS staff_enabled,COALESCE(v.kds_enabled,0) AS kds_enabled,o.order_mode,o.nfc_needs_approval
  FROM table_sessions ts JOIN tables t ON t.restaurant_id=ts.restaurant_id AND t.id=ts.table_id
  JOIN restaurants r ON r.id=ts.restaurant_id
  LEFT JOIN vertice_table_seat_settings s ON s.restaurant_id=t.restaurant_id AND s.table_id=t.id
@@ -83,7 +84,8 @@ export async function submitOrderRound(db:Database,actor:OrderActor,tableId:stri
  const prepared=prepareOrderRound(input,{restaurantId:rid,origin,mode:ctx.order_mode,ordersEnabled:true,authorized:true,
  occupancyActive:true,seatCount:ctx.seat_count,currentVersion:ctx.check_revision,nfcNeedsApproval:ctx.nfc_needs_approval===1,catalog});
  if(!prepared.ok)return prepared;
- const itemsJson=JSON.stringify(prepared.items.map(i=>({...i,id:randomId('voi_')})));
+ const kitchen=ctx.kds_enabled===1?await currentKitchen(db,rid):{revision:0,config:DEFAULT_KITCHEN};
+ const itemsJson=JSON.stringify(prepared.items.map(i=>({...i,...routeProduct(kitchen.config,i.productId),id:randomId('voi_'),kdsConfigRevision:kitchen.revision})));
  const checkId=randomId('vck_'),roundId=randomId('vrd_'),next=input.expectedVersion+1;
  // The same complete guard runs for check creation and round insertion. A batch
  // cannot leave an empty check when a stale price, setting or permission rejects a round.
@@ -93,7 +95,8 @@ export async function submitOrderRound(db:Database,actor:OrderActor,tableId:stri
  JOIN vertice_order_settings o ON o.restaurant_id=ts.restaurant_id
  LEFT JOIN vertice_table_seat_settings s ON s.restaurant_id=t.restaurant_id AND s.table_id=t.id
  WHERE ts.restaurant_id=? AND ts.id=? AND t.id=? AND ts.closed_at IS NULL AND t.status='ACTIVE' AND r.status='ACTIVE'
- AND v.menu_enabled=1 AND v.orders_enabled=1 AND o.order_mode IN ('BOTH',?)
+ AND v.menu_enabled=1 AND v.orders_enabled=1 AND v.kds_enabled=?
+ AND (v.kds_enabled=0 OR COALESCE((SELECT MAX(revision) FROM vertice_kds_configs WHERE restaurant_id=ts.restaurant_id),0)=?) AND o.order_mode IN ('BOTH',?)
  AND (CASE WHEN ?='NFC' AND o.nfc_needs_approval=1 THEN 'AWAITING_APPROVAL' ELSE 'RECEIVED' END)=?
  AND (${auth.sql})
  AND NOT EXISTS(SELECT 1 FROM vertice_check_rounds x WHERE x.restaurant_id=ts.restaurant_id AND x.idempotency_key=?)
@@ -103,7 +106,7 @@ export async function submitOrderRound(db:Database,actor:OrderActor,tableId:stri
  WHERE p.restaurant_id=ts.restaurant_id AND p.id=json_extract(j.value,'$.productId')
  AND p.revision=json_extract(j.value,'$.productRevision') AND p.name=json_extract(j.value,'$.name')
  AND p.price_cents=json_extract(j.value,'$.unitPriceCents') AND p.availability='AVAILABLE' AND c.visible=1))`;
- const eligibleArgs=[rid,occupancy,tableId,origin,origin,prepared.state,...auth.args,input.idempotencyKey,itemsJson];
+ const eligibleArgs=[rid,occupancy,tableId,ctx.kds_enabled,kitchen.revision,origin,origin,prepared.state,...auth.args,input.idempotencyKey,itemsJson];
  const existsRound='EXISTS(SELECT 1 FROM vertice_check_rounds r WHERE r.restaurant_id=? AND r.id=?)';
  const rs=await db.batch([
   db.prepare(`INSERT INTO vertice_checks(id,restaurant_id,table_session_id,opened_at)
@@ -114,10 +117,10 @@ export async function submitOrderRound(db:Database,actor:OrderActor,tableId:stri
   WHERE c.restaurant_id=? AND c.table_session_id=? AND c.closed_at IS NULL AND c.revision=?
   AND EXISTS(SELECT 1 ${eligible})`)
   .bind(roundId,origin,actorRef,input.idempotencyKey,fingerprint,next,prepared.items.length,prepared.totalCents,at,rid,occupancy,input.expectedVersion,...eligibleArgs),
-  db.prepare(`INSERT INTO vertice_order_items(id,restaurant_id,round_id,current_check_id,product_id,product_revision,product_name,unit_price_cents,quantity,origin,seat_number,note,state,created_at)
+  db.prepare(`INSERT INTO vertice_order_items(id,restaurant_id,round_id,current_check_id,product_id,product_revision,product_name,unit_price_cents,quantity,origin,seat_number,note,state,created_at,kds_config_revision,station_id,station_name,production_flow_json)
   SELECT json_extract(j.value,'$.id'),r.restaurant_id,r.id,r.check_id,json_extract(j.value,'$.productId'),json_extract(j.value,'$.productRevision'),
    json_extract(j.value,'$.name'),json_extract(j.value,'$.unitPriceCents'),json_extract(j.value,'$.quantity'),r.origin,
-   json_extract(j.value,'$.seatNumber'),json_extract(j.value,'$.note'),?,?
+   json_extract(j.value,'$.seatNumber'),json_extract(j.value,'$.note'),?,?,json_extract(j.value,'$.kdsConfigRevision'),json_extract(j.value,'$.stationId'),json_extract(j.value,'$.stationName'),json_extract(j.value,'$.productionFlow')
   FROM vertice_check_rounds r JOIN json_each(?) j WHERE r.restaurant_id=? AND r.id=?`)
   .bind(prepared.state,at,itemsJson,rid,roundId),
   db.prepare(`UPDATE vertice_checks SET revision=? WHERE restaurant_id=? AND table_session_id=? AND revision=? AND ${existsRound}`)
