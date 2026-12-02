@@ -1,19 +1,19 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react';
-import {api,post,patch,ApiError,humanError} from '../shared/api';
+import {api,post,ApiError,humanError} from '../shared/api';
 
 type Role='WAITER'|'KITCHEN'|'CASHIER'|'MANAGER';
 const roles:Record<Role,string>={WAITER:'Garçom',KITCHEN:'Cozinha',CASHIER:'Caixa',MANAGER:'Gerência'};
 type Member={id:string;displayName:string;role:Role;status:'ACTIVE'|'DISABLED';revision:number;locked:boolean};
 type Device={id:string;label:string;status:'AUTHORIZED'|'REVOKED'};
 type Roster=Pick<Member,'id'|'displayName'|'role'>[];
-type StaffList={staff:Member[];devices:Device[]};
+type StaffList={staff:Member[];devices:Device[];csrfToken:string};
 type Pairing={code:string;restaurantSlug:string;expiresAt:string};
-type Principal={staffId:string;displayName:string;role:Role;expiresAt:string;managerMfaVerified:boolean};
+type Principal={staffId:string;displayName:string;role:Role;expiresAt:string;managerMfaVerified:boolean;csrfToken:string};
 const base='/restaurant/vertice/staff';
 const staffBase='/vertice/staff';
 function message(e:unknown){
  if(e instanceof ApiError){
-  const map:Record<string,string>={STAFF_PIN_LOCKED:'PIN temporariamente bloqueado. Procure a gerência.',STAFF_REVISION_CONFLICT:'O cadastro mudou. Atualize a lista e tente novamente.',STAFF_AUTH_NOT_CONFIGURED:'Autenticação da equipe ainda não configurada.',PAIRING_INVALID:'Código inválido ou expirado.',VERTICE_STAFF_NOT_AVAILABLE:'Módulo de equipe indisponível.',STAFF_DEVICE_REVOKED:'Aparelho revogado. Solicite novo pareamento.'};
+  const map:Record<string,string>={CSRF_FAILED:'Sessão alterada. Atualize a lista ou entre novamente.',STAFF_PIN_LOCKED:'PIN temporariamente bloqueado. Procure a gerência.',STAFF_REVISION_CONFLICT:'O cadastro mudou. Atualize a lista e tente novamente.',STAFF_AUTH_NOT_CONFIGURED:'Autenticação da equipe ainda não configurada.',PAIRING_INVALID:'Código inválido ou expirado.',VERTICE_STAFF_NOT_AVAILABLE:'Módulo de equipe indisponível.',STAFF_DEVICE_REVOKED:'Aparelho revogado. Solicite novo pareamento.'};
   return map[e.code]||humanError(e);
  }
  return humanError(e);
@@ -27,13 +27,17 @@ export function VerticeStaffEditor(){
  const [edit,setEdit]=useState<Member|null>(null),[reset,setReset]=useState<Member|null>(null),[newPin,setNewPin]=useState('');
  const pending=useRef(false);
  async function load(){setData(await api<StaffList>(base));}
+ function mutate<T=unknown>(path:string,body:unknown,method='POST'){
+  if(!data?.csrfToken)throw new Error('Sessão indisponível');
+  return api<T>(path,{method,headers:{'content-type':'application/json','X-CSRF-Token':data.csrfToken},body:JSON.stringify(body)});
+ }
  useEffect(()=>{let active=true;void api<StaffList>(base).then(v=>{if(active)setData(v);}).catch(e=>{if(active)setError(message(e));});return()=>{active=false;};},[]);
  useEffect(()=>{if(!pairing)return;const timer=window.setTimeout(()=>setPairing(null),Math.max(0,Date.parse(pairing.expiresAt)-Date.now()));return()=>window.clearTimeout(timer);},[pairing]);
  async function run(action:()=>Promise<unknown>){
   if(pending.current)return;pending.current=true;setBusy(true);setError('');
   try{await action();}catch(e){setError(message(e));}finally{pending.current=false;setBusy(false);}
  }
- function create(e:FormEvent){e.preventDefault();void run(async()=>{try{await post(base,{displayName,role,pin});setName('');}finally{setPin('');}await load();});}
+ function create(e:FormEvent){e.preventDefault();void run(async()=>{try{await mutate(base,{displayName,role,pin});setName('');}finally{setPin('');}await load();});}
  return <div className="vertice-staff-editor">
   <section className="panel"><h2>Equipe e aparelhos</h2><p>Gerencie acessos individuais. A gerência ainda não possui MFA individual; ações que exigem MFA permanecem bloqueadas.</p>
    {error&&<p className="notice error" role="alert">{error}</p>}
@@ -56,24 +60,24 @@ export function VerticeStaffEditor(){
      <div className="inline-controls">
       <button className="btn secondary small" disabled={busy} onClick={()=>{setEdit({...m});setReset(null);setNewPin('');}}>Editar</button>
       <button className="btn secondary small" disabled={busy} onClick={()=>{setReset(m);setEdit(null);setNewPin('');}}>Redefinir PIN</button>
-      <button className="btn secondary small" disabled={busy} onClick={()=>{const status=m.status==='ACTIVE'?'DISABLED':'ACTIVE';if(!window.confirm(status==='DISABLED'?'Desativar funcionário e encerrar seus turnos?':'Reativar funcionário?'))return;void run(async()=>{await patch(base+'/'+m.id,{revision:m.revision,status});setEdit(null);setReset(null);setNewPin('');await load();});}}>{m.status==='ACTIVE'?'Desativar':'Reativar'}</button>
+      <button className="btn secondary small" disabled={busy} onClick={()=>{const status=m.status==='ACTIVE'?'DISABLED':'ACTIVE';if(!window.confirm(status==='DISABLED'?'Desativar funcionário e encerrar seus turnos?':'Reativar funcionário?'))return;void run(async()=>{await mutate(base+'/'+m.id,{revision:m.revision,status},'PATCH');setEdit(null);setReset(null);setNewPin('');await load();});}}>{m.status==='ACTIVE'?'Desativar':'Reativar'}</button>
      </div></article>)}
-    {edit&&<form onSubmit={e=>{e.preventDefault();void run(async()=>{await patch(base+'/'+edit.id,{revision:edit.revision,displayName:edit.displayName,role:edit.role});setEdit(null);await load();});}}><fieldset disabled={busy}>
+    {edit&&<form onSubmit={e=>{e.preventDefault();void run(async()=>{await mutate(base+'/'+edit.id,{revision:edit.revision,displayName:edit.displayName,role:edit.role},'PATCH');setEdit(null);await load();});}}><fieldset disabled={busy}>
      <legend>Editar {edit.displayName}</legend><label>Nome<input required minLength={2} maxLength={80} value={edit.displayName} onChange={e=>setEdit({...edit,displayName:e.target.value})}/></label>
      <label>Perfil<select value={edit.role} onChange={e=>setEdit({...edit,role:e.target.value as Role})}>{Object.entries(roles).map(([key,value])=><option key={key} value={key}>{value}</option>)}</select></label>
      <button className="btn" type="submit">Salvar</button> <button className="btn secondary" type="button" onClick={()=>setEdit(null)}>Cancelar</button>
     </fieldset></form>}
-    {reset&&<form onSubmit={e=>{e.preventDefault();if(!window.confirm('Redefinir PIN e encerrar os turnos anteriores?'))return;void run(async()=>{try{await post(base+'/'+reset.id+'/pin',{pin:newPin,revision:reset.revision});setReset(null);}finally{setNewPin('');}await load();});}}><fieldset disabled={busy}>
+    {reset&&<form onSubmit={e=>{e.preventDefault();if(!window.confirm('Redefinir PIN e encerrar os turnos anteriores?'))return;void run(async()=>{try{await mutate(base+'/'+reset.id+'/pin',{pin:newPin,revision:reset.revision});setReset(null);}finally{setNewPin('');}await load();});}}><fieldset disabled={busy}>
      <legend>Redefinir PIN de {reset.displayName}</legend><label>Novo PIN<input {...pinProps} value={newPin} onChange={e=>setNewPin(e.target.value)}/></label>
      <button className="btn" type="submit">Redefinir</button> <button className="btn secondary" type="button" onClick={()=>{setReset(null);setNewPin('');}}>Cancelar</button>
     </fieldset></form>}
    </section>
-   <section className="panel"><h2>Parear aparelho</h2><form onSubmit={e=>{e.preventDefault();void run(async()=>{setPairing(null);setPairing(await post<Pairing>('/restaurant/vertice/devices/pairings',{label}));setLabel('');});}}><fieldset disabled={busy}><label>Nome do aparelho<input required minLength={2} maxLength={80} value={label} onChange={e=>setLabel(e.target.value)}/></label><button className="btn">Gerar código temporário</button></fieldset></form>
+   <section className="panel"><h2>Parear aparelho</h2><form onSubmit={e=>{e.preventDefault();void run(async()=>{setPairing(null);setPairing(await mutate<Pairing>('/restaurant/vertice/devices/pairings',{label}));setLabel('');});}}><fieldset disabled={busy}><label>Nome do aparelho<input required minLength={2} maxLength={80} value={label} onChange={e=>setLabel(e.target.value)}/></label><button className="btn">Gerar código temporário</button></fieldset></form>
     {pairing&&<div className="notice" role="status"><p>No aparelho autorizado, abra /equipe e informe:</p><p>Restaurante: <strong>{pairing.restaurantSlug}</strong></p><p>Código: <strong>{pairing.code}</strong></p><p>Válido até {new Date(pairing.expiresAt).toLocaleTimeString('pt-BR')}. Uso único.</p><button className="btn secondary small" onClick={()=>setPairing(null)}>Ocultar código</button></div>}
    </section>
    <section className="panel"><h2>Aparelhos pareados</h2>
     {!data.devices.length&&<p>Nenhum aparelho pareado.</p>}
-    {data.devices.map(d=><article key={d.id} className="vertice-staff-row"><strong>{d.label}</strong><p>{d.status==='AUTHORIZED'?'Autorizado':'Revogado'}</p>{d.status==='AUTHORIZED'&&<button className="btn secondary small" disabled={busy} onClick={()=>{if(window.confirm('Revogar aparelho e encerrar suas sessões?'))void run(async()=>{await post('/restaurant/vertice/devices/'+d.id+'/revoke',{});await load();});}}>Revogar aparelho</button>}</article>)}
+    {data.devices.map(d=><article key={d.id} className="vertice-staff-row"><strong>{d.label}</strong><p>{d.status==='AUTHORIZED'?'Autorizado':'Revogado'}</p>{d.status==='AUTHORIZED'&&<button className="btn secondary small" disabled={busy} onClick={()=>{if(window.confirm('Revogar aparelho e encerrar suas sessões?'))void run(async()=>{await mutate('/restaurant/vertice/devices/'+d.id+'/revoke',{});await load();});}}>Revogar aparelho</button>}</article>)}
    </section>
   </>}
  </div>;
@@ -97,7 +101,7 @@ export function VerticeStaffAccess(){
   {screen==='loading'&&<p role="status">Verificando acesso…</p>}
   {screen==='pair'&&<><h1>Autorizar aparelho</h1><p>Solicite um código temporário à gerência.</p><form onSubmit={e=>{e.preventDefault();void run(async()=>{try{await post('/vertice/devices/pair',{restaurantSlug:slug,code});setSlug('');}finally{setCode('');}await resolve();});}}><label>Identificador do restaurante<input required value={slug} onChange={e=>setSlug(e.target.value)} autoComplete="off"/></label><label>Código de pareamento<input required value={code} onChange={e=>setCode(e.target.value)} autoComplete="off"/></label><button className="btn" disabled={busy}>Autorizar aparelho</button></form></>}
   {screen==='login'&&<><h1>Iniciar turno</h1><form onSubmit={e=>{e.preventDefault();void run(async()=>{try{await post(staffBase+'/login',{staffId,pin});}finally{setPin('');}await resolve();});}}><label>Funcionário<select required value={staffId} onChange={e=>{setStaffId(e.target.value);setPin('');}}><option value="">Selecione seu nome</option>{roster.map(m=><option key={m.id} value={m.id}>{m.displayName} · {roles[m.role]}</option>)}</select></label><label>PIN<input {...pinProps} value={pin} onChange={e=>setPin(e.target.value)}/></label><button className="btn" disabled={busy||!staffId}>Entrar</button></form><button className="btn secondary" disabled={busy} onClick={()=>void run(resolve)}>Atualizar equipe</button></>}
-  {screen==='session'&&principal&&<><h1>Olá, {principal.displayName}</h1><p>{roles[principal.role]} · Sessão individual ativa</p>{principal.role==='MANAGER'&&!principal.managerMfaVerified&&<p>Ações protegidas por MFA ainda indisponíveis.</p>}<p>As interfaces operacionais serão disponibilizadas conforme os módulos contratados.</p><button className="btn" disabled={busy} onClick={()=>void run(async()=>{await post(staffBase+'/logout',{});await resolve();})}>Encerrar turno</button></>}
+  {screen==='session'&&principal&&<><h1>Olá, {principal.displayName}</h1><p>{roles[principal.role]} · Sessão individual ativa</p>{principal.role==='MANAGER'&&!principal.managerMfaVerified&&<p>Ações protegidas por MFA ainda indisponíveis.</p>}<p>As interfaces operacionais serão disponibilizadas conforme os módulos contratados.</p><button className="btn" disabled={busy} onClick={()=>void run(async()=>{await post(staffBase+'/logout',{},{'content-type':'application/json','X-CSRF-Token':principal.csrfToken});await resolve();})}>Encerrar turno</button></>}
   {(screen==='error'||screen==='unavailable')&&<><h1>Acesso indisponível</h1><button className="btn secondary" disabled={busy} onClick={()=>void run(resolve)}>Tentar novamente</button></>}
  </main></div>;
 }
