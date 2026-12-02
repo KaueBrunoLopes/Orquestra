@@ -10,12 +10,45 @@ root=pathlib.Path(__file__).resolve().parents[1]
 migrations=root/'database/migrations'
 available=sorted(p.name for p in migrations.glob('*.sql'))
 workflow=(root/'.github/workflows/deploy-homolog.yml').read_text(encoding='utf-8')
-assert workflow.index('Exportar, cifrar e restaurar D1 homolog antes de migrar') < workflow.index('Guardar backup criptografado antes de qualquer migracao') < workflow.index('node scripts/reconcile-homolog-0005.mjs') < workflow.index('npx wrangler d1 migrations apply') < workflow.index('npx wrangler deploy')
-gate=workflow[workflow.index('Exportar, cifrar e restaurar D1 homolog antes de migrar'):workflow.index('node scripts/reconcile-homolog-0005.mjs')]
-assert 'secrets.VERTICE_HOMOLOG_BACKUP_API_TOKEN' in gate
-assert 'secrets.VERTICE_HOMOLOG_BACKUP_PASSPHRASE' in gate
+assert workflow.index('Validar evidencia de backup autorizado antes de qualquer migracao') < workflow.index('node scripts/reconcile-homolog-0005.mjs') < workflow.index('npx wrangler d1 migrations apply') < workflow.index('npx wrangler deploy')
+gate=workflow[workflow.index('Validar evidencia de backup autorizado antes de qualquer migracao'):workflow.index('node scripts/reconcile-homolog-0005.mjs')]
+assert 'VERTICE_HOMOLOG_BACKUP_RUN_ID' in gate
+assert 'VERTICE_HOMOLOG_APPROVED_DEPLOY_SHA' in gate
+assert 'vertice_verify_backup_evidence.py' in gate
 assert 'continue-on-error: true' not in gate
-assert 'if-no-files-found: error' in gate
+assert 'wrangler d1 export' not in workflow
+from vertice_verify_backup_evidence import verify as verify_evidence
+import datetime as dt
+import hashlib
+with tempfile.TemporaryDirectory() as td:
+    evidence=pathlib.Path(td)
+    now=dt.datetime.now(dt.timezone.utc)
+    repo='KaueBrunoLopes/Orquestra'
+    sha='a'*40
+    run={'conclusion':'success','status':'completed','event':'pull_request','head_branch':'ops/vertice-d1-backup-actions','head_repository':{'full_name':repo},'actor':{'login':'KaueBrunoLopes'},'path':'.github/workflows/vertice-backup-homolog.yml','run_started_at':now.isoformat(),'head_sha':sha}
+    payload=b'fixture'
+    digest=hashlib.sha256(payload).hexdigest()
+    report={'ok':True,'mode':'remote-export','database':'orquestra-homolog-db','databaseId':'eb3fafcf-c853-40a1-8acb-38b5e9210284','restore':'isolated-sqlite','integrity':True,'foreignKeyViolations':0,'remoteRestore':False,'sourceCommit':sha,'appliedMigrations':available[:15],'encryptedBytes':len(payload),'encryptedSha256':digest}
+    (evidence/'d1.sql.gpg').write_bytes(payload)
+    (evidence/'d1.sql.gpg.sha256').write_text(digest+'  d1.sql.gpg\n')
+    (evidence/'run.json').write_text(json.dumps(run))
+    (evidence/'restore-report.json').write_text(json.dumps(report))
+    verify_evidence(evidence,repo,now)
+    for field,value in [('mode','synthetic'),('sourceCommit','b'*40),('encryptedSha256','0'*64),('appliedMigrations',[])]:
+        (evidence/'restore-report.json').write_text(json.dumps({**report,field:value}))
+        try:
+            verify_evidence(evidence,repo,now)
+        except Exception:
+            pass
+        else:
+            raise AssertionError('invalid evidence accepted: '+field)
+    (evidence/'restore-report.json').write_text(json.dumps(report))
+    try:
+        verify_evidence(evidence,repo,now+dt.timedelta(hours=25))
+    except Exception:
+        pass
+    else:
+        raise AssertionError('expired evidence accepted')
 with tempfile.TemporaryDirectory() as td:
     temp=pathlib.Path(td)
     encrypted=temp/'fake-encrypted.gpg'
