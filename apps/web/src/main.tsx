@@ -1,6 +1,7 @@
 import React, {useEffect} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Cliente} from './cliente/Cliente';
+import {VerticeStaffAccess} from './restaurante/VerticeStaff';
 import {Restaurante} from './restaurante/Restaurante';
 import {Admin} from './admin/Admin';
 import {PrivacyNotice} from './privacy/PrivacyNotice';
@@ -10,12 +11,14 @@ function App(){
  const path=window.location.pathname;
  useEffect(()=>{
   document.title=path.startsWith('/admin')?'Orquestra | Administração TOORU'
+   :path==='/equipe'?'Vértice | Equipe'
    :path.startsWith('/restaurante')?'Orquestra | Portal do Restaurante'
    :path.startsWith('/t/')?'Orquestra | Atendimento'
    :path==='/privacidade'?'Orquestra | Privacidade'
    :'Orquestra | NFC para Restaurantes';
  },[path]);
  if(path.startsWith('/t/'))return <Cliente publicTagId={decodeURIComponent(path.slice(3).split('/')[0])}/>;
+ if(path==='/equipe')return <VerticeStaffAccess/>;
  if(path.startsWith('/restaurante'))return <Restaurante/>;
  if(path.startsWith('/admin'))return <Admin/>;
  if(path==='/privacidade')return <PrivacyNotice/>;
