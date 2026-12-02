@@ -72,6 +72,8 @@ export function retentionTasks(now:Date):RetentionTask[]{
         'WHERE r.restaurant_id=ts.restaurant_id AND r.table_session_id=ts.id) '+
         'AND NOT EXISTS (SELECT 1 FROM quick_requests q '+
         'WHERE q.restaurant_id=ts.restaurant_id AND q.table_session_id=ts.id) '+
+        'AND NOT EXISTS (SELECT 1 FROM vertice_checks vc '+
+        'WHERE vc.restaurant_id=ts.restaurant_id AND vc.table_session_id=ts.id) '+
         'ORDER BY ts.closed_at,ts.id LIMIT '+limit+')',
       args:[closed]
     }
