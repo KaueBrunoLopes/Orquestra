@@ -33,6 +33,16 @@
 
 **Importante:** esta diretriz de projeto é documental; o novo pipeline de backup e o novo fluxo de deploy **ainda não foram implementados nem executados no Vértice**. Não declarar backup confirmado, merge, migração remota ou deploy por causa deste texto. A orientação antiga que estabelece BitLocker como etapa obrigatória é **substituída** por esta diretriz; instruções históricas e runbooks de export local continuam válidos como alternativa opcional sob proteção de disco. A próxima execução deve começar criando e testando o workflow de backup em branch isolada, com revisão de permissões e limites de retenção, sem tocar os dados remotos até configuração autorizada.
 
+## ETAPA ADICIONADA AO PLANEJAMENTO — P2-UX: redesign do painel restaurante (02/12/2026)
+
+**Decisão do responsável: PLANEJAR o redesenho visual, ainda sem implementação.** Alvo exclusivo: Painel do Restaurante `/restaurante`; visual inspirado no template Figma **Task Boards Dashboards — Community**, Blue Gray, frame `5094:11688`, já selecionado/aprovado no projeto Revendas. Referência: https://www.figma.com/design/ITcxbWxNIjNFrV1hUP3M3f/Task-Boards-Dashboards--Community-?node-id=5094-11688 e `KaueBrunoLopes/orquestrador_revenda_geladeiras/docs/design/DESIGN_SYSTEM.md`.
+
+**Regra absoluta:** mudar apenas layout, componentes visuais, hierarquia, menu, cartões, tipografia, espaçamentos, responsividade e temas; **não alterar nem regredir qualquer solicitação/chamado, notificação, som, ordem de prioridade, ação de atendimento/conta/liberação, sessão, NFC, API, D1, WebSocket, autenticação, dados ou permissões**. Não redesenhar Admin TOORU, NFC cliente nem KDS autônomo. Respeitar personalização e marca do restaurante e o modo escuro existente.
+
+**Sequência:** branch/PR exclusivo de frontend; pode ser desenvolvida **em paralelo** ao backup GitHub Actions e às interfaces P2-B, sem segurar outras funcionalidades. Requer testes E2E/regressão das interações do painel, screenshots desktop/mobile, teste de reconexão/notificações, CI verde e aprovação visual antes da publicação. Design somente; sem migração D1. Não copiar ativos externos sem verificar licença.
+
+**Registro de planejamento:** linha `P2-UX (trilha visual paralela)` adicionada a `docs/VERTICE_OPERACAO_INTEGRADA_ESPECIFICACAO_TECNICA_PLANO.md`; cronograma funcional original P0–P7 preservado.
+
 ## 1. Missão, metas e modo de trabalho da TOORU
 
 A TOORU quer transformar o atendimento NFC já operante em homologação em uma plataforma SaaS **modular** para restaurantes, sem perder nenhuma função anterior, com: experiência mais confortável/ágil para o cliente, menos necessidade de procurar o garçom, organização do salão, tomada de pedidos, produção, comanda/conta, rastreabilidade e controle da operação.
