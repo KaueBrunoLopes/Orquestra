@@ -404,7 +404,10 @@ test('P7: pedido rascunhado em ocupação anterior não é lançado na nova coma
  const before=count('vertice_order_items');
  const original={...cmd('stale-occupancy',0,2,null),occupancyRef:first.data.occupancyRef};
  assert.equal((await call(path+'/rounds',staff('a'),cmd('no-binding',0,2,null),csrf)).data.error.code,'OCCUPANCY_CHANGED');
- db.prepare("UPDATE table_sessions SET closed_at=?,close_reason='TABLE_MANUALLY_RELEASED' WHERE id='occ_stale_old'").run(at);
+ // A visita sem consumo também passa pelo caixa, não por liberação legada.
+ const emptyClose={occupancyId:'occ_stale_old',tableId:'tbl_stale',expectedRevision:0,amountCents:0,paymentMethod:null,idempotencyKey:'stale-close-0000000001'};
+ const closed=await call('/api/v1/vertice/finance/basic/settle',staff('a'),emptyClose,csrf);
+ assert.equal(closed.status,201,JSON.stringify(closed.data));
  db.prepare("INSERT INTO table_sessions(id,restaurant_id,table_id,opened_at) VALUES('occ_stale_new','rst_a','tbl_stale',?)").run(at);
  const next=await call(path+'/context',staff('a'));assert.equal(next.status,200);assert.equal(next.data.expectedVersion,0);assert.notEqual(next.data.occupancyRef,first.data.occupancyRef);
  const reject=await call(path+'/rounds',staff('a'),original,csrf);assert.equal(reject.status,409);assert.equal(reject.data.error.code,'OCCUPANCY_CHANGED');assert.equal(count('vertice_order_items'),before);
@@ -438,5 +441,34 @@ test('P7: Operação quita integralmente sem caixa avançado e Gestão encerra v
  assert.equal(row.settlement_mode,'SINGLE');assert.equal(row.participants,1);assert.equal(row.total_cents,3000);
  assert.equal((db.prepare("SELECT count(*) AS n FROM vertice_financial_entries WHERE kind='PAYMENT' AND idempotency_key=?").get(body.idempotencyKey) as any).n,1);
  assert.ok((db.prepare("SELECT closed_at FROM table_sessions WHERE id='occ_stale_new'").get() as any).closed_at);
+ await Promise.all(waits);assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
+});
+
+test('P7: liberação legada e administrativa não encerram visita vazia no modo comandas; legado OFF preservado',async()=>{
+ const rid='rst_a',table='tbl_abcdef123456',occ='occ_guard_empty',portal='tooru_rest=portal-token-a',admin='tooru_admin=release-guard-admin';
+ db.prepare('INSERT INTO tables(id,restaurant_id,label,created_at) VALUES(?,?,?,?)').run(table,rid,'Guard',at);
+ db.prepare('INSERT INTO table_sessions(id,restaurant_id,table_id,opened_at) VALUES(?,?,?,?)').run(occ,rid,table,at);
+ db.prepare("INSERT INTO admin_accounts(id,email_normalized,password_hash,totp_secret_enc,created_at) VALUES('adm_guard','guard@example.test','x','x',?)").run(at);
+ db.prepare("INSERT INTO admin_sessions(id,admin_id,token_digest,expires_at,mfa_verified) VALUES('as_guard','adm_guard',?,?,1)").run(sha('release-guard-admin'),later);
+ const before=count('vertice_financial_closures');
+ const single=await call('/api/v1/restaurant/tables/'+table+'/release',portal,{reason:'Teste de proteção'});
+ assert.equal(single.status,409,JSON.stringify(single.data));assert.equal(single.data.error.code,'VERTICE_CHECK_OPEN');
+ const bulk=await call('/api/v1/restaurant/tables/release-all',portal,{confirmation:'RELEASE_ALL_TABLES'});
+ assert.equal(bulk.status,409);assert.equal(bulk.data.error.code,'VERTICE_CHECK_OPEN');
+ const blocked=await call('/api/v1/admin/tables/'+table+'/block',admin,{});
+ assert.equal(blocked.status,409,JSON.stringify(blocked.data));assert.equal(blocked.data.error.code,'VERTICE_CHECK_OPEN');
+ assert.equal((db.prepare('SELECT status FROM tables WHERE id=?').get(table) as any).status,'ACTIVE');
+ assert.equal((db.prepare('SELECT closed_at FROM table_sessions WHERE id=?').get(occ) as any).closed_at,null);
+ assert.equal(count('vertice_financial_closures'),before);
+ assert.throws(()=>db.prepare("UPDATE table_sessions SET closed_at=?,close_reason='RESTAURANT_SUSPENDED' WHERE id=?").run(at,occ),/VERTICE_CHECK_OPEN/);
+ const csrf=sha('vertice-csrf:v1:staff-session:staff-token-a');
+ const command={occupancyId:occ,tableId:table,expectedRevision:0,amountCents:0,paymentMethod:null,idempotencyKey:'guard-close-0000000001'};
+ const settled=await call('/api/v1/vertice/finance/basic/settle',staff('a'),command,csrf);
+ assert.equal(settled.status,201,JSON.stringify(settled.data));
+ assert.ok((db.prepare('SELECT closed_at FROM table_sessions WHERE id=?').get(occ) as any).closed_at);
+ // Tenant B permanece no modo legado; liberação em lote mantém comportamento anterior.
+ const legacy=await call('/api/v1/restaurant/tables/release-all','tooru_rest=portal-token-b',{confirmation:'RELEASE_ALL_TABLES'});
+ assert.equal(legacy.status,200,JSON.stringify(legacy.data));assert.ok(legacy.data.released>=1);
+ assert.ok((db.prepare("SELECT closed_at FROM table_sessions WHERE id='occ_b'").get() as any).closed_at);
  await Promise.all(waits);assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
 });

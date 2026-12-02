@@ -83,6 +83,7 @@ export function Restaurante(){
  const [settingsLoaded,setSettingsLoaded]=useState(false);
  const [verticeMenuEnabled,setVerticeMenuEnabled]=useState(false);
  const [verticeStaffEnabled,setVerticeStaffEnabled]=useState(false);
+ const [verticeOrdersEnabled,setVerticeOrdersEnabled]=useState(false);
  const [tableViewSaving,setTableViewSaving]=useState(false);
  const [guestContentDirty,setGuestContentDirty]=useState(false);
  const [quickCatalogDirty,setQuickCatalogDirty]=useState(false);
@@ -218,11 +219,11 @@ export function Restaurante(){
  },[auth]);
  // Novo catálogo somente quando contratado. Falhas não interrompem o painel legado.
  useEffect(()=>{
-  if(!auth){setVerticeMenuEnabled(false);setVerticeStaffEnabled(false);return;}
+  if(!auth){setVerticeMenuEnabled(false);setVerticeStaffEnabled(false);setVerticeOrdersEnabled(false);return;}
   let active=true;
-  void api<{modules:{menu:boolean;staff:boolean}}>('/restaurant/vertice/modules')
-   .then(r=>{if(active){setVerticeMenuEnabled(r.modules.menu===true);setVerticeStaffEnabled(r.modules.staff===true);}})
-   .catch(()=>{if(active){setVerticeMenuEnabled(false);setVerticeStaffEnabled(false);}});
+  void api<{modules:{menu:boolean;staff:boolean;orders:boolean}}>('/restaurant/vertice/modules')
+   .then(r=>{if(active){setVerticeMenuEnabled(r.modules.menu===true);setVerticeStaffEnabled(r.modules.staff===true);setVerticeOrdersEnabled(r.modules.orders===true);}})
+   .catch(()=>{if(active){setVerticeMenuEnabled(false);setVerticeStaffEnabled(false);setVerticeOrdersEnabled(false);}});
   return()=>{active=false;};
  },[auth]);
  useEffect(()=>{
@@ -534,7 +535,7 @@ export function Restaurante(){
           {tableViewSaving?'Salvando…':settings.tableViewMode==='AUTO'?'Auto: '+(effectiveTableView==='COMPACT'?'compacto':'confortável'):'Preferência salva para o restaurante'}
          </span>
         </div>
-        <button type="button" className="btn secondary small danger-action" disabled={busy||!data} onClick={()=>void releaseAllTables()}><DoorOpen size={16}/> Liberar todas as mesas</button>
+        {verticeOrdersEnabled?<p className="hint">Mesas com comandas devem ser encerradas individualmente pelo caixa na Equipe.</p>:<button type="button" className="btn secondary small danger-action" disabled={busy||!data} onClick={()=>void releaseAllTables()}><DoorOpen size={16}/> Liberar todas as mesas</button>}
        </div>
       </div>
       <div className="restaurant-map-legend" aria-label="Legenda das mesas">
@@ -650,7 +651,7 @@ export function Restaurante(){
        <button type="button" className="restaurant-attend" disabled={busy} onClick={()=>void complete(r.id)}><Check size={16}/> Atender chamado</button>
       </div>):<div className="restaurant-modal-empty">Nenhum chamado pendente para esta mesa.</div>}
      </div>
-     {currentTable.occupancy_id&&<button type="button" className="restaurant-dialog-release" disabled={busy} onClick={()=>void release(currentTable)}><DoorOpen size={17}/> Liberar mesa manualmente</button>}
+     {currentTable.occupancy_id&&(verticeOrdersEnabled?<p className="hint">Confirme a quitação ou o encerramento sem consumo no caixa da Equipe.</p>:<button type="button" className="restaurant-dialog-release" disabled={busy} onClick={()=>void release(currentTable)}><DoorOpen size={17}/> Liberar mesa manualmente</button>)}
     </section>
    </div>}
   </main>
