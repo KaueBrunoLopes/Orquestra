@@ -1,6 +1,7 @@
 /** Vértice P0/P1 — API de catálogo isolada por restaurante, inativa sem entitlement.
  * Contrato novo. Não altera rotas NFC, WAITER, BILL ou quick requests já existentes.
  */
+import {csrfAllowed,sessionCsrfToken} from './auth/requestSecurity';
 import type {Database,Prepared} from './platform';
 import {normalizeCategory,normalizeProduct,readVerticeModules,isCategoryId,isProductId,type ModuleDatabaseRow} from './verticeCatalog';
 
@@ -13,6 +14,8 @@ type Helpers={
  fail:(status:number,code:string)=>never;
  json:(data:unknown,status?:number)=>Response;
  now:()=>string;
+ cookies:(req:Request)=>Record<string,string>;
+ digest:(v:string)=>Promise<string>;
  newEvent:(db:Database,rid:string,type:string,payload:unknown,at:string,predicate?:string,params?:unknown[])=>Prepared[];
  notify:(rid:string)=>void;
 };
@@ -66,12 +69,14 @@ export async function handleVerticeCatalogRoute(req:Request,url:URL,db:Database,
   return h.json({modules});
  }
  if(!modules.menu)h.fail(404,'VERTICE_MENU_NOT_AVAILABLE');
+ const portalToken=h.cookies(req).tooru_rest;
+ if(!await csrfAllowed(req,'restaurant-catalog',portalToken,h.digest))h.fail(403,'CSRF_FAILED');
  if(m==='GET'&&path==='/api/v1/restaurant/vertice/menu'){
   const [categories,products]=await Promise.all([
    h.all(db,`SELECT ${categoryFields} FROM vertice_menu_categories WHERE restaurant_id=? ORDER BY position,id LIMIT 150`,rid),
    h.all(db,`SELECT ${productFields} FROM vertice_menu_products WHERE restaurant_id=? ORDER BY position,id LIMIT 750`,rid)
   ]);
-  return h.json({categories,products});
+  return h.json({categories,products,csrfToken:await sessionCsrfToken('restaurant-catalog',portalToken,h.digest)});
  }
  if(m==='POST'&&path==='/api/v1/restaurant/vertice/menu/categories'){
   const input=normalizeCategory(await h.readBody(req));

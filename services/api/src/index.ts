@@ -164,7 +164,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
  const ip=req.headers.get('cf-connecting-ip')||'unknown';
  // P0/P1: catálogo modular, OFF por padrão; não interfere no NFC/chamados legados.
  const vertice=await handleVerticeCatalogRoute(req,url,db,{
-   auth:restaurantAuth,one,all,readBody,fail,json,now,newEvent,
+   auth:restaurantAuth,one,all,readBody,fail,json,now,newEvent,cookies,digest,
    notify:(restaurantId:string)=>ctx.waitUntil(drainEvents(env,restaurantId))
  });
  if(vertice)return vertice;

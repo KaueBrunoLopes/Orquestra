@@ -1,12 +1,12 @@
 import {useEffect,useMemo,useState,type FormEvent} from 'react';
 import {BookOpen,Check,Image,Plus,RefreshCcw,Save,ShieldAlert} from 'lucide-react';
-import {api,post,patch,humanError,ApiError} from '../shared/api';
+import {api,humanError,ApiError} from '../shared/api';
 import './VerticeMenuEditor.css';
 
 type Category={id:string;name:string;position:number;visible:number;revision:number};
 type Product={id:string;categoryId:string;name:string;description:string;priceCents:number;
  photoUrl:string|null;availability:'AVAILABLE'|'SOLD_OUT'|'ARCHIVED';position:number;revision:number};
-type Catalog={categories:Category[];products:Product[]};
+type Catalog={categories:Category[];products:Product[];csrfToken?:string};
 const emptyProduct=()=>({name:'',description:'',price:'',photoUrl:'',availability:'AVAILABLE' as Product['availability'],categoryId:''});
 /** Formulário monetário decimal: nunca enviar float à API/SQLite. */
 export function parseMoneyToCents(value:string):number|null{
@@ -18,6 +18,10 @@ export function parseMoneyToCents(value:string):number|null{
 const formatCents=(value:number)=>(value/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 export function VerticeMenuEditor(){
  const [catalog,setCatalog]=useState<Catalog>({categories:[],products:[]});
+ const mutate=(path:string,body:unknown,method='POST')=>{
+  if(!catalog.csrfToken)throw new Error('Sessão de catálogo indisponível');
+  return api(path,{method,headers:{'content-type':'application/json','X-CSRF-Token':catalog.csrfToken},body:JSON.stringify(body)});
+ };
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
  const [error,setError]=useState(''),[notice,setNotice]=useState('');
  const [newCategory,setNewCategory]=useState('');
@@ -46,19 +50,19 @@ export function VerticeMenuEditor(){
   }else setError(humanError(e));
  };
  const addCategory=async(e:FormEvent)=>{
-  e.preventDefault();if(busy)return;
+  e.preventDefault();if(busy||!navigator.onLine)return;
   setBusy(true);setError('');setNotice('');
   try{
-   await post('/restaurant/vertice/menu/categories',{name:newCategory,position:catalog.categories.length,visible:true});
+   await mutate('/restaurant/vertice/menu/categories',{name:newCategory,position:catalog.categories.length,visible:true});
    setNewCategory('');await load();setNotice('Categoria publicada no cardápio.');
   }catch(e){fail(e);}finally{setBusy(false);}
  };
  const saveCategory=async(e:FormEvent)=>{
-  e.preventDefault();if(busy||!editingCategory)return;
+  e.preventDefault();if(busy||!editingCategory||!navigator.onLine)return;
   setBusy(true);setError('');setNotice('');
   try{
-   await patch('/restaurant/vertice/menu/categories/'+editingCategory.id,
-    {name:editingCategory.name,position:editingCategory.position,visible:editingCategory.visible===1,revision:editingCategory.revision});
+   await mutate('/restaurant/vertice/menu/categories/'+editingCategory.id,
+    {name:editingCategory.name,position:editingCategory.position,visible:editingCategory.visible===1,revision:editingCategory.revision},'PATCH');
    setEditingCategory(null);await load();setNotice('Categoria atualizada.');
   }catch(e){fail(e);}finally{setBusy(false);}
  };
@@ -70,7 +74,7 @@ export function VerticeMenuEditor(){
  };
  const resetProduct=()=>{setEditingProduct(null);setProductForm(emptyProduct());};
  const saveProduct=async(e:FormEvent)=>{
-  e.preventDefault();if(savingProduct)return;
+  e.preventDefault();if(savingProduct||!navigator.onLine)return;
   const priceCents=parseMoneyToCents(productForm.price);
   if(priceCents===null){setError('Informe um valor válido em reais, com até duas casas decimais.');return;}
   const input={name:productForm.name,description:productForm.description,
@@ -80,19 +84,19 @@ export function VerticeMenuEditor(){
   setSavingProduct(true);setError('');setNotice('');
   try{
    if(editingProduct)
-    await patch('/restaurant/vertice/menu/products/'+editingProduct.id,{...input,revision:editingProduct.revision});
-   else await post('/restaurant/vertice/menu/products',input);
+    await mutate('/restaurant/vertice/menu/products/'+editingProduct.id,{...input,revision:editingProduct.revision},'PATCH');
+   else await mutate('/restaurant/vertice/menu/products',input);
    resetProduct();await load();setNotice('Produto salvo e atualizado no cardápio.');
   }catch(e){fail(e);}finally{setSavingProduct(false);}
  };
  const toggleSoldOut=async(p:Product)=>{
-  if(busy)return;setBusy(true);setError('');setNotice('');
+  if(busy||!navigator.onLine)return;setBusy(true);setError('');setNotice('');
   try{
-   await patch('/restaurant/vertice/menu/products/'+p.id,{
+   await mutate('/restaurant/vertice/menu/products/'+p.id,{
     categoryId:p.categoryId,name:p.name,description:p.description,
     priceCents:p.priceCents,photoUrl:p.photoUrl,position:p.position,revision:p.revision,
     availability:p.availability==='AVAILABLE'?'SOLD_OUT':'AVAILABLE'
-   });
+   },'PATCH');
    await load();setNotice('Disponibilidade atualizada. Pedidos anteriores não foram alterados.');
   }catch(e){fail(e);}finally{setBusy(false);}
  };

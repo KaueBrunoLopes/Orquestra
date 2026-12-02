@@ -2,7 +2,7 @@
  * Não altera cookies legados nem prazos de sessão. O segredo do cookie HttpOnly
  * nunca é devolvido; o token CSRF é derivado com domínio e tipo de sessão distintos.
  */
-export type CsrfScope='restaurant-staff-management'|'staff-session'|'client-order';
+export type CsrfScope='restaurant-staff-management'|'staff-session'|'client-order'|'restaurant-catalog';
 export const MUTATING_METHODS=new Set(['POST','PUT','PATCH','DELETE']);
 export function originAllowed(request:Request,appOrigin:string,development=false):boolean{
  if(!MUTATING_METHODS.has(request.method))return true;

@@ -368,3 +368,15 @@ test('P6: pagamentos parciais, estorno, cancelamento, divisão exata e fechament
  assert.throws(()=>db.exec('UPDATE vertice_financial_entries SET amount_cents=0'),/VERTICE_FINANCIAL_IMMUTABLE/);
  await Promise.all(waits);assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
 });
+
+test('P7: catálogo usa CSRF próprio do portal e não aceita token de sessão de equipe',async()=>{
+ const path='/api/v1/restaurant/vertice/menu',cookie='tooru_rest=portal-token-a';
+ db.exec("UPDATE vertice_restaurant_modules SET menu_enabled=1 WHERE restaurant_id='rst_a'");
+ const get=await call(path,cookie);assert.equal(get.status,200,JSON.stringify(get.data));assert.equal(typeof get.data.csrfToken,'string');
+ const input={name:'Categoria segurança',position:20,visible:true};
+ assert.equal((await call(path+'/categories',cookie,input,null)).status,403);
+ assert.equal((await call(path+'/categories',cookie,input,sha('vertice-csrf:v1:staff-session:staff-token-a'))).status,403);
+ const good=await call(path+'/categories',cookie,input,get.data.csrfToken);assert.equal(good.status,201,JSON.stringify(good.data));
+ assert.equal((await call(path+'/categories/'+good.data.id,cookie,{name:'Atualizada',position:20,visible:true,revision:1},get.data.csrfToken,'PATCH')).status,200);
+ await Promise.all(waits);assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
+});
