@@ -126,6 +126,7 @@ async function call(method:string,path:string,{jar={},body,portal,csrf,site}:{ja
   const token=portal?cookies.tooru_rest:cookies.tooru_staff;
   const scope=portal?'restaurant-staff-management':'staff-session';
   if(csrf!==null&&token)headers['x-csrf-token']=csrf??sha('vertice-csrf:v1:'+scope+':'+token);
+  if(portal&&cookies.tooru_staff)headers['x-staff-csrf-token']=sha('vertice-csrf:v1:staff-session:'+cookies.tooru_staff);
  }
  const res=await worker.fetch(new Request(ORIGIN+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body)}),env,ctx);
  const setCookies=res.headers.getSetCookie?.()??[];
@@ -277,7 +278,15 @@ test('Vértice P2 auth: fluxo completo — cadastro, pareamento, PIN, bloqueio, 
  assert.equal(JSON.stringify(sqlite.prepare('SELECT * FROM vertice_staff_audit').all()).includes(enrolled.data.secret),false);
 
  // Sessão presa ao aparelho: cookie copiado para outro aparelho não vale.
- const p2=await call('POST','/api/v1/restaurant/vertice/devices/pairings',{portal:'a',body:{label:'Tablet cozinha'}});
+ const manage='/api/v1/restaurant/vertice/staff';
+ assert.equal((await call('GET',manage,{portal:'a'})).data.canManage,false);
+ assert.equal((await call('GET',manage,{portal:'a',jar:freshJar})).data.canManage,true);
+ assert.equal((await call('POST',manage,{portal:'a',body:{displayName:'Bypass',role:'MANAGER',pin:'832610'}})).data.error.code,'STAFF_MANAGER_MFA_REQUIRED');
+ assert.equal((await call('POST',manage,{portal:'a',jar:session,body:{displayName:'Bypass',role:'MANAGER',pin:'832610'}})).data.error.code,'STAFF_MANAGER_MFA_REQUIRED');
+ const own=(await call('GET',manage,{portal:'a',jar:freshJar})).data.staff.find((x:any)=>x.id===gil.data.id);
+ assert.equal((await call('PATCH',manage+'/'+gil.data.id,{portal:'a',jar:freshJar,body:{status:'DISABLED',revision:own.revision}})).data.error.code,'STAFF_MANAGER_SELF_LOCKOUT');
+ assert.equal((await call('POST','/api/v1/restaurant/vertice/devices/'+paired.data.deviceId+'/revoke',{portal:'a',jar:freshJar,body:{}})).data.error.code,'STAFF_MANAGER_SELF_LOCKOUT');
+ const p2=await call('POST','/api/v1/restaurant/vertice/devices/pairings',{portal:'a',jar:freshJar,body:{label:'Tablet cozinha'}});assert.equal(p2.status,201);
  const d2=await call('POST','/api/v1/vertice/devices/pair',{body:{restaurantSlug:'rest-a',code:p2.data.code}});
  const otherDevice=cookieValue(d2.setCookies,'tooru_vdev')!;
  assert.equal((await call('GET','/api/v1/vertice/staff/me',{jar:{tooru_vdev:otherDevice,tooru_staff:staffCookie}})).status,401);
@@ -292,7 +301,7 @@ test('Vértice P2 auth: fluxo completo — cadastro, pareamento, PIN, bloqueio, 
 
  // Desativar funcionário encerra o turno imediatamente.
  const current=(await call('GET','/api/v1/restaurant/vertice/staff',{portal:'a'})).data.staff.find((s:any)=>s.id===ana.data.id);
- const disabled=await call('PATCH',`/api/v1/restaurant/vertice/staff/${ana.data.id}`,{portal:'a',body:{status:'DISABLED',revision:current.revision}});
+ const disabled=await call('PATCH',`/api/v1/restaurant/vertice/staff/${ana.data.id}`,{portal:'a',jar:freshJar,body:{status:'DISABLED',revision:current.revision}});
  assert.equal(disabled.status,200);assert.equal(disabled.data.status,'DISABLED');
  assert.equal((await call('GET','/api/v1/vertice/staff/me',{jar:session})).status,401);
  assert.equal((await call('GET','/api/v1/vertice/staff/roster',{jar:device})).data.staff.length,1);
@@ -301,13 +310,17 @@ test('Vértice P2 auth: fluxo completo — cadastro, pareamento, PIN, bloqueio, 
  const gilSession={...device,tooru_staff:cookieValue(gilLogin.setCookies,'tooru_staff')!};
  assert.equal((await call('GET','/api/v1/vertice/staff/me',{jar:gilSession})).status,200);
  const deviceId=paired.data.deviceId;
- assert.equal((await call('POST',`/api/v1/restaurant/vertice/devices/${deviceId}/revoke`,{portal:'a'})).status,204);
+ const otherLogin=await call('POST','/api/v1/vertice/staff/login',{jar:{tooru_vdev:otherDevice},body:{staffId:gil.data.id,pin:'739104'}});
+ assert.equal(otherLogin.status,201);
+ const otherManager={tooru_vdev:otherDevice,tooru_staff:cookieValue(otherLogin.setCookies,'tooru_staff')!};
+ assert.equal((await call('POST',mfa+'recover',{jar:otherManager,body:{code:proof.data.recoveryCodes[1]}})).status,200);
+ assert.equal((await call('POST',`/api/v1/restaurant/vertice/devices/${deviceId}/revoke`,{portal:'a',jar:otherManager})).status,204);
  assert.equal((await call('GET','/api/v1/vertice/staff/me',{jar:gilSession})).status,401);
  const revoked=await call('GET','/api/v1/vertice/staff/roster',{jar:device});
  assert.equal(revoked.status,401);assert.equal(revoked.data.error.code,'STAFF_DEVICE_REVOKED');
 
  // Logout no segundo aparelho e desligamento do módulo.
- const kitchen=await call('POST','/api/v1/restaurant/vertice/staff',{portal:'a',body:{displayName:'Cozinha 1',role:'KITCHEN',pin:'902614'}});
+ const kitchen=await call('POST','/api/v1/restaurant/vertice/staff',{portal:'a',jar:otherManager,body:{displayName:'Cozinha 1',role:'KITCHEN',pin:'902614'}});
  const kLogin=await call('POST','/api/v1/vertice/staff/login',{jar:{tooru_vdev:otherDevice},body:{staffId:kitchen.data.id,pin:'902614'}});
  const kSession={tooru_vdev:otherDevice,tooru_staff:cookieValue(kLogin.setCookies,'tooru_staff')!};
  const out=await call('POST','/api/v1/vertice/staff/logout',{jar:kSession});

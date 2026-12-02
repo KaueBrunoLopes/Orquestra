@@ -13,14 +13,14 @@ const roles:Record<Role,string>={WAITER:'Garçom',KITCHEN:'Cozinha',CASHIER:'Cai
 type Member={id:string;displayName:string;role:Role;status:'ACTIVE'|'DISABLED';revision:number;locked:boolean};
 type Device={id:string;label:string;status:'AUTHORIZED'|'REVOKED'};
 type Roster=Pick<Member,'id'|'displayName'|'role'>[];
-type StaffList={staff:Member[];devices:Device[];csrfToken:string};
+type StaffList={staff:Member[];devices:Device[];csrfToken:string;managerRequired:boolean;canManage:boolean;staffCsrfToken?:string};
 type Pairing={code:string;restaurantSlug:string;expiresAt:string};
 type Principal={staffId:string;displayName:string;role:Role;expiresAt:string;managerMfaVerified:boolean;csrfToken:string;permissions?:string[]};
 const base='/restaurant/vertice/staff';
 const staffBase='/vertice/staff';
 function message(e:unknown){
  if(e instanceof ApiError){
-  const map:Record<string,string>={STAFF_MFA_NOT_CONFIGURED:'MFA ainda não configurado no servidor.',STAFF_MFA_INVALID:'Código inválido ou já utilizado.',STAFF_MFA_ENROLLMENT_DENIED:'Entre no portal do mesmo restaurante antes de cadastrar o autenticador.',STAFF_MFA_ENROLLMENT_REQUIRED:'Cadastre o autenticador novamente.',CSRF_FAILED:'Sessão alterada. Atualize a lista ou entre novamente.',STAFF_PIN_LOCKED:'PIN temporariamente bloqueado. Procure a gerência.',STAFF_REVISION_CONFLICT:'O cadastro mudou. Atualize a lista e tente novamente.',STAFF_AUTH_NOT_CONFIGURED:'Autenticação da equipe ainda não configurada.',PAIRING_INVALID:'Código inválido ou expirado.',VERTICE_STAFF_NOT_AVAILABLE:'Módulo de equipe indisponível.',STAFF_DEVICE_REVOKED:'Aparelho revogado. Solicite novo pareamento.'};
+  const map:Record<string,string>={STAFF_MANAGER_MFA_REQUIRED:'Entre como gerente em /equipe e verifique o segundo fator neste aparelho; depois atualize a lista.',STAFF_MANAGER_SELF_LOCKOUT:'Não é possível desativar a própria gerência nem revogar o aparelho deste turno. Utilize outro gerente ou aparelho autorizado.',STAFF_WRITE_CONFLICT:'A autorização ou o cadastro mudou. Atualize a lista.',STAFF_MFA_NOT_CONFIGURED:'MFA ainda não configurado no servidor.',STAFF_MFA_INVALID:'Código inválido ou já utilizado.',STAFF_MFA_ENROLLMENT_DENIED:'Entre no portal do mesmo restaurante antes de cadastrar o autenticador.',STAFF_MFA_ENROLLMENT_REQUIRED:'Cadastre o autenticador novamente.',CSRF_FAILED:'Sessão alterada. Atualize a lista ou entre novamente.',STAFF_PIN_LOCKED:'PIN temporariamente bloqueado. Procure a gerência.',STAFF_REVISION_CONFLICT:'O cadastro mudou. Atualize a lista e tente novamente.',STAFF_AUTH_NOT_CONFIGURED:'Autenticação da equipe ainda não configurada.',PAIRING_INVALID:'Código inválido ou expirado.',VERTICE_STAFF_NOT_AVAILABLE:'Módulo de equipe indisponível.',STAFF_DEVICE_REVOKED:'Aparelho revogado. Solicite novo pareamento.'};
   return map[e.code]||humanError(e);
  }
  return humanError(e);
@@ -35,8 +35,8 @@ export function VerticeStaffEditor(){
  const pending=useRef(false);
  async function load(){setData(await api<StaffList>(base));}
  function mutate<T=unknown>(path:string,body:unknown,method='POST'){
-  if(!data?.csrfToken)throw new Error('Sessão indisponível');
-  return api<T>(path,{method,headers:{'content-type':'application/json','X-CSRF-Token':data.csrfToken},body:JSON.stringify(body)});
+  if(!data?.csrfToken||!data.canManage||data.managerRequired&&!data.staffCsrfToken)throw new Error('Gestão indisponível: verifique a sessão da gerência.');
+  return api<T>(path,{method,headers:{'content-type':'application/json','X-CSRF-Token':data.csrfToken,...(data.staffCsrfToken?{'X-Staff-CSRF-Token':data.staffCsrfToken}:{})},body:JSON.stringify(body)});
  }
  useEffect(()=>{let active=true;void api<StaffList>(base).then(v=>{if(active)setData(v);}).catch(e=>{if(active)setError(message(e));});return()=>{active=false;};},[]);
  useEffect(()=>{if(!pairing)return;const timer=window.setTimeout(()=>setPairing(null),Math.max(0,Date.parse(pairing.expiresAt)-Date.now()));return()=>window.clearTimeout(timer);},[pairing]);
@@ -51,8 +51,9 @@ export function VerticeStaffEditor(){
    <button className="btn secondary small" disabled={busy} onClick={()=>void run(load)}>Atualizar lista</button>
    <p><a href="/equipe">Abrir acesso da equipe neste aparelho</a></p>
    {!data&&<p role="status">Carregue os dados da equipe para administrar acessos.</p>}
+   {data?.managerRequired&&!data.canManage&&<p className="notice warning" role="status">Gestão bloqueada. Abra o acesso da equipe neste aparelho, entre como gerente, verifique o MFA e retorne para atualizar a lista.</p>}
   </section>
-  {data&&<>
+  {data?.canManage&&<>
    <section className="panel"><h2>Novo funcionário</h2>
     <form onSubmit={create}><fieldset disabled={busy}>
      <label>Nome de exibição<input value={displayName} onChange={e=>setName(e.target.value)} required minLength={2} maxLength={80}/></label>

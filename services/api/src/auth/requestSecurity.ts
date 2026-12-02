@@ -22,8 +22,8 @@ export function equalCsrfToken(supplied:string|null,expected:string):boolean{
  for(let i=0;i<64;i++)delta|=supplied.charCodeAt(i)^expected.charCodeAt(i);
  return delta===0;
 }
-export async function csrfAllowed(request:Request,scope:CsrfScope,sessionToken:string|undefined,digest:(v:string)=>Promise<string>):Promise<boolean>{
+export async function csrfAllowed(request:Request,scope:CsrfScope,sessionToken:string|undefined,digest:(v:string)=>Promise<string>,header='x-csrf-token'):Promise<boolean>{
  if(!MUTATING_METHODS.has(request.method))return true;
  if(!sessionToken)return false;
- return equalCsrfToken(request.headers.get('x-csrf-token'),await sessionCsrfToken(scope,sessionToken,digest));
+ return equalCsrfToken(request.headers.get(header),await sessionCsrfToken(scope,sessionToken,digest));
 }
