@@ -1,6 +1,7 @@
 import type {Database,Prepared} from '../platform';
 import {csrfAllowed,sessionCsrfToken} from '../auth/requestSecurity';
 import {verticeStaffAuth,staffMay,STAFF_SESSION_COOKIE,type StaffHelpers} from '../verticeStaffRoutes';
+import {applyOrderAction,readActionQueue} from '../domain/verticeOrderActions';
 import {orderContext,submitOrderRound,type OrderActor} from '../domain/verticeOrderRepository';
 type Helpers=StaffHelpers&{
  clientAuth:(req:Request,db:Database,publicTagId?:string)=>Promise<Record<string,any>>;
@@ -10,6 +11,25 @@ type Helpers=StaffHelpers&{
 const staffPath=/^\/api\/v1\/vertice\/orders\/tables\/(tbl_[A-Za-z0-9_-]{1,80})\/(context|rounds)$/;
 const publicPath=/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})\/vertice\/orders\/(context|rounds)$/;
 export async function handleVerticeOrderRoute(req:Request,url:URL,db:Database,h:Helpers):Promise<Response|null>{
+ const queue=url.pathname==='/api/v1/vertice/orders/actions/queue';
+ const approval=url.pathname.match(/^\/api\/v1\/vertice\/orders\/rounds\/(vrd_[a-f0-9-]{16,64})\/approve$/);
+ const cancellation=url.pathname.match(/^\/api\/v1\/vertice\/orders\/items\/(voi_[a-f0-9-]{16,64})\/cancel$/);
+ if(queue||approval||cancellation){
+  const p=await verticeStaffAuth(req,db,h),rid=p.restaurantId;
+  const canApprove=staffMay(p,'APPROVE_NFC'),canCancel=staffMay(p,'CANCEL_PREPARATION');
+  if((queue&&!canApprove&&!canCancel)||(approval&&!canApprove)||(cancellation&&!canCancel))h.fail(403,'ORDER_NOT_AUTHORIZED');
+  const flags=await h.one(db,'SELECT menu_enabled,orders_enabled,staff_enabled FROM vertice_restaurant_modules WHERE restaurant_id=?',rid);
+  if(!flags||flags.menu_enabled!==1||flags.orders_enabled!==1||flags.staff_enabled!==1)h.fail(404,'ORDERS_UNAVAILABLE');
+  if(queue){
+   if(req.method!=='GET')h.fail(405,'METHOD_NOT_ALLOWED');
+   return h.json(await readActionQueue(db,rid,canApprove,canCancel));
+  }
+  if(req.method!=='POST')h.fail(405,'METHOD_NOT_ALLOWED');
+  const result=await applyOrderAction(db,p,approval?'APPROVE':'CANCEL',(approval??cancellation)![1],await h.readBody(req),h.now(),h.newEvent);
+  if(!result.ok)h.fail(result.error==='ORDER_ACTION_INVALID'?422:409,result.error);
+  if(!result.reused)h.notify(rid);
+  return h.json(result,result.reused?200:201);
+ }
  const settings=url.pathname==='/api/v1/vertice/orders/settings';
  const bootstrap=url.pathname==='/api/v1/vertice/orders/bootstrap';
  if(settings||bootstrap){
