@@ -4,6 +4,7 @@ on:
     paths:
       - 'apps/web/**'
       - 'scripts/vertice_staff_ui.e2e.mjs'
+      - 'scripts/vertice_order_ui.e2e.mjs'
       - '.github/workflows/vertice-staff-ui.yml'
 permissions:
   contents: read
@@ -37,3 +38,4 @@ jobs:
           done
           curl -fsS http://127.0.0.1:4173/equipe >/dev/null
           node scripts/vertice_staff_ui.e2e.mjs
+          node scripts/vertice_order_ui.e2e.mjs
