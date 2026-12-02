@@ -24,7 +24,7 @@ export function StaffOrders({onPendingChange}:{onPendingChange:(pending:boolean)
  return <section><h2>Pedidos por mesa</h2>
   {error&&<p role="alert">{error}</p>}
   <button type="button" className="btn secondary small" disabled={busy||pending||!online} onClick={()=>void load()}>Atualizar mesas e cardápio</button>
-  {data&&<><label>Mesa<select value={tableId} disabled={pending||busy} onChange={e=>setTableId(e.target.value)}><option value="">Selecione uma mesa ocupada</option>{data.tables.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label>
+  {data&&<><label>Mesa<select aria-label="Mesa" value={tableId} disabled={pending||busy} onChange={e=>setTableId(e.target.value)}><option value="">Selecione uma mesa ocupada</option>{data.tables.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label>
   {tableId&&<OrderComposer key={tableId} endpoint={path+'/tables/'+encodeURIComponent(tableId)} products={data.products} online={online} onRefresh={()=>void load()} onPendingChange={v=>{setPending(v);onPendingChange(v);}}/>}</>}
  </section>;
 }
