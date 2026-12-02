@@ -36,6 +36,8 @@ export function canStaffPerform(staff:StaffAuthorization,permission:Permission):
  // A decisão aprovada é mais forte que qualquer override/role customizado.
  if(FINANCIAL.has(permission)&&staff.role!=='CASHIER'&&staff.role!=='MANAGER')return false;
  if(staff.role==='WAITER'&&permission==='CANCEL_PREPARATION')return true;
+ // Gestão da equipe e configuração são gerenciais; override não contorna MFA.
+ if((permission==='MANAGE_STAFF'||permission==='CONFIGURE_OPERATION')&&staff.role!=='MANAGER')return false;
  if(staff.role==='MANAGER'&&REQUIRES_MFA.has(permission)&&!staff.managerMfaVerified)return false;
  const own=staff.permissions?.[permission];
  return own===undefined?DEFAULTS[staff.role].includes(permission):own===true;
