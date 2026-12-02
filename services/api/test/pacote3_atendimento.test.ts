@@ -76,6 +76,8 @@ test('P3.2: encerrar conta exige confirmação e fecha pendências registrando C
  assert.match(rest,/Conta atendida\. Mesa liberada e demais pendências encerradas/);
  assert.match(api,/INSERT INTO request_events\(id,restaurant_id,request_id,action,occurred_at,actor_type,actor_ref\)/);
  assert.match(api,/status='CLOSED'[\s\S]*?closed_at=\? AND close_reason='BILL_COMPLETED'/);
- assert.match(api,/return json\(\{status:'ATTENDED',tableReleased:bill\}\)/);
+ assert.match(api,/if\(bill&&!financialMode\)/);
+ assert.match(api,/return json\(\{status:'ATTENDED',tableReleased:bill&&!financialMode\}\)/);
+ assert.match(rest,/A mesa permanece ocupada até o fechamento financeiro/);
  assert.match(api,/closeTableStatements\(db,auth\.restaurant_id,matched\[1\],'TABLE_MANUALLY_RELEASED',auth\.id,at\)/);
 });

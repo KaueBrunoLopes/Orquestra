@@ -347,13 +347,13 @@ export function Restaurante(){
  async function logout(){try{await post('/auth/logout',{});}finally{clearPasswordFields();setActionNotice(null);authGeneration.current++;snapshot.current=null;setAuth(false);setData(null);}}
  async function complete(id:string){
   const item=data?.pendingRequests.find(r=>r.id===id);
-  if(item?.type==='BILL'&&!confirm('Concluir a conta libera a mesa, encerra os outros chamados pendentes e invalida os acessos NFC anteriores. Confirmar?'))return;
+  if(item?.type==='BILL'&&!confirm('Confirmar atendimento da conta? Sem comanda ativa, concluir a conta libera a mesa, encerra os outros chamados pendentes e invalida os acessos NFC anteriores. No modo de pedidos, a mesa só é liberada após fechamento no caixa.'))return;
   setBusy(true);setError('');setActionNotice(null);
   try{
    const endpoint=item?.type==='QUICK'?`/restaurant/quick-requests/${id}/complete`:`/restaurant/requests/${id}/complete`;
    const result=await post<{status:string;tableReleased:boolean}>(endpoint,{});
    await refresh();setSelectedTableId(null);
-   showActionNotice(result.tableReleased?'Conta atendida. Mesa liberada e demais pendências encerradas.':'Chamado atendido.');
+   showActionNotice(result.tableReleased?'Conta atendida. Mesa liberada e demais pendências encerradas.':item?.type==='BILL'?'Solicitação de conta atendida. A mesa permanece ocupada até o fechamento financeiro.':'Chamado atendido.');
   }catch(e){setError(humanError(e));}finally{setBusy(false);}
  }
  async function release(table:Table){const reason=window.prompt(`Motivo da liberação manual da mesa ${table.label}:`,'Atendimento encerrado pela equipe');if(!reason)return;if(!confirm('Liberar a mesa e encerrar TODOS os chamados pendentes?'))return;setBusy(true);setActionNotice(null);try{await post(`/restaurant/tables/${table.id}/release`,{reason});await refresh();showActionNotice(`Mesa ${table.label} liberada. Chamados pendentes encerrados e acessos NFC anteriores invalidados.`);}catch(e){setError(humanError(e));}finally{setBusy(false);}}
