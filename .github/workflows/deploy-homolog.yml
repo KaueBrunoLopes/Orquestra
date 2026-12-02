@@ -40,7 +40,8 @@ jobs:
           test "$APPROVED_DEPLOY_SHA" = "$GITHUB_SHA"
           evidence="$(mktemp)"
           trap 'rm -f "$evidence"' EXIT
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&event=push&per_page=100" > "$evidence"
+          # Consulta filtrada por SHA pode omitir runs; a verificacao local exige SHA exato.
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs?per_page=100" > "$evidence"
           python3 scripts/vertice_verify_candidate_checks.py "$evidence" "$GITHUB_REPOSITORY" "$GITHUB_SHA"
       - run: npm ci --no-audit --no-fund
       - run: npm audit --omit=dev --audit-level=high

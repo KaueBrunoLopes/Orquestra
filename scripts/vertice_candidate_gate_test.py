@@ -34,5 +34,6 @@ reject(runs + [{**runs[1], "run_attempt": 2, "conclusion": "failure"}])
 reject(runs + [{**runs[1], "run_number": 11, "id": 125, "status": "in_progress", "conclusion": None}])
 assert verify({"workflow_runs": runs + [{**runs[1], "run_number": 11, "id": 125}]}, repo, sha)[REQUIRED[1]] == 125
 workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/deploy-homolog.yml").read_text()
+assert "actions/runs?per_page=100" in workflow
 assert workflow.index("vertice_verify_candidate_checks.py") < workflow.index("Validar evidencia de backup autorizado antes de qualquer migracao") < workflow.index("npx wrangler d1 migrations apply")
 print("PASS: CI exacto, origem, tentativa mais recente, revisao e falhas bloqueantes.")
