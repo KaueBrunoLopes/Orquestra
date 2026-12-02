@@ -27,7 +27,7 @@ test('aviso desaparece em quatro segundos sem apagar notificações subsequentes
 });
 
 test('conta, garçom, liberação manual e em massa usam o mesmo aviso temporário',()=>{
- assert.match(view,/showActionNotice\(result\.tableReleased\?'Conta atendida\. Mesa liberada e demais pendências encerradas\.'\:'Chamado atendido\.'\)/);
+ assert.match(view,/showActionNotice\(result\.tableReleased\?'Conta atendida\. Mesa liberada e demais pendências encerradas\.'\:item\?\.type==='BILL'\?'Solicitação de conta atendida\. A mesa permanece ocupada até o fechamento financeiro\.'\:'Chamado atendido\.'\)/);
  assert.match(view,/showActionNotice\(`Mesa \$\{table\.label\} liberada/);
  assert.match(view,/if\(!count\)\{showActionNotice\('Não há mesas ocupadas para liberar\.'\);return;\}/);
  assert.match(view,/showActionNotice\(result\.released>0\?/);
