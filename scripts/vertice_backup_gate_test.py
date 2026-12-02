@@ -80,6 +80,16 @@ with tempfile.TemporaryDirectory() as td:
         else:
             raise AssertionError('history with a gap accepted')
     report.unlink(missing_ok=True)
+    bad_fk=dump(available)
+    with bad_fk.open('a',encoding='utf-8') as f:
+        f.write("\nPRAGMA foreign_keys=OFF; CREATE TABLE backup_test_parent(id INTEGER PRIMARY KEY); CREATE TABLE backup_test_child(pid INTEGER REFERENCES backup_test_parent(id)); INSERT INTO backup_test_child VALUES(99);\n")
+    try:
+        verify(bad_fk,migrations,encrypted,report,'synthetic','synthetic-prefix')
+    except Exception:
+        assert not report.exists()
+    else:
+        raise AssertionError('foreign key violation accepted')
+    report.unlink(missing_ok=True)
     try:
         verify(dump(available,remove_trigger=True),migrations,encrypted,report,'synthetic','synthetic-prefix')
     except Exception:

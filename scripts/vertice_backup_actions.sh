@@ -12,7 +12,7 @@ mkdir -p "$out"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"; rm -f "$dump"' EXIT
 node --experimental-strip-types scripts/backup-crypto.ts encrypt "$dump" "$out/d1.enc" > "$work/crypto.log" 2>&1 || { echo "Criptografia falhou"; exit 1; }
-node --experimental-strip-types scripts/restore-check.ts "$out/d1.enc" "$out/d1.enc.manifest.json" "$count" > "$work/restore.json" 2>"$work/restore.log" || { echo "Restauracao D1 local falhou; nenhum backup validado"; exit 1; }
+node --experimental-strip-types scripts/restore-check.ts "$out/d1.enc" "$out/d1.enc.manifest.json" "$count" "$work/restore.json" > "$work/restore.log" 2>&1 || { echo "Restauracao D1 local falhou; nenhum backup validado"; exit 1; }
 node --experimental-strip-types scripts/backup-crypto.ts decrypt "$out/d1.enc" "$work/restored.sql" > "$work/crypto.log" 2>&1
 cmp -s "$dump" "$work/restored.sql"
 python3 scripts/vertice_verify_d1_backup.py "$work/restored.sql" database/migrations "$out/d1.enc" "$out/restore-report.json" "$(git rev-parse HEAD)" "$mode"

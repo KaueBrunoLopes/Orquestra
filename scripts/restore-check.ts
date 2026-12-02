@@ -45,7 +45,7 @@ export async function restoreCheck(encrypted: Uint8Array, manifest: Manifest, pa
     ].join("\n"));
     const dump = join(dir, "dump.sql");
     writeFileSync(dump, plain);
-    const run = spawnSync(process.execPath, [wranglerBin(), "d1", "execute", "restore-check", "--local", "--config", config, "--file", dump, "--yes", "--persist-to", join(dir, ".wrangler", "state", "v3")], {
+    const run = spawnSync(process.execPath, [wranglerBin(), "d1", "execute", "restore-check", "--local", "--config", config, "--file", dump, "--yes"], {
       encoding: "utf8", env: { ...process.env, WRANGLER_SEND_METRICS: "false", CI: "1" },
     });
     if (run.status !== 0) { problems.push(`importação falhou: ${(run.stderr || run.stdout).trim().split("\n").slice(-3).join(" ")}`); return report; }
@@ -87,12 +87,13 @@ export async function restoreCheck(encrypted: Uint8Array, manifest: Manifest, pa
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [encPath, manifestPath, count] = process.argv.slice(2);
+  const [encPath, manifestPath, count, reportPath] = process.argv.slice(2);
   if (!encPath) { console.error("uso: restore-check.ts <backup.enc> [<manifesto.json>]"); process.exit(2); }
   const pass = process.env.BACKUP_PASSPHRASE;
   if (!pass) { console.error("defina BACKUP_PASSPHRASE"); process.exit(2); }
   const manifest = JSON.parse(readFileSync(manifestPath ?? `${encPath}.manifest.json`, "utf8")) as Manifest;
   const report = await restoreCheck(readFileSync(encPath), manifest, pass, undefined, count === undefined ? undefined : Number(count));
-  console.log(JSON.stringify(report, null, 2));
+  if (reportPath) writeFileSync(reportPath, JSON.stringify(report, null, 2));
+  else console.log(JSON.stringify(report, null, 2));
   process.exit(report.ok ? 0 : 1);
 }
