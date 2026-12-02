@@ -1,0 +1,39 @@
+name: Vertice P2 - navegador
+on:
+  pull_request:
+    paths:
+      - 'apps/web/**'
+      - 'scripts/vertice_staff_ui.e2e.mjs'
+      - '.github/workflows/vertice-staff-ui.yml'
+permissions:
+  contents: read
+concurrency:
+  group: vertice-staff-ui-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - name: Instalar ferramenta de teste isolada (mesma versao Revendas)
+        run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.65.1
+      - run: npx --no-install playwright install --with-deps chromium
+      - name: Testar navegador apenas local com API simulada
+        run: |
+          set -euo pipefail
+          npm exec -w apps/web -- vite --host 127.0.0.1 --port 4173 --strictPort > "$RUNNER_TEMP/vertice-vite.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4173/equipe >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:4173/equipe >/dev/null
+          node scripts/vertice_staff_ui.e2e.mjs
