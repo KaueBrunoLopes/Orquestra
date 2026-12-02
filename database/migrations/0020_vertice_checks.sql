@@ -5,7 +5,8 @@ CREATE TABLE vertice_order_settings (
  order_mode TEXT NOT NULL CHECK(order_mode IN ('WAITER','NFC','BOTH')),
  nfc_needs_approval INTEGER NOT NULL CHECK(nfc_needs_approval IN (0,1)),
  revision INTEGER NOT NULL DEFAULT 1 CHECK(revision>0),
- updated_at TEXT NOT NULL
+ updated_at TEXT NOT NULL,
+ mutation_id TEXT
 );
 -- Ausencia de configuracao significa pedidos indisponiveis, sem novos defaults comerciais.
 CREATE TABLE vertice_checks (
