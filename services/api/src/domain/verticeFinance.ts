@@ -76,7 +76,8 @@ export async function financialEntry(db:Database,p:StaffPrincipal,checkId:string
  SELECT ?,c.restaurant_id,c.id,?,?,?,?,${seatExpr},?,?,?,?,?,?,? FROM vertice_checks c JOIN table_sessions s ON s.restaurant_id=c.restaurant_id AND s.id=c.table_session_id
  JOIN vertice_restaurant_modules v ON v.restaurant_id=c.restaurant_id WHERE c.restaurant_id=? AND c.id=? AND c.revision=? AND c.closed_at IS NULL AND s.closed_at IS NULL AND v.billing_enabled=1 AND v.orders_enabled=1 AND ${guard.sql}
  AND NOT EXISTS(SELECT 1 FROM vertice_financial_entries WHERE restaurant_id=c.restaurant_id AND idempotency_key=?)
- AND ${more}`).bind(id,item,p.staffId,kind,amount,kind==='PAYMENT_REVERSAL'?related:seat,method,related,reason,x.idempotencyKey,fingerprint,rev+1,at,rid,checkId,rev,...guard.args,x.idempotencyKey,...extra),
+ AND (?<>'WRITE_OFF' OR EXISTS(SELECT 1 FROM vertice_staff_members m JOIN vertice_staff_sessions ms ON ms.restaurant_id=m.restaurant_id AND ms.staff_id=m.id WHERE m.restaurant_id=c.restaurant_id AND m.id=? AND m.role='MANAGER' AND ms.id=? AND ms.mfa_verified_at IS NOT NULL))
+ AND ${more}`).bind(id,item,p.staffId,kind,amount,kind==='PAYMENT_REVERSAL'?related:seat,method,related,reason,x.idempotencyKey,fingerprint,rev+1,at,rid,checkId,rev,...guard.args,x.idempotencyKey,kind,p.staffId,p.sessionId,...extra),
  db.prepare(`UPDATE vertice_checks SET revision=revision+1 WHERE restaurant_id=? AND id=? AND ${exists}`).bind(rid,checkId,rid,id),
  ...newEvent(db,rid,'sync.required',{reason:'VERTICE_FINANCIAL_CHANGED'},at,exists,[rid,id])
  ]);
@@ -117,5 +118,5 @@ export async function closeFinancialCheck(db:Database,p:StaffPrincipal,checkId:s
  ...newEvent(db,rid,'sync.required',{reason:'VERTICE_FINANCIAL_CLOSED'},at,exists,[rid,id])
  ]);
  if(Number(rs[0]?.meta?.changes??0)!==1)return (await replay())??fail('FINANCE_PENDING');
- return (await replay())??fail('FINANCE_CONFLICT');
+ const result=await replay();return result?.ok?{...result,reused:false}:fail('FINANCE_CONFLICT');
 }
