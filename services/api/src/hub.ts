@@ -1,6 +1,6 @@
 import type {Env,HubState} from './platform';
-import {canStaffPerform,type StaffRole} from './verticeStaffSeats';
-import {effectivePermissionOverrides} from './verticeStaffAuth';
+import {canStaffPerform,type StaffRole} from './verticeStaffSeats.ts';
+import {effectivePermissionOverrides} from './verticeStaffAuth.ts';
 
 /** Um Durable Object hibernável por restaurante.
  * A autorização é conferida no D1 a cada evento (sem cache que atrase revogações),

@@ -2,7 +2,7 @@
  * Sem efeitos colaterais: rotas/D1 ficam em verticeStaffRoutes.ts.
  * Identidade de funcionário é independente da sessão NFC do cliente e do login compartilhado do portal.
  */
-import {STAFF_PERMISSIONS,STAFF_ROLES,validStaffPin,type Permission,type StaffRole} from './verticeStaffSeats';
+import {STAFF_PERMISSIONS,STAFF_ROLES,validStaffPin,type Permission,type StaffRole} from './verticeStaffSeats.ts';
 
 /** Turno máximo de uma sessão individual; depois disso o PIN é pedido de novo. */
 export const STAFF_SESSION_TTL_MS=12*3600_000;
