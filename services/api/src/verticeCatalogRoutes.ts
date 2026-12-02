@@ -38,7 +38,7 @@ export async function handleVerticeCatalogRoute(req:Request,url:URL,db:Database,
  const publicTag=path.match(/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})\/vertice\/menu$/);
  if(!backOffice&&!publicTag)return null;
  if(publicTag){
-  if(m!=='GET')h.fail(405,'METHOD_NOT_ALLOWED');
+  if(m!=='GET')return h.fail(405,'METHOD_NOT_ALLOWED');
   const tag=await h.one(db,`SELECT n.restaurant_id,n.status AS tag_status,n.retired_at,
    t.status AS table_status,r.status AS restaurant_status,
    COALESCE(v.menu_enabled,0) AS menu_enabled
@@ -46,10 +46,10 @@ export async function handleVerticeCatalogRoute(req:Request,url:URL,db:Database,
    JOIN restaurants r ON r.id=n.restaurant_id
    LEFT JOIN vertice_restaurant_modules v ON v.restaurant_id=n.restaurant_id
    WHERE n.public_tag_id=?`,publicTag[1]);
-  if(!tag)h.fail(404,'TAG_INVALID');
+  if(!tag)return h.fail(404,'TAG_INVALID');
   if(tag.tag_status!=='ACTIVE'||tag.retired_at||tag.table_status!=='ACTIVE'||tag.restaurant_status!=='ACTIVE')
-   h.fail(403,'TABLE_BLOCKED');
-  if(tag.menu_enabled!==1)h.fail(404,'VERTICE_MENU_NOT_AVAILABLE');
+   return h.fail(403,'TABLE_BLOCKED');
+  if(tag.menu_enabled!==1)return h.fail(404,'VERTICE_MENU_NOT_AVAILABLE');
   const categories=await h.all(db,`SELECT ${categoryFields} FROM vertice_menu_categories WHERE restaurant_id=? AND visible=1 ORDER BY position,id LIMIT 150`,tag.restaurant_id);
   const products=await h.all(db,`SELECT p.id,p.category_id AS categoryId,p.name,p.description,p.price_cents AS priceCents,
     p.photo_url AS photoUrl,p.availability,p.position,p.revision
@@ -66,12 +66,12 @@ export async function handleVerticeCatalogRoute(req:Request,url:URL,db:Database,
  const row=await h.one(db,modulesSql,rid);
  const modules=readVerticeModules(row as ModuleDatabaseRow|null);
  if(path==='/api/v1/restaurant/vertice/modules'){
-  if(m!=='GET')h.fail(405,'METHOD_NOT_ALLOWED');
+  if(m!=='GET')return h.fail(405,'METHOD_NOT_ALLOWED');
   return h.json({modules});
  }
- if(!modules.menu)h.fail(404,'VERTICE_MENU_NOT_AVAILABLE');
+ if(!modules.menu)return h.fail(404,'VERTICE_MENU_NOT_AVAILABLE');
  const portalToken=h.cookies(req).tooru_rest;
- if(!await csrfAllowed(req,'restaurant-catalog',portalToken,h.digest))h.fail(403,'CSRF_FAILED');
+ if(!await csrfAllowed(req,'restaurant-catalog',portalToken,h.digest))return h.fail(403,'CSRF_FAILED');
  let principal:StaffPrincipal|null=null;
  if(modules.staff){
   try{
@@ -89,7 +89,7 @@ export async function handleVerticeCatalogRoute(req:Request,url:URL,db:Database,
    ...(principal?{staffCsrfToken:await sessionCsrfToken('staff-session',h.cookies(req)[STAFF_SESSION_COOKIE],h.digest)}:{}),
    csrfToken:await sessionCsrfToken('restaurant-catalog',portalToken,h.digest)});
  }
- if(!canEdit)h.fail(403,'CATALOG_STAFF_REQUIRED');
+ if(!canEdit)return h.fail(403,'CATALOG_STAFF_REQUIRED');
  // Marcador de autorização e auditoria na mesma transação da mudança, inclusive
  // revalidação de entitlement, sessão de portal e permissão individual.
  const authorize=(at:string,action:string,targetType:string,targetId:string,condition='1=1',args:unknown[]=[])=>{
@@ -107,20 +107,20 @@ export async function handleVerticeCatalogRoute(req:Request,url:URL,db:Database,
  };
  if(m==='POST'&&path==='/api/v1/restaurant/vertice/menu/categories'){
   const input=normalizeCategory(await h.readBody(req));
-  if(!input)h.fail(422,'INVALID_CATEGORY');
+  if(!input)return h.fail(422,'INVALID_CATEGORY');
   const id='vmc_'+crypto.randomUUID(),at=h.now(),proof=authorize(at,'VERTICE_CATEGORY_CREATED','MENU_CATEGORY',id);
   const rs=await db.batch([proof.statement,
    db.prepare(`INSERT INTO vertice_menu_categories(id,restaurant_id,name,position,visible,created_at,updated_at)
    SELECT ?,?,?,?,?,?,? WHERE ${proof.sql}`).bind(id,rid,input.name,input.position,input.visible?1:0,at,at,...proof.args),
    ...h.newEvent(db,rid,'vertice.menu.updated',{kind:'category',id},at,proof.sql,proof.args)
   ]);
-  if(!changed(rs[1]))h.fail(409,'CATEGORY_CREATE_CONFLICT');
+  if(!changed(rs[1]))return h.fail(409,'CATEGORY_CREATE_CONFLICT');
   h.notify(rid);
   return h.json({id,revision:1,...input},201);
  }
  if(m==='POST'&&path==='/api/v1/restaurant/vertice/menu/products'){
   const input=normalizeProduct(await h.readBody(req));
-  if(!input)h.fail(422,'INVALID_PRODUCT');
+  if(!input)return h.fail(422,'INVALID_PRODUCT');
   const id='vmp_'+crypto.randomUUID(),at=h.now();
   const proof=authorize(at,'VERTICE_PRODUCT_CREATED','MENU_PRODUCT',id,'EXISTS(SELECT 1 FROM vertice_menu_categories WHERE id=? AND restaurant_id=?)',[input.categoryId,rid]);
   const rs=await db.batch([proof.statement,
@@ -129,14 +129,14 @@ export async function handleVerticeCatalogRoute(req:Request,url:URL,db:Database,
     .bind(id,rid,input.categoryId,input.name,input.description,input.priceCents,input.photoUrl,input.availability,input.position,at,at,...proof.args),
    ...h.newEvent(db,rid,'vertice.menu.updated',{kind:'product',id},at,proof.sql,proof.args)
   ]);
-  if(!changed(rs[1]))h.fail(409,'CATEGORY_NOT_FOUND');
+  if(!changed(rs[1]))return h.fail(409,'CATEGORY_NOT_FOUND');
   h.notify(rid);
   return h.json({id,revision:1,...input},201);
  }
  const categoryEdit=path.match(/^\/api\/v1\/restaurant\/vertice\/menu\/categories\/(vmc_[a-f0-9-]{16,64})$/);
  if(m==='PATCH'&&categoryEdit){
   const id=categoryEdit[1],body=await h.readBody(req),input=normalizeCategory(body);
-  if(!isCategoryId(id)||!input||!Number.isSafeInteger(body.revision)||body.revision<1)h.fail(422,'INVALID_CATEGORY');
+  if(!isCategoryId(id)||!input||!Number.isSafeInteger(body.revision)||body.revision<1)return h.fail(422,'INVALID_CATEGORY');
   const at=h.now(),proof=authorize(at,'VERTICE_CATEGORY_UPDATED','MENU_CATEGORY',id,
    'EXISTS(SELECT 1 FROM vertice_menu_categories WHERE id=? AND restaurant_id=? AND revision=?)',[id,rid,body.revision]);
   const rs=await db.batch([proof.statement,
@@ -145,14 +145,14 @@ export async function handleVerticeCatalogRoute(req:Request,url:URL,db:Database,
      .bind(input.name,input.position,input.visible?1:0,at,id,rid,body.revision,...proof.args),
    ...h.newEvent(db,rid,'vertice.menu.updated',{kind:'category',id},at,proof.sql,proof.args)
   ]);
-  if(!changed(rs[1]))h.fail(409,'CATEGORY_REVISION_CONFLICT');
+  if(!changed(rs[1]))return h.fail(409,'CATEGORY_REVISION_CONFLICT');
   h.notify(rid);
   return h.json({id,revision:body.revision+1,...input});
  }
  const productEdit=path.match(/^\/api\/v1\/restaurant\/vertice\/menu\/products\/(vmp_[a-f0-9-]{16,64})$/);
  if(m==='PATCH'&&productEdit){
   const id=productEdit[1],body=await h.readBody(req),input=normalizeProduct(body);
-  if(!isProductId(id)||!input||!Number.isSafeInteger(body.revision)||body.revision<1)h.fail(422,'INVALID_PRODUCT');
+  if(!isProductId(id)||!input||!Number.isSafeInteger(body.revision)||body.revision<1)return h.fail(422,'INVALID_PRODUCT');
   const at=h.now(),proof=authorize(at,'VERTICE_PRODUCT_UPDATED','MENU_PRODUCT',id,
    'EXISTS(SELECT 1 FROM vertice_menu_products WHERE id=? AND restaurant_id=? AND revision=?) AND EXISTS(SELECT 1 FROM vertice_menu_categories WHERE id=? AND restaurant_id=?)',
    [id,rid,body.revision,input.categoryId,rid]);
@@ -162,9 +162,9 @@ export async function handleVerticeCatalogRoute(req:Request,url:URL,db:Database,
     .bind(input.categoryId,input.name,input.description,input.priceCents,input.photoUrl,input.availability,input.position,at,id,rid,body.revision,...proof.args),
    ...h.newEvent(db,rid,'vertice.menu.updated',{kind:'product',id},at,proof.sql,proof.args)
   ]);
-  if(!changed(rs[1]))h.fail(409,'PRODUCT_REVISION_CONFLICT');
+  if(!changed(rs[1]))return h.fail(409,'PRODUCT_REVISION_CONFLICT');
   h.notify(rid);
   return h.json({id,revision:body.revision+1,...input});
  }
- h.fail(405,'METHOD_NOT_ALLOWED');
+ return h.fail(405,'METHOD_NOT_ALLOWED');
 }
