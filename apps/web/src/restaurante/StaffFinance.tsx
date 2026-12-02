@@ -3,7 +3,7 @@ import {api,post,ApiError,humanError,makeIdempotency} from '../shared/api';
 type Check={id:string;revision:number;tableLabel:string;balanceCents:number};
 type Entry={id:string;kind:string;amountCents:number;paymentMethod:string|null;reason:string;occurredAt:string;relatedEntryId:string|null};
 type Item={id:string;name:string;state:string;quantity:number;seatNumber:number|null;netCents:number};
-type Bill=Check&{grossCents:number;adjustmentsCents:number;paidCents:number;collectiveCents:number;closedAt:string|null;seats:{seatNumber:number;consumptionCents:number;paidCents:number}[];items:Item[];entries:Entry[];closure:{participants:number;shares:number[]}|null};
+type Bill=Check&{grossCents:number;adjustmentsCents:number;paidCents:number;collectiveCents:number;closedAt:string|null;seats:{seatNumber:number;consumptionCents:number;paidCents:number}[];items:Item[];entries:Entry[];closure:{participants:number;shares:number[];settlementMode?:'SINGLE'|'SPLIT'}|null};
 type Kind='PAYMENT'|'ITEM_DISCOUNT'|'CANCEL_ADJUSTMENT'|'PAYMENT_REVERSAL'|'WRITE_OFF';
 const labels:Record<string,string>={PAYMENT:'Pagamento externo',ITEM_DISCOUNT:'Desconto no item',CANCEL_ADJUSTMENT:'Ajuste de item cancelado',PAYMENT_REVERSAL:'Reversão do registro de pagamento',WRITE_OFF:'Baixa gerencial'};
 const money=(n:number)=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(n/100);
@@ -64,6 +64,6 @@ export function StaffFinance({csrfToken,permissions,managerVerified,onPendingCha
  {validN&&preview.length>0&&<p>{preview.length} participante(s): {money(Math.min(...preview))}{Math.min(...preview)!==Math.max(...preview)?' a '+money(Math.max(...preview)):''} por pessoa. A diferença de centavos vai para os primeiros participantes.</p>}
  <button className="btn" disabled={busy||uncertain||!validN||bill.balanceCents!==0||bill.items.some(i=>!['READY','CANCELLED'].includes(i.state))} onClick={()=>void execute(true)}>Fechar conta e liberar mesa</button></>}
  {uncertain&&<button className="btn secondary" disabled={busy} onClick={()=>void execute()}>Consultar mesmo lançamento</button>}
- {bill.closure&&<p>Encerrada · rateio registrado para {bill.closure.participants} participantes.</p>}</>}
+ {bill.closure&&<p>{bill.closure.settlementMode==='SINGLE'?'Encerrada · quitação integral sem rateio.':'Encerrada · rateio registrado para '+bill.closure.participants+' participantes.'}</p>}</>}
  </section>;
 }

@@ -411,3 +411,32 @@ test('P7: pedido rascunhado em ocupação anterior não é lançado na nova coma
  const accepted=await call(path+'/rounds',staff('a'),{...original,occupancyRef:next.data.occupancyRef},csrf);assert.equal(accepted.status,201,JSON.stringify(accepted.data));assert.equal(count('vertice_order_items'),before+1);
  await Promise.all(waits);assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
 });
+
+test('P7: Operação quita integralmente sem caixa avançado e Gestão encerra visita sem consumo',async()=>{
+ const path='/api/v1/vertice/finance/basic/',csrf=sha('vertice-csrf:v1:staff-session:staff-token-a');
+ db.prepare('INSERT INTO tables(id,restaurant_id,label,created_at) VALUES(?,?,?,?)').run('tbl_empty','rst_a','Sem consumo',at);
+ db.prepare("INSERT INTO table_sessions(id,restaurant_id,table_id,opened_at) VALUES('occ_empty','rst_a','tbl_empty',?)").run(at);
+ const queue=await call(path+'queue',staff('a'));assert.equal(queue.status,200);assert.equal(queue.data.billing,true);
+ const e=queue.data.occupancies.find((q:any)=>q.occupancyId==='occ_empty');assert.ok(e);assert.equal(e.balanceCents,0);
+ const zero={occupancyId:e.occupancyId,tableId:e.tableId,expectedRevision:e.revision,amountCents:0,paymentMethod:null,idempotencyKey:'empty-close-0000000001'};
+ assert.equal((await call(path+'settle',staff('a'),zero,null)).status,403);
+ assert.equal((await call(path+'settle',staff('a'),{...zero,tableId:'tbl_fin'},csrf)).status,409);
+ const closed=await call(path+'settle',staff('a'),zero,csrf);assert.equal(closed.status,201,JSON.stringify(closed.data));assert.equal((await call(path+'settle',staff('a'),zero,csrf)).status,200);
+ assert.ok((db.prepare("SELECT closed_at FROM table_sessions WHERE id='occ_empty'").get() as any).closed_at);
+ db.exec("UPDATE vertice_restaurant_modules SET billing_enabled=0 WHERE restaurant_id='rst_a'");
+ const ctx=await call(pStaff('stale')+'/context',staff('a'));assert.equal(ctx.status,200);
+ const active=(await call(path+'queue',staff('a'))).data.occupancies.find((q:any)=>q.occupancyId==='occ_stale_new');assert.ok(active);assert.equal(active.balanceCents,3000);assert.ok(active.pendingItems>0);
+ const body={occupancyId:active.occupancyId,tableId:active.tableId,expectedRevision:active.revision,amountCents:active.balanceCents,paymentMethod:'PIX',idempotencyKey:'basic-settle-0000000001'};
+ assert.equal((await call(path+'settle',staff('a'),body,csrf)).status,409);
+ assert.equal((await call('/api/v1/vertice/finance/queue',staff('a'))).status,404);
+ // Fixture local: produção concluída, sem substituir teste KDS já existente.
+ db.prepare("UPDATE vertice_order_items SET state='READY' WHERE current_check_id=(SELECT id FROM vertice_checks WHERE table_session_id='occ_stale_new')").run();
+ assert.equal((await call(path+'settle',staff('a'),{...body,amountCents:2999},csrf)).status,409);
+ const paid=await call(path+'settle',staff('a'),body,csrf);assert.equal(paid.status,201,JSON.stringify(paid.data));
+ assert.equal((await call(path+'settle',staff('a'),body,csrf)).status,200);
+ const row=db.prepare("SELECT settlement_mode,participants,total_cents FROM vertice_financial_closures WHERE id=?").get(paid.data.closureId) as any;
+ assert.equal(row.settlement_mode,'SINGLE');assert.equal(row.participants,1);assert.equal(row.total_cents,3000);
+ assert.equal((db.prepare("SELECT count(*) AS n FROM vertice_financial_entries WHERE kind='PAYMENT' AND idempotency_key=?").get(body.idempotencyKey) as any).n,1);
+ assert.ok((db.prepare("SELECT closed_at FROM table_sessions WHERE id='occ_stale_new'").get() as any).closed_at);
+ await Promise.all(waits);assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
+});

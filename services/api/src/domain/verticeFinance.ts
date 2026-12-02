@@ -34,8 +34,8 @@ export async function billSnapshot(db:Database,rid:string,checkId:string){
  i.unit_price_cents*i.quantity AS grossCents,COALESCE((SELECT SUM(e.signed_cents) FROM vertice_financial_effects e WHERE e.restaurant_id=i.restaurant_id AND e.item_id=i.id),0) AS netCents
  FROM vertice_order_items i WHERE i.restaurant_id=? AND i.current_check_id=? ORDER BY i.created_at,i.id`).bind(rid,checkId).all();
  const entries=await db.prepare(`SELECT id,kind,item_id AS itemId,seat_number AS seatNumber,amount_cents AS amountCents,payment_method AS paymentMethod,related_entry_id AS relatedEntryId,reason,actor_staff_id AS actorStaffId,occurred_at AS occurredAt FROM vertice_financial_effects WHERE restaurant_id=? AND check_id=? AND kind<>'ITEM_DEBIT' ORDER BY occurred_at,id`).bind(rid,checkId).all();
- const closure=await db.prepare('SELECT id,participants,collective_cents AS collectiveCents,total_cents AS totalCents,closed_at AS closedAt FROM vertice_financial_closures WHERE restaurant_id=? AND check_id=?').bind(rid,checkId).first<any>();
- return {...check,...totals,seats:seats.results,items:items.results,entries:entries.results,closure:closure?{...closure,shares:splitCollective(closure.collectiveCents,closure.participants)}:null};
+ const closure=await db.prepare('SELECT id,participants,collective_cents AS collectiveCents,total_cents AS totalCents,closed_at AS closedAt,settlement_mode AS settlementMode FROM vertice_financial_closures WHERE restaurant_id=? AND check_id=?').bind(rid,checkId).first<any>();
+ return {...check,...totals,seats:seats.results,items:items.results,entries:entries.results,closure:closure?{...closure,shares:closure.settlementMode==='SINGLE'?[]:splitCollective(closure.collectiveCents,closure.participants)}:null};
 }
 export async function financeQueue(db:Database,rid:string){
  return (await db.prepare(`SELECT c.id,c.revision,t.label AS tableLabel,s.id AS occupancyId,

@@ -1,11 +1,22 @@
 import type {Database,Prepared} from '../platform';
 import {verticeStaffAuth,staffMay,type StaffHelpers} from '../verticeStaffRoutes';
+import {basicSettlementQueue,settleBasicOccupancy} from '../domain/verticeBasicSettlement';
 import {financeQueue,billSnapshot,financialEntry,closeFinancialCheck,FINANCIAL_KINDS,permissionFor} from '../domain/verticeFinance';
 type Helpers=StaffHelpers&{newEvent:(db:Database,rid:string,type:string,payload:unknown,at:string,predicate?:string,params?:unknown[])=>Prepared[];notify:(rid:string)=>void};
 export async function handleVerticeFinanceRoute(req:Request,url:URL,db:Database,h:Helpers):Promise<Response|null>{
  const base='/api/v1/vertice/finance/';if(!url.pathname.startsWith(base))return null;
  const route=url.pathname.slice(base.length),p=await verticeStaffAuth(req,db,h),rid=p.restaurantId;
  const flags=await h.one(db,'SELECT billing_enabled,orders_enabled FROM vertice_restaurant_modules WHERE restaurant_id=?',rid);
+ if(route==='basic/queue'||route==='basic/settle'){
+  if(!flags||flags.orders_enabled!==1)h.fail(404,'FINANCE_UNAVAILABLE');
+  if(!staffMay(p,'VIEW_BILL')||!staffMay(p,'REGISTER_PAYMENT'))h.fail(403,'FINANCE_FORBIDDEN');
+  if(route==='basic/queue'&&req.method==='GET')return h.json(await basicSettlementQueue(db,rid,flags.billing_enabled===1));
+  if(route!=='basic/settle'||req.method!=='POST')h.fail(405,'METHOD_NOT_ALLOWED');
+  const result=await settleBasicOccupancy(db,p,await h.readBody(req),h.now(),h.newEvent);
+  if(!result.ok)h.fail(result.error==='FINANCE_INVALID'?422:409,result.error);
+  if(!result.reused)h.notify(rid);
+  return h.json(result,result.reused?200:201);
+ }
  if(!flags||flags.billing_enabled!==1||flags.orders_enabled!==1)h.fail(404,'FINANCE_UNAVAILABLE');
  if(!staffMay(p,'VIEW_BILL'))h.fail(403,'FINANCE_FORBIDDEN');
  if(route==='queue'&&req.method==='GET')return h.json({checks:await financeQueue(db,rid)});
