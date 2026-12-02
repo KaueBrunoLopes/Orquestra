@@ -1,10 +1,19 @@
 # VÉRTICE — CONTEXTO OPERACIONAL VIVO / HANDOFF ENTRE CHATS
 
-**Atualização:** 26/11/2026 (Brasil) — rodada 2: login individual da equipe (P2-B) em branch própria. **Última verificação efetiva do GitHub:** 26/11/2026.  
+**Atualização:** 02/12/2026 (Brasil). **Última verificação efetiva do GitHub:** 02/12/2026 (somente repositório/PRs/CI, não estado local do Windows nem Cloudflare).  
 **Produto:** Vértice, da TOORU Soluções Empresariais (antigo nome do produto: Orquestra). **Repositório privado:** `KaueBrunoLopes/Orquestra`.  
 **Natureza deste documento:** ponto de entrada **operacional e mutável** para qualquer novo chat, desenvolvedor ou agente. **Não** é aprovação de implantação. Em conflitos, decisões de produto nos documentos congelados e evidências reais de GitHub/Cloudflare têm precedência. **Nunca declarar uma tarefa executada apenas por estar documentada.**
 
-> **LEIA PRIMEIRO — STATUS EM UMA FRASE:** 41 decisões de produto + 3 complementos aprovados; código anterior e requisitos congelados; P0/P1, **fundação** do P2 e **login individual da equipe (P2-B)** desenvolvidos em branches; PRs #101–#103 e o PR rascunho de `feat/vertice-p2-login-staff` abertos, sem merge em homolog/produção. O bloqueio imediato é **confirmar BitLocker 100% e proteção ativada no PC da TOORU, executar backup criptografado do D1 homolog em mídia independente e comprovar restore isolado**. O responsável ainda **NÃO enviou o resultado final** do BitLocker. Não avançar deploy/migration remota até concluir esse gate.
+> **LEIA PRIMEIRO — STATUS EM UMA FRASE:** 41 decisões de produto + 3 complementos aprovados; código anterior e requisitos congelados; P0/P1, **fundação** do P2 e **login individual da equipe (P2-B)** desenvolvidos em branches; PRs #101–#104 abertos (o #104 é o backend P2-B, CI verde em 27/11/2026), sem merge em homolog/produção. O bloqueio imediato é **confirmar BitLocker 100% e proteção ativada no PC da TOORU, executar backup criptografado do D1 homolog em mídia independente e comprovar restore isolado**. O responsável ainda **NÃO enviou o resultado final** do BitLocker. Não avançar deploy/migration remota até concluir esse gate.
+
+## ATUALIZAÇÃO EXECUTIVA — 02/12/2026 (prevalece sobre datas históricas abaixo)
+
+- **PR #104 confirmado aberto/draft:** `feat/vertice-p2-login-staff`, SHA funcional verificado `938c853f5ddf428eb86e96f3087613f5543426f5`, CI Linux **success** na run `45970745753` (27/11). Backend P2-B tem login PIN por aparelho pareado, revogação, bloqueio e recuperação, migration aditiva `0018_vertice_staff_auth.sql`. **Ainda faltam telas e MFA individual da gerência; staff OFF**.
+- **PRs #101, #102, #103 também abertos, sem merge**. `main` continua `18ff4f05b5b28ea14ccecc4ffbfeb71f158d86f6`; `chore/homolog-cloudflare` continua `fc07f94b53234aa65406d5552fb7f45370431aed`. Snapshots intactos. Nenhum P0–P2-B foi implantado remotamente.
+- **Gate:** `ops/launch-evidence42d.json` na homolog indica `releaseApproved=false`; testes de recuperação D1 em base isolada e checagens remotas de segurança continuam sem aprovação. **Não foi obtida nesta conversa evidência de backup criptografado externo nem de BitLocker 100%/Proteção Ativada**; último resultado enviado foi 11,8% / Proteção Desativada, anterior à possível conclusão.
+- **Próxima ação no computador do proprietário:** executar `manage-bde -status C:` no CMD administrador e informar somente três campos: status da conversão, percentual criptografado, status de proteção. Confirmar custódia externa da chave de recuperação. Só depois orientar backup GPG local de `orquestra-homolog-db`, cópia independente e restore isolado; nunca restaurar a base ativa.
+- **Paralelo seguro de engenharia (sem deploy):** completar telas do P2-B e MFA gerencial, testes e CI; validar decisão de usar login compartilhado do restaurante como administrador inicial de funcionários/aparelhos; depois P3 comandas, P4 KDS, P5 impressão manual, P6 conta/fechamento, P7 validação. Não pedir segredos em chat; `STAFF_PIN_PEPPER` somente por configuração segura quando for necessário homologar.
+- **Regra de status:** `sucesso CI` não significa `publicado`, `homologado remotamente` nem `liberado para clientes`. Documentação atualizada neste commit; novo SHA de branch é **somente documental**.
 
 ## 1. Missão, metas e modo de trabalho da TOORU
 
@@ -25,7 +34,7 @@ A TOORU quer transformar o atendimento NFC já operante em homologação em uma 
 
 **Risco crítico conhecido:** a conclusão de chamado `BILL` no legado libera a mesa. No novo modo com comanda/financeiro, `BILL` precisa **apenas solicitar conferência** e a mesa só pode ser liberada após fechamento financeiro. Proteger também rotas de liberação manual, liberação geral, suspensão/arquivamento. **Com o módulo novo OFF, preservar comportamento legado.**
 
-## 3. Estado do GitHub confirmado em 26/11/2026
+## 3. Estado histórico do GitHub em 26/11/2026 (ver atualização executiva de 02/12/2026 acima)
 
 | Recurso | Estado verificável |
 |---|---|
@@ -37,15 +46,16 @@ A TOORU quer transformar o atendimento NFC já operante em homologação em uma 
 | PR #101 — documentação | **aberto, não mesclado**; branch `docs/vertice-operacao-integrada-requisitos` → base homolog |
 | PR #102 — P0/P1 | **draft aberto, não mesclado**; `feat/vertice-p0-base-catalogo` → base PR #101; SHA `7b8f787f7f79fa9842ab2f5f7bdf01eb84bd0920` |
 | PR #103 — P2 | **draft aberto, não mesclado**; `feat/vertice-p2-permissoes-cadeiras` → base PR #102; SHA pré-atualização documental `fe08bee96ff2e0463482dea53b0803223dba7296` |
-| PR P2-B — login da equipe | **draft**, `feat/vertice-p2-login-staff` → base `feat/vertice-p2-permissoes-cadeiras` (PR #103); número/SHA/CI: reconsultar GitHub |
+| PR #104 P2-B — login da equipe | **draft aberto**, `feat/vertice-p2-login-staff` → base PR #103; SHA funcional `938c853f5ddf428eb86e96f3087613f5543426f5`; CI sucesso 27/11/2026 |
 | CI dos últimos SHAs funcionais | P0/P1 **success**, run `45426075197`; P2 **success**, run `45427080656` (24/11/2026) |
-| D1 remoto | **Sem backup externo criptografado + restauração isolada confirmados**; não aplicar migrations 0016/0017 remotamente |
+| D1 remoto | **Sem backup externo criptografado + restauração isolada confirmados**; não aplicar migrations 0016/0017/0018 remotamente |
 | Segurança/go-live | `ops/launch-evidence42d.json` registra `releaseApproved=false`; várias aprovações continuam `false` |
 
 PRs:
 - https://github.com/KaueBrunoLopes/Orquestra/pull/101
 - https://github.com/KaueBrunoLopes/Orquestra/pull/102
 - https://github.com/KaueBrunoLopes/Orquestra/pull/103
+- https://github.com/KaueBrunoLopes/Orquestra/pull/104
 
 **Observação de temporalidade:** após adicionar este arquivo à branch P2, o SHA de ponta da branch mudará **somente por documentação**. Os SHAs acima são referências ao estado funcional auditado; reconsultar GitHub para o SHA atual e CI correspondente. Não alterar as referências de snapshots.
 
