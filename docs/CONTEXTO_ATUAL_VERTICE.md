@@ -6,6 +6,17 @@
 
 > **LEIA PRIMEIRO — STATUS EM UMA FRASE:** 41 decisões de produto + 3 complementos aprovados; código anterior e requisitos congelados; P0/P1, **fundação** do P2 e **login individual da equipe (P2-B)** desenvolvidos em branches; PRs #101–#104 abertos (o #104 é o backend P2-B, CI verde em 27/11/2026), sem merge em homolog/produção. O bloqueio antes das migrações remotas é **executar backup D1 homolog criptografado e comprovar restauração isolada**, preferencialmente via GitHub Actions (padrão Revendas), sem exigir BitLocker no Windows. **Esse workflow ainda não está implementado no Vértice**. Não avançar deploy/migration remota até concluir esse gate.
 
+## PASSAGEM PARA NOVO CHAT — 02/12/2026
+
+**Atalho copiável:** [PROMPT_NOVA_CONVERSA_VERTICE.md](./PROMPT_NOVA_CONVERSA_VERTICE.md).  
+**Leitura obrigatória do próximo agente:** este contexto vivo, [decisões aprovadas](./VERTICE_DOCUMENTO_MESTRE_APROVADO_2026-11-24.md), [plano P0–P7 + P2-UX](./VERTICE_OPERACAO_INTEGRADA_ESPECIFICACAO_TECNICA_PLANO.md) e confirmação **atual** do GitHub. Não adotar passagens históricas com status anterior a esta atualização como tarefas pendentes.
+
+**Estado conferido no GitHub nesta passagem:** PRs **#101–#104 abertos**; P0/P1 e backend P2/P2-B implementados em branches, **sem merge na homologação**; `main` SHA `18ff4f05b5b28ea14ccecc4ffbfeb71f158d86f6`, `chore/homolog-cloudflare` SHA `fc07f94b53234aa65406d5552fb7f45370431aed`, snapshots preservados. CI do último commit documental pré-handoff (`809a804b108e50ce742008c80c48837c6f7d6747`) passou, mas CI **não comprova publicação**. Os novos commits desta passagem também são exclusivamente documentais; verificar CI e SHAs novamente antes de qualquer integração.
+
+**Prioridade técnica atual:** (1) implementar workflow específico Vértice de backup D1 com criptografia e restauração isolada no GitHub Actions (padrão Revendas; **BitLocker não é pré-requisito**); (2) concluir telas P2-B/MFA; (3) trilha **P2-UX** para redesign **exclusivamente visual do painel do restaurante**, inspirado no Figma Blue Gray do Revendas, em PR separado, sem alterar qualquer solicitação, notificação, API, banco, WebSocket ou NFC; (4) P3 comandas, P4 KDS, P5 impressão manual, P6 financeiro e BILL seguro, P7 testes reais. As trilhas de código/UI podem avançar em paralelo; migrações remotas ficam bloqueadas até backup+restore reais confirmados.
+
+**Fronteira:** nenhum backup automatizado novo, redesign P2-UX ou migração P0–P2-B remota foi executado nesta atualização. Não pressupor que a equipe tenha concluído o BitLocker no Windows. Não pedir chave de recuperação, token ou segredo em mensagens. Proprietário aprova intervenções em Cloudflare/produção e despesas; o agente conduz documentação/código/testes acessíveis.
+
 ## ATUALIZAÇÃO EXECUTIVA — 02/12/2026 (prevalece sobre datas históricas abaixo)
 
 - **PR #104 confirmado aberto/draft:** `feat/vertice-p2-login-staff`, SHA funcional verificado `938c853f5ddf428eb86e96f3087613f5543426f5`, CI Linux **success** na run `45970745753` (27/11). Backend P2-B tem login PIN por aparelho pareado, revogação, bloqueio e recuperação, migration aditiva `0018_vertice_staff_auth.sql`. **Ainda faltam telas e MFA individual da gerência; staff OFF**.
