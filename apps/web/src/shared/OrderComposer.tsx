@@ -2,14 +2,15 @@ import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {api,post,ApiError,humanError,makeIdempotency} from '../shared/api';
 
 export type OrderProduct={id:string;name:string;priceCents:number;revision:number;availability:string};
-type Context={expectedVersion:number;seatCount?:number;csrfToken:string};
+type Context={expectedVersion:number;occupancyRef:string;seatCount?:number;csrfToken:string};
 type Line={key:string;productId:string;productRevision:number;quantity:number;seatNumber:number|null;note:string;name:string;priceCents:number};
-type Command={idempotencyKey:string;expectedVersion:number;items:Pick<Line,'productId'|'productRevision'|'quantity'|'seatNumber'|'note'>[]};
+type Command={idempotencyKey:string;occupancyRef:string;expectedVersion:number;items:Pick<Line,'productId'|'productRevision'|'quantity'|'seatNumber'|'note'>[]};
 type Receipt={roundId:string;revision:number;totalCents:number;reused:boolean};
 const money=(c:number)=>(c/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const orderError=(e:unknown)=>{
  if(e instanceof ApiError){const m:Record<string,string>={
   CHECK_VERSION_CONFLICT:'A comanda mudou. Confira o pedido novamente.',
+  OCCUPANCY_CHANGED:'A mesa recebeu outro atendimento. Os itens ainda não enviados foram descartados; confira a nova ocupação.',
   PRODUCT_CHANGED:'O preço ou produto mudou. Atualize o cardápio e selecione novamente.',
   PRODUCT_UNAVAILABLE:'Um produto não está mais disponível. Atualize o cardápio.',
   SEAT_INVALID:'A cadeira mudou ou não está disponível.',OCCUPANCY_CLOSED:'O atendimento foi encerrado.',
@@ -24,14 +25,22 @@ export function OrderComposer({endpoint,products,online,onRefresh,onPendingChang
  const [context,setContext]=useState<Context|null>(null),[unavailable,setUnavailable]=useState(false);
  const [lines,setLines]=useState<Line[]>([]),[productId,setProductId]=useState(''),[quantity,setQuantity]=useState(1),[seat,setSeat]=useState(''),[note,setNote]=useState('');
  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[pending,setPending]=useState(false);
- const lock=useRef(false),commandRef=useRef<Command|null>(null);
+ const lock=useRef(false),commandRef=useRef<Command|null>(null),lastOccupancy=useRef<string|null>(null);
  const callbacks=useRef({onPendingChange,onEnabledChange});callbacks.current={onPendingChange,onEnabledChange};
  const available=products.filter(p=>p.availability==='AVAILABLE'&&Number.isSafeInteger(p.revision)&&p.revision>0);
+ function acceptContext(c:Context){
+  if(typeof c.occupancyRef!=='string'||!/^([a-f0-9]{64})$/.test(c.occupancyRef))throw new Error('Contexto de ocupação inválido');
+  if(lastOccupancy.current&&lastOccupancy.current!==c.occupancyRef&&!commandRef.current){
+   setLines([]);setProductId('');setSeat('');setNote('');setQuantity(1);
+   setError('A mesa recebeu outro atendimento. Os itens ainda não enviados foram descartados; confira a nova ocupação.');
+  }
+  lastOccupancy.current=c.occupancyRef;setContext(c);setUnavailable(false);callbacks.current.onEnabledChange?.(true);
+ }
  async function loadContext(){
-  try{const c=await api<Context>(endpoint+'/context');setContext(c);setUnavailable(false);callbacks.current.onEnabledChange?.(true);}
+  try{const c=await api<Context>(endpoint+'/context');acceptContext(c);}
   catch(e){if(e instanceof ApiError&&(e.status===403||e.status===404)){setUnavailable(true);setContext(null);callbacks.current.onEnabledChange?.(false);}else setError(orderError(e));}
  }
- useEffect(()=>{let active=true;void api<Context>(endpoint+'/context').then(c=>{if(active){setContext(c);setUnavailable(false);callbacks.current.onEnabledChange?.(true);}}).catch(e=>{if(!active)return;if(e instanceof ApiError&&(e.status===403||e.status===404)){setUnavailable(true);callbacks.current.onEnabledChange?.(false);}else setError(orderError(e));});return()=>{active=false;callbacks.current.onEnabledChange?.(false);callbacks.current.onPendingChange?.(false);};},[endpoint]);
+ useEffect(()=>{let active=true;void api<Context>(endpoint+'/context').then(c=>{if(active)acceptContext(c);}).catch(e=>{if(!active)return;if(e instanceof ApiError&&(e.status===403||e.status===404)){setUnavailable(true);callbacks.current.onEnabledChange?.(false);}else setError(orderError(e));});return()=>{active=false;callbacks.current.onEnabledChange?.(false);callbacks.current.onPendingChange?.(false);};},[endpoint]);
  useEffect(()=>{if(!pending)return;const guard=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue='';};window.addEventListener('beforeunload',guard);return()=>window.removeEventListener('beforeunload',guard);},[pending]);
  function markPending(value:boolean){setPending(value);callbacks.current.onPendingChange?.(value);}
  function add(e:FormEvent){
@@ -49,7 +58,7 @@ export function OrderComposer({endpoint,products,online,onRefresh,onPendingChang
    if(!lines.length)return;
    const stale=lines.some(l=>!available.some(p=>p.id===l.productId&&p.revision===l.productRevision));
    if(stale){setError('O cardápio mudou. Remova os itens desatualizados e selecione novamente.');return;}
-   commandRef.current={idempotencyKey:makeIdempotency(),expectedVersion:context.expectedVersion,items:lines.map(({productId,productRevision,quantity,seatNumber,note})=>({productId,productRevision,quantity,seatNumber,note}))};
+   commandRef.current={idempotencyKey:makeIdempotency(),expectedVersion:context.expectedVersion,occupancyRef:context.occupancyRef,items:lines.map(({productId,productRevision,quantity,seatNumber,note})=>({productId,productRevision,quantity,seatNumber,note}))};
   }
   lock.current=true;setBusy(true);markPending(true);setError('');setNotice('');
   try{
@@ -62,6 +71,7 @@ export function OrderComposer({endpoint,products,online,onRefresh,onPendingChang
    if(uncertain){setError('Envio não confirmado. Não faça outro pedido igual. Verifique repetindo apenas este envio ou consulte a equipe.');}
    else{
     commandRef.current=null;markPending(false);setError(orderError(e));
+    if(e instanceof ApiError&&['OCCUPANCY_CHANGED','OCCUPANCY_CLOSED'].includes(e.code)){setLines([]);setProductId('');setSeat('');setNote('');setQuantity(1);setContext(null);}
     if(e instanceof ApiError&&['PRODUCT_CHANGED','PRODUCT_UNAVAILABLE'].includes(e.code)){onRefresh();}
     await loadContext();
    }

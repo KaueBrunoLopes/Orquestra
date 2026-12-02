@@ -20,7 +20,7 @@ const safeText=(v:string)=>!/[\u0000-\u001f\u007f<>]/.test(v);
 const fail=(error:RoundFailure)=>({ok:false as const,error});
 function record(v:unknown):v is Record<string,unknown>{return v!==null&&typeof v==='object'&&!Array.isArray(v);}
 export function normalizeRound(raw:unknown):RoundInput|null{
- if(!record(raw)||typeof raw.idempotencyKey!=='string'||!/^[A-Za-z0-9_-]{16,80}$/.test(raw.idempotencyKey)||
+ if(!record(raw)||Object.keys(raw).some(k=>!['idempotencyKey','expectedVersion','items','occupancyRef'].includes(k))||typeof raw.idempotencyKey!=='string'||!/^[A-Za-z0-9_-]{16,80}$/.test(raw.idempotencyKey)||
     !Number.isSafeInteger(raw.expectedVersion)||Number(raw.expectedVersion)<0||
     !Array.isArray(raw.items)||raw.items.length<1||raw.items.length>50)return null;
  const items:RequestedItem[]=[];

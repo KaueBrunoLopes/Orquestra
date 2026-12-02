@@ -1,5 +1,5 @@
 import type {Database,Prepared} from '../platform';
-import {csrfAllowed,sessionCsrfToken} from '../auth/requestSecurity';
+import {csrfAllowed,sessionCsrfToken,equalCsrfToken} from '../auth/requestSecurity';
 import {verticeStaffAuth,staffMay,STAFF_SESSION_COOKIE,type StaffHelpers} from '../verticeStaffRoutes';
 import {transferOrder,transferSnapshot} from '../domain/verticeTransfers';
 import {applyOrderAction,readActionQueue} from '../domain/verticeOrderActions';
@@ -117,17 +117,20 @@ export async function handleVerticeOrderRoute(req:Request,url:URL,db:Database,h:
  if(!current||current.check_closed_at)h.fail(409,'OCCUPANCY_CLOSED');
  if(!current.menu_enabled||!current.orders_enabled||!current.order_mode||
    (actor.origin==='WAITER'&&!current.staff_enabled))h.fail(404,'ORDERS_UNAVAILABLE');
+ const occupancyRef=await h.digest('vertice-order-occupancy:v1:'+JSON.stringify([csrfScope,token,actor.restaurantId,tableId,current.table_session_id]));
  if(action==='context'){
   if(current.order_mode!=='BOTH'&&current.order_mode!==actor.origin)h.fail(403,'ORDER_ORIGIN_DISABLED');
   // NFC receives no other customer's items, price totals or identity.
-  return h.json({expectedVersion:current.check_revision,
+  return h.json({expectedVersion:current.check_revision,occupancyRef,
     ...(actor.origin==='WAITER'?{seatCount:current.seat_count}:{}),
     csrfToken:await sessionCsrfToken(csrfScope,token,h.digest)});
  }
  // Cap by authenticated principal, not client-supplied tenant/IP.
  const limitKey=actor.origin==='WAITER'?actor.staffId:actor.clientSessionId;
  await h.throttle(db,'vertice-order-submit',actor.restaurantId+':'+limitKey,60,60_000);
- const result=await submitOrderRound(db,actor,tableId,await h.readBody(req),h.now(),h.newEvent);
+ const body=await h.readBody(req);
+ if(!body||typeof body!=='object'||Array.isArray(body)||!equalCsrfToken(typeof body.occupancyRef==='string'?body.occupancyRef:null,occupancyRef))h.fail(409,'OCCUPANCY_CHANGED');
+ const result=await submitOrderRound(db,actor,tableId,current.table_session_id,body,h.now(),h.newEvent);
  if(!result.ok){
   const status=result.error==='ROUND_INVALID'||result.error==='SEAT_INVALID'?422:
    result.error==='ORDER_NOT_AUTHORIZED'||result.error==='ORDER_ORIGIN_DISABLED'?403:

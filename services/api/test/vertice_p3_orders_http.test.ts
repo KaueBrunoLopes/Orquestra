@@ -60,7 +60,7 @@ test('P3: módulos OFF, CSRF, rodada, replay, concorrência, NFC coletivo, preç
  assert.equal((await call(pStaff('a')+'/context',staff('b'))).status,409);
  assert.equal((await call(pGuest('b')+'/context',guest('a'))).status,409);
  const start=await call(pStaff('a')+'/context',staff('a'));assert.equal(start.status,200);assert.equal(start.data.expectedVersion,0);
- const csrf=start.data.csrfToken,first=cmd('first',0);
+ const csrf=start.data.csrfToken,first={...cmd('first',0),occupancyRef:start.data.occupancyRef};
  assert.equal((await call(pStaff('a')+'/rounds',staff('a'),first,null)).status,403);
  const a=await call(pStaff('a')+'/rounds',staff('a'),first,csrf);
  assert.equal(a.status,201,JSON.stringify(a.data));assert.equal(a.data.totalCents,2598);
@@ -69,13 +69,13 @@ test('P3: módulos OFF, CSRF, rodada, replay, concorrência, NFC coletivo, preç
  assert.equal(replay.status,200);assert.equal(replay.data.roundId,a.data.roundId);assert.equal(replay.data.reused,true);
  const altered={...first,items:[{...first.items[0],quantity:3}]};
  assert.equal((await call(pStaff('a')+'/rounds',staff('a'),altered,csrf)).data.error.code,'IDEMPOTENCY_CONFLICT');
- const pair=await Promise.all([call(pStaff('a')+'/rounds',staff('a'),cmd('race-a',1),csrf),call(pStaff('a')+'/rounds',staff('a'),cmd('race-b',1),csrf)]);
+ const pair=await Promise.all([call(pStaff('a')+'/rounds',staff('a'),{...cmd('race-a',1),occupancyRef:start.data.occupancyRef},csrf),call(pStaff('a')+'/rounds',staff('a'),{...cmd('race-b',1),occupancyRef:start.data.occupancyRef},csrf)]);
  assert.deepEqual(pair.map(x=>x.status).sort(),[201,409]);assert.equal(count('vertice_order_items'),2);
  db.exec("UPDATE vertice_menu_products SET price_cents=1500,revision=2 WHERE restaurant_id='rst_a'");
- assert.equal((await call(pStaff('a')+'/rounds',staff('a'),cmd('stale-price',2),csrf)).data.error.code,'PRODUCT_CHANGED');
+ assert.equal((await call(pStaff('a')+'/rounds',staff('a'),{...cmd('stale-price',2),occupancyRef:start.data.occupancyRef},csrf)).data.error.code,'PRODUCT_CHANGED');
  const gc=await call(pGuest('a')+'/context',guest('a'));assert.equal(gc.status,200);assert.equal(gc.data.expectedVersion,2);
  assert.equal('seatCount' in gc.data,false);assert.equal('totalCents' in gc.data,false);
- const nf=cmd('nfc-order',2,2,null);
+ const nf={...cmd('nfc-order',2,2,null),occupancyRef:gc.data.occupancyRef};
  assert.equal((await call(pGuest('a')+'/rounds',guest('a'),{...nf,items:[{...nf.items[0],seatNumber:1}]},gc.data.csrfToken)).status,422);
  assert.equal((await call(pGuest('a')+'/rounds',guest('a'),nf,csrf)).status,403);
  const n=await call(pGuest('a')+'/rounds',guest('a'),nf,gc.data.csrfToken);
@@ -84,10 +84,10 @@ test('P3: módulos OFF, CSRF, rodada, replay, concorrência, NFC coletivo, preç
  assert.equal(item.seat_number,null);assert.equal(item.state,'AWAITING_APPROVAL');assert.equal(item.unit_price_cents,1500);
  assert.equal((db.prepare("SELECT min(unit_price_cents) AS p FROM vertice_order_items").get() as any).p,1299);
  const bctx=await call(pStaff('b')+'/context',staff('b'));
- assert.equal((await call(pStaff('b')+'/rounds',staff('b'),cmd('cross-product',0,2),bctx.data.csrfToken)).status,409);
+ assert.equal((await call(pStaff('b')+'/rounds',staff('b'),{...cmd('cross-product',0,2),occupancyRef:bctx.data.occupancyRef},bctx.data.csrfToken)).status,409);
  assert.equal(count('vertice_checks'),1);
  db.exec("UPDATE vertice_menu_products SET availability='SOLD_OUT' WHERE restaurant_id='rst_a'");
- assert.equal((await call(pStaff('a')+'/rounds',staff('a'),cmd('sold-out',3,2),csrf)).data.error.code,'PRODUCT_UNAVAILABLE');
+ assert.equal((await call(pStaff('a')+'/rounds',staff('a'),{...cmd('sold-out',3,2),occupancyRef:start.data.occupancyRef},csrf)).data.error.code,'PRODUCT_UNAVAILABLE');
  assert.throws(()=>db.exec("UPDATE vertice_order_items SET unit_price_cents=1"),/VERTICE_ITEM_SNAPSHOT_IMMUTABLE/);
  db.prepare("INSERT INTO service_requests(id,restaurant_id,table_session_id,type,retention_month,created_at) VALUES('req_a','rst_a','occ_a','BILL','2026-12',?)").run(at);
  const bill=await call('/api/v1/restaurant/requests/req_a/complete','tooru_rest=portal-token-a',{});
@@ -251,7 +251,7 @@ test('P4: configuração de setores, etapas personalizadas, snapshot congelado e
  assert.equal((await call(base+'settings',staff('a'),{revision:0,config},csrf,'PATCH')).status,409);
  db.exec("UPDATE vertice_menu_products SET availability='AVAILABLE' WHERE id='"+pid+"'");
  const ctx=await call(pStaff('free')+'/context',staff('a'));assert.equal(ctx.status,200);
- const placed=await call(pStaff('free')+'/rounds',staff('a'),cmd('kds-round',ctx.data.expectedVersion,2,1),csrf);
+ const placed=await call(pStaff('free')+'/rounds',staff('a'),{...cmd('kds-round',ctx.data.expectedVersion,2,1),occupancyRef:ctx.data.occupancyRef},csrf);
  assert.equal(placed.status,201,JSON.stringify(placed.data));
  const row=db.prepare('SELECT id,station_name,production_flow_json,revision FROM vertice_order_items WHERE round_id=?').get(placed.data.roundId) as any;
  assert.equal(row.station_name,'Cozinha quente');assert.equal(JSON.parse(row.production_flow_json).length,4);
@@ -284,7 +284,7 @@ test('P5: fila persistente, ticket atualizado, tentativa manual e segunda via se
  assert.ok(sync.data.created>0);assert.equal((await call(base+'jobs/sync',staff('a'),{},csrf)).data.created,0);
  const before=count('vertice_order_items'),rounds=count('vertice_check_rounds');
  const context=await call(pStaff('free')+'/context',staff('a'));
- const placed=await call(pStaff('free')+'/rounds',staff('a'),cmd('print-round',context.data.expectedVersion,2,2),csrf);
+ const placed=await call(pStaff('free')+'/rounds',staff('a'),{...cmd('print-round',context.data.expectedVersion,2,2),occupancyRef:context.data.occupancyRef},csrf);
  assert.equal(placed.status,201,JSON.stringify(placed.data));
  const queue=await call(base+'jobs',staff('a'));assert.equal(queue.status,200);
  const job=queue.data.jobs.find((j:any)=>j.roundId===placed.data.roundId);assert.ok(job);assert.equal(job.ticketVersion,1);assert.equal(job.attemptCount,0);
@@ -324,7 +324,8 @@ test('P6: pagamentos parciais, estorno, cancelamento, divisão exata e fechament
  db.exec("UPDATE vertice_restaurant_modules SET billing_enabled=1 WHERE restaurant_id='rst_a'");
  db.prepare('INSERT INTO tables(id,restaurant_id,label,created_at) VALUES(?,?,?,?)').run('tbl_fin','rst_a','Financeiro',at);
  db.prepare("INSERT INTO table_sessions(id,restaurant_id,table_id,opened_at) VALUES('occ_fin','rst_a','tbl_fin',?)").run(at);
- const order=await call(pStaff('fin')+'/rounds',staff('a'),cmd('financial-order',0,2,null),csrf);
+ const finCtx=await call(pStaff('fin')+'/context',staff('a'));
+ const order=await call(pStaff('fin')+'/rounds',staff('a'),{...cmd('financial-order',0,2,null),occupancyRef:finCtx.data.occupancyRef},csrf);
  assert.equal(order.status,201,JSON.stringify(order.data));
  const check=db.prepare("SELECT id FROM vertice_checks WHERE table_session_id='occ_fin'").get() as any;
  const path=base+'checks/'+check.id;
@@ -378,5 +379,21 @@ test('P7: catálogo usa CSRF próprio do portal e não aceita token de sessão d
  assert.equal((await call(path+'/categories',cookie,input,sha('vertice-csrf:v1:staff-session:staff-token-a'))).status,403);
  const good=await call(path+'/categories',cookie,input,get.data.csrfToken);assert.equal(good.status,201,JSON.stringify(good.data));
  assert.equal((await call(path+'/categories/'+good.data.id,cookie,{name:'Atualizada',position:20,visible:true,revision:1},get.data.csrfToken,'PATCH')).status,200);
+ await Promise.all(waits);assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
+});
+
+test('P7: pedido rascunhado em ocupação anterior não é lançado na nova comanda de mesma versão',async()=>{
+ const csrf=sha('vertice-csrf:v1:staff-session:staff-token-a'),path=pStaff('stale');
+ db.prepare('INSERT INTO tables(id,restaurant_id,label,created_at) VALUES(?,?,?,?)').run('tbl_stale','rst_a','Stale',at);
+ db.prepare("INSERT INTO table_sessions(id,restaurant_id,table_id,opened_at) VALUES('occ_stale_old','rst_a','tbl_stale',?)").run(at);
+ const first=await call(path+'/context',staff('a'));assert.equal(first.status,200);assert.equal(first.data.expectedVersion,0);
+ const before=count('vertice_order_items');
+ const original={...cmd('stale-occupancy',0,2,null),occupancyRef:first.data.occupancyRef};
+ assert.equal((await call(path+'/rounds',staff('a'),cmd('no-binding',0,2,null),csrf)).data.error.code,'OCCUPANCY_CHANGED');
+ db.prepare("UPDATE table_sessions SET closed_at=?,close_reason='MANUAL_RELEASE' WHERE id='occ_stale_old'").run(at);
+ db.prepare("INSERT INTO table_sessions(id,restaurant_id,table_id,opened_at) VALUES('occ_stale_new','rst_a','tbl_stale',?)").run(at);
+ const next=await call(path+'/context',staff('a'));assert.equal(next.status,200);assert.equal(next.data.expectedVersion,0);assert.notEqual(next.data.occupancyRef,first.data.occupancyRef);
+ const reject=await call(path+'/rounds',staff('a'),original,csrf);assert.equal(reject.status,409);assert.equal(reject.data.error.code,'OCCUPANCY_CHANGED');assert.equal(count('vertice_order_items'),before);
+ const accepted=await call(path+'/rounds',staff('a'),{...original,occupancyRef:next.data.occupancyRef},csrf);assert.equal(accepted.status,201,JSON.stringify(accepted.data));assert.equal(count('vertice_order_items'),before+1);
  await Promise.all(waits);assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
 });

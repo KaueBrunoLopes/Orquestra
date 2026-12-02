@@ -50,11 +50,12 @@ function actorGuard(actor:OrderActor,at:string):{sql:string;args:unknown[]}{
  AND n.status='ACTIVE' AND n.retired_at IS NULL)`,args:[actor.clientSessionId,actor.tagId]};
 }
 const fail=(error:string)=>({ok:false as const,error});
-export async function submitOrderRound(db:Database,actor:OrderActor,tableId:string,raw:unknown,at:string,newEvent:EventFactory){
+export async function submitOrderRound(db:Database,actor:OrderActor,tableId:string,expectedOccupancyId:string,raw:unknown,at:string,newEvent:EventFactory){
  const rid=actor.restaurantId,origin=actor.origin,input=normalizeRound(raw);
  if(!input)return fail('ROUND_INVALID');
  const ctx=await orderContext(db,rid,tableId);
  if(!ctx||ctx.check_closed_at)return fail('OCCUPANCY_CLOSED');
+ if(ctx.table_session_id!==expectedOccupancyId)return fail('OCCUPANCY_CHANGED');
  if(!ctx.menu_enabled||!ctx.orders_enabled||!ctx.order_mode||(origin==='WAITER'&&!ctx.staff_enabled))return fail('ORDERS_UNAVAILABLE');
  const occupancy=ctx.table_session_id,actorRef=origin==='WAITER'?actor.staffId:await digest('vertice-order-guest:'+actor.clientSessionId);
  const fingerprint=await digest(roundFingerprint(origin,occupancy,input));
