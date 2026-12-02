@@ -50,6 +50,52 @@ with tempfile.TemporaryDirectory() as td:
         pass
     else:
         raise AssertionError('expired evidence accepted')
+# Fixture sintética para a exceção histórica estritamente pinada.
+# Substituir o digest/tamanho SOMENTE neste teste, sem dados reais ou segredo no Git.
+import vertice_verify_backup_evidence as evidence_module
+from unittest.mock import patch
+with tempfile.TemporaryDirectory() as td:
+    folder=pathlib.Path(td)
+    now=dt.datetime.now(dt.timezone.utc)
+    payload=b'GPG synthetic fixture' * 10
+    digest=hashlib.sha256(payload).hexdigest()
+    run={'id':evidence_module.LEGACY_RUN_ID,'run_attempt':2,'conclusion':'success','status':'completed','event':'pull_request','head_branch':'ops/vertice-d1-backup-actions','head_repository':{'full_name':repo},'actor':{'login':'KaueBrunoLopes'},'path':'.github/workflows/vertice-backup-homolog.yml','run_started_at':now.isoformat(),'head_sha':evidence_module.LEGACY_SOURCE_SHA}
+    report={'ok':True,'mode':'remote-export','database':'orquestra-homolog-db','databaseId':'eb3fafcf-c853-40a1-8acb-38b5e9210284','restore':'isolated-sqlite','integrity':True,'foreignKeyViolations':0,'remoteRestore':False,'sourceCommit':run['head_sha'],'appliedMigrations':available[:15],'encryptedBytes':len(payload),'encryptedSha256':digest}
+    (folder/'d1.sql.gpg').write_bytes(payload)
+    (folder/'d1.sql.gpg.sha256').write_text(digest+'  d1.sql.gpg\n')
+    (folder/'run.json').write_text(json.dumps(run))
+    (folder/'restore-report.json').write_text(json.dumps(report))
+    # O pin real deve recusar qualquer fixture.
+    try:
+        verify_evidence(folder,repo,now)
+    except Exception:
+        pass
+    else:
+        raise AssertionError('historical hash not enforced')
+    with patch.object(evidence_module,'LEGACY_ENCRYPTED_SHA',digest),patch.object(evidence_module,'LEGACY_ENCRYPTED_BYTES',len(payload)):
+        verify_evidence(folder,repo,now)
+        for field,value in [('id',12345),('run_attempt',3),('head_sha','a'*40),('actor',{'login':'other'})]:
+            (folder/'run.json').write_text(json.dumps({**run,field:value}))
+            try:
+                verify_evidence(folder,repo,now)
+            except Exception:
+                pass
+            else:
+                raise AssertionError('legacy exception accepted unauthorized run: '+field)
+        (folder/'run.json').write_text(json.dumps(run))
+        try:
+            verify_evidence(folder,repo,now+dt.timedelta(hours=25))
+        except Exception:
+            pass
+        else:
+            raise AssertionError('historical evidence accepted after 24h')
+        (folder/'d1.sql.gpg').write_bytes(payload+b'!')
+        try:
+            verify_evidence(folder,repo,now)
+        except Exception:
+            pass
+        else:
+            raise AssertionError('tampered historical artifact accepted')
 with tempfile.TemporaryDirectory() as td:
     temp=pathlib.Path(td)
     encrypted=temp/'fake-encrypted.enc'
