@@ -51,6 +51,71 @@ export async function handleStaffMfa(req:Request,path:string,db:Database,env:Env
   const label=encodeURIComponent('Vértice:'+p.displayName);
   return h.json({secret,otpauthUri:'otpauth://totp/'+label+'?secret='+secret+'&issuer=V%C3%A9rtice&algorithm=SHA1&digits=6&period=30',expiresAt:until},201);
  }
+ if(action==='rotate-start'||action==='rotate-confirm'){
+  if(!factor?.activated_at)h.fail(409,'STAFF_MFA_ENROLLMENT_REQUIRED');
+  await h.throttle(db,'staff-mfa-proof',rid+':'+sid,MFA_MAX_ATTEMPTS,MFA_ATTEMPT_WINDOW_MS);
+  const body=await h.readBody(req);
+  if(action==='rotate-start'){
+   if(!body||typeof body!=='object'||!['TOTP','RECOVERY'].includes(body.method)||Object.keys(body).some(k=>!['method','code'].includes(k)))h.fail(422,'STAFF_MFA_INVALID');
+   const method=body.method as 'TOTP'|'RECOVERY';
+   let proof:string;
+   if(method==='RECOVERY'){
+    const hash=await recoveryDigest(rid,sid,body.code);
+    if(!hash||!await h.one(db,'SELECT 1 AS ok FROM vertice_staff_mfa_recovery WHERE restaurant_id=? AND staff_id=? AND code_digest=? AND used_at IS NULL',rid,sid,hash))h.fail(401,'STAFF_MFA_INVALID');
+    proof=hash;
+   }else{
+    let old:string;
+    try{old=await openStaffTotp(factor.secret_ciphertext,encryptionKey,rid,sid);}catch{h.fail(503,'STAFF_MFA_NOT_CONFIGURED');}
+    const step=await freshStaffTotp(old,body.code,Number(factor.last_step),Date.parse(at));
+    if(step===null)h.fail(401,'STAFF_MFA_INVALID');
+    proof=String(step);
+   }
+   const secret=generateStaffTotpSecret(),sealed=await sealStaffTotp(secret,encryptionKey,rid,sid),id=crypto.randomUUID();
+   const until=new Date(Date.parse(at)+MFA_ENROLLMENT_MS).toISOString();
+   // A prova é reservada pelo candidato, não consumida até a troca atômica.
+   // Abandonar o cadastro não inutiliza o último código de recuperação.
+   const rs=await db.batch([
+    db.prepare(`INSERT INTO vertice_staff_mfa_rotations(restaurant_id,staff_id,rotation_id,session_id,old_ciphertext,new_ciphertext,proof_kind,proof_value,expires_at)
+     SELECT ?,?,?,?,?,?,?,?,? WHERE ${validSession}
+     AND EXISTS(SELECT 1 FROM vertice_staff_mfa f WHERE f.restaurant_id=? AND f.staff_id=? AND f.activated_at IS NOT NULL AND f.secret_ciphertext=?
+      AND ((?='TOTP' AND f.last_step<CAST(? AS INTEGER)) OR (?='RECOVERY' AND EXISTS(SELECT 1 FROM vertice_staff_mfa_recovery c WHERE c.restaurant_id=f.restaurant_id AND c.staff_id=f.staff_id AND c.code_digest=? AND c.used_at IS NULL))))
+     ON CONFLICT(restaurant_id,staff_id) DO UPDATE SET rotation_id=excluded.rotation_id,session_id=excluded.session_id,old_ciphertext=excluded.old_ciphertext,new_ciphertext=excluded.new_ciphertext,proof_kind=excluded.proof_kind,proof_value=excluded.proof_value,expires_at=excluded.expires_at
+     WHERE vertice_staff_mfa_rotations.session_id=excluded.session_id OR vertice_staff_mfa_rotations.expires_at<=?`)
+     .bind(rid,sid,id,session,factor.secret_ciphertext,sealed,method,proof,until,...sessionArgs,rid,sid,factor.secret_ciphertext,method,proof,method,proof,at),
+    db.prepare(`INSERT INTO vertice_staff_audit(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at)
+     SELECT ?,?,'STAFF',?,'STAFF_MFA_ROTATION_STARTED','SESSION',?,? WHERE EXISTS(SELECT 1 FROM vertice_staff_mfa_rotations WHERE restaurant_id=? AND staff_id=? AND rotation_id=?)`)
+     .bind('vsa_'+crypto.randomUUID(),rid,sid,session,at,rid,sid,id)
+   ]);
+   if(!changed(rs[0]))h.fail(409,'STAFF_MFA_ROTATION_CONFLICT');
+   const label=encodeURIComponent('Vértice:'+p.displayName);
+   return h.json({rotationId:id,secret,otpauthUri:'otpauth://totp/'+label+'?secret='+secret+'&issuer=V%C3%A9rtice&algorithm=SHA1&digits=6&period=30',expiresAt:until},201);
+  }
+  if(!body||typeof body!=='object'||typeof body.rotationId!=='string'||!/^[a-f0-9-]{36}$/.test(body.rotationId)||Object.keys(body).some(k=>!['rotationId','code'].includes(k)))h.fail(422,'STAFF_MFA_INVALID');
+  const candidate=await h.one(db,`SELECT * FROM vertice_staff_mfa_rotations WHERE restaurant_id=? AND staff_id=? AND rotation_id=? AND session_id=? AND expires_at>?`,rid,sid,body.rotationId,session,at);
+  if(!candidate)h.fail(409,'STAFF_MFA_ROTATION_CONFLICT');
+  let newSecret:string;
+  try{newSecret=await openStaffTotp(candidate.new_ciphertext,encryptionKey,rid,sid);}catch{h.fail(503,'STAFF_MFA_NOT_CONFIGURED');}
+  const step=await freshStaffTotp(newSecret,body.code,-1,Date.parse(at));
+  if(step===null)h.fail(401,'STAFF_MFA_INVALID');
+  const nonce=crypto.randomUUID(),recovery=await createStaffRecoveryCodes(rid,sid);
+  const proof='EXISTS(SELECT 1 FROM vertice_staff_mfa WHERE restaurant_id=? AND staff_id=? AND proof_nonce=?)',proofArgs=[rid,sid,nonce];
+  const rs=await db.batch([
+   db.prepare(`UPDATE vertice_staff_mfa SET secret_ciphertext=?,last_step=?,proof_nonce=? WHERE restaurant_id=? AND staff_id=? AND activated_at IS NOT NULL AND secret_ciphertext=?
+    AND ${validSession}
+    AND EXISTS(SELECT 1 FROM vertice_staff_mfa_rotations c WHERE c.restaurant_id=vertice_staff_mfa.restaurant_id AND c.staff_id=vertice_staff_mfa.staff_id
+     AND c.rotation_id=? AND c.session_id=? AND c.expires_at>? AND c.old_ciphertext=vertice_staff_mfa.secret_ciphertext AND c.new_ciphertext=?
+     AND ((c.proof_kind='TOTP' AND vertice_staff_mfa.last_step<CAST(c.proof_value AS INTEGER)) OR (c.proof_kind='RECOVERY' AND EXISTS(SELECT 1 FROM vertice_staff_mfa_recovery rc WHERE rc.restaurant_id=c.restaurant_id AND rc.staff_id=c.staff_id AND rc.code_digest=c.proof_value AND rc.used_at IS NULL))))`)
+    .bind(candidate.new_ciphertext,step,nonce,rid,sid,candidate.old_ciphertext,...sessionArgs,candidate.rotation_id,session,at,candidate.new_ciphertext),
+   db.prepare(`DELETE FROM vertice_staff_mfa_recovery WHERE restaurant_id=? AND staff_id=? AND ${proof}`).bind(rid,sid,...proofArgs),
+   ...recovery.digests.map(hash=>db.prepare(`INSERT INTO vertice_staff_mfa_recovery(restaurant_id,staff_id,code_digest) SELECT ?,?,? WHERE ${proof}`).bind(rid,sid,hash,...proofArgs)),
+   db.prepare(`UPDATE vertice_staff_sessions SET revoked_at=? WHERE restaurant_id=? AND staff_id=? AND id<>? AND revoked_at IS NULL AND ${proof}`).bind(at,rid,sid,session,...proofArgs),
+   db.prepare(`UPDATE vertice_staff_sessions SET mfa_verified_at=? WHERE restaurant_id=? AND staff_id=? AND id=? AND revoked_at IS NULL AND ${proof}`).bind(at,rid,sid,session,...proofArgs),
+   db.prepare(`DELETE FROM vertice_staff_mfa_rotations WHERE restaurant_id=? AND staff_id=? AND rotation_id=? AND ${proof}`).bind(rid,sid,candidate.rotation_id,...proofArgs),
+   audit('STAFF_MFA_ROTATED',nonce,'factor')
+  ]);
+  if(!changed(rs[0]))h.fail(409,'STAFF_MFA_ROTATION_CONFLICT');
+  return h.json({verified:true,recoveryCodes:recovery.codes});
+ }
  if(action!=='verify'&&action!=='recover')h.fail(404,'NOT_FOUND');
  await h.throttle(db,'staff-mfa-proof',rid+':'+sid,MFA_MAX_ATTEMPTS,MFA_ATTEMPT_WINDOW_MS);
  if(!factor)h.fail(409,'STAFF_MFA_ENROLLMENT_REQUIRED');

@@ -327,6 +327,31 @@ test('Vértice P2 auth: fluxo completo — cadastro, pareamento, PIN, bloqueio, 
  const revoked=await call('GET','/api/v1/vertice/staff/roster',{jar:device});
  assert.equal(revoked.status,401);assert.equal(revoked.data.error.code,'STAFF_DEVICE_REVOKED');
 
+ // Substituição voluntária: código de recuperação válido, sem perda do fator antes da confirmação.
+ const oldFactor=(sqlite.prepare('SELECT secret_ciphertext FROM vertice_staff_mfa WHERE staff_id=?').get(gil.data.id) as any).secret_ciphertext;
+ const rotBody={method:'RECOVERY',code:proof.data.recoveryCodes[2]};
+ assert.equal((await call('POST',mfa+'rotate-start',{jar:otherManager,body:rotBody,csrf:null})).status,403);
+ const rot=await call('POST',mfa+'rotate-start',{jar:otherManager,body:rotBody});
+ assert.equal(rot.status,201,JSON.stringify(rot.data));assert.match(rot.data.secret,/^[A-Z2-7]{32}$/);
+ assert.equal((sqlite.prepare('SELECT secret_ciphertext FROM vertice_staff_mfa WHERE staff_id=?').get(gil.data.id) as any).secret_ciphertext,oldFactor);
+ assert.equal((sqlite.prepare('SELECT count(*) AS n FROM vertice_staff_mfa_recovery WHERE staff_id=? AND used_at IS NULL').get(gil.data.id) as any).n,8);
+ const otherTurn=await call('POST','/api/v1/vertice/staff/login',{jar:{tooru_vdev:otherDevice},body:{staffId:gil.data.id,pin:'739104'}});
+ assert.equal(otherTurn.status,201);
+ const otherTurnJar={tooru_vdev:otherDevice,tooru_staff:cookieValue(otherTurn.setCookies,'tooru_staff')!};
+ assert.equal((await call('POST',mfa+'rotate-confirm',{jar:otherTurnJar,body:{rotationId:rot.data.rotationId,code:'000000'}})).status,409);
+ assert.equal((await call('POST',mfa+'rotate-confirm',{jar:otherManager,body:{rotationId:rot.data.rotationId,code:'invalid'}})).status,401);
+ const bytes:number[]=[];let v=0,n=0;
+ for(const ch of rot.data.secret){v=(v<<5)|alphabet.indexOf(ch);n+=5;if(n>=8){n-=8;bytes.push((v>>>n)&255);}}
+ const newCounter=Buffer.alloc(8);newCounter.writeBigUInt64BE(BigInt(Math.floor(Date.now()/30000)));
+ const newMac=createHmac('sha1',Buffer.from(bytes)).update(newCounter).digest(),newOffset=newMac[19]&15;
+ const newCode=String((newMac.readUInt32BE(newOffset)&0x7fffffff)%1000000).padStart(6,'0');
+ const rotated=await call('POST',mfa+'rotate-confirm',{jar:otherManager,body:{rotationId:rot.data.rotationId,code:newCode}});
+ assert.equal(rotated.status,200,JSON.stringify(rotated.data));assert.equal(rotated.data.recoveryCodes.length,10);
+ assert.notEqual((sqlite.prepare('SELECT secret_ciphertext FROM vertice_staff_mfa WHERE staff_id=?').get(gil.data.id) as any).secret_ciphertext,oldFactor);
+ assert.equal((await call('GET','/api/v1/vertice/staff/me',{jar:otherTurnJar})).status,401);
+ assert.equal((sqlite.prepare('SELECT count(*) AS n FROM vertice_staff_mfa_rotations').get() as any).n,0);
+ assert.equal((sqlite.prepare('SELECT count(*) AS n FROM vertice_staff_mfa_recovery WHERE staff_id=? AND used_at IS NULL').get(gil.data.id) as any).n,10);
+ assert.equal(JSON.stringify(sqlite.prepare('SELECT * FROM vertice_staff_audit').all()).includes(rot.data.secret),false);
  // Logout no segundo aparelho e desligamento do módulo.
  const kitchen=await call('POST','/api/v1/restaurant/vertice/staff',{portal:'a',jar:otherManager,body:{displayName:'Cozinha 1',role:'KITCHEN',pin:'902614'}});
  const kLogin=await call('POST','/api/v1/vertice/staff/login',{jar:{tooru_vdev:otherDevice},body:{staffId:kitchen.data.id,pin:'902614'}});

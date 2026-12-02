@@ -94,6 +94,31 @@ export function VerticeStaffEditor(){
 
 type MfaStatus={enrolled:boolean;verified:boolean;configured:boolean};
 type MfaEnrollment={secret:string;expiresAt:string};
+function ManagerMfaRotation({principal,onVerified}:{principal:Principal;onVerified:()=>Promise<void>}){
+ const [open,setOpen]=useState(false),[method,setMethod]=useState<'TOTP'|'RECOVERY'>('RECOVERY'),[value,setValue]=useState(''),[candidate,setCandidate]=useState<(MfaEnrollment&{rotationId:string})|null>(null),[codes,setCodes]=useState<string[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const lock=useRef(false);
+ useEffect(()=>{if(!candidate)return;const timer=window.setTimeout(()=>{setCandidate(null);setValue('');setError('Cadastro temporário expirado. O fator antigo permanece ativo.');},Math.max(0,Date.parse(candidate.expiresAt)-Date.now()));return()=>window.clearTimeout(timer);},[candidate]);
+ async function send(){
+  if(lock.current||!navigator.onLine)return;lock.current=true;setBusy(true);setError('');
+  try{
+   const headers={'X-CSRF-Token':principal.csrfToken};
+   if(!candidate)setCandidate(await post<MfaEnrollment&{rotationId:string}>(staffBase+'/mfa/rotate-start',{method,code:value},headers));
+   else{const result=await post<{verified:boolean;recoveryCodes:string[]}>(staffBase+'/mfa/rotate-confirm',{rotationId:candidate.rotationId,code:value},headers);setCodes(result.recoveryCodes);setCandidate(null);await onVerified();}
+  }catch(e){setError(message(e));}
+  finally{setValue('');setBusy(false);lock.current=false;}
+ }
+ if(codes.length)return <section aria-label="Novos códigos de recuperação"><p>Autenticador atualizado. Os códigos antigos e demais turnos foram invalidados. Guarde os novos códigos em local seguro.</p><ul>{codes.map(c=><li key={c}><code>{c}</code></li>)}</ul><button type="button" className="btn" onClick={()=>{setCodes([]);setOpen(false);}}>Já guardei os novos códigos</button></section>;
+ return <section aria-label="Substituir autenticador">
+ {!open?<button className="btn secondary" type="button" onClick={()=>setOpen(true)}>Substituir autenticador</button>:<>
+ <h3>Substituir autenticador</h3><p>Use um código válido do autenticador atual ou um código de recuperação ainda não utilizado. O fator atual só será substituído após confirmar o novo.</p>
+ {error&&<p role="alert">{error}</p>}
+ {candidate?<><p>Cadastre esta nova chave no aplicativo autenticador:</p><code style={{overflowWrap:'anywhere'}}>{candidate.secret}</code><p>Expira às {new Date(candidate.expiresAt).toLocaleTimeString('pt-BR')}.</p></>:<label>Prova do fator atual<select value={method} disabled={busy} onChange={e=>{setMethod(e.target.value as 'TOTP'|'RECOVERY');setValue('');}}><option value="RECOVERY">Código de recuperação não usado</option><option value="TOTP">Código do autenticador atual</option></select></label>}
+ <form onSubmit={e=>{e.preventDefault();void send();}}><label>{candidate?'Código do novo autenticador':'Código do fator atual'}<input type="password" required autoComplete="off" maxLength={candidate||method==='TOTP'?6:40} inputMode={candidate||method==='TOTP'?'numeric':'text'} value={value} onChange={e=>setValue(e.target.value)}/></label>
+ <button className="btn" disabled={busy}>{candidate?'Confirmar novo autenticador':'Gerar chave temporária'}</button></form>
+ <button type="button" className="btn secondary" disabled={busy} onClick={()=>{setOpen(false);setCandidate(null);setValue('');setError('');}}>Cancelar substituição</button>
+ </>}
+ </section>;
+}
 function ManagerMfa({principal,onVerified}:{principal:Principal;onVerified:()=>Promise<void>}){
  const [status,setStatus]=useState<MfaStatus|null>(null),[enrollment,setEnrollment]=useState<MfaEnrollment|null>(null),[value,setValue]=useState(''),[recovery,setRecovery]=useState(false),[codes,setCodes]=useState<string[]>([]),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const lock=useRef(false);
@@ -111,6 +136,7 @@ function ManagerMfa({principal,onVerified}:{principal:Principal;onVerified:()=>P
     {(status.enrolled||enrollment)&&<form onSubmit={e=>{e.preventDefault();void run(async()=>{try{const result=await send<{verified:boolean;recoveryCodes?:string[]}>(recovery?'recover':'verify',{code:value});setEnrollment(null);if(result.recoveryCodes?.length)setCodes(result.recoveryCodes);else await onVerified();}finally{setValue('');}});}}><label>{recovery?'Código de recuperação':'Código do autenticador'}<input type="password" inputMode={recovery?'text':'numeric'} autoComplete="off" required maxLength={recovery?40:6} pattern={recovery?undefined:'[0-9]{6}'} value={value} onChange={e=>setValue(e.target.value)}/></label><button className="btn" disabled={busy}>Verificar segundo fator</button>{status.enrolled&&<button className="btn secondary" type="button" disabled={busy} onClick={()=>{setRecovery(v=>!v);setValue('');}}>{recovery?'Usar autenticador':'Usar código de recuperação'}</button>}</form>}
    </>}
   </>}
+  {status?.enrolled&&status.configured&&!codes.length&&<ManagerMfaRotation principal={principal} onVerified={onVerified}/>}
  </section>;
 }
 type Screen='loading'|'pair'|'login'|'session'|'unavailable'|'error';
