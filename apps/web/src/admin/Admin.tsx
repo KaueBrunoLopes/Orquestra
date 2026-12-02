@@ -6,6 +6,7 @@ import {AdminSystemStatus} from './AdminSystemStatus';
 import {AdminCapacityUsage} from './AdminCapacityUsage';
 import {AdminRestaurantCatalog,type CatalogResult,type CatalogRestaurant} from './AdminRestaurantCatalog';
 import {AdminRecentActivity,AdminSupportTools,type AdminAuditEvent} from './AdminSupportPanel';
+import {AdminVerticeModules} from './AdminVerticeModules';
 import {AdminRestaurantTabs,type RestaurantTab} from './AdminRestaurantTabs';
 import {AdminRestaurantAudit} from './AdminRestaurantAudit';
 import {AdminTooruContactEditor} from './AdminTooruContactEditor';
@@ -505,6 +506,7 @@ export function Admin(){
     <p className="admin-restaurant-tab-note">A senha temporária permanece visível ao trocar de aba. Copie e guarde em segurança: ela deixa de ser exibida ao sair deste restaurante ou encerrar a sessão.</p>
    </div>
    <div className="admin-restaurant-pane" role="tabpanel" id="admin-restaurant-panel-settings" aria-labelledby="admin-restaurant-tab-settings" tabIndex={0} hidden={restaurantTab!=='settings'}>
+    <AdminVerticeModules key={selected} restaurantId={selected} active={restaurantTab==='settings'}/>
     <section className="panel admin-restaurant-settings">
      <p className="eyebrow">CONFIGURAÇÕES OPERACIONAIS</p><h2>Preferências e ativação</h2>
      <p>Fuso horário do restaurante. Alterações são salvas junto com a identidade, sem afetar as URLs NFC.</p>

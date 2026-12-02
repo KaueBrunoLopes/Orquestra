@@ -16,6 +16,7 @@ import {DEFAULT_BRAND,normalizedColor,validBrandColors,validBrandUrl,validWelcom
 import {createRecoveryCodes,decryptTotp,digest,hashPassword,normalizeRecoveryCode,randomId,randomToken,verifyPassword,verifyTotp} from './crypto';
 import {cleanupInactiveSessions} from './privacyRetention';
 import {handleCustomerRoute} from './customerRoutes';
+import {handleAdminModules} from './routes/verticeAdminModules';
 import {handleVerticeCatalogRoute} from './verticeCatalogRoutes';
 import {handleVerticeFinanceRoute} from './routes/verticeFinanceRoutes';
 import {handleVerticePrintRoute} from './routes/verticePrintRoutes';
@@ -905,6 +906,8 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
  }
  if(p.startsWith('/api/v1/admin/')){
    const admin=await adminAuth(req,db);
+   const modulePath=p.match(/^\/api\/v1\/admin\/restaurants\/(rst_[A-Za-z0-9_-]{1,100})\/vertice\/modules$/);
+   if(modulePath)return handleAdminModules(req,modulePath[1],db,env,{id:admin.id,admin_id:admin.admin_id},{one,readBody,fail,json,now,digest,cookies,newEvent,notify:rid=>ctx.waitUntil(drainEvents(env,rid))});
    if(m==='POST'&&p==='/api/v1/admin/auth/recovery-codes'){
      const body=await readBody(req),code=String(body.totpCode||'');
      await throttle(db,'recovery-rotation',admin.admin_id,5,15*60000);

@@ -18,7 +18,7 @@ const DB={prepare,batch:async(list:Bound[])=>{
 const out=await build({entryPoints:[decodeURIComponent(new URL('../src/index.ts',import.meta.url).pathname).replace(/^\/([A-Za-z]:)/,'$1')],bundle:true,platform:'node',format:'esm',target:'node22',write:false,logLevel:'silent'});
 const worker=(await import('data:text/javascript;base64,'+Buffer.from(out.outputFiles[0].text).toString('base64'))).default;
 const origin='https://orquestra-homolog.test',at=new Date().toISOString(),later=new Date(Date.now()+86400_000).toISOString();
-const env={DB,APP_ORIGIN:origin,ENVIRONMENT:'homologation',ROOMS:{idFromName:(s:string)=>s,get:()=>({fetch:async()=>new Response('ok')})}};
+const env={DB,APP_ORIGIN:origin,ENVIRONMENT:'homologation',STAFF_PIN_PEPPER:'synthetic-fixture-only-not-a-real-secret',STAFF_MFA_ENCRYPTION_KEY:Buffer.alloc(32,7).toString('base64url'),ROOMS:{idFromName:(s:string)=>s,get:()=>({fetch:async()=>new Response('ok')})}};
 const waits:Promise<unknown>[]=[];const ctx={waitUntil:(p:Promise<unknown>)=>waits.push(p)};
 const sha=(v:string)=>createHash('sha256').update(v).digest('hex');
 const pid='vmp_11111111-1111-4111-8111-111111111111',cid='vmc_11111111-1111-4111-8111-111111111111';
@@ -470,5 +470,30 @@ test('P7: liberação legada e administrativa não encerram visita vazia no modo
  const legacy=await call('/api/v1/restaurant/tables/release-all','tooru_rest=portal-token-b',{confirmation:'RELEASE_ALL_TABLES'});
  assert.equal(legacy.status,200,JSON.stringify(legacy.data));assert.ok(legacy.data.released>=1);
  assert.ok((db.prepare("SELECT closed_at FROM table_sessions WHERE id='occ_b'").get() as any).closed_at);
+ await Promise.all(waits);assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
+});
+
+test('P7: somente admin MFA ativa módulos válidos, com versão e prontidão; não desliga operação aberta',async()=>{
+ const admin='tooru_admin=release-guard-admin',path='/api/v1/admin/restaurants/rst_b/vertice/modules';
+ const initial=await call(path,admin);assert.equal(initial.status,200,JSON.stringify(initial.data));
+ assert.equal(initial.data.modules.orders,false);
+ const csrf=initial.data.csrfToken;
+ const all={menu:true,staff:true,orders:true,kds:true,billing:false,manualPrint:true};
+ const body={modules:all,revision:initial.data.revision,reason:'Implantacao sintetica'};
+ assert.equal((await call(path,'tooru_rest=portal-token-b',body,csrf,'PATCH')).status,401);
+ assert.equal((await call(path,admin,body,null,'PATCH')).status,403);
+ assert.equal((await call(path,admin,{...body,modules:{...all,kds:false}},csrf,'PATCH')).data.error.code,'MODULE_DEPENDENCY_REQUIRED');
+ assert.equal((await call(path,admin,body,csrf,'PATCH')).data.error.code,'MODULE_MANAGER_REQUIRED');
+ const staffOnly={menu:true,staff:true,orders:false,kds:false,billing:false,manualPrint:false};
+ const setup=await call(path,admin,{...body,modules:staffOnly},csrf,'PATCH');assert.equal(setup.status,200,JSON.stringify(setup.data));
+ assert.equal(setup.data.revision,initial.data.revision+1);
+ assert.equal((await call(path,admin,{...body,modules:staffOnly},csrf,'PATCH')).data.error.code,'MODULE_REVISION_CONFLICT');
+ db.exec("UPDATE vertice_staff_members SET role='MANAGER' WHERE id='vst_b'");
+ db.prepare("INSERT INTO vertice_staff_mfa(restaurant_id,staff_id,secret_ciphertext,activated_at) VALUES('rst_b','vst_b',?,?)").run('x'.repeat(80),at);
+ const activate=await call(path,admin,{...body,revision:setup.data.revision},csrf,'PATCH');assert.equal(activate.status,200,JSON.stringify(activate.data));assert.equal(activate.data.modules.orders,true);
+ db.prepare("INSERT INTO table_sessions(id,restaurant_id,table_id,opened_at) VALUES('occ_b_guard','rst_b','tbl_b',?)").run(at);
+ const disable=await call(path,admin,{...body,modules:staffOnly,revision:activate.data.revision},csrf,'PATCH');assert.equal(disable.status,409);assert.equal(disable.data.error.code,'MODULE_OCCUPANCIES_OPEN');
+ assert.equal((await call(path,admin)).data.modules.orders,true);
+ assert.equal((db.prepare("SELECT count(*) AS n FROM audit_logs WHERE action='VERTICE_MODULES_CHANGED' AND restaurant_id='rst_b'").get() as any).n,2);
  await Promise.all(waits);assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
 });
