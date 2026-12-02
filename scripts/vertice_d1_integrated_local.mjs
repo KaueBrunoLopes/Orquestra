@@ -1,0 +1,98 @@
+// Prova P7: Worker real + binding D1 local Wrangler/Miniflare, sem Cloudflare remota.
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {spawnSync} from 'node:child_process';
+import {mkdtempSync,writeFileSync,rmSync,readdirSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {dirname,join,resolve} from 'node:path';
+import {createRequire} from 'node:module';
+import {getPlatformProxy} from 'wrangler';
+import {build} from 'esbuild';
+delete process.env.CLOUDFLARE_API_TOKEN;
+delete process.env.CLOUDFLARE_ACCOUNT_ID;
+delete process.env.CF_API_TOKEN;
+delete process.env.CF_ACCOUNT_ID;
+process.env.WRANGLER_SEND_METRICS='false';
+process.env.CI='1';
+const dir=mkdtempSync(join(tmpdir(),'vertice-d1-p7-'));
+let proxy;
+try{
+ const config=join(dir,'wrangler.toml'),migrations=resolve('database/migrations');
+ writeFileSync(config,['name = "vertice-p7-local-proof"','compatibility_date = "2026-11-25"','[[d1_databases]]','binding = "DB"','database_name = "proof"','database_id = "00000000-0000-0000-0000-000000000097"','migrations_dir = '+JSON.stringify(migrations),''].join('\n'));
+ const bin=join(dirname(createRequire(import.meta.url).resolve('wrangler/package.json')),'bin','wrangler.js');
+ const applied=spawnSync(process.execPath,[bin,'d1','migrations','apply','proof','--local','--config',config],{encoding:'utf8',timeout:90000});
+ assert.equal(applied.status,0,applied.stderr||applied.stdout);
+ proxy=await getPlatformProxy({configPath:config,persist:{path:join(dir,'.wrangler','state','v3')}});
+ const DB=proxy.env.DB;
+ const run=(q,...args)=>DB.prepare(q).bind(...args).run();
+ const first=(q,...args)=>DB.prepare(q).bind(...args).first();
+ const all=async(q,...args)=>(await DB.prepare(q).bind(...args).all()).results;
+ const sha=v=>createHash('sha256').update(v).digest('hex');
+ const at=new Date().toISOString(),later=new Date(Date.now()+86400000).toISOString();
+ const tag=t=>'local-proof-'+t+'-abcdefghijklmnopqrstuvwxyz012345';
+ const pid='vmp_11111111-1111-4111-8111-111111111111',cid='vmc_11111111-1111-4111-8111-111111111111';
+ const expected=readdirSync(migrations).filter(f=>f.endsWith('.sql')).sort();
+ assert.deepEqual((await all('SELECT name FROM d1_migrations ORDER BY id')).map(x=>x.name),expected);
+ for(const t of ['a','b']){
+  const rid='rst_local_'+t,table='tbl_local_'+t,occ='occ_local_'+t;
+  await run('INSERT INTO restaurants(id,slug,name,created_at) VALUES(?,?,?,?)',rid,'proof-'+t,'Prova '+t,at);
+  await run('INSERT INTO tables(id,restaurant_id,label,created_at) VALUES(?,?,?,?)',table,rid,'01',at);
+  await run('INSERT INTO nfc_tags(id,restaurant_id,table_id,public_tag_id,created_at) VALUES(?,?,?,?,?)','tag_local_'+t,rid,table,tag(t),at);
+  await run('INSERT INTO table_sessions(id,restaurant_id,table_id,opened_at) VALUES(?,?,?,?)',occ,rid,table,at);
+  await run('INSERT INTO client_sessions(id,restaurant_id,table_session_id,token_digest,access_epoch,created_at,nfc_tag_id,tag_access_epoch) VALUES(?,?,?,?,1,?,?,1)','guest_local_'+t,rid,occ,sha('guest-token-'+t),at,'tag_local_'+t);
+  await run('INSERT INTO vertice_restaurant_modules(restaurant_id,menu_enabled,orders_enabled,staff_enabled,kds_enabled,updated_at) VALUES(?,1,1,1,1,?)',rid,at);
+  await run("INSERT INTO vertice_order_settings(restaurant_id,order_mode,nfc_needs_approval,updated_at) VALUES(?,'BOTH',0,?)",rid,at);
+  await run("INSERT INTO vertice_staff_members(id,restaurant_id,display_name,role,pin_hash,pin_salt,created_at,updated_at) VALUES(?,?,?,'MANAGER',?,?,?,?)",'vst_local_'+t,rid,'Gerente '+t,'x'.repeat(64),'y'.repeat(24),at,at);
+  await run('INSERT INTO vertice_staff_devices(id,restaurant_id,device_token_digest,label,authorized_at) VALUES(?,?,?,?,?)','vsd_local_'+t,rid,sha('device-token-'+t),'Prova',at);
+  await run('INSERT INTO vertice_staff_sessions(id,restaurant_id,staff_id,device_id,token_digest,created_at,expires_at,mfa_verified_at) VALUES(?,?,?,?,?,?,?,?)','vss_local_'+t,rid,'vst_local_'+t,'vsd_local_'+t,sha('staff-token-'+t),at,later,at);
+ }
+ await run("INSERT INTO vertice_menu_categories(id,restaurant_id,name,created_at,updated_at) VALUES(?,'rst_local_a','Pratos',?,?)",cid,at,at);
+ await run("INSERT INTO vertice_menu_products(id,restaurant_id,category_id,name,price_cents,created_at,updated_at) VALUES(?,'rst_local_a',?,'Prato',1299,?,?)",pid,cid,at,at);
+ const out=await build({entryPoints:[resolve('services/api/src/index.ts')],bundle:true,platform:'node',format:'esm',target:'node22',write:false,logLevel:'silent'});
+ const worker=(await import('data:text/javascript;base64,'+Buffer.from(out.outputFiles[0].text).toString('base64'))).default;
+ const origin='https://vertice-local.test';
+ const env={DB,APP_ORIGIN:origin,ENVIRONMENT:'homologation',ROOMS:{idFromName:s=>s,get:()=>({fetch:async()=>new Response('ok')})}};
+ const staff=t=>'tooru_staff=staff-token-'+t+'; tooru_vdev=device-token-'+t;
+ const guest=t=>'tooru_client=guest-token-'+t;
+ const staffCsrf=t=>sha('vertice-csrf:v1:staff-session:staff-token-'+t);
+ async function call(path,cookie,body,csrf){
+  const waits=[],headers={cookie,'cf-connecting-ip':'198.51.100.7'};
+  if(body!==undefined){headers.origin=origin;headers['content-type']='application/json';if(csrf)headers['x-csrf-token']=csrf;}
+  const res=await worker.fetch(new Request(origin+path,{method:body===undefined?'GET':'POST',headers,body:body===undefined?undefined:JSON.stringify(body)}),env,{waitUntil:p=>waits.push(p)});
+  const raw=await res.text();await Promise.all(waits);return {status:res.status,data:raw?JSON.parse(raw):null};
+ }
+ const orders='/api/v1/public/tags/'+tag('a')+'/vertice/orders';
+ const start=await call(orders+'/context',guest('a'));assert.equal(start.status,200,JSON.stringify(start.data));assert.equal(start.data.expectedVersion,0);
+ const body={idempotencyKey:'local-d1-round-000000001',expectedVersion:0,occupancyRef:start.data.occupancyRef,items:[{productId:pid,productRevision:1,quantity:2,seatNumber:null,note:'Sem cebola'}]};
+ assert.equal((await call(orders+'/rounds',guest('a'),body)).status,403);
+ const pair=await Promise.all([call(orders+'/rounds',guest('a'),body,start.data.csrfToken),call(orders+'/rounds',guest('a'),body,start.data.csrfToken)]);
+ assert.deepEqual(pair.map(x=>x.status).sort(),[200,201],JSON.stringify(pair));
+ assert.equal(pair[0].data.roundId,pair[1].data.roundId);assert.equal(pair[0].data.totalCents,2598);
+ assert.equal((await first('SELECT COUNT(*) AS n FROM vertice_order_items')).n,1);
+ const kitchen='/api/v1/vertice/kitchen/',finance='/api/v1/vertice/finance/basic/';
+ const queue=await call(kitchen+'queue',staff('a'));assert.equal(queue.status,200);assert.equal(queue.data.items.length,1);
+ assert.equal((await call(kitchen+'queue',staff('b'))).data.items.length,0);
+ const item=queue.data.items[0];assert.equal(item.state,'RECEIVED');
+ const initial=(await call(finance+'queue',staff('a'))).data.occupancies[0];assert.equal(initial.balanceCents,2598);assert.equal(initial.pendingItems,1);
+ const settle=x=>({occupancyId:x.occupancyId,tableId:x.tableId,expectedRevision:x.revision,amountCents:2598,paymentMethod:'PIX',idempotencyKey:'local-d1-settle-00000001'});
+ assert.equal((await call(finance+'settle',staff('a'),settle(initial),staffCsrf('a'))).status,409);
+ const advance=kitchen+'items/'+item.id+'/advance';
+ const prep=await call(advance,staff('a'),{expectedRevision:item.revision,idempotencyKey:'local-d1-prepare-000001'},staffCsrf('a'));assert.equal(prep.status,201,JSON.stringify(prep.data));assert.equal(prep.data.state,'IN_PREPARATION');
+ const ready=await call(advance,staff('a'),{expectedRevision:prep.data.revision,idempotencyKey:'local-d1-ready-00000001'},staffCsrf('a'));assert.equal(ready.status,201);assert.equal(ready.data.state,'READY');
+ assert.equal((await call(kitchen+'salon',staff('a'))).data.items[0].deliveryEvidence,'AUTO_ASSUMED');
+ const due=(await call(finance+'queue',staff('a'))).data.occupancies[0];assert.equal(due.balanceCents,2598);assert.equal(due.pendingItems,0);
+ const payment=settle(due);
+ assert.equal((await call(finance+'settle',staff('a'),{...payment,amountCents:2597},staffCsrf('a'))).status,409);
+ assert.equal((await call(finance+'settle',staff('b'),payment,staffCsrf('b'))).status,409);
+ const closed=await call(finance+'settle',staff('a'),payment,staffCsrf('a'));assert.equal(closed.status,201,JSON.stringify(closed.data));
+ const replay=await call(finance+'settle',staff('a'),payment,staffCsrf('a'));assert.equal(replay.status,200);assert.equal(replay.data.closureId,closed.data.closureId);
+ assert.equal((await first("SELECT COUNT(*) AS n FROM vertice_financial_entries WHERE kind='PAYMENT'")).n,1);
+ assert.equal((await first('SELECT SUM(signed_cents) AS n FROM vertice_financial_effects')).n,0);
+ assert.equal((await first('SELECT settlement_mode FROM vertice_financial_closures')).settlement_mode,'SINGLE');
+ assert.ok((await first("SELECT closed_at FROM table_sessions WHERE id='occ_local_a'")).closed_at);
+ assert.equal((await first("SELECT closed_at FROM table_sessions WHERE id='occ_local_b'")).closed_at,null);
+ assert.ok((await first("SELECT revoked_at FROM client_sessions WHERE id='guest_local_a'")).revoked_at);
+ assert.equal((await call(orders+'/context',guest('a'))).status,410);
+ assert.equal((await all('PRAGMA foreign_key_check')).length,0);
+ console.log('PASS P7 D1 local: '+expected.length+' migrações, NFC concorrente/idempotente, isolamento, KDS, fechamento integral, revogação, razão e FK.');
+}finally{if(proxy)await proxy.dispose();rmSync(dir,{recursive:true,force:true,maxRetries:5,retryDelay:200});}
