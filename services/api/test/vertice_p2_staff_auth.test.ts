@@ -4,7 +4,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
+import {createHash,createHmac} from 'node:crypto';
 import {readdirSync,readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {build} from 'esbuild';
@@ -242,6 +242,39 @@ test('Vértice P2 auth: fluxo completo — cadastro, pareamento, PIN, bloqueio, 
  assert.equal(gilMe.data.permissions.includes('MANAGE_STAFF'),false);
  assert.equal(gilMe.data.permissions.includes('APPLY_REFUND'),false);
  assert.ok(gilMe.data.permissions.includes('APPLY_DISCOUNT'));
+ const gilMfaJar={...device,tooru_staff:cookieValue(gilLogin.setCookies,'tooru_staff')!};
+ const mfa='/api/v1/vertice/staff/mfa/';
+ assert.equal((await call('GET',mfa+'status',{jar:gilMfaJar})).data.configured,false);
+ assert.equal((await call('POST',mfa+'enroll',{jar:gilMfaJar,body:{}})).status,503);
+ env.STAFF_MFA_ENCRYPTION_KEY=Buffer.alloc(32,42).toString('base64url');
+ assert.equal((await call('GET',mfa+'status',{jar:session})).status,403);
+ assert.equal((await call('POST',mfa+'enroll',{jar:{...gilMfaJar,tooru_rest:'portal-token-b'},body:{}})).status,403);
+ assert.equal((await call('POST',mfa+'enroll',{jar:{...gilMfaJar,tooru_rest:'portal-token-a'},body:{},csrf:null})).status,403);
+ const enrolled=await call('POST',mfa+'enroll',{jar:{...gilMfaJar,tooru_rest:'portal-token-a'},body:{}});
+ assert.equal(enrolled.status,201);
+ assert.match(enrolled.data.secret,/^[A-Z2-7]{32}$/);
+ const factor=sqlite.prepare('SELECT * FROM vertice_staff_mfa WHERE staff_id=?').get(gil.data.id) as any;
+ assert.equal(factor.activated_at,null);assert.equal(factor.secret_ciphertext.includes(enrolled.data.secret),false);
+ const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';let acc=0,bits=0;const secretBytes:number[]=[];
+ for(const ch of enrolled.data.secret){acc=(acc<<5)|alphabet.indexOf(ch);bits+=5;if(bits>=8){bits-=8;secretBytes.push((acc>>>bits)&255);}}
+ const counter=Buffer.alloc(8);counter.writeBigUInt64BE(BigInt(Math.floor(Date.now()/30000)));
+ const mac=createHmac('sha1',Buffer.from(secretBytes)).update(counter).digest(),offset=mac[19]&15;
+ const code=String((mac.readUInt32BE(offset)&0x7fffffff)%1000000).padStart(6,'0');
+ assert.equal((await call('POST',mfa+'verify',{jar:gilMfaJar,body:{code:'bad'}})).status,401);
+ const proof=await call('POST',mfa+'verify',{jar:gilMfaJar,body:{code}});
+ assert.equal(proof.status,200);assert.equal(proof.data.recoveryCodes.length,10);
+ const verified=await call('GET','/api/v1/vertice/staff/me',{jar:gilMfaJar});
+ assert.equal(verified.data.managerMfaVerified,true);assert.ok(verified.data.permissions.includes('MANAGE_STAFF'));
+ assert.equal((await call('POST',mfa+'verify',{jar:gilMfaJar,body:{code}})).status,401,'TOTP reutilizado');
+ assert.equal((await call('POST',mfa+'enroll',{jar:{...gilMfaJar,tooru_rest:'portal-token-a'},body:{}})).status,409);
+ const freshLogin=await call('POST','/api/v1/vertice/staff/login',{jar:device,body:{staffId:gil.data.id,pin:'739104'}});
+ const freshJar={...device,tooru_staff:cookieValue(freshLogin.setCookies,'tooru_staff')!};
+ assert.equal((await call('GET','/api/v1/vertice/staff/me',{jar:freshJar})).data.managerMfaVerified,false);
+ assert.equal((await call('POST',mfa+'recover',{jar:freshJar,body:{code:proof.data.recoveryCodes[0]}})).status,200);
+ assert.equal((await call('POST',mfa+'recover',{jar:freshJar,body:{code:proof.data.recoveryCodes[0]}})).status,401);
+ assert.equal((await call('GET','/api/v1/vertice/staff/me',{jar:freshJar})).data.managerMfaVerified,true);
+ assert.equal(JSON.stringify(sqlite.prepare('SELECT * FROM vertice_staff_mfa_recovery').all()).includes(proof.data.recoveryCodes[0]),false);
+ assert.equal(JSON.stringify(sqlite.prepare('SELECT * FROM vertice_staff_audit').all()).includes(enrolled.data.secret),false);
 
  // Sessão presa ao aparelho: cookie copiado para outro aparelho não vale.
  const p2=await call('POST','/api/v1/restaurant/vertice/devices/pairings',{portal:'a',body:{label:'Tablet cozinha'}});
