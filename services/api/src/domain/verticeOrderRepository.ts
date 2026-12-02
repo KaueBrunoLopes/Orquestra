@@ -62,8 +62,8 @@ export async function submitOrderRound(db:Database,actor:OrderActor,tableId:stri
  JOIN tables t ON t.restaurant_id=ts.restaurant_id AND t.id=ts.table_id
  JOIN restaurants r ON r.id=ts.restaurant_id
  JOIN vertice_restaurant_modules v ON v.restaurant_id=ts.restaurant_id
- WHERE ts.restaurant_id=? AND ts.id=? AND ts.closed_at IS NULL AND t.status='ACTIVE' AND r.status='ACTIVE'
- AND v.orders_enabled=1 AND v.menu_enabled=1 AND (${auth.sql})`).bind(rid,occupancy,...auth.args).first();
+ WHERE ts.restaurant_id=? AND ts.id=? AND t.id=? AND ts.closed_at IS NULL AND t.status='ACTIVE' AND r.status='ACTIVE'
+ AND v.orders_enabled=1 AND v.menu_enabled=1 AND (${auth.sql})`).bind(rid,occupancy,tableId,...auth.args).first();
  if(!guardOk)return fail('ORDER_NOT_AUTHORIZED');
  async function replay(){
   const existing=await db.prepare(`SELECT r.id,r.check_id,r.origin,r.actor_ref,r.fingerprint,r.result_revision,r.total_cents,c.table_session_id
@@ -92,7 +92,7 @@ export async function submitOrderRound(db:Database,actor:OrderActor,tableId:stri
  JOIN vertice_restaurant_modules v ON v.restaurant_id=ts.restaurant_id
  JOIN vertice_order_settings o ON o.restaurant_id=ts.restaurant_id
  LEFT JOIN vertice_table_seat_settings s ON s.restaurant_id=t.restaurant_id AND s.table_id=t.id
- WHERE ts.restaurant_id=? AND ts.id=? AND ts.closed_at IS NULL AND t.status='ACTIVE' AND r.status='ACTIVE'
+ WHERE ts.restaurant_id=? AND ts.id=? AND t.id=? AND ts.closed_at IS NULL AND t.status='ACTIVE' AND r.status='ACTIVE'
  AND v.menu_enabled=1 AND v.orders_enabled=1 AND o.order_mode IN ('BOTH',?)
  AND (CASE WHEN ?='NFC' AND o.nfc_needs_approval=1 THEN 'AWAITING_APPROVAL' ELSE 'RECEIVED' END)=?
  AND (${auth.sql})
@@ -103,7 +103,7 @@ export async function submitOrderRound(db:Database,actor:OrderActor,tableId:stri
  WHERE p.restaurant_id=ts.restaurant_id AND p.id=json_extract(j.value,'$.productId')
  AND p.revision=json_extract(j.value,'$.productRevision') AND p.name=json_extract(j.value,'$.name')
  AND p.price_cents=json_extract(j.value,'$.unitPriceCents') AND p.availability='AVAILABLE' AND c.visible=1))`;
- const eligibleArgs=[rid,occupancy,origin,origin,prepared.state,...auth.args,input.idempotencyKey,itemsJson];
+ const eligibleArgs=[rid,occupancy,tableId,origin,origin,prepared.state,...auth.args,input.idempotencyKey,itemsJson];
  const existsRound='EXISTS(SELECT 1 FROM vertice_check_rounds r WHERE r.restaurant_id=? AND r.id=?)';
  const rs=await db.batch([
   db.prepare(`INSERT INTO vertice_checks(id,restaurant_id,table_session_id,opened_at)
