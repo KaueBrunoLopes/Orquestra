@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react';
+import {StaffOrders,StaffOrderSettings} from './StaffOrders';
 import {api,post,ApiError,humanError} from '../shared/api';
 
 type Role='WAITER'|'KITCHEN'|'CASHIER'|'MANAGER';
@@ -8,7 +9,7 @@ type Device={id:string;label:string;status:'AUTHORIZED'|'REVOKED'};
 type Roster=Pick<Member,'id'|'displayName'|'role'>[];
 type StaffList={staff:Member[];devices:Device[];csrfToken:string};
 type Pairing={code:string;restaurantSlug:string;expiresAt:string};
-type Principal={staffId:string;displayName:string;role:Role;expiresAt:string;managerMfaVerified:boolean;csrfToken:string};
+type Principal={staffId:string;displayName:string;role:Role;expiresAt:string;managerMfaVerified:boolean;csrfToken:string;permissions?:string[]};
 const base='/restaurant/vertice/staff';
 const staffBase='/vertice/staff';
 function message(e:unknown){
@@ -106,6 +107,7 @@ function ManagerMfa({principal,onVerified}:{principal:Principal;onVerified:()=>P
 }
 type Screen='loading'|'pair'|'login'|'session'|'unavailable'|'error';
 export function VerticeStaffAccess(){
+ const [orderPending,setOrderPending]=useState(false);
  const [screen,setScreen]=useState<Screen>('loading'),[roster,setRoster]=useState<Roster>([]),[principal,setPrincipal]=useState<Principal|null>(null);
  const [slug,setSlug]=useState(''),[code,setCode]=useState(''),[staffId,setStaffId]=useState(''),[pin,setPin]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const pending=useRef(false);
@@ -122,7 +124,7 @@ export function VerticeStaffAccess(){
   {screen==='loading'&&<p role="status">Verificando acesso…</p>}
   {screen==='pair'&&<><h1>Autorizar aparelho</h1><p>Solicite um código temporário à gerência.</p><form onSubmit={e=>{e.preventDefault();void run(async()=>{try{await post('/vertice/devices/pair',{restaurantSlug:slug,code});setSlug('');}finally{setCode('');}await resolve();});}}><label>Identificador do restaurante<input required value={slug} onChange={e=>setSlug(e.target.value)} autoComplete="off"/></label><label>Código de pareamento<input required value={code} onChange={e=>setCode(e.target.value)} autoComplete="off"/></label><button className="btn" disabled={busy}>Autorizar aparelho</button></form></>}
   {screen==='login'&&<><h1>Iniciar turno</h1><form onSubmit={e=>{e.preventDefault();void run(async()=>{try{await post(staffBase+'/login',{staffId,pin});}finally{setPin('');}await resolve();});}}><label>Funcionário<select required value={staffId} onChange={e=>{setStaffId(e.target.value);setPin('');}}><option value="">Selecione seu nome</option>{roster.map(m=><option key={m.id} value={m.id}>{m.displayName} · {roles[m.role]}</option>)}</select></label><label>PIN<input {...pinProps} value={pin} onChange={e=>setPin(e.target.value)}/></label><button className="btn" disabled={busy||!staffId}>Entrar</button></form><button className="btn secondary" disabled={busy} onClick={()=>void run(resolve)}>Atualizar equipe</button></>}
-  {screen==='session'&&principal&&<><h1>Olá, {principal.displayName}</h1><p>{roles[principal.role]} · Sessão individual ativa</p>{principal.role==='MANAGER'&&<ManagerMfa principal={principal} onVerified={async()=>setPrincipal(await api<Principal>(staffBase+'/me'))}/>}<p>As interfaces operacionais serão disponibilizadas conforme os módulos contratados.</p><button className="btn" disabled={busy} onClick={()=>void run(async()=>{await post(staffBase+'/logout',{},{'content-type':'application/json','X-CSRF-Token':principal.csrfToken});await resolve();})}>Encerrar turno</button></>}
+  {screen==='session'&&principal&&<><h1>Olá, {principal.displayName}</h1><p>{roles[principal.role]} · Sessão individual ativa</p>{principal.role==='MANAGER'&&<ManagerMfa principal={principal} onVerified={async()=>setPrincipal(await api<Principal>(staffBase+'/me'))}/>}{principal.permissions?.includes('CONFIGURE_OPERATION')&&<StaffOrderSettings/>}{principal.permissions?.includes('CREATE_ORDER')&&<StaffOrders onPendingChange={setOrderPending}/>}<button className="btn" disabled={busy} onClick={()=>void run(async()=>{if(orderPending&&!window.confirm('Há um envio não confirmado. Verifique com a equipe antes de refazer o pedido. Encerrar mesmo assim?'))return;await post(staffBase+'/logout',{},{'content-type':'application/json','X-CSRF-Token':principal.csrfToken});await resolve();})}>Encerrar turno</button></>}
   {(screen==='error'||screen==='unavailable')&&<><h1>Acesso indisponível</h1><button className="btn secondary" disabled={busy} onClick={()=>void run(resolve)}>Tentar novamente</button></>}
  </main></div>;
 }
