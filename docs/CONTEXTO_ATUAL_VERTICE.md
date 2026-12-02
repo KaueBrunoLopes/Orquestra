@@ -1,5 +1,12 @@
 # VÉRTICE — CONTEXTO OPERACIONAL VIVO / HANDOFF ENTRE CHATS
 
+## CONTINUIDADE — REGRESSAO LEGADA APROVADA E INICIO DO PILOTO — 02/12/2026
+
+- Proprietário confirmou 7/7 testes operacionais: NFC, chamada/notificação, atendimento, solicitação de conta, liberação, sincronização entre navegadores e isolamento. [Registro no PR #122](https://github.com/KaueBrunoLopes/Orquestra/pull/122#issuecomment-7354204600). Aceite declarado pelo operador, não comprova auditoria Access/WAF nem revogação WebSocket autenticada.
+- Próxima ação humana indispensável: em homolog e exclusivamente em restaurante fictício sem ocupações, Admin autenticado/MFA > restaurante > Configurações > Recursos contratados — Vértice. Confirmar chaves de equipe configuradas; habilitar somente menu + staff com motivo "Piloto de homologação — etapa 1". Abrir painel do restaurante fictício, confirmar Cardápio Vértice e Equipe e aparelhos. Não habilitar em cliente real. Gerente e aparelho serão configurados a seguir, com TOTP e códigos guardados fora do chat. Pedidos + KDS devem ser ativados juntos após readiness manager e sem ocupações/comandas abertas. Caixa e impressão depois.
+- [PR #123](https://github.com/KaueBrunoLopes/Orquestra/pull/123) draft, SHA b72804ed24137c5c93a8af90dce6358183bebb30, backup baseline 30 e gate rejeitando GPG/15. Chromium 46936923516 success; CI 46936923473 em andamento na consulta, etapa TOORUBK1 local success (inclui gate e restores sintéticos). Não aplicar etiqueta de backup nem promover até CI completo e autorização específica. Atualização deste documento permanece isolada; incorporar ao próximo candidato quando apropriado.
+- Nenhuma nova migração, publicação, ativação ou alteração em main/homolog nesta etapa. Sem acesso a sessão autenticada pelo conector; não solicitar segredos no chat.
+
 ## CHECKPOINT VIGENTE — PUBLICAÇÃO EM HOMOLOGAÇÃO CONCLUÍDA — 02/12/2026 18:05 UTC
 
 **Este checkpoint substitui todos os status de pré-publicação abaixo; manter o histórico para auditoria.** O proprietário confirmou as três variáveis Actions e o PR #122 foi promovido por fast-forward sem force de fc07f94b53234aa65406d5552fb7f45370431aed para 9245cd7dde50829f00ff85a2bf9a0179992bdaa0 exclusivamente em chore/homolog-cloudflare. PR fechado/merged pelo GitHub com SHA idêntico. main não alterada pela operação. Não recadastrar variáveis ou secrets para repetir a publicação.
