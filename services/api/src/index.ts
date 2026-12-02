@@ -17,6 +17,7 @@ import {createRecoveryCodes,decryptTotp,digest,hashPassword,normalizeRecoveryCod
 import {cleanupInactiveSessions} from './privacyRetention';
 import {handleCustomerRoute} from './customerRoutes';
 import {handleVerticeCatalogRoute} from './verticeCatalogRoutes';
+import {handleVerticeOperationControls} from './routes/verticeOperationControls';
 import {handleVerticeOrderRoute} from './routes/verticeOrderRoutes';
 import {handleVerticeStaffRoute} from './verticeStaffRoutes';
 import {customerCollectionReady} from './customerIdentity';
@@ -169,6 +170,8 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    restaurantAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies
  });
  if(verticeStaff)return verticeStaff;
+ const controls=await handleVerticeOperationControls(req,url,db,{restaurantAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies,newEvent,notify:(rid:string)=>ctx.waitUntil(drainEvents(env,rid))});
+ if(controls)return controls;
  const verticeOrder=await handleVerticeOrderRoute(req,url,db,{restaurantAuth,clientAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies,newEvent,notify:(rid:string)=>ctx.waitUntil(drainEvents(env,rid))});
  if(verticeOrder)return verticeOrder;
  if(m==='GET'&&p==='/api/v1/health')return json({ok:true,version:'0.1.0',mode:env.ENVIRONMENT});
