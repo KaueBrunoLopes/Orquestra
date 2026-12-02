@@ -8,7 +8,7 @@ import re
 ROOT=Path(__file__).resolve().parents[3]
 API=(ROOT/"services/api/src/index.ts").read_text(encoding="utf8")
 tick=chr(96)
-route=API[API.index("matched=p.match(/^\\/api\\/v1\\/restaurant\\/requests\\/"):API.index("return json({status:'ATTENDED',tableReleased:bill});")]
+route=API[API.index("matched=p.match(/^\\/api\\/v1\\/restaurant\\/requests\\/"):API.index("return json({status:'ATTENDED',tableReleased:bill&&!financialMode});")]
 blocks=re.findall(r"operations\.push\(db\.prepare\(\x60([^\x60]+)\x60\)\s*\.bind\(",route,re.S)
 def sql(fragment):
  matches=[s for s in blocks if fragment in s]
