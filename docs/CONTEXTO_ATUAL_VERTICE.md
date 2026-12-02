@@ -2,6 +2,12 @@
 
 ## STATUS VIGENTE — HANDOFF 02/12/2026 — FASE DE PILOTO
 
+### ATUALIZAÇÃO 02/12/2026 20:26 (Brasília) — CHAVES DE EQUIPE CONFIGURADAS
+- Proprietário cadastrou `STAFF_PIN_PEPPER` e `STAFF_MFA_ENCRYPTION_KEY` como secrets do Worker Cloudflare `orquestra-homolog` (apenas homolog). Evidência: `wrangler secret list` mostra ambos; `wrangler deployments list` mostra versões 2c74eb6f (pepper, 23:14:54Z) e 99ffeb1b (MFA, 23:15:18Z). Primeiro valor MFA colado pelo painel era inválido (provável espaço/quebra de linha); regravado via `wrangler secret put` por stdin com comprimento 43 conferido, antes de qualquer MFA cadastrado. Valores guardados pelo proprietário fora do chat/Git; NÃO girar a chave MFA a partir de agora sem procedimento de recuperação.
+- Admin > Recursos contratados — Vértice agora mostra "Chaves de equipe: configuradas · Gerente MFA e aparelho: pendentes · Ocupações abertas: sim". Etapa 1 da sequência concluída. Nenhum módulo ativado por esta verificação.
+- Próximo: selecionar restaurante exclusivamente fictício, encerrar ocupações de teste pelo fluxo normal, ativar só Cardápio interno + Equipe individual com motivo "Piloto de homologação — etapa 1".
+- Dica operacional Windows do proprietário: usar `npx.cmd` (política de execução bloqueia npx.ps1) e rodar a partir de `$HOME` (System32 sem permissão para cache do Wrangler).
+
 **Este bloco é a fonte operacional atual e prevalece sobre todos os registros cronológicos antigos abaixo.** Antes de executar, consultar novamente GitHub e evidências reais. Decisões de produto congeladas não mudam.
 
 - Produção/main: 18ff4f05b5b28ea14ccecc4ffbfeb71f158d86f6, intocada. Homolog/chore/homolog-cloudflare: 9245cd7dde50829f00ff85a2bf9a0179992bdaa0. PR #122 integrado via fast-forward; deploy 46935478983 success, 30 migrations aplicadas (0016–0030 novas), Worker Version ID 18e0343f-05fa-40bf-ab63-8dd3056d8c9c antes de eventual atualização de secrets. CI pós-integração 46935478990 success.
