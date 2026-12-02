@@ -194,3 +194,43 @@ test('P2: permissões e cadeiras exigem MFA, versão, isolamento e consumo prese
  db.prepare("UPDATE vertice_staff_sessions SET mfa_verified_at=? WHERE id='vss_a'").run(at);
  await Promise.all(waits);assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
 });
+
+test('P3: transferências de item, cadeira e mesa sem duplicar preços nem vincular NFC a cadeira',async()=>{
+ const path='/api/v1/vertice/orders/transfers',csrf=sha('vertice-csrf:v1:staff-session:staff-token-a'),csrfB=sha('vertice-csrf:v1:staff-session:staff-token-b');
+ for(const t of ['dest','free']){
+  db.prepare('INSERT INTO tables(id,restaurant_id,label,created_at) VALUES(?,?,?,?)').run('tbl_'+t,'rst_a',t,at);
+  db.prepare('INSERT INTO nfc_tags(id,restaurant_id,table_id,public_tag_id,created_at) VALUES(?,?,?,?,?)').run('tag_'+t,'rst_a','tbl_'+t,tag(t),at);
+ }
+ db.prepare("INSERT INTO table_sessions(id,restaurant_id,table_id,opened_at) VALUES('occ_dest','rst_a','tbl_dest',?)").run(at);
+ const before=db.prepare('SELECT id,product_name,unit_price_cents,quantity,origin,round_id FROM vertice_order_items ORDER BY id').all();
+ const view=await call(path,staff('a'));assert.equal(view.status,200);
+ const src=view.data.tables.find((t:any)=>t.id==='tbl_a');
+ const waiter=view.data.items.find((i:any)=>i.origin==='WAITER');
+ const nfc=view.data.items.find((i:any)=>i.origin==='NFC');
+ const command={kind:'ITEM',sourceCheckId:src.checkId,destinationTableId:'tbl_dest',sourceRevision:src.revision,destinationRevision:0,sourceSeat:null,destinationSeat:2,itemId:waiter.id,idempotencyKey:'transfer-item-000000001',reason:'Cliente mudou de cadeira'};
+ assert.equal((await call(path,staff('b'),command,csrfB)).status,403);
+ assert.equal((await call(path,staff('a'),command,null)).status,403);
+ assert.equal((await call(path,staff('a'),{...command,destinationTableId:'tbl_b'},csrf)).status,409);
+ assert.equal((await call(path,staff('a'),{...command,itemId:nfc.id},csrf)).status,409);
+ const moved=await call(path,staff('a'),command,csrf);assert.equal(moved.status,201,JSON.stringify(moved.data));
+ const replay=await call(path,staff('a'),command,csrf);assert.equal(replay.status,200);assert.equal(replay.data.transferId,moved.data.transferId);
+ assert.equal((await call(path,staff('a'),{...command,destinationSeat:3},csrf)).data.error.code,'IDEMPOTENCY_CONFLICT');
+ const dest=(await call(path,staff('a'))).data.tables.find((t:any)=>t.id==='tbl_dest');
+ assert.equal(dest.revision,1);assert.ok(dest.checkId);
+ assert.equal((db.prepare('SELECT current_check_id FROM vertice_order_items WHERE id=?').get(waiter.id) as any).current_check_id,dest.checkId);
+ const chair={kind:'SEAT',sourceCheckId:dest.checkId,destinationTableId:'tbl_dest',sourceRevision:1,destinationRevision:1,sourceSeat:2,destinationSeat:3,itemId:null,idempotencyKey:'transfer-seat-000000001',reason:'Cadeira alterada'};
+ assert.equal((await call(path,staff('a'),chair,csrf)).status,201);
+ assert.equal((db.prepare('SELECT seat_number FROM vertice_order_items WHERE id=?').get(waiter.id) as any).seat_number,3);
+ const nowSource=(await call(path,staff('a'))).data.tables.find((t:any)=>t.id==='tbl_a');
+ const whole={kind:'TABLE',sourceCheckId:nowSource.checkId,destinationTableId:'tbl_free',sourceRevision:nowSource.revision,destinationRevision:0,sourceSeat:null,destinationSeat:null,itemId:null,idempotencyKey:'transfer-table-00000001',reason:'Troca de mesa'};
+ assert.equal((await call(path,staff('a'),{...whole,destinationTableId:'tbl_dest'},csrf)).status,409);
+ const transferred=await call(path,staff('a'),whole,csrf);assert.equal(transferred.status,201,JSON.stringify(transferred.data));
+ assert.equal((db.prepare("SELECT table_id FROM table_sessions WHERE id='occ_a'").get() as any).table_id,'tbl_free');
+ assert.ok((db.prepare("SELECT revoked_at FROM client_sessions WHERE id='guest_a'").get() as any).revoked_at);
+ assert.equal((await call(pGuest('a')+'/context',guest('a'))).status,410);
+ assert.equal((db.prepare('SELECT seat_number FROM vertice_order_items WHERE id=?').get(nfc.id) as any).seat_number,null);
+ assert.deepEqual(db.prepare('SELECT id,product_name,unit_price_cents,quantity,origin,round_id FROM vertice_order_items ORDER BY id').all(),before);
+ assert.equal(count('vertice_transfer_commands'),3);
+ assert.throws(()=>db.exec('DELETE FROM vertice_transfer_commands'),/VERTICE_TRANSFER_IMMUTABLE/);
+ await Promise.all(waits);assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
+});
