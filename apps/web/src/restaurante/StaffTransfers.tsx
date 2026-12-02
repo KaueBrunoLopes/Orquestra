@@ -1,9 +1,9 @@
 import {useEffect,useRef,useState} from 'react';
 import {api,post,ApiError,humanError,makeIdempotency} from '../shared/api';
-type Table={id:string;label:string;seatCount:number;occupancyId:string|null;checkId:string|null;revision:number};
+type Table={id:string;label:string;seatCount:number;occupancyId:string|null;checkId:string|null;revision:number;financialLocked?:number};
 type Item={id:string;checkId:string;name:string;quantity:number;seatNumber:number|null;origin:'WAITER'|'NFC';state:string};
 type Data={tables:Table[];items:Item[]};
-type Command={kind:'ITEM'|'SEAT'|'TABLE';sourceCheckId:string;destinationTableId:string;sourceRevision:number;destinationRevision:number;sourceSeat:number|null;destinationSeat:number|null;itemId:string|null;idempotencyKey:string;reason:string};
+type Command={kind:'ITEM'|'SEAT'|'TABLE';sourceCheckId:string;destinationTableId:string;destinationOccupancyId:string|null;sourceRevision:number;destinationRevision:number;sourceSeat:number|null;destinationSeat:number|null;itemId:string|null;idempotencyKey:string;reason:string};
 const path='/vertice/orders/transfers';
 export function StaffTransfers({csrfToken}:{csrfToken:string}){
  const [data,setData]=useState<Data|null>(null),[kind,setKind]=useState<Command['kind']>('ITEM'),[from,setFrom]=useState(''),[to,setTo]=useState(''),[itemId,setItemId]=useState(''),[fromSeat,setFromSeat]=useState(''),[toSeat,setToSeat]=useState(''),[reason,setReason]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[uncertain,setUncertain]=useState(false);
@@ -15,9 +15,9 @@ export function StaffTransfers({csrfToken}:{csrfToken:string}){
  async function execute(){
   if(lock.current||!navigator.onLine)return;
   if(!command.current){
-   if(!src?.checkId||!dest||reason.trim().length<2||(kind==='ITEM'&&!item)||(kind==='SEAT'&&(!fromSeat||!toSeat)))return;
+   if(!src?.checkId||!dest||(kind!=='TABLE'&&(src.financialLocked||dest.financialLocked))||reason.trim().length<2||(kind==='ITEM'&&!item)||(kind==='SEAT'&&(!fromSeat||!toSeat)))return;
    if(!window.confirm(kind==='TABLE'?'Transferir a ocupação inteira? Os clientes devem aproximar o celular da placa da nova mesa.':'Transferir o consumo selecionado sem alterar os preços?'))return;
-   command.current={kind,sourceCheckId:src.checkId,destinationTableId:dest.id,sourceRevision:src.revision,destinationRevision:dest.revision,sourceSeat:kind==='SEAT'?Number(fromSeat):null,destinationSeat:kind==='TABLE'||!toSeat?null:Number(toSeat),itemId:kind==='ITEM'?itemId:null,idempotencyKey:makeIdempotency(),reason:reason.trim()};
+   command.current={kind,sourceCheckId:src.checkId,destinationTableId:dest.id,destinationOccupancyId:kind==='TABLE'?null:dest.occupancyId,sourceRevision:src.revision,destinationRevision:dest.revision,sourceSeat:kind==='SEAT'?Number(fromSeat):null,destinationSeat:kind==='TABLE'||!toSeat?null:Number(toSeat),itemId:kind==='ITEM'?itemId:null,idempotencyKey:makeIdempotency(),reason:reason.trim()};
   }
   lock.current=true;setBusy(true);setError('');setNotice('');
   try{await post(path,command.current,{'content-type':'application/json','X-CSRF-Token':csrfToken});command.current=null;setUncertain(false);setNotice('Transferência registrada.');setFrom('');setTo('');setItemId('');setReason('');await load();}
@@ -33,6 +33,6 @@ export function StaffTransfers({csrfToken}:{csrfToken:string}){
  {kind==='SEAT'&&<label>Cadeira de origem<select value={fromSeat} required onChange={e=>setFromSeat(e.target.value)}><option value="">Selecione</option>{Array.from({length:src?.seatCount??0},(_,i)=><option key={i+1} value={i+1}>{i+1}</option>)}</select></label>}
  <label>Mesa de destino<select required value={to} onChange={e=>{setTo(e.target.value);setToSeat('');}}><option value="">Selecione</option>{data.tables.filter(t=>kind==='TABLE'?t.id!==from&&!t.occupancyId:!!t.occupancyId).map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label>
  {kind!=='TABLE'&&item?.origin!=='NFC'&&<label>Cadeira de destino<select required={kind==='SEAT'} value={toSeat} onChange={e=>setToSeat(e.target.value)}><option value="">{kind==='SEAT'?'Selecione':'Consumo coletivo'}</option>{Array.from({length:dest?.seatCount??0},(_,i)=><option key={i+1} value={i+1}>{i+1}</option>)}</select></label>}
- <label>Motivo da transferência<input value={reason} required minLength={2} maxLength={160} onChange={e=>setReason(e.target.value)}/></label><button className="btn" disabled={!from||!to}>Confirmar transferência</button></fieldset></form>}
+ <label>Motivo da transferência<input value={reason} required minLength={2} maxLength={160} onChange={e=>setReason(e.target.value)}/></label>{kind!=='TABLE'&&(src?.financialLocked||dest?.financialLocked)?<p role="status">Há valores financeiros fixos ainda não reconciliados. Caixa/gerência deve conferir os recebimentos e, somente se cabível, registrar estornos externos integrais antes da transferência. Nenhum valor será deslocado automaticamente.</p>:null}<button className="btn" disabled={!from||!to||kind!=='TABLE'&&!!(src?.financialLocked||dest?.financialLocked)}>Confirmar transferência</button></fieldset></form>}
  {uncertain&&<button type="button" className="btn" disabled={busy} onClick={()=>void execute()}>Verificar mesmo envio</button>}</section>;
 }

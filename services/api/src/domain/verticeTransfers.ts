@@ -3,14 +3,15 @@ import {digest,randomId} from '../crypto';
 import {staffWriteGuard} from '../auth/staffWriteGuard';
 import type {StaffPrincipal} from '../verticeStaffRoutes';
 type EventFactory=(db:Database,rid:string,type:string,payload:unknown,at:string,predicate:string,params:unknown[])=>Prepared[];
-type Transfer={kind:'ITEM'|'SEAT'|'TABLE';sourceCheckId:string;destinationTableId:string;sourceRevision:number;destinationRevision:number;sourceSeat:number|null;destinationSeat:number|null;itemId:string|null;idempotencyKey:string;reason:string};
+type Transfer={kind:'ITEM'|'SEAT'|'TABLE';sourceCheckId:string;destinationTableId:string;destinationOccupancyId:string|null;sourceRevision:number;destinationRevision:number;sourceSeat:number|null;destinationSeat:number|null;itemId:string|null;idempotencyKey:string;reason:string};
 const validId=(v:unknown,prefix:string)=>typeof v==='string'&&v.startsWith(prefix)&&/^[A-Za-z0-9_-]{1,100}$/.test(v);
 const seat=(v:unknown)=>v===null||Number.isSafeInteger(v)&&Number(v)>=1&&Number(v)<=60;
 function normalize(raw:unknown):Transfer|null{
  if(!raw||typeof raw!=='object'||Array.isArray(raw))return null;
  const x=raw as Record<string,unknown>;
- if(Object.keys(x).some(k=>!['kind','sourceCheckId','destinationTableId','sourceRevision','destinationRevision','sourceSeat','destinationSeat','itemId','idempotencyKey','reason'].includes(k)))return null;
+ if(Object.keys(x).some(k=>!['kind','sourceCheckId','destinationTableId','destinationOccupancyId','sourceRevision','destinationRevision','sourceSeat','destinationSeat','itemId','idempotencyKey','reason'].includes(k)))return null;
  if(!['ITEM','SEAT','TABLE'].includes(String(x.kind))||!validId(x.sourceCheckId,'vck_')||!validId(x.destinationTableId,'tbl_')||
+ !(x.kind==='TABLE'?x.destinationOccupancyId===null:validId(x.destinationOccupancyId,'occ_'))||
  !Number.isSafeInteger(x.sourceRevision)||Number(x.sourceRevision)<0||!Number.isSafeInteger(x.destinationRevision)||Number(x.destinationRevision)<0||
  !seat(x.sourceSeat)||!seat(x.destinationSeat)||!(x.itemId===null||validId(x.itemId,'voi_'))||
  typeof x.idempotencyKey!=='string'||! /^[A-Za-z0-9_-]{16,80}$/.test(x.idempotencyKey)||
@@ -23,7 +24,7 @@ const fail=(error:string)=>({ok:false as const,error});
 export async function transferOrder(db:Database,p:StaffPrincipal,raw:unknown,at:string,newEvent:EventFactory){
  const input=normalize(raw);if(!input)return fail('TRANSFER_INVALID');
  const rid=p.restaurantId,nonce=randomId('vtf_'),guard=staffWriteGuard(p,'TRANSFER_ITEMS',at);
- const fingerprint=await digest(JSON.stringify([input.kind,input.sourceCheckId,input.destinationTableId,input.sourceRevision,input.destinationRevision,input.sourceSeat,input.destinationSeat,input.itemId,input.reason]));
+ const fingerprint=await digest(JSON.stringify([input.kind,input.sourceCheckId,input.destinationTableId,input.destinationOccupancyId,input.sourceRevision,input.destinationRevision,input.sourceSeat,input.destinationSeat,input.itemId,input.reason]));
  async function replay(){
   const row=await db.prepare('SELECT id,actor_staff_id,fingerprint,source_revision,destination_revision FROM vertice_transfer_commands WHERE restaurant_id=? AND idempotency_key=?').bind(rid,input!.idempotencyKey).first<any>();
   if(!row)return null;
@@ -43,10 +44,14 @@ export async function transferOrder(db:Database,p:StaffPrincipal,raw:unknown,at:
  LEFT JOIN vertice_checks c ON c.restaurant_id=s.restaurant_id AND c.table_session_id=s.id
  WHERE t.restaurant_id=? AND t.id=?`).bind(rid,input.destinationTableId).first<any>();
  if(!target||target.status!=='ACTIVE'||target.deleted_at||target.checkClosed||
- (whole?!!target.occupancyId:!target.occupancyId||target.revision!==input.destinationRevision))return fail('TRANSFER_CONFLICT');
+ (whole?!!target.occupancyId:target.occupancyId!==input.destinationOccupancyId||target.revision!==input.destinationRevision))return fail('TRANSFER_CONFLICT');
  if(sameTable&&input.kind==='SEAT'&&input.sourceSeat===input.destinationSeat)return fail('TRANSFER_INVALID');
  const destinationOccupancy=whole?source.occupancyId:target.occupancyId;
  const destinationCheck=whole?source.id:target.checkId??randomId('vck_');
+ if(!whole){
+  const locked=await db.prepare(`SELECT 1 AS locked FROM vertice_financial_effects WHERE restaurant_id=? AND check_id IN (?,?) AND item_id IS NULL GROUP BY check_id,seat_number HAVING SUM(signed_cents)<>0 LIMIT 1`).bind(rid,source.id,destinationCheck).first();
+  if(locked)return fail('VERTICE_FINANCIAL_RECONCILIATION');
+ }
  const sourceNext=input.sourceRevision+1,destNext=whole||sameTable?sourceNext:input.destinationRevision+1;
  const matches=input.kind==='ITEM'?'i.id=?':input.kind==='SEAT'?'i.seat_number=?':'1=1';
  const matchArgs=input.kind==='ITEM'?[input.itemId]:input.kind==='SEAT'?[input.sourceSeat]:[];
@@ -94,7 +99,8 @@ export async function transferOrder(db:Database,p:StaffPrincipal,raw:unknown,at:
  return {ok:true as const,reused:false,transferId:nonce,sourceRevision:sourceNext,destinationRevision:destNext};
 }
 export async function transferSnapshot(db:Database,rid:string){
- const tables=await db.prepare(`SELECT t.id,t.label,COALESCE(sc.seat_count,4) AS seatCount,s.id AS occupancyId,c.id AS checkId,COALESCE(c.revision,0) AS revision
+ const tables=await db.prepare(`SELECT t.id,t.label,COALESCE(sc.seat_count,4) AS seatCount,s.id AS occupancyId,c.id AS checkId,COALESCE(c.revision,0) AS revision,
+ EXISTS(SELECT 1 FROM vertice_financial_effects e WHERE e.restaurant_id=c.restaurant_id AND e.check_id=c.id AND e.item_id IS NULL GROUP BY e.seat_number HAVING SUM(e.signed_cents)<>0) AS financialLocked
  FROM tables t LEFT JOIN table_sessions s ON s.restaurant_id=t.restaurant_id AND s.table_id=t.id AND s.closed_at IS NULL
  LEFT JOIN vertice_checks c ON c.restaurant_id=s.restaurant_id AND c.table_session_id=s.id AND c.closed_at IS NULL
  LEFT JOIN vertice_table_seat_settings sc ON sc.restaurant_id=t.restaurant_id AND sc.table_id=t.id

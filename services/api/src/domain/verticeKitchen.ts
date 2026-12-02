@@ -13,7 +13,7 @@ export async function kitchenSnapshot(db:Database,rid:string,salon=false){
  i.production_flow_json AS flowJson,i.production_step AS step,t.id AS tableId,t.label AS tableLabel,i.seat_number AS seatNumber,
  i.created_at AS createdAt,(SELECT delivery_evidence FROM vertice_delivery_evidence e WHERE e.restaurant_id=i.restaurant_id AND e.item_id=i.id) AS deliveryEvidence
  ${active} AND i.restaurant_id=? AND i.state ${salon?"='READY'":"IN ('RECEIVED','IN_PREPARATION','READY','CANCELLED')"}
- ORDER BY i.created_at,i.id LIMIT 501`).bind(rid).all<any>();
+ ORDER BY ${salon?'i.created_at DESC':"CASE WHEN i.state IN ('RECEIVED','IN_PREPARATION') THEN 0 WHEN i.state='CANCELLED' THEN 1 ELSE 2 END,i.created_at"},i.id LIMIT 501`).bind(rid).all<any>();
  return {items:rows.results.slice(0,500).map(({flowJson,...row})=>({...row,flow:JSON.parse(flowJson)})),truncated:rows.results.length>500};
 }
 const fail=(error:string)=>({ok:false as const,error});
