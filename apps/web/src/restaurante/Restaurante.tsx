@@ -89,6 +89,13 @@ export function Restaurante(){
  const [nfcOrderDirty,setNfcOrderDirty]=useState(false);
   const [googleReviewDirty,setGoogleReviewDirty]=useState(false);
  const [sidebarCollapsed,setSidebarCollapsed]=useState(()=>window.matchMedia('(max-width: 899px)').matches);
+ // Crossing the breakpoint resets the drawer: desktop-expanded must never cover mobile controls.
+ useEffect(()=>{
+  const media=window.matchMedia('(max-width: 899px)');
+  const update=()=>setSidebarCollapsed(media.matches);
+  media.addEventListener('change',update);
+  return()=>media.removeEventListener('change',update);
+ },[]);
  const [selectedTableId,setSelectedTableId]=useState<string|null>(null);
  const modalCloseRef=useRef<HTMLButtonElement|null>(null);
  const modalDialogRef=useRef<HTMLElement|null>(null);

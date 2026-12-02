@@ -31,12 +31,14 @@ try{
  assert.equal(await page.locator('.restaurant-navigation button.active').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(15, 76, 129)');
  const verify=async(width)=>{
   await page.setViewportSize({width,height:850});
+  await page.waitForFunction(mobile=>document.querySelector('.restaurant-portal')?.classList.contains(mobile?'is-collapsed':'is-expanded'),width<900);
   const dimensions=await page.evaluate(()=>({width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth}));
   assert.ok(dimensions.scroll<=dimensions.width+1,'overflow '+width+': '+JSON.stringify(dimensions));
   const mobile=page.locator('.restaurant-mobile-navigation');
   assert.equal(await mobile.isVisible(),width<900);
   if(width<900){
    assert.equal(await mobile.getByRole('button').count(),5);
+   assert.equal(await page.locator('.restaurant-sidebar').isVisible(),false);
    const sizes=await mobile.getByRole('button').evaluateAll(els=>els.map(el=>el.getBoundingClientRect().height));
    assert.ok(sizes.every(n=>n>=44));
   }
