@@ -17,6 +17,7 @@ import {VerticeMenuEditor} from './VerticeMenuEditor';
 import {compactWaitTimeLabel,isTableViewMode,resolveTableViewMode,type TableViewMode} from './tableView';
 import './restaurantDark.css';
 import './restaurantCustomerNames.css';
+import './restaurantBlueGray.css';
 type RestaurantColorMode='light'|'dark';
 const RESTAURANT_COLOR_MODE_KEY='orquestra.restaurant.color-mode';
 /** Preferência local do dispositivo, distinta de identidade visual e configurações do restaurante. */
@@ -45,7 +46,7 @@ function RestaurantDashboardSkeleton(){
  </div>;
 }
 function RestaurantLoading(){
- return <div className="portal restaurant-portal restaurant-panel-loading" role="status" aria-label="Carregando painel do restaurante">
+ return <div className="portal restaurant-portal restaurant-panel-loading" data-restaurant-design="blue-gray" role="status" aria-label="Carregando painel do restaurante">
   <div className="restaurant-loading-rail" aria-hidden="true"><div className="restaurant-shimmer large"/><div className="restaurant-shimmer"/><div className="restaurant-shimmer"/><div className="restaurant-shimmer"/></div>
   <main className="restaurant-shell"><RestaurantDashboardSkeleton/></main>
   <span className="sr-only">Preparando o atendimento em tempo real…</span>
@@ -87,7 +88,7 @@ export function Restaurante(){
  const [quickCatalogDirty,setQuickCatalogDirty]=useState(false);
  const [nfcOrderDirty,setNfcOrderDirty]=useState(false);
   const [googleReviewDirty,setGoogleReviewDirty]=useState(false);
- const [sidebarCollapsed,setSidebarCollapsed]=useState(()=>window.matchMedia('(max-width: 850px)').matches);
+ const [sidebarCollapsed,setSidebarCollapsed]=useState(()=>window.matchMedia('(max-width: 899px)').matches);
  const [selectedTableId,setSelectedTableId]=useState<string|null>(null);
  const modalCloseRef=useRef<HTMLButtonElement|null>(null);
  const modalDialogRef=useRef<HTMLElement|null>(null);
@@ -431,8 +432,19 @@ export function Restaurante(){
  const freeCount=data?.tables.filter(t=>t.status==='ACTIVE'&&!t.occupancy_id).length||0;
  const effectiveTableView=resolveTableViewMode(settings.tableViewMode,data?.tables.length||0);
  const navItems=[['dashboard','Mesas e chamados',LayoutGrid],...(verticeMenuEnabled?[['vertice-menu','Cardápio Vértice',BookOpen] as const]:[]),...(verticeStaffEnabled?[['vertice-staff','Equipe e aparelhos',UsersRound] as const]:[]),['customers','Clientes',UsersRound],['history','Histórico',Clock3],['guest-info','Informações aos clientes',Info],['quick-catalog','Solicitações rápidas',BellRing],['settings','Configurações',Settings2],['devices','Dispositivos',LockKeyhole]] as const;
+ const navigate=(key:typeof tab)=>{
+     if(tab==='guest-info'&&guestContentDirty&&key!=='guest-info'&&!window.confirm('Você tem informações públicas não salvas. Descartar e sair desta seção?'))return;
+     if(tab==='quick-catalog'&&quickCatalogDirty&&key!=='quick-catalog'&&!window.confirm('Você tem alterações não salvas no catálogo. Descartar e sair desta seção?'))return;
+     if(tab==='settings'&&(nfcOrderDirty||googleReviewDirty)&&key!=='settings'&&!window.confirm('Você tem alterações de configuração não salvas. Descartar e sair desta seção?'))return;
+     if(key!=='settings')clearPasswordFields();
+     setTab(key);setSelectedTableId(null);
+     if(key==='history')void loadHistory();if(key==='devices')void loadSessions();
+     if(window.matchMedia('(max-width: 899px)').matches)setSidebarCollapsed(true);
+    
+ };
+ const mobileItems=navItems.filter(([key])=>['dashboard','customers','history','settings'].includes(key));
  const closeTableDialog=()=>{const previousId=selectedTableId;setSelectedTableId(null);if(previousId)window.requestAnimationFrame(()=>document.getElementById('restaurant-table-'+previousId)?.focus());};
- return <div className={'portal restaurant-portal '+(sidebarCollapsed?'is-collapsed':'is-expanded')} style={theme} data-restaurant-theme={restaurantColorMode}>
+ return <div className={'portal restaurant-portal '+(sidebarCollapsed?'is-collapsed':'is-expanded')} style={theme} data-restaurant-theme={restaurantColorMode} data-restaurant-design="blue-gray">
   {actionNotice&&<div className="restaurant-toast-layer">
    <div className="restaurant-action-toast" role="status" aria-live="polite" aria-atomic="true">
     <span className="restaurant-action-toast-symbol" aria-hidden="true"><CheckCircle2 size={21}/></span>
@@ -450,15 +462,7 @@ export function Restaurante(){
    </div>
    <div className="restaurant-sidebar-caption">OPERAÇÃO EM TEMPO REAL</div>
    <nav className="nav restaurant-navigation" aria-label="Seções do painel">
-    {navItems.map(([key,label,Icon])=><button type="button" key={key} title={label} aria-label={label} aria-current={tab===key?'page':undefined} className={tab===key?'active':''} onClick={()=>{
-     if(tab==='guest-info'&&guestContentDirty&&key!=='guest-info'&&!window.confirm('Você tem informações públicas não salvas. Descartar e sair desta seção?'))return;
-     if(tab==='quick-catalog'&&quickCatalogDirty&&key!=='quick-catalog'&&!window.confirm('Você tem alterações não salvas no catálogo. Descartar e sair desta seção?'))return;
-     if(tab==='settings'&&(nfcOrderDirty||googleReviewDirty)&&key!=='settings'&&!window.confirm('Você tem alterações de configuração não salvas. Descartar e sair desta seção?'))return;
-     if(key!=='settings')clearPasswordFields();
-     setTab(key);setSelectedTableId(null);
-     if(key==='history')void loadHistory();if(key==='devices')void loadSessions();
-     if(window.matchMedia('(max-width: 850px)').matches)setSidebarCollapsed(true);
-    }}><Icon size={20}/><span className="restaurant-nav-label">{label}</span></button>)}
+    {navItems.map(([key,label,Icon])=><button type="button" key={key} title={label} aria-label={label} aria-current={tab===key?'page':undefined} className={tab===key?'active':''} onClick={()=>navigate(key)}><Icon size={20}/><span className="restaurant-nav-label">{label}</span></button>)}
    </nav>
    <div className="restaurant-sidebar-bottom">
     <span className="restaurant-sidebar-powered">ORQUESTRA <small>por TOORU</small></span>
@@ -643,5 +647,9 @@ export function Restaurante(){
     </section>
    </div>}
   </main>
+  <nav className="restaurant-mobile-navigation" aria-label="Atalhos da operação">
+   {mobileItems.map(([key,label,Icon])=><button type="button" key={key} aria-label={label} aria-current={tab===key?'page':undefined} onClick={()=>navigate(key)}><Icon size={19}/><span>{key==='dashboard'?'Mesas':label}</span></button>)}
+   <button type="button" aria-label="Mais seções" aria-controls="restaurant-navigation" aria-expanded={!sidebarCollapsed} onClick={()=>setSidebarCollapsed(v=>!v)}><PanelLeftOpen size={19}/><span>Mais</span></button>
+  </nav>
  </div>;
 }
