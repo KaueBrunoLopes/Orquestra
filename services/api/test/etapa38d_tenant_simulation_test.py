@@ -29,7 +29,7 @@ HISTORY=extract(r"const standardRows=await all\(db,\x60([^\x60]+)\x60,auth\.rest
 QUICK_HISTORY=extract(r"const quickRows=await all\(db,\x60([^\x60]+)\x60,auth\.restaurant_id,month\)", "histórico rápido")
 
 bill_route=API[API.index("matched=p.match(/^\\/api\\/v1\\/restaurant\\/requests\\/"):
-               API.index("return json({status:'ATTENDED',tableReleased:bill});")]
+               API.index("return json({status:'ATTENDED',tableReleased:bill&&!financialMode});")]
 blocks=re.findall(r"operations\.push\(db\.prepare\(\x60([^\x60]+)\x60\)\s*\.bind\(",bill_route,re.S)
 def bill_sql(fragment):
  matches=[sql for sql in blocks if fragment in sql]
