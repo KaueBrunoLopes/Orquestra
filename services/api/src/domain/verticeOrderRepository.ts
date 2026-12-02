@@ -5,6 +5,7 @@
 import type {Database,Prepared} from '../platform';
 import {digest,randomId} from '../crypto';
 import {prepareOrderRound,roundFingerprint,normalizeRound,type RoundInput} from '../domain/verticeOrders';
+import {createInitialPrintJobs} from './verticePrint';
 import {currentKitchen,DEFAULT_KITCHEN,routeProduct} from './verticeKitchenConfig';
 import type {MenuAvailability} from '../verticeCatalog';
 
@@ -125,6 +126,7 @@ export async function submitOrderRound(db:Database,actor:OrderActor,tableId:stri
   .bind(prepared.state,at,itemsJson,rid,roundId),
   db.prepare(`UPDATE vertice_checks SET revision=? WHERE restaurant_id=? AND table_session_id=? AND revision=? AND ${existsRound}`)
   .bind(next,rid,occupancy,input.expectedVersion,rid,roundId),
+  createInitialPrintJobs(db,rid,roundId,at,existsRound,[rid,roundId]),
   ...newEvent(db,rid,'sync.required',{reason:'VERTICE_ROUND_ADDED',tableId},at,existsRound,[rid,roundId])
  ]);
  if(Number(rs[1]?.meta?.changes??0)!==1)return (await replay())??fail('CHECK_VERSION_CONFLICT');

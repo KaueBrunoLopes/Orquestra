@@ -1,4 +1,5 @@
 import type {Database,Prepared} from '../platform';
+import {createInitialPrintJobs} from './verticePrint';
 import {digest,randomId} from '../crypto';
 import type {StaffPrincipal} from '../verticeStaffRoutes';
 
@@ -83,6 +84,7 @@ export async function applyOrderAction(db:Database,p:StaffPrincipal,action:Actio
   insert,update,
   db.prepare(`UPDATE vertice_checks SET revision=revision+1 WHERE restaurant_id=? AND
    EXISTS(SELECT 1 FROM vertice_order_events e WHERE e.restaurant_id=? AND e.id=? AND e.check_id=vertice_checks.id)`).bind(rid,rid,nonce),
+  ...(action==='APPROVE'?[createInitialPrintJobs(db,rid,targetId,at,eventExists,[rid,nonce])]:[]),
   ...newEvent(db,rid,'sync.required',{reason:action==='APPROVE'?'VERTICE_ROUND_APPROVED':'VERTICE_ITEM_CANCELLED'},at,eventExists,[rid,nonce])
  ]);
  if(Number(results[0]?.meta?.changes??0)!==1)return (await replay())??fail('ORDER_STATE_CONFLICT');
