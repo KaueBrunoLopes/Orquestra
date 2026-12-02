@@ -3,7 +3,9 @@ export class ApiError extends Error {
 }
 export async function api<T>(path:string,init:RequestInit={}):Promise<T> {
   let response:Response;
-  try{response=await fetch(`/api/v1${path}`,{credentials:'same-origin',headers:{...(init.body?{'content-type':'application/json'}:{}),...(init.headers||{})},cache:'no-store',...init});}
+  const headers=new Headers(init.headers);
+  if(init.body&&!headers.has('content-type'))headers.set('content-type','application/json');
+  try{response=await fetch(`/api/v1${path}`,{credentials:'same-origin',cache:'no-store',...init,headers});}
   catch{throw new ApiError(0,'CONNECTION_UNAVAILABLE','Sem conexão com o servidor.');}
   if(!response.ok){
     const value=await response.json().catch(()=>null);

@@ -6,7 +6,7 @@ import './VerticeMenuEditor.css';
 type Category={id:string;name:string;position:number;visible:number;revision:number};
 type Product={id:string;categoryId:string;name:string;description:string;priceCents:number;
  photoUrl:string|null;availability:'AVAILABLE'|'SOLD_OUT'|'ARCHIVED';position:number;revision:number};
-type Catalog={categories:Category[];products:Product[];csrfToken?:string};
+type Catalog={categories:Category[];products:Product[];csrfToken?:string;canEdit?:boolean;staffRequired?:boolean;staffCsrfToken?:string};
 const emptyProduct=()=>({name:'',description:'',price:'',photoUrl:'',availability:'AVAILABLE' as Product['availability'],categoryId:''});
 /** Formulário monetário decimal: nunca enviar float à API/SQLite. */
 export function parseMoneyToCents(value:string):number|null{
@@ -19,8 +19,8 @@ const formatCents=(value:number)=>(value/100).toLocaleString('pt-BR',{style:'cur
 export function VerticeMenuEditor(){
  const [catalog,setCatalog]=useState<Catalog>({categories:[],products:[]});
  const mutate=(path:string,body:unknown,method='POST')=>{
-  if(!catalog.csrfToken)throw new Error('Sessão de catálogo indisponível');
-  return api(path,{method,headers:{'content-type':'application/json','X-CSRF-Token':catalog.csrfToken},body:JSON.stringify(body)});
+  if(!catalog.csrfToken||!catalog.canEdit||catalog.staffRequired&&!catalog.staffCsrfToken)throw new Error('Sessão de edição de catálogo indisponível');
+  return api(path,{method,headers:{'content-type':'application/json','X-CSRF-Token':catalog.csrfToken,...(catalog.staffCsrfToken?{'X-Staff-CSRF-Token':catalog.staffCsrfToken}:{})},body:JSON.stringify(body)});
  };
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
  const [error,setError]=useState(''),[notice,setNotice]=useState('');
@@ -108,6 +108,7 @@ export function VerticeMenuEditor(){
    <button type="button" className="btn secondary small" disabled={busy||savingProduct} onClick={()=>void load()}><RefreshCcw size={16}/> Recarregar</button>
   </header>
   <p className="vertice-menu-explanation"><ShieldAlert size={17}/> Este cardápio é independente das solicitações rápidas e do link de cardápio externo. Fotos são URLs HTTPS; o upload será tratado na integração de armazenamento.</p>
+  {catalog.staffRequired&&!catalog.canEdit&&<p className="notice warning">Catálogo somente para consulta. Entre em <a href="/equipe">Equipe</a> com permissão de edição e retorne para recarregar.</p>}
   {error&&<p className="notice error" role="alert">{error}</p>}
   {notice&&<p className="notice success" role="status"><Check size={16}/>{notice}</p>}
   <div className="vertice-menu-layout">
@@ -120,15 +121,15 @@ export function VerticeMenuEditor(){
      </button>)}
      {!catalog.categories.length&&<p>Nenhuma categoria cadastrada.</p>}
     </div>
-    {editingCategory?<form onSubmit={e=>void saveCategory(e)} className="vertice-menu-editor">
+    {catalog.canEdit&&(editingCategory?<form onSubmit={e=>void saveCategory(e)} className="vertice-menu-editor">
      <label>Editar categoria<input value={editingCategory.name} maxLength={80} onChange={e=>setEditingCategory(p=>p?{...p,name:e.target.value}:p)}/></label>
      <label className="toggle"><input type="checkbox" checked={editingCategory.visible===1} onChange={e=>setEditingCategory(p=>p?{...p,visible:e.target.checked?1:0}:p)}/> Visível</label>
      <div className="vertice-menu-actions"><button className="btn small" disabled={busy}>Salvar</button><button className="btn secondary small" type="button" onClick={()=>setEditingCategory(null)}>Cancelar</button></div>
     </form>:<form onSubmit={e=>void addCategory(e)} className="vertice-menu-editor">
      <label>Nova categoria<input value={newCategory} maxLength={80} onChange={e=>setNewCategory(e.target.value)} placeholder="Ex.: Pratos principais" required/></label>
      <button className="btn small" disabled={busy||newCategory.trim().length<2}><Plus size={16}/> Criar categoria</button>
-    </form>}
-    {!editingCategory&&selectedCategory&&<button className="vertice-menu-text-action" type="button" onClick={()=>setEditingCategory(catalog.categories.find(c=>c.id===selectedCategory)??null)}>Editar categoria selecionada</button>}
+    </form>)}
+    {catalog.canEdit&&!editingCategory&&selectedCategory&&<button className="vertice-menu-text-action" type="button" onClick={()=>setEditingCategory(catalog.categories.find(c=>c.id===selectedCategory)??null)}>Editar categoria selecionada</button>}
    </aside>
    <div className="vertice-menu-main">
     <div className="vertice-menu-section-head"><h3>Produtos</h3><small>{visibleCategories.length} categorias visíveis · {byCategory.length} produtos</small></div>
@@ -137,14 +138,14 @@ export function VerticeMenuEditor(){
       <div className="vertice-menu-photo">{p.photoUrl?<img src={p.photoUrl} alt="" loading="lazy" referrerPolicy="no-referrer"/>:<Image size={24}/>}</div>
       <div className="vertice-menu-product-detail"><h4>{p.name}</h4><p>{p.description||'Sem descrição'}</p>
        <div className="vertice-menu-product-meta"><strong>{formatCents(p.priceCents)}</strong><span>{p.availability==='AVAILABLE'?'Disponível':'Esgotado'}</span></div>
-       <div className="vertice-menu-actions"><button className="btn secondary small" type="button" disabled={busy||savingProduct} onClick={()=>startProduct(p)}>Editar</button>
+       {catalog.canEdit&&<div className="vertice-menu-actions"><button className="btn secondary small" type="button" disabled={busy||savingProduct} onClick={()=>startProduct(p)}>Editar</button>
         <button className="btn secondary small" type="button" disabled={busy||savingProduct}
-         onClick={()=>void toggleSoldOut(p)}>{p.availability==='AVAILABLE'?'Marcar esgotado':'Disponibilizar'}</button></div>
+         onClick={()=>void toggleSoldOut(p)}>{p.availability==='AVAILABLE'?'Marcar esgotado':'Disponibilizar'}</button></div>}
       </div>
      </article>)}
      {!byCategory.length&&<div className="vertice-menu-empty"><BookOpen size={26}/><p>Nenhum produto nesta categoria.</p></div>}
     </div>
-    <form className="vertice-menu-form" onSubmit={e=>void saveProduct(e)}>
+    {catalog.canEdit&&<form className="vertice-menu-form" onSubmit={e=>void saveProduct(e)}>
      <h3>{editingProduct?'Editar produto':'Novo produto'}</h3>
      <div className="vertice-menu-form-grid">
       <label>Nome<input maxLength={120} required value={productForm.name} onChange={e=>setProductForm(p=>({...p,name:e.target.value}))}/></label>
@@ -158,7 +159,7 @@ export function VerticeMenuEditor(){
      </div>
      <div className="vertice-menu-actions"><button className="btn" disabled={savingProduct||!productForm.categoryId}><Save size={17}/>{savingProduct?'Salvando…':editingProduct?'Salvar alterações':'Adicionar produto'}</button>
       {editingProduct&&<button className="btn secondary" type="button" onClick={resetProduct}>Cancelar edição</button>}</div>
-    </form>
+    </form>}
    </div>
   </div>
  </section>;

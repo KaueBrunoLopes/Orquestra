@@ -1,12 +1,14 @@
 /** Vértice P0/P1 — API de catálogo isolada por restaurante, inativa sem entitlement.
  * Contrato novo. Não altera rotas NFC, WAITER, BILL ou quick requests já existentes.
  */
+import {staffWriteGuard} from './auth/staffWriteGuard';
+import {verticeStaffAuth,staffMay,STAFF_SESSION_COOKIE,type StaffHelpers,type StaffPrincipal} from './verticeStaffRoutes';
 import {csrfAllowed,sessionCsrfToken} from './auth/requestSecurity';
 import type {Database,Prepared} from './platform';
 import {normalizeCategory,normalizeProduct,readVerticeModules,isCategoryId,isProductId,type ModuleDatabaseRow} from './verticeCatalog';
 
 type Row=Record<string,any>;
-type Helpers={
+type Helpers=StaffHelpers&{
  auth:(req:Request,db:Database)=>Promise<Row>;
  one:(db:Database,sql:string,...values:unknown[])=>Promise<Row|null>;
  all:(db:Database,sql:string,...values:unknown[])=>Promise<Row[]>;
@@ -59,8 +61,7 @@ export async function handleVerticeCatalogRoute(req:Request,url:URL,db:Database,
    products:products.map(x=>({id:x.id,categoryId:x.categoryId,name:x.name,description:x.description,
     priceCents:x.priceCents,photoUrl:x.photoUrl,availability:x.availability,position:x.position,revision:x.revision}))});
  }
- // The same cookie/session semantics as the current restaurant portal. Staff RBAC
- // will be added in P2 before enabling the new module in any restaurant.
+ // Portal permanece fonte de tenant; quando staff está ON exige identidade individual e EDIT_MENU.
  const auth=await h.auth(req,db),rid=auth.restaurant_id;
  const row=await h.one(db,modulesSql,rid);
  const modules=readVerticeModules(row as ModuleDatabaseRow|null);
@@ -71,25 +72,49 @@ export async function handleVerticeCatalogRoute(req:Request,url:URL,db:Database,
  if(!modules.menu)h.fail(404,'VERTICE_MENU_NOT_AVAILABLE');
  const portalToken=h.cookies(req).tooru_rest;
  if(!await csrfAllowed(req,'restaurant-catalog',portalToken,h.digest))h.fail(403,'CSRF_FAILED');
+ let principal:StaffPrincipal|null=null;
+ if(modules.staff){
+  try{
+   const p=await verticeStaffAuth(req,db,h,'x-staff-csrf-token');
+   if(p.restaurantId===rid&&staffMay(p,'EDIT_MENU')&&(p.role!=='MANAGER'||p.managerMfaVerified))principal=p;
+  }catch{/* leitura consultiva; nenhuma escrita sem as duas sessões */}
+ }
+ const canEdit=!modules.staff||!!principal;
  if(m==='GET'&&path==='/api/v1/restaurant/vertice/menu'){
   const [categories,products]=await Promise.all([
    h.all(db,`SELECT ${categoryFields} FROM vertice_menu_categories WHERE restaurant_id=? ORDER BY position,id LIMIT 150`,rid),
    h.all(db,`SELECT ${productFields} FROM vertice_menu_products WHERE restaurant_id=? ORDER BY position,id LIMIT 750`,rid)
   ]);
-  return h.json({categories,products,csrfToken:await sessionCsrfToken('restaurant-catalog',portalToken,h.digest)});
+  return h.json({categories,products,canEdit,staffRequired:modules.staff,
+   ...(principal?{staffCsrfToken:await sessionCsrfToken('staff-session',h.cookies(req)[STAFF_SESSION_COOKIE],h.digest)}:{}),
+   csrfToken:await sessionCsrfToken('restaurant-catalog',portalToken,h.digest)});
  }
+ if(!canEdit)h.fail(403,'CATALOG_STAFF_REQUIRED');
+ // Marcador de autorização e auditoria na mesma transação da mudança, inclusive
+ // revalidação de entitlement, sessão de portal e permissão individual.
+ const authorize=(at:string,action:string,targetType:string,targetId:string,condition='1=1',args:unknown[]=[])=>{
+  const portal=`EXISTS(SELECT 1 FROM auth_sessions a JOIN restaurants r ON r.id=a.restaurant_id
+   JOIN vertice_restaurant_modules v ON v.restaurant_id=r.id
+   WHERE a.id=? AND a.restaurant_id=? AND a.revoked_at IS NULL AND a.expires_at>? AND r.status='ACTIVE' AND v.menu_enabled=1 AND v.staff_enabled=?)`;
+  const guard=principal?staffWriteGuard(principal,'EDIT_MENU',at):null;
+  const mfa=principal?" AND EXISTS(SELECT 1 FROM vertice_staff_sessions s JOIN vertice_staff_members m ON m.id=s.staff_id AND m.restaurant_id=s.restaurant_id WHERE s.id=? AND s.restaurant_id=? AND (m.role<>'MANAGER' OR s.mfa_verified_at IS NOT NULL))":"";
+  const sql=portal+(guard?" AND "+guard.sql+mfa:"");
+  const authArgs=[auth.id,rid,at,principal?1:0,...(guard?.args??[]),...(principal?[principal.sessionId,rid]:[])];
+  const id='aud_'+crypto.randomUUID();
+  return {statement:db.prepare(`INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at)
+    SELECT ?,?,?,?,?,?,?,? WHERE (${sql}) AND (${condition})`).bind(id,rid,principal?'STAFF':'RESTAURANT',principal?.staffId??auth.id,action,targetType,targetId,at,...authArgs,...args),
+    sql:'EXISTS(SELECT 1 FROM audit_logs WHERE id=? AND restaurant_id=?)',args:[id,rid]};
+ };
  if(m==='POST'&&path==='/api/v1/restaurant/vertice/menu/categories'){
   const input=normalizeCategory(await h.readBody(req));
   if(!input)h.fail(422,'INVALID_CATEGORY');
-  const id='vmc_'+crypto.randomUUID(),at=h.now();
-  const rs=await db.batch([
-   db.prepare(`INSERT INTO vertice_menu_categories
-   (id,restaurant_id,name,position,visible,created_at,updated_at)
-   VALUES(?,?,?,?,?,?,?)`).bind(id,rid,input.name,input.position,input.visible?1:0,at,at),
-   ...h.newEvent(db,rid,'vertice.menu.updated',{kind:'category',id},at,
-    'EXISTS(SELECT 1 FROM vertice_menu_categories WHERE id=? AND restaurant_id=?)',[id,rid])
+  const id='vmc_'+crypto.randomUUID(),at=h.now(),proof=authorize(at,'VERTICE_CATEGORY_CREATED','MENU_CATEGORY',id);
+  const rs=await db.batch([proof.statement,
+   db.prepare(`INSERT INTO vertice_menu_categories(id,restaurant_id,name,position,visible,created_at,updated_at)
+   SELECT ?,?,?,?,?,?,? WHERE ${proof.sql}`).bind(id,rid,input.name,input.position,input.visible?1:0,at,at,...proof.args),
+   ...h.newEvent(db,rid,'vertice.menu.updated',{kind:'category',id},at,proof.sql,proof.args)
   ]);
-  if(!changed(rs[0]))h.fail(409,'CATEGORY_CREATE_CONFLICT');
+  if(!changed(rs[1]))h.fail(409,'CATEGORY_CREATE_CONFLICT');
   h.notify(rid);
   return h.json({id,revision:1,...input},201);
  }
@@ -97,58 +122,49 @@ export async function handleVerticeCatalogRoute(req:Request,url:URL,db:Database,
   const input=normalizeProduct(await h.readBody(req));
   if(!input)h.fail(422,'INVALID_PRODUCT');
   const id='vmp_'+crypto.randomUUID(),at=h.now();
-  const rs=await db.batch([
-   db.prepare(`INSERT INTO vertice_menu_products
-     (id,restaurant_id,category_id,name,description,price_cents,photo_url,availability,position,created_at,updated_at)
-     SELECT ?,?,?,?,?,?,?,?,?,?,?
-     WHERE EXISTS(SELECT 1 FROM vertice_menu_categories WHERE id=? AND restaurant_id=?)`)
-    .bind(id,rid,input.categoryId,input.name,input.description,input.priceCents,
-      input.photoUrl,input.availability,input.position,at,at,input.categoryId,rid),
-   ...h.newEvent(db,rid,'vertice.menu.updated',{kind:'product',id},at,
-    'EXISTS(SELECT 1 FROM vertice_menu_products WHERE id=? AND restaurant_id=?)',[id,rid])
+  const proof=authorize(at,'VERTICE_PRODUCT_CREATED','MENU_PRODUCT',id,'EXISTS(SELECT 1 FROM vertice_menu_categories WHERE id=? AND restaurant_id=?)',[input.categoryId,rid]);
+  const rs=await db.batch([proof.statement,
+   db.prepare(`INSERT INTO vertice_menu_products(id,restaurant_id,category_id,name,description,price_cents,photo_url,availability,position,created_at,updated_at)
+     SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE ${proof.sql}`)
+    .bind(id,rid,input.categoryId,input.name,input.description,input.priceCents,input.photoUrl,input.availability,input.position,at,at,...proof.args),
+   ...h.newEvent(db,rid,'vertice.menu.updated',{kind:'product',id},at,proof.sql,proof.args)
   ]);
-  if(!changed(rs[0]))h.fail(409,'CATEGORY_NOT_FOUND');
+  if(!changed(rs[1]))h.fail(409,'CATEGORY_NOT_FOUND');
   h.notify(rid);
   return h.json({id,revision:1,...input},201);
  }
  const categoryEdit=path.match(/^\/api\/v1\/restaurant\/vertice\/menu\/categories\/(vmc_[a-f0-9-]{16,64})$/);
  if(m==='PATCH'&&categoryEdit){
-  if(!isCategoryId(categoryEdit[1]))h.fail(422,'INVALID_CATEGORY');
-  const body=await h.readBody(req),input=normalizeCategory(body);
-  if(!input||!Number.isSafeInteger(body.revision)||body.revision<1)h.fail(422,'INVALID_CATEGORY');
-  const at=h.now();
-  const rs=await db.batch([
+  const id=categoryEdit[1],body=await h.readBody(req),input=normalizeCategory(body);
+  if(!isCategoryId(id)||!input||!Number.isSafeInteger(body.revision)||body.revision<1)h.fail(422,'INVALID_CATEGORY');
+  const at=h.now(),proof=authorize(at,'VERTICE_CATEGORY_UPDATED','MENU_CATEGORY',id,
+   'EXISTS(SELECT 1 FROM vertice_menu_categories WHERE id=? AND restaurant_id=? AND revision=?)',[id,rid,body.revision]);
+  const rs=await db.batch([proof.statement,
    db.prepare(`UPDATE vertice_menu_categories SET name=?,position=?,visible=?,revision=revision+1,updated_at=?
-     WHERE id=? AND restaurant_id=? AND revision=?`)
-     .bind(input.name,input.position,input.visible?1:0,at,categoryEdit[1],rid,body.revision),
-   ...h.newEvent(db,rid,'vertice.menu.updated',{kind:'category',id:categoryEdit[1]},at,
-    'EXISTS(SELECT 1 FROM vertice_menu_categories WHERE id=? AND restaurant_id=? AND revision=?)',
-    [categoryEdit[1],rid,body.revision+1])
+     WHERE id=? AND restaurant_id=? AND revision=? AND ${proof.sql}`)
+     .bind(input.name,input.position,input.visible?1:0,at,id,rid,body.revision,...proof.args),
+   ...h.newEvent(db,rid,'vertice.menu.updated',{kind:'category',id},at,proof.sql,proof.args)
   ]);
-  if(!changed(rs[0]))h.fail(409,'CATEGORY_REVISION_CONFLICT');
+  if(!changed(rs[1]))h.fail(409,'CATEGORY_REVISION_CONFLICT');
   h.notify(rid);
-  return h.json({id:categoryEdit[1],revision:body.revision+1,...input});
+  return h.json({id,revision:body.revision+1,...input});
  }
  const productEdit=path.match(/^\/api\/v1\/restaurant\/vertice\/menu\/products\/(vmp_[a-f0-9-]{16,64})$/);
  if(m==='PATCH'&&productEdit){
-  if(!isProductId(productEdit[1]))h.fail(422,'INVALID_PRODUCT');
-  const body=await h.readBody(req),input=normalizeProduct(body);
-  if(!input||!Number.isSafeInteger(body.revision)||body.revision<1)h.fail(422,'INVALID_PRODUCT');
-  const at=h.now();
-  const rs=await db.batch([
+  const id=productEdit[1],body=await h.readBody(req),input=normalizeProduct(body);
+  if(!isProductId(id)||!input||!Number.isSafeInteger(body.revision)||body.revision<1)h.fail(422,'INVALID_PRODUCT');
+  const at=h.now(),proof=authorize(at,'VERTICE_PRODUCT_UPDATED','MENU_PRODUCT',id,
+   'EXISTS(SELECT 1 FROM vertice_menu_products WHERE id=? AND restaurant_id=? AND revision=?) AND EXISTS(SELECT 1 FROM vertice_menu_categories WHERE id=? AND restaurant_id=?)',
+   [id,rid,body.revision,input.categoryId,rid]);
+  const rs=await db.batch([proof.statement,
    db.prepare(`UPDATE vertice_menu_products SET category_id=?,name=?,description=?,price_cents=?,photo_url=?,
-    availability=?,position=?,revision=revision+1,updated_at=?
-    WHERE id=? AND restaurant_id=? AND revision=? AND EXISTS(
-     SELECT 1 FROM vertice_menu_categories WHERE id=? AND restaurant_id=?)`)
-    .bind(input.categoryId,input.name,input.description,input.priceCents,input.photoUrl,
-      input.availability,input.position,at,productEdit[1],rid,body.revision,input.categoryId,rid),
-   ...h.newEvent(db,rid,'vertice.menu.updated',{kind:'product',id:productEdit[1]},at,
-    'EXISTS(SELECT 1 FROM vertice_menu_products WHERE id=? AND restaurant_id=? AND revision=?)',
-    [productEdit[1],rid,body.revision+1])
+    availability=?,position=?,revision=revision+1,updated_at=? WHERE id=? AND restaurant_id=? AND revision=? AND ${proof.sql}`)
+    .bind(input.categoryId,input.name,input.description,input.priceCents,input.photoUrl,input.availability,input.position,at,id,rid,body.revision,...proof.args),
+   ...h.newEvent(db,rid,'vertice.menu.updated',{kind:'product',id},at,proof.sql,proof.args)
   ]);
-  if(!changed(rs[0]))h.fail(409,'PRODUCT_REVISION_CONFLICT');
+  if(!changed(rs[1]))h.fail(409,'PRODUCT_REVISION_CONFLICT');
   h.notify(rid);
-  return h.json({id:productEdit[1],revision:body.revision+1,...input});
+  return h.json({id,revision:body.revision+1,...input});
  }
  h.fail(405,'METHOD_NOT_ALLOWED');
 }
