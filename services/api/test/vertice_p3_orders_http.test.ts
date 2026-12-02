@@ -119,3 +119,36 @@ test('P3: configuração exige gerente com MFA e versão; bootstrap não mistura
  assert.equal((db.prepare("SELECT count(*) AS n FROM vertice_staff_audit WHERE action='ORDER_SETTINGS_CHANGED'").get() as any).n,2);
  await Promise.all(waits);assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
 });
+
+test('P3: aprovação NFC e cancelamento em preparo são atômicos, auditados e idempotentes',async()=>{
+ const csrf=sha('vertice-csrf:v1:staff-session:staff-token-a'),base='/api/v1/vertice/orders';
+ const queue=await call(base+'/actions/queue',staff('a'));
+ assert.equal(queue.status,200);assert.equal(queue.data.pendingRounds.length,1);
+ assert.equal(queue.data.pendingRounds[0].items[0].quantity,2);
+ assert.equal(queue.data.cancellableItems.length,3);
+ const round=queue.data.pendingRounds[0],approve={idempotencyKey:'approve-000000000001',expectedRevision:round.expectedRevision};
+ const approvePath=base+'/rounds/'+round.id+'/approve';
+ const csrfB=sha('vertice-csrf:v1:staff-session:staff-token-b');
+ assert.equal((await call(approvePath,staff('b'),approve,csrfB)).status,409);
+ assert.equal((await call(approvePath,staff('a'),approve,null)).status,403);
+ const a=await call(approvePath,staff('a'),approve,csrf);assert.equal(a.status,201,JSON.stringify(a.data));
+ const duplicate=await call(approvePath,staff('a'),approve,csrf);assert.equal(duplicate.status,200);assert.equal(duplicate.data.eventId,a.data.eventId);
+ const updated=await call(base+'/actions/queue',staff('a'));assert.equal(updated.data.pendingRounds.length,0);
+ const item=updated.data.cancellableItems[0];
+ db.prepare("UPDATE vertice_order_items SET state='IN_PREPARATION' WHERE id=?").run(item.id);
+ const cancelPath=base+'/items/'+item.id+'/cancel';
+ const cancel={idempotencyKey:'cancel-0000000000001',expectedRevision:item.expectedRevision,reason:'Solicitação do cliente'};
+ assert.equal((await call(cancelPath,staff('a'),{...cancel,reason:''},csrf)).status,422);
+ const snapshots=db.prepare('SELECT id,unit_price_cents,quantity FROM vertice_order_items ORDER BY id').all();
+ const pair=await Promise.all([call(cancelPath,staff('a'),cancel,csrf),call(cancelPath,staff('a'),{...cancel,idempotencyKey:'cancel-0000000000002'},csrf)]);
+ assert.deepEqual(pair.map(r=>r.status).sort(),[201,409]);
+ const won=pair[0].status===201?cancel:{...cancel,idempotencyKey:'cancel-0000000000002'};
+ assert.equal((await call(cancelPath,staff('a'),won,csrf)).status,200);
+ assert.equal((db.prepare('SELECT state FROM vertice_order_items WHERE id=?').get(item.id) as any).state,'CANCELLED');
+ assert.deepEqual(db.prepare('SELECT id,unit_price_cents,quantity FROM vertice_order_items ORDER BY id').all(),snapshots);
+ assert.equal(count('vertice_order_events'),2);
+ assert.equal((db.prepare("SELECT from_state FROM vertice_order_events WHERE event_type='ITEM_CANCELLED'").get() as any).from_state,'IN_PREPARATION');
+ assert.throws(()=>db.exec("UPDATE vertice_order_events SET reason='changed'"),/VERTICE_ORDER_EVENT_IMMUTABLE/);
+ assert.equal((await call(base+'/actions/queue',staff('b'))).data.cancellableItems.length,0);
+ await Promise.all(waits);assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
+});
