@@ -390,7 +390,7 @@ test('P7: pedido rascunhado em ocupação anterior não é lançado na nova coma
  const before=count('vertice_order_items');
  const original={...cmd('stale-occupancy',0,2,null),occupancyRef:first.data.occupancyRef};
  assert.equal((await call(path+'/rounds',staff('a'),cmd('no-binding',0,2,null),csrf)).data.error.code,'OCCUPANCY_CHANGED');
- db.prepare("UPDATE table_sessions SET closed_at=?,close_reason='MANUAL_RELEASE' WHERE id='occ_stale_old'").run(at);
+ db.prepare("UPDATE table_sessions SET closed_at=?,close_reason='TABLE_MANUALLY_RELEASED' WHERE id='occ_stale_old'").run(at);
  db.prepare("INSERT INTO table_sessions(id,restaurant_id,table_id,opened_at) VALUES('occ_stale_new','rst_a','tbl_stale',?)").run(at);
  const next=await call(path+'/context',staff('a'));assert.equal(next.status,200);assert.equal(next.data.expectedVersion,0);assert.notEqual(next.data.occupancyRef,first.data.occupancyRef);
  const reject=await call(path+'/rounds',staff('a'),original,csrf);assert.equal(reject.status,409);assert.equal(reject.data.error.code,'OCCUPANCY_CHANGED');assert.equal(count('vertice_order_items'),before);
