@@ -47,14 +47,14 @@ export async function handleVerticeCatalogRoute(req:Request,url:URL,db:Database,
   if(tag.menu_enabled!==1)h.fail(404,'VERTICE_MENU_NOT_AVAILABLE');
   const categories=await h.all(db,`SELECT ${categoryFields} FROM vertice_menu_categories WHERE restaurant_id=? AND visible=1 ORDER BY position,id LIMIT 150`,tag.restaurant_id);
   const products=await h.all(db,`SELECT p.id,p.category_id AS categoryId,p.name,p.description,p.price_cents AS priceCents,
-    p.photo_url AS photoUrl,p.availability,p.position
+    p.photo_url AS photoUrl,p.availability,p.position,p.revision
    FROM vertice_menu_products p JOIN vertice_menu_categories c
    ON c.id=p.category_id AND c.restaurant_id=p.restaurant_id
    WHERE p.restaurant_id=? AND p.availability<>'ARCHIVED' AND c.visible=1
    ORDER BY c.position,p.position,p.id LIMIT 750`,tag.restaurant_id);
   return h.json({categories:categories.map(x=>({id:x.id,name:x.name,position:x.position})),
    products:products.map(x=>({id:x.id,categoryId:x.categoryId,name:x.name,description:x.description,
-    priceCents:x.priceCents,photoUrl:x.photoUrl,availability:x.availability,position:x.position}))});
+    priceCents:x.priceCents,photoUrl:x.photoUrl,availability:x.availability,position:x.position,revision:x.revision}))});
  }
  // The same cookie/session semantics as the current restaurant portal. Staff RBAC
  // will be added in P2 before enabling the new module in any restaurant.
