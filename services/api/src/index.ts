@@ -20,7 +20,7 @@ import {handleVerticeCatalogRoute} from './verticeCatalogRoutes';
 import {handleVerticeKitchenRoute} from './routes/verticeKitchenRoutes';
 import {handleVerticeOperationControls} from './routes/verticeOperationControls';
 import {handleVerticeOrderRoute} from './routes/verticeOrderRoutes';
-import {handleVerticeStaffRoute} from './verticeStaffRoutes';
+import {handleVerticeStaffRoute,verticeStaffAuth,staffMay} from './verticeStaffRoutes';
 import {customerCollectionReady} from './customerIdentity';
 import {cleanupInactiveCustomers} from './customerLifecycle';
 import {loadDashboardCustomerNames} from './customerDashboardNames';
@@ -177,6 +177,15 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
  if(controls)return controls;
  const verticeOrder=await handleVerticeOrderRoute(req,url,db,{restaurantAuth,clientAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies,newEvent,notify:(rid:string)=>ctx.waitUntil(drainEvents(env,rid))});
  if(verticeOrder)return verticeOrder;
+ if(m==='GET'&&p==='/api/v1/vertice/stream'){
+  const principal=await verticeStaffAuth(req,db,{restaurantAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies});
+  if(!staffMay(principal,'VIEW_TABLES')&&!staffMay(principal,'VIEW_KDS'))fail(403,'STAFF_STREAM_NOT_AUTHORIZED');
+  if(req.headers.get('upgrade')?.toLowerCase()!=='websocket')fail(426,'WEBSOCKET_REQUIRED');
+  const origin=req.headers.get('origin');
+  if(!origin||![env.APP_ORIGIN,...(env.ENVIRONMENT==='development'?['http://localhost:5173','http://127.0.0.1:5173']:[])].includes(origin))fail(403,'ORIGIN_REJECTED');
+  const hub=env.ROOMS.get(env.ROOMS.idFromName(principal.restaurantId));
+  return hub.fetch('https://internal/connect',{headers:{upgrade:'websocket','x-session-id':principal.sessionId,'x-restaurant-id':principal.restaurantId,'x-session-kind':'staff'}});
+ }
  if(m==='GET'&&p==='/api/v1/health')return json({ok:true,version:'0.1.0',mode:env.ENVIRONMENT});
 
  let matched=p.match(/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})$/);

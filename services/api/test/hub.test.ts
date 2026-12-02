@@ -58,3 +58,25 @@ test('4.1-A: broadcast confirma tenant e revalida sessão no D1 após revogaçã
  assert.equal(own.closed[0].code,1008);
  assert.equal(reads,2,'cada broadcast revalida a sessão no D1');
 });
+
+test('P4: staff recebe somente invalidação e perde acesso após revogação; portal mantém payload legado',async()=>{
+ const portal=fakeSocket('rs_1'),foreign=fakeSocket('vss_foreign','rst_other');
+ const sent:string[]=[],closed:number[]=[];
+ const staff={deserializeAttachment:()=>({sessionId:'vss_1',restaurantId:'rst_1',kind:'staff'}),send:(value:string)=>sent.push(value),close:(code:number)=>closed.push(code)} as unknown as WebSocket;
+ let enabled=true,reads=0;
+ const db={prepare:(sql:string)=>({bind:(...args:unknown[])=>({all:async()=>{
+  reads++;assert.equal(args[0],'rst_1');
+  if(sql.includes('vertice_staff_sessions')){assert.equal(args[2],JSON.stringify(['vss_1']));return {results:enabled?[{id:'vss_1',role:'KITCHEN',mfa_verified_at:null,grants:'[]',overrides:'[]'}]:[]};}
+  return {results:[{id:'rs_1'}]};
+ }})})} as unknown as Env['DB'];
+ const hub=new RestaurantHub({getWebSockets:()=>[portal.socket,staff,foreign.socket],acceptWebSocket:()=>{}},{DB:db} as Env);
+ const event={restaurantId:'rst_1',version:7,type:'sync.required',payload:{customer:'private fixture'}};
+ const run=()=>hub.fetch(new Request('https://internal/broadcast',{method:'POST',body:JSON.stringify(event)}));
+ assert.equal((await (await run()).json() as any).delivered,2);
+ assert.deepEqual(JSON.parse(sent[0]),{type:'sync.required',version:7});
+ assert.deepEqual(JSON.parse(portal.sent[0]),event);
+ assert.equal(foreign.closed[0].code,1008);
+ enabled=false;
+ assert.equal((await (await run()).json() as any).delivered,1);
+ assert.equal(sent.length,1);assert.equal(closed[0],1008);assert.equal(reads,4);
+});
