@@ -24,7 +24,9 @@ def verify(dump, migrations, encrypted, report, commit, mode):
             applied = sorted(row[0] for row in db.execute("SELECT name FROM d1_migrations"))
             tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             core = {"restaurants", "table_sessions", "client_sessions", "service_requests", "d1_migrations"}
-            expected = baseline if mode in ("synthetic", "remote-export") else available[:len(applied)]
+            expected = baseline if mode == "synthetic" else available[:30] if mode == "remote-export" else available[:len(applied)]
+            if mode == "remote-export" and len(expected) != 30:
+                raise ValueError("baseline homolog pos-expansao incompleta")
             if len(applied) < len(baseline) or not integrity or foreign or applied != expected or not core.issubset(tables):
                 raise ValueError("integridade, FK, esquema ou historico invalido")
             # Prova de esquema minimo para TODAS as migracoes efetivamente aplicadas.

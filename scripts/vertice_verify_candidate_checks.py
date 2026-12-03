@@ -5,7 +5,7 @@ import pathlib
 import re
 import sys
 
-CANDIDATE_BRANCH = "integration/vertice-p7-consolidado-2026-12-02"
+CANDIDATE_BRANCH = "integration/vertice-pos-homolog-backup-2026-12-02"
 REQUIRED = (".github/workflows/ci.yml", ".github/workflows/vertice-staff-ui.yml")
 
 
