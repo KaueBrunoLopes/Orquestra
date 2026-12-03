@@ -48,7 +48,7 @@ test('4.1: única permissão da auditoria é GET de endpoint explicitamente auto
 test('4.1: presença de segredo não prova valor ou segurança da chave',()=>{
  assert.equal(classifySecrets(null).status,'NOT_VERIFIED');
  const result=classifySecrets([{name:'ADMIN_ENCRYPTION_KEY',text:'NEVER-ECHO'}]);
- assert.deepEqual(result.missing,['CUSTOMER_DATA_KEY','CUSTOMER_IDENTITY_LEGAL_APPROVED']);
+ assert.deepEqual(result.missing,['CUSTOMER_DATA_KEY','CUSTOMER_IDENTITY_LEGAL_APPROVED','STAFF_PIN_PEPPER','STAFF_MFA_ENCRYPTION_KEY']);
  assert.equal(JSON.stringify(result).includes('NEVER-ECHO'),false);
  assert.notEqual(result.status,'VERIFIED');
 });
@@ -80,7 +80,9 @@ test('4.1: GET Cloudflare mockado não imprime segredos, nomes de clientes ou po
   else if(url.endsWith('/secrets'))result=[
    {name:'ADMIN_ENCRYPTION_KEY',type:'secret_text',text:'SUPER-PRIVATE-NEVER-OUTPUT'},
    {name:'CUSTOMER_DATA_KEY',type:'secret_text',text:'ULTRA-PRIVATE-NEVER-OUTPUT'},
-   {name:'CUSTOMER_IDENTITY_LEGAL_APPROVED',type:'secret_text',text:'true'}
+   {name:'CUSTOMER_IDENTITY_LEGAL_APPROVED',type:'secret_text',text:'true'},
+   {name:'STAFF_PIN_PEPPER',type:'secret_text',text:'PEPPER-PRIVATE-NEVER-OUTPUT'},
+   {name:'STAFF_MFA_ENCRYPTION_KEY',type:'secret_text',text:'MFAKEY-PRIVATE-NEVER-OUTPUT'}
   ];
   else if(url.includes('/policies?'))result=[{decision:'allow',include:[{email:{email:'alice@private.invalid'}}]}];
   else if(url.includes('/access/apps?'))result=[{id:appId,type:'self_hosted',domain:'orquestra-homolog.kauenegeko.workers.dev/admin'}];
@@ -91,12 +93,13 @@ test('4.1: GET Cloudflare mockado não imprime segredos, nomes de clientes ou po
  const result=await auditCloudflare({config,manifest,env,transport:fetchMock});
  assert.equal(urls.length,5);
  assert.equal(result.token,'ACTIVE_METADATA_ONLY');
- assert.equal(result.secretNames.present.length,3);
+ assert.equal(result.secretNames.present.length,5);
+ assert.deepEqual(result.secretNames.missing,[]);
  assert.equal(result.access.reason,'ACCESS_APP_POLICY_PRESENT_SCOPE_AND_MFA_NOT_PROVEN');
  assert.equal(result.waf.reason,'ACCOUNT_WAF_RULESET_PRESENT_NOT_ZONE_OR_ENFORCEMENT_PROOF');
  assert.equal(result.decision,'BLOCKED_PENDING_EVIDENCE');
  const output=report(result);
- for(const text of [token,account,'SUPER-PRIVATE','ULTRA-PRIVATE','alice@private','private-rule',appId])
+ for(const text of [token,account,'SUPER-PRIVATE','ULTRA-PRIVATE','PEPPER-PRIVATE','MFAKEY-PRIVATE','alice@private','private-rule',appId])
   assert.equal(output.includes(text),false,'report exposed sensitive data');
 });
 
@@ -108,4 +111,34 @@ test('4.1: sem permissão Access/WAF a auditoria permanece inconclusiva',async()
  assert.equal(output.waf.status,'NOT_VERIFIED');
  assert.equal(output.secretNames.status,'NOT_VERIFIED');
  assert.equal(output.decision,'BLOCKED_PENDING_EVIDENCE');
+});
+
+test('4.1: chaves da equipe (P2) conferidas somente pelo nome',()=>{
+ const legacy=[
+  {name:'ADMIN_ENCRYPTION_KEY',type:'secret_text'},
+  {name:'CUSTOMER_DATA_KEY',type:'secret_text'},
+  {name:'CUSTOMER_IDENTITY_LEGAL_APPROVED',type:'secret_text'}
+ ];
+ const pending=classifySecrets(legacy);
+ assert.deepEqual(pending.missing,['STAFF_PIN_PEPPER','STAFF_MFA_ENCRYPTION_KEY']);
+ assert.notEqual(pending.status,'VERIFIED');
+ const pendingReport=report({token:'NOT_VERIFIED',secretNames:pending,access:{reason:'x',matches:0},
+  waf:{reason:'y'},zoneWaf:'z',mfa:'m',workerWebsocketCaution:'w',decision:'BLOCKED_PENDING_EVIDENCE'});
+ assert.match(pendingReport,/Required binding STAFF_PIN_PEPPER: MISSING_OR_NOT_VERIFIED/);
+ assert.match(pendingReport,/Required binding STAFF_MFA_ENCRYPTION_KEY: MISSING_OR_NOT_VERIFIED/);
+ // Valor com formato invalido nao muda o resultado: a auditoria nao le valores.
+ const full=classifySecrets([...legacy,
+  {name:'STAFF_PIN_PEPPER',type:'secret_text',text:'curto'},
+  {name:'STAFF_MFA_ENCRYPTION_KEY',type:'secret_text',text:'nao-base64url=='}]);
+ assert.deepEqual(full.missing,[]);
+ assert.notEqual(full.status,'VERIFIED');
+ assert.equal(JSON.stringify(full).includes('curto'),false);
+ assert.equal(JSON.stringify(full).includes('nao-base64url'),false);
+ const fullReport=report({token:'ACTIVE_METADATA_ONLY',secretNames:full,access:{reason:'x',matches:0},
+  waf:{reason:'y'},zoneWaf:'z',mfa:'m',workerWebsocketCaution:'w',decision:'BLOCKED_PENDING_EVIDENCE'});
+ assert.match(fullReport,/Required binding STAFF_PIN_PEPPER: NAME_PRESENT_VALUE_UNVERIFIED/);
+ assert.match(fullReport,/Required binding STAFF_MFA_ENCRYPTION_KEY: NAME_PRESENT_VALUE_UNVERIFIED/);
+ // Nomes com caixa diferente ou prefixo nao contam como presentes.
+ const lookalike=classifySecrets([...legacy,{name:'staff_pin_pepper'},{name:'STAFF_MFA_ENCRYPTION_KEY_OLD'}]);
+ assert.deepEqual(lookalike.missing,['STAFF_PIN_PEPPER','STAFF_MFA_ENCRYPTION_KEY']);
 });
