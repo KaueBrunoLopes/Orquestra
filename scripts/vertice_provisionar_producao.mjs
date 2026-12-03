@@ -34,8 +34,10 @@ const NPX = isWin ? 'npx.cmd' : 'npx';
 
 const step = (n, text) => console.log(`\n[${n}/7] ${text}`);
 const die = (text) => { console.error(`\nPAROU: ${text}\nNada foi apagado. Mande esta mensagem ao Claude.`); process.exit(1); };
+// No Windows o npx.cmd passa pelo cmd.exe: argumentos com espaço ou símbolos vão entre aspas.
+const winQuote = (a) => (/[\s"*()&|<>^]/.test(a) ? '"' + a.replaceAll('"', '\\"') + '"' : a);
 const wrangler = (args, opts = {}) => {
-  const r = spawnSync(NPX, ['--yes', 'wrangler', ...args], {encoding: 'utf8', shell: isWin, input: opts.input, env: {...process.env, WRANGLER_SEND_METRICS: 'false'}});
+  const r = spawnSync(NPX, ['--yes', 'wrangler', ...(isWin ? args.map(winQuote) : args)], {encoding: 'utf8', shell: isWin, input: opts.input, env: {...process.env, WRANGLER_SEND_METRICS: 'false'}});
   if (r.status !== 0 && !opts.allowFail) die(`wrangler ${args.slice(0, 3).join(' ')} falhou:\n${(r.stderr || r.stdout || '').slice(-1500)}`);
   return r;
 };
@@ -101,14 +103,17 @@ if (created.length) {
   writeFileSync(keyFile, `# Vértice PRODUÇÃO — chaves do Worker ${WORKER}. Guarde no cofre de senhas e apague este arquivo.\n# NUNCA envie no chat. Não gire STAFF_MFA_ENCRYPTION_KEY nem ADMIN_ENCRYPTION_KEY sem procedimento.\n${created.join('\n')}\n`, {mode: 0o600, flag: 'a'});
   console.log(`Cópia das chaves novas: ${keyFile}`);
 }
-const adminKey = wanted.ADMIN_ENCRYPTION_KEY;
+// Retomada: se a chave já existia, usa a cópia guardada por uma execução anterior deste script.
+const savedAdmin = existsSync(keyFile) ? (readFileSync(keyFile, 'utf8').match(/^ADMIN_ENCRYPTION_KEY=(\S+)$/m) || [])[1] : undefined;
+const adminCreated = created.some((l) => l.startsWith('ADMIN_ENCRYPTION_KEY='));
+const adminKey = adminCreated ? wanted.ADMIN_ENCRYPTION_KEY : savedAdmin;
 
 // 6. Primeiro administrador
 step(6, 'Primeiro administrador TOORU');
 const count = wrangler(['d1', 'execute', DB, '--remote', '--config', CONFIG, '--json', '--command', 'SELECT count(*) AS n FROM admin_accounts']).stdout;
 const n = Number((JSON.parse(count)[0]?.results?.[0] || {}).n ?? -1);
 if (n > 0) console.log('Já existe administrador: nada feito.');
-else if (!created.some((l) => l.startsWith('ADMIN_ENCRYPTION_KEY='))) die('não há administrador, mas a chave ADMIN_ENCRYPTION_KEY já existia sem cópia local. Fale com o Claude.');
+else if (!adminKey || Buffer.from(adminKey, 'base64url').length !== 32) die(`não há administrador, e a chave ADMIN_ENCRYPTION_KEY já existia sem cópia em ${keyFile}. Fale com o Claude.`);
 else {
   const email = (await ask('E-mail do administrador TOORU: ')).toLowerCase();
   if (!/^\S+@\S+\.\S+$/.test(email)) die('e-mail inválido.');
