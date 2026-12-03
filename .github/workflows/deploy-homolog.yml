@@ -30,19 +30,22 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Conferir revisao aprovada e CI exato antes do pre-deploy
+      # Autorizacao (desde 03/12/2026): etiqueta vertice-backup-homolog aplicada pelo
+      # proprietario no PR cujo head e este SHA. Substitui as duas variaveis manuais
+      # de SHA aprovado e de run de backup (ver docs/CONTEXTO_ATUAL_VERTICE.md).
+      - name: Conferir autorizacao do proprietario e CI exato antes do pre-deploy
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          APPROVED_DEPLOY_SHA: ${{ vars.VERTICE_HOMOLOG_APPROVED_DEPLOY_SHA }}
         run: |
           set -euo pipefail
-          test "$APPROVED_DEPLOY_SHA" = "$GITHUB_SHA"
           evidence="$(mktemp)"
-          trap 'rm -f "$evidence"' EXIT
+          backup="$(mktemp -d)"
+          trap 'rm -rf "$evidence" "$backup"' EXIT
           # Consulta filtrada por SHA pode omitir runs; a verificacao local exige SHA exato.
           gh api "repos/$GITHUB_REPOSITORY/actions/runs?per_page=100" > "$evidence"
           python3 scripts/vertice_verify_candidate_checks.py "$evidence" "$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          bash scripts/vertice_resolve_backup_evidence.sh "$GITHUB_SHA" "$backup"
       - run: npm ci --no-audit --no-fund
       - run: npm audit --omit=dev --audit-level=high
       - run: npm run typecheck
@@ -83,7 +86,6 @@ jobs:
       - run: node --test scripts/homolog_r05_r06_readonly42d.test.mjs
       - run: node --test scripts/homolog_rollback_inventory42d.test.mjs
       - run: node --test scripts/release_gate42d.test.mjs
-      - run: node --test scripts/activate_customer_identity_homolog_once.test.mjs
       # Gate informativo, esperado BLOQUEADO enquanto houver P0 pendente.
       - run: node scripts/release_gate42d.mjs --report-only
       - run: python services/api/test/pacote3_fluxo_test.py
@@ -160,19 +162,12 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          BACKUP_RUN_ID: ${{ vars.VERTICE_HOMOLOG_BACKUP_RUN_ID }}
-          APPROVED_DEPLOY_SHA: ${{ vars.VERTICE_HOMOLOG_APPROVED_DEPLOY_SHA }}
         run: |
           set -euo pipefail
           umask 077
-          [[ "$BACKUP_RUN_ID" =~ ^[0-9]+$ ]]
-          test "$APPROVED_DEPLOY_SHA" = "$GITHUB_SHA"
           evidence="$(mktemp -d)"
           trap 'rm -rf "$evidence"' EXIT
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BACKUP_RUN_ID" > "$evidence/run.json"
-          attempt="$(python3 -c 'import json,sys; print(int(json.load(open(sys.argv[1]))["run_attempt"]))' "$evidence/run.json")"
-          gh run download "$BACKUP_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "vertice-homolog-d1-$BACKUP_RUN_ID-$attempt" --dir "$evidence"
-          python3 scripts/vertice_verify_backup_evidence.py "$evidence" "$GITHUB_REPOSITORY"
+          bash scripts/vertice_resolve_backup_evidence.sh "$GITHUB_SHA" "$evidence"
       # Previamente ao Wrangler, reconciliar SOMENTE o histórico 0005 quando
       # todos os objetos da migração já estiverem presentes no D1 de homologação.
       # Divergência, parcialidade ou permissões insuficientes interrompem a publicação.
@@ -207,17 +202,6 @@ jobs:
         env:
           ORQUESTRA_HOMOLOG_PROBE_ENABLED: "true"
         run: node scripts/homolog_readonly_smoke.mjs
-      # Executa apenas NO MERGE EXPRESSAMENTE AUTORIZADO com título singular.
-      # O job anterior já publicou Worker de homologação e passou smoke remoto.
-      # Secret gerado no runner e enviado diretamente ao Worker. NÃO imprimir chave.
-      # Não ativa restaurantes automaticamente nem altera manifest de lançamento.
-      - name: "3.9-E - Provisionar identificacao somente em homologacao (uso unico)"
-        if: "${{ startsWith(github.event.head_commit.message, 'ops(3.9-E): ativar identificacao homolog - uso unico') }}"
-        env:
-          ORQUESTRA_ACTIVATE_CUSTOMER_IDENTITY: "once"
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: node scripts/activate_customer_identity_homolog_once.mjs
       # Sem writes D1: consultar metadata e disponibilidade de Time Travel.
       # Resultado inconclusivo não derruba a versão já publicada; o gate R03
       # fica pendente até o log indicar explicitamente READONLY_VERIFIED.

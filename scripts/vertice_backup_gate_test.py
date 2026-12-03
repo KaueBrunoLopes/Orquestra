@@ -12,9 +12,11 @@ available=sorted(p.name for p in migrations.glob('*.sql'))
 workflow=(root/'.github/workflows/deploy-homolog.yml').read_text(encoding='utf-8')
 assert workflow.index('Validar evidencia de backup autorizado antes de qualquer migracao') < workflow.index('node scripts/reconcile-homolog-0005.mjs') < workflow.index('npx wrangler d1 migrations apply') < workflow.index('npx wrangler deploy')
 gate=workflow[workflow.index('Validar evidencia de backup autorizado antes de qualquer migracao'):workflow.index('node scripts/reconcile-homolog-0005.mjs')]
-assert 'VERTICE_HOMOLOG_BACKUP_RUN_ID' in gate
-assert 'VERTICE_HOMOLOG_APPROVED_DEPLOY_SHA' in gate
-assert 'vertice_verify_backup_evidence.py' in gate
+# Desde 03/12/2026 a autorizacao e encontrada sozinha (etiqueta do Kaue no PR do SHA exato).
+assert 'VERTICE_HOMOLOG_BACKUP_RUN_ID' not in workflow and 'VERTICE_HOMOLOG_APPROVED_DEPLOY_SHA' not in workflow
+assert 'vertice_resolve_backup_evidence.sh' in gate
+resolver=(root/'scripts/vertice_resolve_backup_evidence.sh').read_text(encoding='utf-8')
+assert 'vertice_verify_backup_evidence.py --find' in resolver and 'vertice_verify_backup_evidence.py "$out"' in resolver
 assert 'continue-on-error: true' not in gate
 assert 'wrangler d1 export' not in workflow
 from vertice_verify_backup_evidence import verify as verify_evidence
@@ -25,7 +27,7 @@ with tempfile.TemporaryDirectory() as td:
     now=dt.datetime.now(dt.timezone.utc)
     repo='KaueBrunoLopes/Orquestra'
     sha='a'*40
-    run={'conclusion':'success','status':'completed','event':'pull_request','head_branch':'integration/vertice-pos-homolog-backup-2026-12-02','head_repository':{'full_name':repo},'actor':{'login':'KaueBrunoLopes'},'path':'.github/workflows/vertice-backup-homolog.yml','run_started_at':now.isoformat(),'head_sha':sha}
+    run={'conclusion':'success','status':'completed','event':'pull_request','head_branch':'claude/candidato-qualquer','id':77,'run_attempt':1,'status':'completed','triggering_actor':{'login':'KaueBrunoLopes'},'head_repository':{'full_name':repo},'actor':{'login':'KaueBrunoLopes'},'path':'.github/workflows/vertice-backup-homolog.yml','run_started_at':now.isoformat(),'head_sha':sha}
     payload=b'TOORUBK1'+b'fixture'*10
     digest=hashlib.sha256(payload).hexdigest()
     report={'ok':True,'mode':'remote-export','database':'orquestra-homolog-db','databaseId':'eb3fafcf-c853-40a1-8acb-38b5e9210284','restore':'isolated-d1-local+sqlite','localD1Restore':True,'cryptoFormat':'TOORUBK1','integrity':True,'foreignKeyViolations':0,'remoteRestore':False,'sourceCommit':sha,'appliedMigrations':available[:30],'encryptedBytes':len(payload),'encryptedSha256':digest}
@@ -44,6 +46,40 @@ with tempfile.TemporaryDirectory() as td:
         else:
             raise AssertionError('invalid evidence accepted: '+field)
     (evidence/'restore-report.json').write_text(json.dumps(report))
+    assert verify_evidence(evidence,repo,now,sha)==30
+    for bad_run in ({**run,'actor':{'login':'outra-pessoa'}},{**run,'triggering_actor':{'login':'outra-pessoa'}},{**run,'event':'push'},{**run,'head_branch':''},{**run,'conclusion':'failure'},{**run,'path':'.github/workflows/ci.yml'},{**run,'head_repository':{'full_name':'fork/Orquestra'}}):
+        (evidence/'run.json').write_text(json.dumps(bad_run))
+        try:
+            verify_evidence(evidence,repo,now)
+        except Exception:
+            pass
+        else:
+            raise AssertionError('invalid run accepted')
+    (evidence/'run.json').write_text(json.dumps(run))
+    try:
+        verify_evidence(evidence,repo,now,'c'*40)
+    except Exception:
+        pass
+    else:
+        raise AssertionError('evidence for another SHA accepted')
+    # Mais migracoes do que o repositorio conhece: recusado.
+    (evidence/'restore-report.json').write_text(json.dumps({**report,'appliedMigrations':available+['9999_fake.sql']}))
+    try:
+        verify_evidence(evidence,repo,now)
+    except Exception:
+        pass
+    else:
+        raise AssertionError('unknown migration accepted')
+    (evidence/'restore-report.json').write_text(json.dumps(report))
+    # Busca automatica do run autorizado: mais novo primeiro, so do SHA, do Kaue, ate 24 h.
+    from vertice_verify_backup_evidence import find_candidates
+    older={**run,'id':70,'run_started_at':(now-dt.timedelta(hours=2)).isoformat()}
+    expired={**run,'id':60,'run_started_at':(now-dt.timedelta(hours=25)).isoformat()}
+    other_sha={**run,'id':80,'head_sha':'b'*40}
+    stranger={**run,'id':81,'actor':{'login':'outra-pessoa'}}
+    found=[r['id'] for r in find_candidates({'workflow_runs':[older,expired,other_sha,stranger,run]},repo,sha,now)]
+    assert found==[77,70], found
+    assert find_candidates({'workflow_runs':[]},repo,sha,now)==[]
     try:
         verify_evidence(evidence,repo,now+dt.timedelta(hours=25))
     except Exception:
@@ -76,6 +112,12 @@ with tempfile.TemporaryDirectory() as td:
         assert not report.exists()
     else:
         raise AssertionError('pre-expansion backup accepted')
+    try:
+        verify(dump(available[:29]),migrations,encrypted,report,'synthetic','remote-export')
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('29-migration backup accepted')
     verify(dump(available),migrations,encrypted,report,'synthetic','synthetic-prefix')
     data=json.loads(report.read_text(encoding='utf-8'))
     assert data['mode']=='synthetic-prefix' and data['database']=='synthetic' and data['databaseId'] is None

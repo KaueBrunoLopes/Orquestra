@@ -3,14 +3,8 @@ on:
   push:
     branches: ['integration/vertice-*']
   pull_request:
-    paths:
-      - 'apps/web/**'
-      - 'scripts/vertice_staff_ui.e2e.mjs'
-      - 'scripts/vertice_order_ui.e2e.mjs'
-      - 'scripts/vertice_integrated_ui.e2e.mjs'
-      - 'scripts/vertice_blue_gray_ui.e2e.mjs'
-      - 'scripts/vertice_p7_recovery_settlement_ui.e2e.mjs'
-      - '.github/workflows/vertice-staff-ui.yml'
+    # Todo PR para a homolog roda o navegador: o gate de promocao exige este check no SHA exato.
+    branches: ['chore/homolog-cloudflare']
 permissions:
   contents: read
 concurrency:

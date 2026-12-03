@@ -27,29 +27,58 @@ jobs:
         run: bash scripts/vertice_backup_synthetic.sh synthetic
       - name: Export e restore D1 local do prefixo completo
         run: bash scripts/vertice_backup_synthetic.sh synthetic-prefix
+      - name: Export e restore D1 local no formato remoto (quantidade lida do dump)
+        run: bash scripts/vertice_backup_synthetic.sh synthetic-remote-shape
       - name: Verificar gate de recuperacao antes de migracao
         run: python3 scripts/vertice_backup_gate_test.py
+  # Promocao com UMA acao do proprietario (desde 03/12/2026): etiqueta
+  # `vertice-backup-homolog` no PR candidato (qualquer branch do proprio repo -> homolog).
+  # O job espera o CI do SHA exato, confere que a homolog avanca sem force, exporta,
+  # cifra e restaura o D1 localmente. Nao publica. O deploy encontra este run sozinho.
   backup:
     if: >-
       github.event.action == 'labeled' &&
       github.event.label.name == 'vertice-backup-homolog' &&
       github.event.sender.login == 'KaueBrunoLopes' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.head.ref == 'integration/vertice-pos-homolog-backup-2026-12-02' &&
       github.event.pull_request.base.ref == 'chore/homolog-cloudflare'
     concurrency:
       group: orquestra-deploy-homolog
       cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     env:
       CI: 'true'
       WRANGLER_SEND_METRICS: 'false'
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
           persist-credentials: false
+      - name: Conferir que a homolog avanca sem force ate o candidato
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin chore/homolog-cloudflare
+          git merge-base --is-ancestor FETCH_HEAD "$CANDIDATE_SHA" || { echo "Candidato nao e fast-forward da homolog atual: atualize o PR a partir de chore/homolog-cloudflare."; exit 1; }
+      - name: Esperar CI e navegador verdes no SHA exato (ate 20 min)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 40); do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$CANDIDATE_SHA&per_page=100" > "$RUNNER_TEMP/runs.json"
+            state="$(python3 scripts/vertice_verify_candidate_checks.py "$RUNNER_TEMP/runs.json" "$GITHUB_REPOSITORY" "$CANDIDATE_SHA" --status)"
+            echo "Tentativa $i: CI $state"
+            if [ "$state" = ok ]; then exit 0; fi
+            if [ "$state" = failed ]; then echo "CI do candidato reprovado; nenhum backup feito."; exit 1; fi
+            sleep 30
+          done
+          echo "CI do candidato nao terminou em 20 min; reaplique a etiqueta depois."; exit 1
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -92,6 +121,16 @@ jobs:
             ${{ runner.temp }}/vertice-evidence/restore-report.json
           retention-days: 90
           if-no-files-found: error
+      - name: Proximo passo
+        run: |
+          {
+            echo "### Backup autorizado pronto para $CANDIDATE_SHA"
+            echo "Vale 24 h. Para publicar na homologacao, avance a branch sem force:"
+            echo '```'
+            echo "git push origin $CANDIDATE_SHA:refs/heads/chore/homolog-cloudflare"
+            echo '```'
+            echo "O deploy encontra este backup sozinho. Nenhuma variavel precisa ser editada."
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Limpar temporarios
         if: always()
         run: rm -f "$RUNNER_TEMP/vertice-dump.sql" "$RUNNER_TEMP/vertice-export.log"

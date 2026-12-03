@@ -1,6 +1,8 @@
 name: Validacao
 on:
   push:
+    # Somente branches: tags de arquivo (archive/*) nao gastam minutos de CI.
+    branches: ['**']
   pull_request:
 # Substitui execuções obsoletas da mesma branch/PR, poupando minutos do GitHub Free.
 # Não afeta a publicação: deploy-homolog tem grupo próprio e cancel-in-progress=false.
@@ -30,8 +32,6 @@ jobs:
       - run: python services/api/test/vertice_p2_staff_seats_sql_test.py
       # Vértice P2: migration 0018 (pareamento, bloqueio de PIN, auditoria) em SQLite efêmero.
       - run: python services/api/test/vertice_p2_staff_auth_sql_test.py
-      # Snapshot de recuperação: teste somente sintético; NÃO exporta D1 no CI.
-      - run: node --test scripts/vertice_backup_homolog_encrypt.test.mjs
       # P7: teste real do formato Revendas, D1 local descartável e gate fail-closed.
       - name: Validar backup TOORUBK1 exclusivamente local
         env:
@@ -43,6 +43,7 @@ jobs:
           python3 scripts/vertice_backup_gate_test.py
           bash scripts/vertice_backup_synthetic.sh synthetic
           bash scripts/vertice_backup_synthetic.sh synthetic-prefix
+          bash scripts/vertice_backup_synthetic.sh synthetic-remote-shape
       - name: Prova P7 com Worker e D1 local descartavel
         run: node scripts/vertice_d1_integrated_local.mjs
       - name: Simulacao do piloto Vertice com Worker e D1 local descartavel
