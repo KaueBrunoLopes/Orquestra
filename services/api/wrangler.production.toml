@@ -10,7 +10,7 @@ routes = [{ pattern = "restaurante.toorusolucoes.com.br", custom_domain = true }
 [[d1_databases]]
 binding = "DB"
 database_name = "vertice-producao-db"
-database_id = "00000000-0000-4000-8000-00000000d1b0"
+database_id = "e784f8aa-5d54-4ee0-b0f3-5711a3335d40"
 migrations_dir = "../../database/migrations"
 
 [[durable_objects.bindings]]

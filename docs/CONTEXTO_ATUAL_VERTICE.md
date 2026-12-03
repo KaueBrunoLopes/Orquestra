@@ -14,7 +14,7 @@
 | Item | Estado verificado |
 |---|---|
 | Homologação (`chore/homolog-cloudflare`) | `d1e8625a6c39ab1de8f77ad919ad80a497cde7a2` (PR #127), publicada pelo deploy [47010894761](https://github.com/KaueBrunoLopes/Orquestra/actions/runs/47010894761) em 03/12/2026 01:24 UTC, primeiro deploy com a autorização por etiqueta encontrada automaticamente |
-| Produção (`main`) | `18ff4f05…` = código inicial (Sprint 01). **A produção nunca foi criada**: sem Worker nem D1 próprios. Preparada em `restaurante.toorusolucoes.com.br` (seção 7.2) |
+| Produção (`main`) | Criada em 03/12/2026 pelo proprietário (script da seção 7.2): Worker `vertice-producao` em `https://restaurante.toorusolucoes.com.br`, D1 `vertice-producao-db` (`e784f8aa-5d54-4ee0-b0f3-5711a3335d40`), 30 migrações, 4 chaves e primeiro administrador TOORU. Deploys seguintes pela `main` |
 | Banco D1 de homologação | 30 migrações aplicadas (0001–0030); nenhuma migração nova pendente |
 | Último backup real | Run [47010412726](https://github.com/KaueBrunoLopes/Orquestra/actions/runs/47010412726) (etiqueta no PR #127), TOORUBK1, 30 migrações, restauração isolada OK |
 | Desenvolvimento P0–P7 | Concluído e publicado **só** em homologação |
@@ -70,7 +70,7 @@ Com os módulos desligados o restaurante funciona exatamente como o legado.
 |---|---|---|---|
 | Local | `wrangler dev` | D1 local | `services/api/wrangler.toml` (IDs de exemplo) |
 | Homologação | `orquestra-homolog` | `orquestra-homolog-db` (`eb3fafcf-c853-40a1-8acb-38b5e9210284`) | `services/api/wrangler.homolog.toml` |
-| Produção | `vertice-producao` em `https://restaurante.toorusolucoes.com.br` | `vertice-producao-db` (criado no provisionamento) | `services/api/wrangler.production.toml` |
+| Produção | `vertice-producao` em `https://restaurante.toorusolucoes.com.br` | `vertice-producao-db` (`e784f8aa-5d54-4ee0-b0f3-5711a3335d40`) | `services/api/wrangler.production.toml` |
 
 O Revendas (`orquestrador_revenda_geladeiras`) é outro produto: nunca misturar bancos, segredos ou workflows.
 
@@ -197,7 +197,7 @@ Domínio definitivo escolhido pelo proprietário em 03/12/2026. É o endereço g
 ## 11. Pendências e próximos passos
 
 ### Precisam de você (Kaue)
-1. Rodar uma vez o provisionamento da produção (seção 7.2) e mandar a linha `D1_PRODUCAO_ID=...`.
+1. Guardar as chaves de `vertice-producao-chaves.txt` no cofre de senhas e apagar o arquivo.
 2. **Impressão física** com impressora real, de preferência no primeiro restaurante piloto, antes de ligar Impressão manual para clientes.
 3. Branches antigas: arquivadas em tags `archive/*` e apagadas em 03/12/2026 (resta apagar `integration/vertice-pos-homolog-backup-2026-12-02`, sem uso desde o PR #127).
 
