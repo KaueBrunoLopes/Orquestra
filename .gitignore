@@ -26,3 +26,4 @@ d1.enc
 d1.enc.manifest.json
 d1.enc.sha256
 backup-evidence/
+__pycache__/
