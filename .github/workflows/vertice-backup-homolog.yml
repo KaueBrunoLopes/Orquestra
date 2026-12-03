@@ -58,13 +58,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha }}
-          fetch-depth: 0
           persist-credentials: false
       - name: Conferir que a homolog avanca sem force ate o candidato
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          git fetch --no-tags origin chore/homolog-cloudflare
-          git merge-base --is-ancestor FETCH_HEAD "$CANDIDATE_SHA" || { echo "Candidato nao e fast-forward da homolog atual: atualize o PR a partir de chore/homolog-cloudflare."; exit 1; }
+          # Checkout sem credenciais persistidas: a comparacao vai pela API (somente leitura).
+          relation="$(gh api "repos/$GITHUB_REPOSITORY/compare/chore/homolog-cloudflare...$CANDIDATE_SHA" --jq .status)"
+          case "$relation" in ahead|identical) echo "Fast-forward OK ($relation)";; *) echo "Candidato nao e fast-forward da homolog atual ($relation): atualize o PR a partir de chore/homolog-cloudflare."; exit 1;; esac
       - name: Esperar CI e navegador verdes no SHA exato (ate 20 min)
         env:
           GH_TOKEN: ${{ github.token }}
