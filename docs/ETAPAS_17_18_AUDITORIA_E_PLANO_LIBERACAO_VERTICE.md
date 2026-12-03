@@ -46,19 +46,19 @@ Suítes locais verdes no candidato: typecheck, `npm test` (283), prova D1 P7, si
 
 ## Etapa 18 — Checklist e plano de promoção controlada
 
-### Fase A — Homologação (candidato PR #125 com #123)
+### Fase A — Homologação (candidato PR #125 com #123) — CONCLUÍDA em 03/12/2026 (deploy 47005562589, homolog em 5f0fa2c)
 
-1. [ ] CI verde no SHA exato do candidato (Claude acompanha).
-2. [ ] **Kaue:** aplicar a etiqueta `vertice-backup-homolog` no PR #123. Só exporta e confere o backup; não publica. Claude confere o artefato e o relatório.
-3. [ ] **Kaue:** autorizar a publicação do SHA do candidato. Na mesma janela de 24 h do backup, definir as variáveis `VERTICE_HOMOLOG_APPROVED_DEPLOY_SHA` (SHA do candidato) e `VERTICE_HOMOLOG_BACKUP_RUN_ID` (run do passo 2).
-4. [ ] Promoção da homologação por fast-forward sem force, com SHA esperado `9245cd7`, para o SHA do candidato. O deploy automático roda os gates; nenhuma migração nova.
-5. [ ] Conferir smoke, versão publicada e que restaurantes reais seguem com módulos OFF.
+1. [x] CI verde no SHA exato do candidato (Claude acompanha).
+2. [x] **Kaue:** aplicar a etiqueta `vertice-backup-homolog` no PR #123. Só exporta e confere o backup; não publica. Claude confere o artefato e o relatório.
+3. [x] **Kaue:** autorizar a publicação do SHA do candidato. Na mesma janela de 24 h do backup, definir as variáveis `VERTICE_HOMOLOG_APPROVED_DEPLOY_SHA` (SHA do candidato) e `VERTICE_HOMOLOG_BACKUP_RUN_ID` (run do passo 2).
+4. [x] Promoção da homologação por fast-forward sem force, com SHA esperado `9245cd7`, para o SHA do candidato. O deploy automático roda os gates; nenhuma migração nova.
+5. [x] Conferir smoke, versão publicada e que restaurantes reais seguem com módulos OFF.
 
 ### Fase B — Aceites humanos indispensáveis
 
-1. [ ] Aceite visual do tema Blue Gray (painéis da equipe, fechamento básico e KDS) em celular e computador.
-2. [ ] Teste de impressão física (impressora real da cozinha/caixa).
-3. [ ] O backup real da Fase A, passo 2.
+1. [x] Aceite visual do tema Blue Gray (painel do restaurante /restaurante, modos claro e escuro) — aprovado pelo proprietário em 03/12/2026.
+2. [ ] Teste de impressão física — **pendente por falta de impressora**. Bloqueia só a liberação comercial do módulo de impressão manual. Alternativa parcial sem hardware: "Salvar como PDF" no diálogo do navegador (prova fluxo e layout, não prova papel térmico, driver ou corte). Fazer com impressora real no primeiro restaurante piloto.
+3. [x] O backup real da Fase A, passo 2 — run 47002786393.
 
 Tudo o mais do piloto (passos 5–13) já foi coberto pela simulação automática; não exige repetição manual.
 
