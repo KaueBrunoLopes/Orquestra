@@ -13,17 +13,17 @@
 
 | Item | Estado verificado |
 |---|---|
-| Homologação (`chore/homolog-cloudflare`) | `5f0fa2c1473329a9a3f01da267093072433c10d2`, publicada pelo deploy [47005562589](https://github.com/KaueBrunoLopes/Orquestra/actions/runs/47005562589) em 03/12/2026 00:43 UTC |
-| Produção (`main`) | `18ff4f05b5b28ea14ccecc4ffbfeb71f158d86f6`, **preservada**, sem os módulos novos |
+| Homologação (`chore/homolog-cloudflare`) | `d1e8625a6c39ab1de8f77ad919ad80a497cde7a2` (PR #127), publicada pelo deploy [47010894761](https://github.com/KaueBrunoLopes/Orquestra/actions/runs/47010894761) em 03/12/2026 01:24 UTC, primeiro deploy com a autorização por etiqueta encontrada automaticamente |
+| Produção (`main`) | `18ff4f05…` = código inicial (Sprint 01). **A produção nunca foi criada**: sem Worker nem D1 próprios. Preparada em `restaurante.toorusolucoes.com.br` (seção 7.2) |
 | Banco D1 de homologação | 30 migrações aplicadas (0001–0030); nenhuma migração nova pendente |
-| Último backup real | Run [47002786393](https://github.com/KaueBrunoLopes/Orquestra/actions/runs/47002786393), artefato 15670273693, TOORUBK1, 30 migrações, restauração isolada OK (vale 24 h; já venceu) |
+| Último backup real | Run [47010412726](https://github.com/KaueBrunoLopes/Orquestra/actions/runs/47010412726) (etiqueta no PR #127), TOORUBK1, 30 migrações, restauração isolada OK |
 | Desenvolvimento P0–P7 | Concluído e publicado **só** em homologação |
 | Regressão legada (7 testes) | Aprovada pelo proprietário em 02/12/2026 (NFC, chamar garçom, receber/atender, pedir conta, liberar mesa, sincronização entre navegadores, isolamento) |
 | Chaves da equipe no Worker homolog | `STAFF_PIN_PEPPER` e `STAFF_MFA_ENCRYPTION_KEY` cadastradas em 02/12/2026. **Não girar a chave MFA** sem procedimento de recuperação |
 | Piloto (etapas 5–14) | Coberto pela simulação automática `scripts/vertice_pilot_simulation_local.mjs` (230 verificações, no CI) |
 | Aceite visual Blue Gray | **Aprovado** pelo proprietário em 03/12/2026 (painel `/restaurante`, claro e escuro) |
 | Impressão física | **Pendente** (sem impressora). Bloqueia só a liberação comercial do módulo Impressão manual |
-| Liberação comercial / produção | **Não autorizada** |
+| Liberação comercial / produção | **Autorizada pelo proprietário em 03/12/2026** ("publicar"; executar o planejamento até a publicação completa). Impressão manual fica desligada até o teste físico |
 
 ## 2. O que é o Vértice
 
@@ -70,7 +70,7 @@ Com os módulos desligados o restaurante funciona exatamente como o legado.
 |---|---|---|---|
 | Local | `wrangler dev` | D1 local | `services/api/wrangler.toml` (IDs de exemplo) |
 | Homologação | `orquestra-homolog` | `orquestra-homolog-db` (`eb3fafcf-c853-40a1-8acb-38b5e9210284`) | `services/api/wrangler.homolog.toml` |
-| Produção | não provisionado para o Vértice | — | — |
+| Produção | `vertice-producao` em `https://restaurante.toorusolucoes.com.br` | `vertice-producao-db` (criado no provisionamento) | `services/api/wrangler.production.toml` |
 
 O Revendas (`orquestrador_revenda_geladeiras`) é outro produto: nunca misturar bancos, segredos ou workflows.
 
@@ -152,6 +152,20 @@ Arquivos: `.github/workflows/deploy-homolog.yml`, `.github/workflows/vertice-bac
 **Atenção:** qualquer push em `chore/homolog-cloudflare` dispara o deploy. Mudanças só de documentação também
 vão por PR e entram junto da próxima promoção.
 
+### 7.2 Produção (`main` → `restaurante.toorusolucoes.com.br`)
+
+Domínio definitivo escolhido pelo proprietário em 03/12/2026. É o endereço gravado nas placas NFC: não pode mudar.
+
+1. A `main` avança por fast-forward até o SHA já publicado e aprovado na homologação.
+2. **Criação única (no computador do Kaue, conta Cloudflare logada):** `scripts/vertice_provisionar_producao.mjs`
+   cria o D1 `vertice-producao-db` (ou reutiliza, nunca apaga), aplica as migrações, publica o Worker no domínio,
+   cria só as chaves que faltam (cópia em `%USERPROFILE%\vertice-producao-chaves.txt` para o cofre), cria o primeiro
+   administrador TOORU com TOTP e confere o `/api/v1/health`. No fim imprime o ID do D1 (não é segredo).
+3. O ID do D1 entra em `wrangler.production.toml` por PR. A partir daí, cada push na `main` dispara
+   `.github/workflows/deploy-producao.yml`: CI do SHA exato, **bloqueio se houver migração pendente**, deploy e smoke.
+4. Migração nova em produção exige backup do D1 de produção antes (ainda a implementar; até lá o workflow bloqueia).
+5. Restaurantes reais: módulos desligados por padrão; Impressão manual só depois do teste físico.
+
 ## 8. Backup e restauração
 
 - Formato TOORUBK1 (mesmo do Revendas): AES-256-GCM, scrypt, manifesto SHA-256. Scripts `backup-crypto.ts`,
@@ -183,9 +197,9 @@ vão por PR e entram junto da próxima promoção.
 ## 11. Pendências e próximos passos
 
 ### Precisam de você (Kaue)
-1. **Decidir** se autoriza preparar a produção/liberação comercial (pergunta em aberto; nada será feito sem o seu sim).
+1. Rodar uma vez o provisionamento da produção (seção 7.2) e mandar a linha `D1_PRODUCAO_ID=...`.
 2. **Impressão física** com impressora real, de preferência no primeiro restaurante piloto, antes de ligar Impressão manual para clientes.
-3. Confirmar a limpeza de branches e PRs antigos (lista no PR desta revisão).
+3. Branches antigas: arquivadas em tags `archive/*` e apagadas em 03/12/2026 (resta apagar `integration/vertice-pos-homolog-backup-2026-12-02`, sem uso desde o PR #127).
 
 ### Claude consegue fazer (sem você)
 1. Preparar o plano de produção (Fase C abaixo) em documento, sem executar.

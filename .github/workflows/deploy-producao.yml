@@ -1,0 +1,86 @@
+# Publica a PRODUÇÃO do Vértice a partir da main. O primeiro deploy (criação do D1, chaves e
+# primeiro administrador) é feito uma vez pelo proprietário com scripts/vertice_provisionar_producao.mjs.
+# Este workflow só publica CÓDIGO: se houver migração pendente no D1 de produção, para sem aplicar
+# (migração em produção exige backup próprio antes; ver docs/CONTEXTO_ATUAL_VERTICE.md).
+name: Vertice - deploy producao
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: vertice-deploy-producao
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Publicar producao (somente codigo)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CONFIG: services/api/wrangler.production.toml
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Conferir se a producao ja foi provisionada
+        id: ready
+        run: |
+          set -euo pipefail
+          grep -Fxq 'name = "vertice-producao"' "$CONFIG"
+          grep -Fxq 'database_name = "vertice-producao-db"' "$CONFIG"
+          grep -Fxq 'ENVIRONMENT = "production"' "$CONFIG"
+          if grep -Fq '00000000-0000-4000-8000-00000000d1b0' "$CONFIG"; then
+            echo "Producao ainda nao provisionada (ID do D1 de exemplo). Nada publicado."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: CI e navegador verdes no SHA exato
+        if: steps.ready.outputs.ok == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&per_page=100" > "$RUNNER_TEMP/runs.json"
+          python3 scripts/vertice_verify_candidate_checks.py "$RUNNER_TEMP/runs.json" "$GITHUB_REPOSITORY" "$GITHUB_SHA"
+      - uses: actions/setup-node@v4
+        if: steps.ready.outputs.ok == 'true'
+        with:
+          node-version: '22'
+      - if: steps.ready.outputs.ok == 'true'
+        run: npm ci --no-audit --no-fund
+      - name: Bloquear se houver migracao pendente em producao
+        if: steps.ready.outputs.ok == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          npx --no-install wrangler d1 migrations list vertice-producao-db --remote --config "$CONFIG" > "$RUNNER_TEMP/pending.txt" 2>&1
+          if grep -q "No migrations to apply" "$RUNNER_TEMP/pending.txt"; then echo "Nenhuma migracao pendente."; else
+            echo "Ha migracao pendente em producao. Publicacao bloqueada ate o backup de producao + autorizacao."; exit 1; fi
+      - name: Build e deploy da producao
+        if: steps.ready.outputs.ok == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          npm run build -w apps/web
+          npx --no-install wrangler deploy --config "$CONFIG"
+      - name: Smoke da producao (GET anonimo)
+        if: steps.ready.outputs.ok == 'true'
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 10); do
+            if curl -fsS https://restaurante.toorusolucoes.com.br/api/v1/health | grep -q '"mode":"production"'; then echo "Producao OK"; exit 0; fi
+            sleep 10
+          done
+          echo "Smoke da producao falhou"; exit 1

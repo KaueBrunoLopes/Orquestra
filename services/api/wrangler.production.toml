@@ -1,0 +1,51 @@
+# VÉRTICE - PRODUÇÃO. Domínio definitivo das placas NFC (decisão do proprietário, 03/12/2026).
+# Recursos próprios: não compartilhar D1, chaves ou workflows com homologação nem com o Revendas.
+# O ID do D1 é preenchido pelo provisionamento (scripts/vertice_provisionar_producao.mjs).
+name = "vertice-producao"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+workers_dev = false
+routes = [{ pattern = "restaurante.toorusolucoes.com.br", custom_domain = true }]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "vertice-producao-db"
+database_id = "00000000-0000-4000-8000-00000000d1b0"
+migrations_dir = "../../database/migrations"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "RestaurantHub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RestaurantHub"]
+
+[triggers]
+crons = ["0 * * * *"]
+
+[vars]
+APP_ORIGIN = "https://restaurante.toorusolucoes.com.br"
+PUBLIC_TAG_ORIGIN = "https://restaurante.toorusolucoes.com.br"
+ENVIRONMENT = "production"
+
+[assets]
+directory = "../../apps/web/dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
+
+# Contadores próprios da produção.
+[[ratelimits]]
+name = "TAG_OPEN_LIMIT"
+namespace_id = "26120301"
+[ratelimits.simple]
+limit = 24
+period = 60
+
+[[ratelimits]]
+name = "CLIENT_REQUEST_LIMIT"
+namespace_id = "26120302"
+[ratelimits.simple]
+limit = 12
+period = 60
