@@ -14,7 +14,7 @@
 | Item | Estado verificado |
 |---|---|
 | Homologação (`chore/homolog-cloudflare`) | `d1e8625a6c39ab1de8f77ad919ad80a497cde7a2` (PR #127), publicada pelo deploy [47010894761](https://github.com/KaueBrunoLopes/Orquestra/actions/runs/47010894761) em 03/12/2026 01:24 UTC, primeiro deploy com a autorização por etiqueta encontrada automaticamente |
-| Produção (`main`) | Criada em 03/12/2026 pelo proprietário (script da seção 7.2): Worker `vertice-producao` em `https://restaurante.toorusolucoes.com.br`, D1 `vertice-producao-db` (`e784f8aa-5d54-4ee0-b0f3-5711a3335d40`), 30 migrações, 4 chaves e primeiro administrador TOORU. Deploys seguintes pela `main` |
+| Produção (`main`) | Criada em 03/12/2026 pelo proprietário (script da seção 7.2): Worker `vertice-producao` em `https://restaurante.toorusolucoes.com.br`, D1 `vertice-producao-db` (`e784f8aa-5d54-4ee0-b0f3-5711a3335d40`), 30 migrações, 4 chaves e primeiro administrador TOORU. **No ar** desde o deploy automático [47016331823](https://github.com/KaueBrunoLopes/Orquestra/actions/runs/47016331823) (versão `f0ec9aca`, main `afbc0ab`, health em modo production) |
 | Banco D1 de homologação | 30 migrações aplicadas (0001–0030); nenhuma migração nova pendente |
 | Último backup real | Run [47010412726](https://github.com/KaueBrunoLopes/Orquestra/actions/runs/47010412726) (etiqueta no PR #127), TOORUBK1, 30 migrações, restauração isolada OK |
 | Desenvolvimento P0–P7 | Concluído e publicado **só** em homologação |

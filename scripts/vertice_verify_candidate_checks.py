@@ -14,16 +14,16 @@ import sys
 REQUIRED = (".github/workflows/ci.yml", ".github/workflows/vertice-staff-ui.yml")
 EVENTS = ("push", "pull_request")
 REPOSITORY = "kauebrunolopes/orquestra"
-# Runs do proprio push na homolog acontecem DEPOIS da promocao (em paralelo ao deploy):
+# Runs do proprio push na homolog ou na main acontecem DEPOIS da promocao (em paralelo ao deploy):
 # nao sao evidencia do candidato e nao podem travar o deploy como "pendente".
-TARGET_BRANCH = "chore/homolog-cloudflare"
+TARGET_BRANCHES = ("chore/homolog-cloudflare", "main")
 
 
 def _eligible(run, repository, sha, path):
     return (run.get("head_sha") == sha
             and run.get("event") in EVENTS
             and bool(run.get("head_branch"))
-            and not (run.get("event") == "push" and run.get("head_branch") == TARGET_BRANCH)
+            and not (run.get("event") == "push" and run.get("head_branch") in TARGET_BRANCHES)
             and (run.get("head_repository") or {}).get("full_name", "").lower() == repository.lower()
             and (run.get("repository") or {}).get("full_name", repository).lower() == repository.lower()
             and str(run.get("path", "")).split("@")[0] == path)

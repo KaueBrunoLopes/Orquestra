@@ -84,3 +84,12 @@ jobs:
             sleep 10
           done
           echo "Smoke da producao falhou"; exit 1
+      - name: Rotas protegidas recusam acesso anonimo
+        if: steps.ready.outputs.ok == 'true'
+        run: |
+          set -euo pipefail
+          for path in /api/v1/restaurant/dashboard /api/v1/admin/restaurants/catalog /api/v1/admin/capacity-usage; do
+            code="$(curl -s -o /dev/null -w '%{http_code}' "https://restaurante.toorusolucoes.com.br$path")"
+            echo "$path -> $code"
+            case "$code" in 401|403) ;; *) echo "Rota protegida respondeu $code sem login"; exit 1;; esac
+          done

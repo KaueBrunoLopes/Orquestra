@@ -36,7 +36,8 @@ for key, value in [("event", "workflow_dispatch"), ("event", "pull_request_targe
 reject(runs + [{**runs[1], "run_attempt": 2, "conclusion": "failure"}])
 reject(runs + [{**runs[1], "run_number": 11, "id": 125, "status": "in_progress", "conclusion": None}])
 assert verify({"workflow_runs": runs + [{**runs[1], "run_number": 11, "id": 125}]}, repo, sha)[REQUIRED[1]] == 125
-# Push na propria homolog (em andamento durante o deploy) e ignorado.
+# Push na propria homolog ou na main (em andamento durante o deploy) e ignorado.
+assert verify({"workflow_runs": runs + [{**runs[0], "id": 201, "run_number": 98, "head_branch": "main", "status": "in_progress", "conclusion": None}]}, repo, sha)
 assert verify({"workflow_runs": runs + [{**runs[0], "id": 200, "run_number": 99, "head_branch": "chore/homolog-cloudflare", "status": "in_progress", "conclusion": None}]}, repo, sha)
 st = status({"workflow_runs": runs[:1] + [{**runs[1], "status": "in_progress", "conclusion": None}]}, repo, sha)
 assert st[REQUIRED[0]][0] == "success" and st[REQUIRED[1]][0] == "pending"
