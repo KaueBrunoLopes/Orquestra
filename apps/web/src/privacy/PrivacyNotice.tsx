@@ -1,8 +1,10 @@
 import {ArrowLeft,ShieldCheck} from 'lucide-react';
+import {useSystemColorScheme} from '../shared/useSystemColorScheme';
 
 /** Página informativa pública. A política jurídica final exige validação pré-lançamento. */
 export function PrivacyNotice(){
- return <div className="privacy-shell">
+ const scheme=useSystemColorScheme();
+ return <div className="privacy-shell" data-ui="blue-gray" data-ui-theme={scheme}>
   <header className="privacy-header">
    <a href="/" className="privacy-brand" aria-label="ORQUESTRA — voltar ao início">
     <img src="/tooru-mark.svg" alt="" width={31} height={31}/> <span>ORQUESTRA <small>POR TOORU</small></span>

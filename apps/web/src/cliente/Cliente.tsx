@@ -7,6 +7,9 @@ import {QuickRequestSheet,type QuickPublicItem,type QuickOwnRequest} from './Qui
 import {VerticePublicMenu} from './VerticePublicMenu';
 import {BillThankYou} from './BillThankYou';
 import {CustomerIdentificationSheet} from './CustomerIdentificationSheet';
+import {useSystemColorScheme} from '../shared/useSystemColorScheme';
+import '../shared/blueGray.css';
+import './clienteBlueGray.css';
 import {DEFAULT_NFC_BUTTON_ORDER,normalizeNfcButtonOrder,type NfcButtonId} from '../../../../services/api/src/nfcButtonOrder';
 import {safeGoogleReviewUrl} from '../../../../services/api/src/googleReview';
 import {safeTooruContactUrl} from '../../../../services/api/src/tooruContact';
@@ -26,6 +29,7 @@ function ClientIdentity({name,logoUrl}:{name:string;logoUrl:string|null}){
  </div>;
 }
 export function Cliente({publicTagId}:{publicTagId:string}){
+ const colorScheme=useSystemColorScheme();
  const started=useRef(false);const opening=useRef(false);
  const blockedRef=useRef(false),closedRef=useRef(false),metadataSync=useRef(false);
  const loadVersion=useRef(0),sessionGeneration=useRef(0),reviewLookupVersion=useRef(0);
@@ -281,7 +285,7 @@ async function load(){
  const buttonOrder=normalizeNfcButtonOrder(restaurant?.buttonOrder)??[...DEFAULT_NFC_BUTTON_ORDER];
  const theme={'--restaurant-primary':restaurant?.primaryColor||'#8B0F14','--restaurant-accent':restaurant?.accentColor||'#F4EDE4'} as CSSProperties;
  const restaurantName=restaurant?.restaurant||'Restaurante';
- if(initialLoading)return <div className="client-app client-experience client-loading" role="status" aria-live="polite" aria-label="Preparando atendimento do restaurante">
+ if(initialLoading)return <div className="client-app client-experience client-loading" data-ui="blue-gray" data-ui-theme={colorScheme} role="status" aria-live="polite" aria-label="Preparando atendimento do restaurante">
   <div className="client-experience-overlay" aria-hidden="true"/>
   <div className="client-experience-surface">
    <div className="client-skeleton client-skeleton-logo" aria-hidden="true"/>
@@ -297,7 +301,7 @@ async function load(){
    <span className="client-skeleton-caption">Preparando sua experiência…</span>
   </div>
  </div>;
- if(!restaurant)return <div className="client-app client-experience client-load-error">
+ if(!restaurant)return <div className="client-app client-experience client-load-error" data-ui="blue-gray" data-ui-theme={colorScheme}>
   <main className="client-load-error-content" role="alert">
    <img src="/tooru-mark.svg" alt="" width={44} height={44}/>
    <h1>{unavailable?'Mesa indisponível':'Não foi possível abrir a mesa'}</h1>
@@ -305,7 +309,7 @@ async function load(){
    <button type="button" onClick={()=>window.location.reload()}><RefreshCw size={17}/> Tentar novamente</button>
   </main>
  </div>;
- return <div className="client-app client-experience" style={theme}>
+ return <div className="client-app client-experience" style={theme} data-ui="blue-gray" data-ui-theme={colorScheme}>
   <div className="client-experience-backdrop" aria-hidden="true"
    style={restaurant?.coverUrl?{backgroundImage:`url(${JSON.stringify(restaurant.coverUrl)})`}:undefined}/>
   <div className="client-experience-overlay" aria-hidden="true"/>

@@ -1,0 +1,76 @@
+# Vértice — revisão de experiência do usuário e plano de simplificação (05/12/2026)
+
+Pedido do proprietário (05/12/2026): o sistema não está intuitivo, principalmente a gestão. Avaliar o projeto
+inteiro do ponto de vista de quem usa, simplificar jornadas e a lógica das funções, reescrever o planejamento e
+levar o tema Blue Gray (o mesmo do `/restaurante` e do `/equipe`) para **todos** os painéis e sites. A mensagem
+vale como autorização para redesenhar o Admin, o login do `/restaurante` e o NFC.
+
+Método: todas as telas foram percorridas num Worker local com D1 local e dados fictícios (restaurante
+"Cantina Fictícia", 3 mesas, 3 tags, admin com TOTP), em computador e celular, claro e escuro. Nenhuma regra de
+negócio, permissão, MFA ou isolamento foi alterada por esta revisão.
+
+## 1. Diagnóstico por jornada
+
+### J1 — TOORU cadastra e ativa um restaurante (`/admin`)
+| Atrito observado | Efeito | Correção planejada |
+|---|---|---|
+| O que falta para ativar só aparece no fim da aba **Configurações** ("Pronto para ativar?") | O botão **Ativar restaurante** fica cinza sem explicação visível | Cartão **Configuração do restaurante** no topo, com os passos, o estado de cada um e um botão que leva à aba certa (UX2) |
+| Cinco abas sem ordem sugerida (Marca, Mesas, Acessos, Configurações, Auditoria) | Não se sabe por onde começar | O cartão acima define a ordem; as abas continuam para edição livre (UX2) |
+| Criar uma mesa com nome repetido devolvia **503 genérico** | Parece pane do sistema | Erro `TABLE_LABEL_TAKEN` com mensagem clara (UX2) |
+| Módulos Vértice: caixas de seleção desalinhadas, estado em texto corrido ("Chaves de equipe: configuradas · Gerente MFA e aparelho: pendentes · Ocupações abertas: sim") e dependências explicadas só depois do erro | O usuário não entende o que pode ligar agora nem o que falta | Cartões por módulo com descrição, dependências marcadas automaticamente e motivo do bloqueio ao lado de cada um (UX2) |
+| Tema creme/bordô diferente dos painéis já aprovados | Parece outro produto | Blue Gray (UX1) |
+
+### J2 — Ligar os módulos novos (Admin → `/restaurante` → `/equipe` → Admin)
+A ordem real no código é linear, não um ciclo:
+1. Admin liga **Cardápio interno** e **Equipe individual** (exige só as chaves do Worker).
+2. No `/restaurante` → **Equipe e aparelhos**, o restaurante cadastra o **gerente** com PIN (enquanto não existe
+   gerente com MFA, a conta do restaurante pode cadastrar) e gera um **código de pareamento** para o aparelho.
+3. No `/equipe` desse aparelho: identificador + código, depois PIN, depois **MFA** do gerente.
+4. A partir daí, cadastros protegidos (cardápio, equipe) exigem o gerente com MFA **no mesmo navegador**.
+5. Admin liga **Pedidos e comandas + KDS** (exige gerente com MFA e aparelho, e nenhuma mesa ocupada).
+
+Atritos: nenhuma tela diz qual é o próximo passo; o Cardápio aparece "somente para consulta" sem explicar que
+falta entrar como gerente no `/equipe`; o link "Abrir acesso da equipe neste aparelho" é um texto solto;
+formulários com borda crua. Correção: **guia da equipe** no `/restaurante` com os passos 2–4 e o estado de cada um,
+e aviso do Cardápio que leva direto ao passo pendente (UX3). O PR #132 (só texto no Admin) é absorvido pelo UX2.
+
+### J3 — Restaurante no dia a dia (`/restaurante`)
+Mesas e chamados estão bons (Blue Gray aprovado em 03/12). Atritos menores: **Configurações** quebra cada assunto
+em três cartões (título, conteúdo, salvar) com botões "Recarregar" repetidos; rodapé ainda diz "ORQUESTRA por TOORU".
+
+### J4 — Funcionário (`/equipe`)
+Corrigido no PR #131 (mesas e chamados, aviso de módulos desligados, Blue Gray). Faltava um caminho a partir do
+login do restaurante: o login agora tem "Sou funcionário: entrar com meu PIN" (UX1).
+
+### J5 — Cliente na mesa (NFC `/t/...`)
+Fluxo simples e correto. Visual escuro com degradê, diferente dos painéis. Passa a Blue Gray claro/escuro conforme
+o tema do celular, com a **cor principal do restaurante** como cor dos botões de ação (UX1).
+
+### Coerência visual e de nome
+Antes: três estéticas (creme/bordô no Admin, logins, NFC e página inicial; Blue Gray no `/restaurante` e `/equipe`).
+Depois do UX1: uma só. O nome exibido ainda alterna entre **Orquestra** e **Vértice** (títulos das abas, rodapé do
+restaurante, política de privacidade): **decisão do proprietário** (seção 4).
+
+## 2. Princípios aplicados
+1. Uma tela sempre diz **o próximo passo** e por que algo está bloqueado.
+2. Cada regra continua no servidor; a interface só explica e encaminha (sem atalhos de permissão).
+3. Mesmo design em todos os pontos: tokens Blue Gray, bordô TOORU como ação, cor do restaurante no NFC.
+4. Mensagens de erro em português claro, nunca códigos genéricos.
+5. Nada novo é gravado no navegador do cliente ou em aparelhos compartilhados.
+
+## 3. Planejamento reescrito
+| PR | Escopo | Estado |
+|---|---|---|
+| UX1 | Blue Gray em Admin (claro/escuro), login do Admin, login do `/restaurante`, NFC (claro/escuro pelo aparelho), página inicial com as três entradas (restaurante, equipe, TOORU) e política de privacidade. Tokens compartilhados em `apps/web/src/shared/blueGray.css` | Este PR |
+| UX2 | Admin: cartão **Configuração do restaurante** (marca → mesas → tags → senha → ativar → módulos → gerente → Pedidos/KDS → caixa → impressão), módulos em cartões com dependências automáticas e motivos, erro claro de mesa repetida. Substitui o PR #132 | Próximo |
+| UX3 | `/restaurante`: guia da equipe (gerente, pareamento, `/equipe`, MFA) com estado, Cardápio somente consulta explicando o passo pendente, formulários de equipe em Blue Gray | Próximo |
+| UX4 | Ajustes finos: Configurações do restaurante em cartões únicos, ações por mesa agrupadas no Admin | Se couber antes do lançamento |
+| Lançamento | Publicar cada PR na homologação (etiqueta + backup), validação visual do proprietário, FF da `main` para produção | Depois do aceite |
+
+Continua igual: piloto dos módulos em restaurante fictício (etapas do CONTEXTO, seção 11), Impressão manual desligada
+até o teste físico, Access/WAF, WebSocket autenticado, carga e restauração remota ainda sem comprovação.
+
+## 4. Decisões que dependem do proprietário
+1. **Nome exibido do produto**: manter "Orquestra" nas abas do navegador, no rodapé do `/restaurante` e na
+   política de privacidade, ou trocar tudo por "Vértice". (Hoje a política diz "Privacidade no ORQUESTRA".)
+2. Aceite visual do novo Blue Gray no Admin, logins, NFC e página inicial antes da produção.
