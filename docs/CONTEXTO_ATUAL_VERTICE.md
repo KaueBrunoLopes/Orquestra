@@ -5,7 +5,7 @@
 > Atualize-o no mesmo PR de qualquer mudança relevante. Evidência verificável e o checkpoint
 > mais recente prevalecem sobre registros antigos; decisões de produto aprovadas continuam válidas.
 
-Última revisão: 03/12/2026.
+Última revisão: 05/12/2026.
 
 ---
 
@@ -21,7 +21,8 @@
 | Regressão legada (7 testes) | Aprovada pelo proprietário em 02/12/2026 (NFC, chamar garçom, receber/atender, pedir conta, liberar mesa, sincronização entre navegadores, isolamento) |
 | Chaves da equipe no Worker homolog | `STAFF_PIN_PEPPER` e `STAFF_MFA_ENCRYPTION_KEY` cadastradas em 02/12/2026. **Não girar a chave MFA** sem procedimento de recuperação |
 | Piloto (etapas 5–14) | Coberto pela simulação automática `scripts/vertice_pilot_simulation_local.mjs` (230 verificações, no CI) |
-| Aceite visual Blue Gray | **Aprovado** pelo proprietário em 03/12/2026 (painel `/restaurante`, claro e escuro) |
+| Aceite visual Blue Gray | **Aprovado** pelo proprietário em 03/12/2026 (painel `/restaurante`, claro e escuro). `/equipe` migrado para Blue Gray em 05/12/2026 (PR desta data, ainda não publicado; aceite visual pendente). Admin, login do `/restaurante` e NFC continuam no tema creme/bordô |
+| Painel `/equipe` após login | 05/12/2026: o proprietário viu só "Olá… Encerrar turno". Causa: todas as telas do garçom dependiam de Pedidos/KDS (desligados no restaurante de teste) e sumiam sem aviso, e não existia visão de mesas/chamados. Corrigido no PR de 05/12 (ver seção 2.1); publicação na homolog pendente |
 | Impressão física | **Pendente** (sem impressora). Bloqueia só a liberação comercial do módulo Impressão manual |
 | Liberação comercial / produção | **Autorizada pelo proprietário em 03/12/2026** ("publicar"; executar o planejamento até a publicação completa). Impressão manual fica desligada até o teste físico |
 
@@ -52,6 +53,21 @@ Endereços de homologação: <https://orquestra-homolog.kauenegeko.workers.dev/a
 | Impressão manual | `manualPrint` | Diálogo do navegador; fila, tentativa e reimpressão auditadas |
 
 Ativar Pedidos/Caixa exige não haver ocupação nem comanda aberta. Desligar Equipe revoga todas as sessões.
+
+### 2.1 O que o `/equipe` mostra depois do login (05/12/2026)
+
+| Bloco | Quem vê (permissão) | Depende de |
+|---|---|---|
+| Aviso "Ferramentas ainda desligadas" | Qualquer perfil, só com os módulos do seu perfil desligados | `GET /api/v1/vertice/staff/me` → `modules` |
+| Mesas e chamados (somente leitura) | `VIEW_TABLES` (garçom, caixa, gerente) | Só o módulo Equipe. `GET /api/v1/vertice/staff/floor`, sem nome/telefone de cliente, tempo real por `sync.required` |
+| Aprovar/cancelar pedidos NFC, lançar pedidos, transferências, conta | Conforme permissões | Pedidos e comandas |
+| Fila da cozinha e itens prontos | `VIEW_KDS` / `VIEW_TABLES` | Cozinha digital (KDS) |
+| Caixa avançado / impressão | Conforme permissões | Caixa avançado / Impressão manual |
+| MFA, permissões, cadeiras e configurações | Gerente (MFA) | Equipe (+ módulos de cada configuração) |
+
+Atender chamado, liberar mesa e o ramo BILL **continuam só no painel do restaurante** (legado intacto). Permitir
+atender pelo `/equipe` é decisão de produto pendente. Tema: Blue Gray claro/escuro segue o sistema do aparelho e
+um botão alterna em memória (sem `localStorage`, por ser aparelho compartilhado).
 Com os módulos desligados o restaurante funciona exatamente como o legado.
 
 ## 3. Arquitetura
@@ -188,8 +204,8 @@ Domínio definitivo escolhido pelo proprietário em 03/12/2026. É o endereço g
 
 ## 10. Testes
 
-- `npm run typecheck`, `npm test` (283 testes Node), suítes Python em `services/api/test`, prova P7 com Worker + D1 local,
-  simulação do piloto (230 verificações), 5 testes de navegador (Chromium, API simulada), gates de backup e Free-first.
+- `npm run typecheck`, `npm test` (284 testes Node), suítes Python em `services/api/test`, prova P7 com Worker + D1 local,
+  simulação do piloto (230 verificações), 6 testes de navegador (Chromium, API simulada), gates de backup e Free-first.
 - Tudo roda em `ci.yml` a cada push e PR; o navegador roda em todo PR para a homolog.
 - Testes locais e sintéticos **não** são prova remota. Status possíveis: implementado, CI aprovado, publicado em
   homolog, testado remotamente, liberado em produção.
@@ -202,6 +218,7 @@ Domínio definitivo escolhido pelo proprietário em 03/12/2026. É o endereço g
 3. Branches antigas: arquivadas em tags `archive/*` e apagadas em 03/12/2026 (resta apagar `integration/vertice-pos-homolog-backup-2026-12-02`, sem uso desde o PR #127).
 
 ### Claude consegue fazer (sem você)
+0. Publicar na homolog o PR de 05/12 do `/equipe` (mesas e chamados + Blue Gray) depois da etiqueta `vertice-backup-homolog`, e levar à `main` só com o seu ok.
 1. Preparar o plano de produção (Fase C abaixo) em documento, sem executar.
 2. Teste autenticado remoto de HTTP/WebSocket em homologação com dados fictícios, se houver credencial de teste dedicada.
 3. Paginação das listas grandes e fechamento imediato do WebSocket revogado (melhorias não bloqueantes).

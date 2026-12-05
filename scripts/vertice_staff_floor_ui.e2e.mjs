@@ -1,0 +1,95 @@
+// Painel individual da equipe: mesas e chamados, aviso de módulos desligados e tema Blue Gray (API simulada).
+import assert from 'node:assert/strict';
+import {mkdirSync} from 'node:fs';
+import {chromium} from 'playwright';
+
+const shots=process.env.STAFF_FLOOR_SHOTS||'';
+if(shots)mkdirSync(shots,{recursive:true});
+const csrf='a'.repeat(64);
+const iso=(minutesAgo)=>new Date(Date.now()-minutesAgo*60000).toISOString();
+const floor={serverTime:new Date().toISOString(),
+ tables:[
+  {id:'tbl_1',label:'01',status:'ACTIVE',occupied:true,openedAt:iso(42),waiterPending:1,billPending:0,quickPending:0},
+  {id:'tbl_2',label:'02',status:'ACTIVE',occupied:true,openedAt:iso(80),waiterPending:0,billPending:1,quickPending:0},
+  {id:'tbl_3',label:'03',status:'ACTIVE',occupied:true,openedAt:iso(15),waiterPending:0,billPending:0,quickPending:1},
+  {id:'tbl_4',label:'04',status:'ACTIVE',occupied:true,openedAt:iso(5),waiterPending:0,billPending:0,quickPending:0},
+  {id:'tbl_5',label:'05',status:'ACTIVE',occupied:false,openedAt:null,waiterPending:0,billPending:0,quickPending:0},
+  {id:'tbl_6',label:'06',status:'BLOCKED',occupied:false,openedAt:null,waiterPending:0,billPending:0,quickPending:0}
+ ],
+ requests:[
+  {id:'req_b',type:'BILL',itemLabel:null,createdAt:iso(3),tableId:'tbl_2',tableLabel:'02'},
+  {id:'req_w',type:'WAITER',itemLabel:null,createdAt:iso(7),tableId:'tbl_1',tableLabel:'01'},
+  {id:'qreq_1',type:'QUICK',itemLabel:'Água',createdAt:iso(1),tableId:'tbl_3',tableLabel:'03'}
+ ]};
+const browser=await chromium.launch({headless:true});
+try{
+ for(const [width,height] of [[320,700],[390,844],[1280,900]]){
+  const context=await browser.newContext({viewport:{width,height},colorScheme:'light'});
+  const page=await context.newPage(),paths=[];
+  let floorCalls=0,role='WAITER';
+  await page.route('**/api/v1/**',async route=>{
+   const req=route.request(),p=new URL(req.url()).pathname;paths.push([req.method(),p]);
+   const json=(status,data)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
+   if(p.endsWith('/staff/me'))return json(200,{staffId:'vst_test',displayName:'Garçom Fictício',role,expiresAt:new Date(Date.now()+3600000).toISOString(),managerMfaVerified:false,csrfToken:csrf,
+    permissions:role==='WAITER'?['VIEW_TABLES','CREATE_ORDER','APPROVE_NFC','CANCEL_PREPARATION','VIEW_BILL']:['VIEW_KDS','UPDATE_KDS','PRINT_ORDER'],
+    modules:{menu:true,orders:false,kds:false,billing:false,manualPrint:false}});
+   if(p.endsWith('/staff/floor')){floorCalls++;assert.equal(req.method(),'GET');return role==='WAITER'?json(200,floor):json(403,{error:{code:'STAFF_PERMISSION_DENIED'}});}
+   // Módulos desligados: as demais telas respondem 404 como no Worker.
+   return json(404,{error:{code:'VERTICE_ORDERS_NOT_AVAILABLE'}});
+  });
+  await page.routeWebSocket(/\/api\/v1\/vertice\/stream$/,ws=>ws.close({code:1011}));
+  await page.goto('http://127.0.0.1:4173/equipe');
+  await page.getByRole('heading',{name:'Olá, Garçom Fictício'}).waitFor();
+  await page.getByRole('heading',{name:'Mesas e chamados'}).waitFor();
+  // Antes: tela vazia. Agora: chamados por prioridade e mesas com estado.
+  const calls=await page.locator('.staff-call').allInnerTexts();
+  assert.equal(calls.length,3);
+  assert.match(calls[0],/Pediu a conta[\s\S]*Mesa 02/);
+  assert.match(calls[1],/Chamou o garçom[\s\S]*Mesa 01/);
+  assert.match(calls[2],/Pedido rápido: Água[\s\S]*Mesa 03/);
+  assert.equal(await page.locator('.staff-table').count(),6);
+  assert.equal(await page.locator('.staff-table.blocked').getByText('Bloqueada').count(),1);
+  assert.equal(await page.locator('.staff-kpi.free strong').innerText(),'1');
+  assert.equal(await page.locator('.staff-kpi.occupied strong').innerText(),'4');
+  // Aviso explícito do que depende de módulo desligado (apenas o relevante ao perfil).
+  const notice=page.getByRole('region',{name:'Ferramentas ainda desligadas neste restaurante'});
+  await notice.getByText('Pedidos e comandas',{exact:false}).waitFor();
+  await notice.getByText('Cozinha digital (KDS)',{exact:false}).waitFor();
+  assert.equal(await notice.getByText('Caixa avançado').count(),0);
+  assert.equal(await notice.getByText('Impressão manual').count(),0);
+  // Blue Gray aplicado, sem rolagem horizontal, alvos de toque e modo escuro sem armazenamento local.
+  const root=page.locator('.staff-app');
+  assert.equal(await root.getAttribute('data-staff-design'),'blue-gray');
+  assert.equal(await root.getAttribute('data-staff-theme'),'light');
+  assert.equal(await root.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(247, 248, 250)');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,`sem rolagem horizontal em ${width}px`);
+  for(const b of await page.getByRole('button').all())assert.ok((await b.boundingBox()).height>=40,'alvo de toque');
+  if(shots)await page.screenshot({path:`${shots}/equipe-garcom-claro-${width}.png`,fullPage:true});
+  await page.getByRole('button',{name:'Modo escuro'}).click();
+  assert.equal(await root.getAttribute('data-staff-theme'),'dark');
+  assert.equal(await root.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(19, 26, 37)');
+  if(shots){await page.mouse.move(0,height-1);await page.waitForTimeout(400);await page.screenshot({path:`${shots}/equipe-garcom-escuro-${width}.png`,fullPage:true});}
+  await page.getByRole('button',{name:'Modo claro'}).click();
+  assert.equal(await page.evaluate(()=>localStorage.length+sessionStorage.length),0);
+  assert.ok(floorCalls>=1);
+  assert(paths.every(([,p])=>p.startsWith('/api/v1/vertice/')));
+  // Cozinha sem permissão de mesas: nada de mesas; aviso do KDS desligado.
+  role='KITCHEN';
+  await page.reload();
+  await page.getByRole('heading',{name:'Olá, Garçom Fictício'}).waitFor();
+  await page.getByRole('region',{name:'Ferramentas ainda desligadas neste restaurante'}).getByText('Cozinha digital (KDS)',{exact:false}).waitFor();
+  assert.equal(await page.getByRole('heading',{name:'Mesas e chamados'}).count(),0);
+  await context.close();
+ }
+ // Telas de pareamento e login também no Blue Gray (tema escuro do sistema respeitado).
+ const context=await browser.newContext({viewport:{width:390,height:844},colorScheme:'dark'});
+ const page=await context.newPage();
+ await page.route('**/api/v1/**',route=>route.fulfill({status:401,contentType:'application/json',body:JSON.stringify({error:{code:'STAFF_DEVICE_REQUIRED'}})}));
+ await page.goto('http://127.0.0.1:4173/equipe');
+ await page.getByRole('heading',{name:'Autorizar aparelho'}).waitFor();
+ assert.equal(await page.locator('.staff-app').getAttribute('data-staff-theme'),'dark');
+ assert.equal(await page.locator('.staff-auth-card').count(),1);
+ if(shots)await page.screenshot({path:`${shots}/equipe-pareamento-escuro-390.png`,fullPage:true});
+ await context.close();
+ console.log('Equipe: mesas e chamados, aviso de módulos desligados, Blue Gray claro/escuro 320–1280 e telas de acesso com API simulada: OK.');
+}finally{await browser.close();}

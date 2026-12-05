@@ -7,6 +7,8 @@ import {StaffTransfers} from './StaffTransfers';
 import {StaffPermissions,StaffSeats} from './StaffOperationControls';
 import {StaffOrderActions} from './StaffOrderActions';
 import {StaffOrders,StaffOrderSettings} from './StaffOrders';
+import {StaffFloor} from './StaffFloor';
+import './staffBlueGray.css';
 import {api,post,ApiError,humanError} from '../shared/api';
 
 type Role='WAITER'|'KITCHEN'|'CASHIER'|'MANAGER';
@@ -16,7 +18,8 @@ type Device={id:string;label:string;status:'AUTHORIZED'|'REVOKED'};
 type Roster=Pick<Member,'id'|'displayName'|'role'>[];
 type StaffList={staff:Member[];devices:Device[];csrfToken:string;managerRequired:boolean;canManage:boolean;staffCsrfToken?:string};
 type Pairing={code:string;restaurantSlug:string;expiresAt:string};
-type Principal={staffId:string;displayName:string;role:Role;expiresAt:string;managerMfaVerified:boolean;csrfToken:string;permissions?:string[]};
+type Modules={menu:boolean;orders:boolean;kds:boolean;billing:boolean;manualPrint:boolean};
+type Principal={staffId:string;displayName:string;role:Role;expiresAt:string;managerMfaVerified:boolean;csrfToken:string;permissions?:string[];modules?:Modules};
 const base='/restaurant/vertice/staff';
 const staffBase='/vertice/staff';
 function message(e:unknown){
@@ -139,11 +142,33 @@ function ManagerMfa({principal,onVerified}:{principal:Principal;onVerified:()=>P
   {status?.enrolled&&status.configured&&!codes.length&&<ManagerMfaRotation principal={principal} onVerified={onVerified}/>}
  </section>;
 }
+/** Explica, em vez de uma tela vazia, quais ferramentas do perfil dependem de módulos ainda desligados. */
+const moduleNeeds:{key:keyof Modules;label:string;what:string;perms:string[]}[]=[
+ {key:'orders',label:'Pedidos e comandas',what:'lançar pedidos por mesa, aprovar pedidos do NFC, cancelar preparo e consultar a conta',perms:['CREATE_ORDER','APPROVE_NFC','CANCEL_PREPARATION','TRANSFER_ITEMS','VIEW_BILL']},
+ {key:'kds',label:'Cozinha digital (KDS)',what:'fila de produção e itens prontos para o salão',perms:['VIEW_KDS','UPDATE_KDS','VIEW_TABLES']},
+ {key:'billing',label:'Caixa avançado',what:'pagamentos parciais, rateio, desconto e estorno',perms:['REGISTER_PAYMENT','APPLY_DISCOUNT','APPLY_REFUND']},
+ {key:'manualPrint',label:'Impressão manual',what:'impressão e reimpressão de pedidos por setor',perms:['PRINT_ORDER','REPRINT_ORDER']}
+];
+function ModuleNotice({principal}:{principal:Principal}){
+ const modules=principal.modules,perms=principal.permissions??[];
+ if(!modules)return null;
+ const off=moduleNeeds.filter(m=>!modules[m.key]&&m.perms.some(x=>perms.includes(x)));
+ if(!off.length)return null;
+ return <section className="staff-module-notice" aria-labelledby="staff-module-notice-title"><h2 id="staff-module-notice-title">Ferramentas ainda desligadas neste restaurante</h2>
+  <ul>{off.map(m=><li key={m.key}><strong>{m.label}</strong>: {m.what}.</li>)}</ul>
+  <p>A ativação é feita pela TOORU em Admin → Configurações → Recursos contratados — Vértice. Depois de ativadas, atualize esta página para vê-las aqui.</p>
+ </section>;
+}
+function preferredTheme():'light'|'dark'{
+ // Sem armazenamento local: aparelho compartilhado não guarda preferências do turno.
+ try{return window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}catch{return 'light';}
+}
 type Screen='loading'|'pair'|'login'|'session'|'unavailable'|'error';
 export function VerticeStaffAccess(){
  const [orderPending,setOrderPending]=useState(false),[financePending,setFinancePending]=useState(false),[basicPending,setBasicPending]=useState(false);
  const [screen,setScreen]=useState<Screen>('loading'),[roster,setRoster]=useState<Roster>([]),[principal,setPrincipal]=useState<Principal|null>(null);
  const [slug,setSlug]=useState(''),[code,setCode]=useState(''),[staffId,setStaffId]=useState(''),[pin,setPin]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ const [theme,setTheme]=useState<'light'|'dark'>(preferredTheme);
  const pending=useRef(false);
  async function resolve(){
   setPrincipal(null);setPin('');setStaffId('');setRoster([]);setScreen('loading');
@@ -153,12 +178,38 @@ export function VerticeStaffAccess(){
  async function run(fn:()=>Promise<unknown>){if(pending.current)return;pending.current=true;setBusy(true);setError('');try{await fn();}catch(e){setError(message(e));}finally{setBusy(false);pending.current=false;}}
  useEffect(()=>{void run(resolve);},[]);
  useEffect(()=>{if(screen!=='session'||!principal)return;const t=window.setTimeout(()=>void run(resolve),Math.max(0,Date.parse(principal.expiresAt)-Date.now()));return()=>window.clearTimeout(t);},[screen,principal]);
- return <div className="auth-screen"><main className="auth-card"><div className="brand"><img src="/tooru-mark.svg" alt=""/> TOORU</div><p className="eyebrow">VÉRTICE · EQUIPE</p>
-  {error&&<p className="notice error" role="alert">{error}</p>}
-  {screen==='loading'&&<p role="status">Verificando acesso…</p>}
-  {screen==='pair'&&<><h1>Autorizar aparelho</h1><p>Solicite um código temporário à gerência.</p><form onSubmit={e=>{e.preventDefault();void run(async()=>{try{await post('/vertice/devices/pair',{restaurantSlug:slug,code});setSlug('');}finally{setCode('');}await resolve();});}}><label>Identificador do restaurante<input required value={slug} onChange={e=>setSlug(e.target.value)} autoComplete="off"/></label><label>Código de pareamento<input required value={code} onChange={e=>setCode(e.target.value)} autoComplete="off"/></label><button className="btn" disabled={busy}>Autorizar aparelho</button></form></>}
-  {screen==='login'&&<><h1>Iniciar turno</h1><form onSubmit={e=>{e.preventDefault();void run(async()=>{try{await post(staffBase+'/login',{staffId,pin});}finally{setPin('');}await resolve();});}}><label>Funcionário<select required value={staffId} onChange={e=>{setStaffId(e.target.value);setPin('');}}><option value="">Selecione seu nome</option>{roster.map(m=><option key={m.id} value={m.id}>{m.displayName} · {roles[m.role]}</option>)}</select></label><label>PIN<input {...pinProps} value={pin} onChange={e=>setPin(e.target.value)}/></label><button className="btn" disabled={busy||!staffId}>Entrar</button></form><button className="btn secondary" disabled={busy} onClick={()=>void run(resolve)}>Atualizar equipe</button></>}
-  {screen==='session'&&principal&&<><h1>Olá, {principal.displayName}</h1><p>{roles[principal.role]} · Sessão individual ativa</p>{principal.role==='MANAGER'&&<ManagerMfa principal={principal} onVerified={async()=>setPrincipal(await api<Principal>(staffBase+'/me'))}/>}{principal.permissions?.includes('MANAGE_STAFF')&&<StaffPermissions csrfToken={principal.csrfToken} onChanged={()=>{void api<Principal>(staffBase+'/me').then(setPrincipal).catch(()=>{});}}/>}{principal.permissions?.includes('CONFIGURE_OPERATION')&&<><StaffSeats csrfToken={principal.csrfToken}/><StaffOrderSettings/><StaffKitchenSettings csrfToken={principal.csrfToken}/><StaffPrintSettings csrfToken={principal.csrfToken}/></>}{(principal.permissions?.includes('VIEW_KDS')||principal.permissions?.includes('VIEW_TABLES'))&&<StaffKitchen csrfToken={principal.csrfToken} viewKds={!!principal.permissions?.includes('VIEW_KDS')} viewSalon={!!principal.permissions?.includes('VIEW_TABLES')} updateKds={!!principal.permissions?.includes('UPDATE_KDS')}/>}{(principal.permissions?.includes('PRINT_ORDER')||principal.permissions?.includes('REPRINT_ORDER'))&&<StaffPrint csrfToken={principal.csrfToken} canPrint={!!principal.permissions?.includes('PRINT_ORDER')} canReprint={!!principal.permissions?.includes('REPRINT_ORDER')}/>}{principal.permissions?.includes('VIEW_BILL')&&<StaffFinance csrfToken={principal.csrfToken} permissions={principal.permissions} managerVerified={principal.role==='MANAGER'&&principal.managerMfaVerified} onPendingChange={setFinancePending}/>}{principal.permissions?.includes('VIEW_BILL')&&principal.permissions?.includes('REGISTER_PAYMENT')&&<StaffBasicSettlement csrfToken={principal.csrfToken} onPendingChange={setBasicPending} canAdjust={!!principal.permissions?.includes('APPLY_REFUND')}/>}{principal.permissions?.includes('TRANSFER_ITEMS')&&<StaffTransfers csrfToken={principal.csrfToken}/>}{principal.permissions?.includes('CREATE_ORDER')&&<StaffOrders onPendingChange={setOrderPending}/>}{(principal.permissions?.includes('APPROVE_NFC')||principal.permissions?.includes('CANCEL_PREPARATION'))&&<StaffOrderActions csrfToken={principal.csrfToken}/>}<button className="btn" disabled={busy} onClick={()=>void run(async()=>{if((orderPending||financePending||basicPending)&&!window.confirm('Há uma operação não confirmada. Consulte a equipe antes de repetir. Encerrar mesmo assim?'))return;await post(staffBase+'/logout',{},{'content-type':'application/json','X-CSRF-Token':principal.csrfToken});await resolve();})}>Encerrar turno</button></>}
-  {(screen==='error'||screen==='unavailable')&&<><h1>Acesso indisponível</h1><button className="btn secondary" disabled={busy} onClick={()=>void run(resolve)}>Tentar novamente</button></>}
- </main></div>;
+ const has=(x:string)=>!!principal?.permissions?.includes(x);
+ const brand=<div className="staff-brand"><img src="/tooru-mark.svg" alt=""/> <span>TOORU</span></div>;
+ const themeToggle=<button type="button" className="btn secondary small staff-theme-toggle" aria-pressed={theme==='dark'} onClick={()=>setTheme(t=>t==='dark'?'light':'dark')}>{theme==='dark'?'Modo claro':'Modo escuro'}</button>;
+ return <div className="staff-app" data-staff-design="blue-gray" data-staff-theme={theme}>
+  {screen==='session'&&principal?<div className="staff-shell">
+   <header className="staff-topbar">
+    {brand}
+    <div className="staff-identity"><p className="eyebrow">VÉRTICE · EQUIPE</p><h1>Olá, {principal.displayName}</h1><p>{roles[principal.role]} · Sessão individual ativa</p></div>
+    <div className="staff-actions">{themeToggle}<button className="btn" disabled={busy} onClick={()=>void run(async()=>{if((orderPending||financePending||basicPending)&&!window.confirm('Há uma operação não confirmada. Consulte a equipe antes de repetir. Encerrar mesmo assim?'))return;await post(staffBase+'/logout',{},{'content-type':'application/json','X-CSRF-Token':principal.csrfToken});await resolve();})}>Encerrar turno</button></div>
+   </header>
+   <main className="staff-content">
+    {error&&<p className="notice error" role="alert">{error}</p>}
+    <ModuleNotice principal={principal}/>
+    {principal.role==='MANAGER'&&<ManagerMfa principal={principal} onVerified={async()=>setPrincipal(await api<Principal>(staffBase+'/me'))}/>}
+    {has('VIEW_TABLES')&&<StaffFloor/>}
+    {(has('APPROVE_NFC')||has('CANCEL_PREPARATION'))&&<StaffOrderActions csrfToken={principal.csrfToken}/>}
+    {has('CREATE_ORDER')&&<StaffOrders onPendingChange={setOrderPending}/>}
+    {(has('VIEW_KDS')||has('VIEW_TABLES'))&&<StaffKitchen csrfToken={principal.csrfToken} viewKds={has('VIEW_KDS')} viewSalon={has('VIEW_TABLES')} updateKds={has('UPDATE_KDS')}/>}
+    {has('TRANSFER_ITEMS')&&<StaffTransfers csrfToken={principal.csrfToken}/>}
+    {has('VIEW_BILL')&&<StaffFinance csrfToken={principal.csrfToken} permissions={principal.permissions??[]} managerVerified={principal.role==='MANAGER'&&principal.managerMfaVerified} onPendingChange={setFinancePending}/>}
+    {has('VIEW_BILL')&&has('REGISTER_PAYMENT')&&<StaffBasicSettlement csrfToken={principal.csrfToken} onPendingChange={setBasicPending} canAdjust={has('APPLY_REFUND')}/>}
+    {(has('PRINT_ORDER')||has('REPRINT_ORDER'))&&<StaffPrint csrfToken={principal.csrfToken} canPrint={has('PRINT_ORDER')} canReprint={has('REPRINT_ORDER')}/>}
+    {has('MANAGE_STAFF')&&<StaffPermissions csrfToken={principal.csrfToken} onChanged={()=>{void api<Principal>(staffBase+'/me').then(setPrincipal).catch(()=>{});}}/>}
+    {has('CONFIGURE_OPERATION')&&<><StaffSeats csrfToken={principal.csrfToken}/><StaffOrderSettings/><StaffKitchenSettings csrfToken={principal.csrfToken}/><StaffPrintSettings csrfToken={principal.csrfToken}/></>}
+   </main>
+  </div>:<div className="staff-auth"><main className="staff-auth-card">{brand}<p className="eyebrow">VÉRTICE · EQUIPE</p>
+   {error&&<p className="notice error" role="alert">{error}</p>}
+   {screen==='loading'&&<p role="status">Verificando acesso…</p>}
+   {screen==='pair'&&<><h1>Autorizar aparelho</h1><p>Solicite um código temporário à gerência.</p><form onSubmit={e=>{e.preventDefault();void run(async()=>{try{await post('/vertice/devices/pair',{restaurantSlug:slug,code});setSlug('');}finally{setCode('');}await resolve();});}}><label>Identificador do restaurante<input required value={slug} onChange={e=>setSlug(e.target.value)} autoComplete="off"/></label><label>Código de pareamento<input required value={code} onChange={e=>setCode(e.target.value)} autoComplete="off"/></label><button className="btn" disabled={busy}>Autorizar aparelho</button></form></>}
+   {screen==='login'&&<><h1>Iniciar turno</h1><form onSubmit={e=>{e.preventDefault();void run(async()=>{try{await post(staffBase+'/login',{staffId,pin});}finally{setPin('');}await resolve();});}}><label>Funcionário<select required value={staffId} onChange={e=>{setStaffId(e.target.value);setPin('');}}><option value="">Selecione seu nome</option>{roster.map(m=><option key={m.id} value={m.id}>{m.displayName} · {roles[m.role]}</option>)}</select></label><label>PIN<input {...pinProps} value={pin} onChange={e=>setPin(e.target.value)}/></label><button className="btn" disabled={busy||!staffId}>Entrar</button></form><button className="btn secondary" disabled={busy} onClick={()=>void run(resolve)}>Atualizar equipe</button></>}
+   {(screen==='error'||screen==='unavailable')&&<><h1>Acesso indisponível</h1><button className="btn secondary" disabled={busy} onClick={()=>void run(resolve)}>Tentar novamente</button></>}
+   <div className="staff-auth-footer">{themeToggle}</div>
+  </main></div>}
+ </div>;
 }

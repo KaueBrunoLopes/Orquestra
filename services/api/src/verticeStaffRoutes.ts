@@ -8,6 +8,7 @@ import {handleStaffMfa} from './auth/staffMfaRoutes';
 import {csrfAllowed,sessionCsrfToken} from './auth/requestSecurity';
 import type {Database,Env} from './platform';
 import {readVerticeModules,type ModuleDatabaseRow} from './verticeCatalog';
+import {sortedOperationalRequests} from './quickCatalog';
 import {canStaffPerform,createStaffPinHash,verifyStaffPin,validStaffPin,STAFF_PERMISSIONS,type Permission,type StaffRole} from './verticeStaffSeats';
 import {
  PAIRING_TTL_MS,PIN_LOCK_MS,PIN_MAX_FAILURES,STAFF_DEVICE_TTL_S,STAFF_SESSION_TTL_MS,
@@ -208,9 +209,40 @@ export async function handleVerticeStaffRoute(req:Request,url:URL,db:Database,en
  if(path==='/api/v1/vertice/staff/me'){
   if(m!=='GET')h.fail(405,'METHOD_NOT_ALLOWED');
   const p=await verticeStaffAuth(req,db,h);
+  // Só os interruptores contratados (sem dados de outros restaurantes): o painel explica o que está desligado.
+  const modules=readVerticeModules(await h.one(db,MODULES_SQL,p.restaurantId) as ModuleDatabaseRow|null);
   return h.json({staffId:p.staffId,displayName:p.displayName,role:p.role,deviceId:p.deviceId,
    expiresAt:p.expiresAt,permissions:allowedPermissions(p),managerMfaVerified:p.managerMfaVerified,
+   modules:{menu:modules.menu,orders:modules.orders,kds:modules.kds,billing:modules.billing,manualPrint:modules.manualPrint},
    csrfToken:await sessionCsrfToken('staff-session',h.cookies(req)[STAFF_SESSION_COOKIE],h.digest)});
+ }
+ if(path==='/api/v1/vertice/staff/floor'){
+  // Mesas e chamados (matriz §5: "ver mesas/chamados autorizados"). Somente leitura: atender,
+  // liberar mesa e o ramo BILL continuam no painel do restaurante, sem alteração do legado.
+  // Sem nomes ou telefones de clientes (minimização; a equipe recebe só o necessário).
+  if(m!=='GET')h.fail(405,'METHOD_NOT_ALLOWED');
+  const p=await verticeStaffAuth(req,db,h);
+  if(!staffMay(p,'VIEW_TABLES'))h.fail(403,'STAFF_PERMISSION_DENIED');
+  const rid=p.restaurantId;
+  const tables=await h.all(db,`SELECT t.id,t.label,t.status,ts.opened_at AS openedAt,
+    (SELECT COUNT(*) FROM service_requests r WHERE r.restaurant_id=t.restaurant_id AND r.table_session_id=ts.id AND r.status='PENDING' AND r.type='WAITER') AS waiterPending,
+    (SELECT COUNT(*) FROM service_requests r WHERE r.restaurant_id=t.restaurant_id AND r.table_session_id=ts.id AND r.status='PENDING' AND r.type='BILL') AS billPending,
+    (SELECT COUNT(*) FROM quick_requests q WHERE q.restaurant_id=t.restaurant_id AND q.table_session_id=ts.id AND q.status='PENDING') AS quickPending
+    FROM tables t LEFT JOIN table_sessions ts ON ts.table_id=t.id AND ts.restaurant_id=t.restaurant_id AND ts.closed_at IS NULL
+    WHERE t.restaurant_id=? AND t.deleted_at IS NULL ORDER BY t.label,t.id LIMIT 500`,rid);
+  const service=await h.all(db,`SELECT r.id,r.type,NULL AS itemLabel,r.created_at,t.id AS tableId,t.label AS tableLabel FROM service_requests r
+    JOIN table_sessions ts ON ts.id=r.table_session_id AND ts.restaurant_id=r.restaurant_id AND ts.closed_at IS NULL
+    JOIN tables t ON t.id=ts.table_id AND t.restaurant_id=r.restaurant_id
+    WHERE r.restaurant_id=? AND r.status='PENDING' ORDER BY r.created_at LIMIT 250`,rid);
+  const quick=await h.all(db,`SELECT q.id,'QUICK' AS type,q.item_label AS itemLabel,q.created_at,t.id AS tableId,t.label AS tableLabel FROM quick_requests q
+    JOIN table_sessions ts ON ts.id=q.table_session_id AND ts.restaurant_id=q.restaurant_id AND ts.closed_at IS NULL
+    JOIN tables t ON t.id=ts.table_id AND t.restaurant_id=q.restaurant_id
+    WHERE q.restaurant_id=? AND q.status='PENDING' ORDER BY q.created_at LIMIT 250`,rid);
+  const requests=sortedOperationalRequests([...service,...quick]).slice(0,250)
+   .map(r=>({id:r.id,type:r.type,itemLabel:r.itemLabel??null,createdAt:r.created_at,tableId:r.tableId,tableLabel:r.tableLabel}));
+  return h.json({tables:tables.map(t=>({id:t.id,label:t.label,status:t.status,occupied:!!t.openedAt,openedAt:t.openedAt??null,
+   waiterPending:Number(t.waiterPending)||0,billPending:Number(t.billPending)||0,quickPending:Number(t.quickPending)||0})),
+   requests,serverTime:h.now()});
  }
  if(path==='/api/v1/vertice/staff/logout'){
   if(m!=='POST')h.fail(405,'METHOD_NOT_ALLOWED');
