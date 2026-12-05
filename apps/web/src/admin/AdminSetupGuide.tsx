@@ -34,9 +34,9 @@ export function AdminSetupGuide(p:Props){
  const vertice:Step[]=mods&&m?[
   {id:'menu-staff',title:'Ligar Cardápio interno e Equipe individual',detail:mods.keysReady?'Primeiro par de módulos. Não exige gerente nem mesas livres.':'Bloqueado: faltam as chaves da equipe no servidor (configuração TOORU).',
    status:m.menu&&m.staff?'done':mods.keysReady?'todo':'blocked',action:{label:'Abrir Configurações',tab:'settings'}},
-  {id:'manager',title:'Preparar o gerente com MFA',detail:'Feito pelo restaurante: em Equipe e aparelhos cadastra o gerente e gera um código; no aparelho abre /equipe, entra com o PIN e ativa o MFA.',
-   status:mods.managerReady?'done':m.staff?'todo':'blocked',where:'Painel do restaurante e /equipe'},
-  {id:'orders',title:'Ligar Pedidos e comandas com Cozinha digital',detail:!mods.managerReady?'Disponível depois do gerente com MFA.':mods.occupied||mods.openChecks?'Encerre as mesas ocupadas antes de ligar.':'Pedidos pelo NFC e pelo garçom, com fila na cozinha.',
+  {id:'manager',title:'Criar o gerente do restaurante',detail:'Aqui no Admin, em Acessos: nome e PIN do gerente e o código do aparelho dele. Depois o gerente cadastra o restante da equipe no /equipe.',
+   status:mods.managerReady?'done':'todo',action:{label:'Abrir Acessos',tab:'access'}},
+  {id:'orders',title:'Ligar Pedidos e comandas com Cozinha digital',detail:!mods.managerReady?'Disponível depois de criar o gerente.':mods.occupied||mods.openChecks?'Encerre as mesas ocupadas antes de ligar.':'Pedidos pelo NFC e pelo garçom, com fila na cozinha.',
    status:m.orders&&m.kds?'done':mods.managerReady&&!mods.occupied&&!mods.openChecks?'todo':'blocked',action:{label:'Abrir Configurações',tab:'settings'}},
   {id:'billing',title:'Caixa avançado (se contratado)',detail:'Pagamentos parciais, rateio e estorno. Exige Pedidos.',status:m.billing?'done':'optional',action:{label:'Abrir Configurações',tab:'settings'}},
   {id:'print',title:'Impressão manual (se contratado)',detail:'Só depois do teste com uma impressora real.',status:m.manualPrint?'done':'optional',action:{label:'Abrir Configurações',tab:'settings'}},

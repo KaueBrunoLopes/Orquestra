@@ -90,3 +90,20 @@ até o teste físico, Access/WAF, WebSocket autenticado, carga e restauração r
   → /equipe com PIN e MFA → voltar e atualizar), com o estado real de cada passo e o botão do próximo.
 - **/restaurante → Cardápio** somente consulta: explica que falta a gerência conectada neste aparelho e leva ao /equipe
   ou ao guia da equipe.
+
+
+## 6. Ajuste após o teste do proprietário (05/12/2026, tarde)
+
+O proprietário testou o fluxo da gerência e o achou confuso: o `/equipe` mandava ir ao `/restaurante`, e lá a tela
+de equipe ficava vazia sem o gerente conectado no mesmo navegador. Decisões dele, aplicadas no PR seguinte ao #134:
+
+1. **Gerente sem autenticador.** A TOORU cria o login do gerente no Admin (aba Acessos), com nome e PIN, e gera o código
+   do aparelho dele.
+2. **O gerente cadastra a equipe no próprio `/equipe`**, como primeiro bloco da tela (novo funcionário, lista, PIN,
+   desativar, autorizar e revogar aparelhos).
+3. **O `/equipe` não mostra ferramentas indisponíveis**: só o que está ligado e permitido ao perfil.
+4. O cardápio volta a ser editável pelo login do restaurante sem depender da gerência no mesmo navegador (consequência
+   direta de 1: a dependência entre painéis era a causa da confusão).
+
+O guia de 4 passos da gerência no `/restaurante` e o aviso de cardápio travado (UX3) foram removidos por perderem o
+sentido. Detalhes técnicos e garantias mantidas: `CONTEXTO_ATUAL_VERTICE.md`, seção 2.2.

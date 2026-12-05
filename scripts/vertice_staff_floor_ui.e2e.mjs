@@ -1,4 +1,4 @@
-// Painel individual da equipe: mesas e chamados, aviso de módulos desligados e tema Blue Gray (API simulada).
+// Painel individual da equipe: mesas e chamados, só ferramentas ativas e permitidas, tema Blue Gray (API simulada).
 import assert from 'node:assert/strict';
 import {mkdirSync} from 'node:fs';
 import {chromium} from 'playwright';
@@ -56,12 +56,10 @@ try{
   assert.equal(await page.locator('.staff-table.blocked').getByText('Bloqueada').count(),1);
   assert.equal(await page.locator('.staff-kpi.free strong').innerText(),'1');
   assert.equal(await page.locator('.staff-kpi.occupied strong').innerText(),'4');
-  // Aviso explícito do que depende de módulo desligado (apenas o relevante ao perfil).
-  const notice=page.getByRole('region',{name:'Ferramentas ainda desligadas neste restaurante'});
-  await notice.getByText('Pedidos e comandas',{exact:false}).waitFor();
-  await notice.getByText('Cozinha digital (KDS)',{exact:false}).waitFor();
-  assert.equal(await notice.getByText('Caixa avançado').count(),0);
-  assert.equal(await notice.getByText('Impressão manual').count(),0);
+  // Pedido do proprietário (05/12/2026): nada de ferramentas desligadas nem avisos sobre elas; nenhuma chamada a módulos desligados.
+  assert.equal(await page.getByText('desligad',{exact:false}).count(),0);
+  assert.equal(await page.getByText('Autenticação reforçada').count(),0);
+  assert.ok(paths.every(([,p])=>/\/vertice\/staff\/(me|floor)$|\/vertice\/stream$/.test(p)),JSON.stringify(paths));
   // Blue Gray aplicado, sem rolagem horizontal, alvos de toque e modo escuro sem armazenamento local.
   const root=page.locator('.staff-app');
   assert.equal(await root.getAttribute('data-staff-design'),'blue-gray');
@@ -94,11 +92,12 @@ try{
   assert.equal(await page.evaluate(()=>localStorage.length+sessionStorage.length),0);
   assert.ok(floorCalls>=1);
   assert(paths.every(([,p])=>p.startsWith('/api/v1/vertice/')));
-  // Cozinha sem permissão de mesas: nada de mesas; aviso do KDS desligado.
+  // Cozinha sem permissão de mesas e KDS desligado: turno iniciado, sem listar ferramentas indisponíveis.
   role='KITCHEN';
   await page.reload();
   await page.getByRole('heading',{name:'Olá, Garçom Fictício'}).waitFor();
-  await page.getByRole('region',{name:'Ferramentas ainda desligadas neste restaurante'}).getByText('Cozinha digital (KDS)',{exact:false}).waitFor();
+  await page.getByText('Nenhuma tarefa para o seu perfil no momento.').waitFor();
+  assert.equal(await page.getByText('desligad',{exact:false}).count(),0);
   assert.equal(await page.getByRole('heading',{name:'Mesas e chamados'}).count(),0);
   await context.close();
  }
@@ -112,5 +111,5 @@ try{
  assert.equal(await page.locator('.staff-auth-card').count(),1);
  if(shots)await page.screenshot({path:`${shots}/equipe-pareamento-escuro-390.png`,fullPage:true});
  await context.close();
- console.log('Equipe: mesas e chamados, aviso de módulos desligados, Blue Gray claro/escuro 320–1280 e telas de acesso com API simulada: OK.');
+ console.log('Equipe: mesas e chamados, só ferramentas ativas, Blue Gray claro/escuro 320–1280 e telas de acesso com API simulada: OK.');
 }finally{await browser.close();}

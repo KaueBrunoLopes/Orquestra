@@ -48,3 +48,23 @@
  .setup-step{grid-template-columns:24px minmax(0,1fr)}
  .setup-step .btn{grid-column:2;justify-self:start}
 }
+/* Gerente do restaurante (05/12/2026): criado pela TOORU, sem autenticador. */
+.admin-vertice-manager{display:grid;gap:12px}
+.admin-vertice-manager h2,.admin-vertice-manager p{margin:0}
+.admin-manager-steps{list-style:none;margin:0;padding:0;display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
+.admin-manager-steps li{display:grid;gap:4px;padding:12px 14px;border:1px solid var(--ds-border);border-radius:var(--ds-radius);background:var(--ds-background)}
+.admin-manager-steps li.is-done{border-color:color-mix(in srgb,var(--ok,#1a7f4b) 45%,var(--ds-border))}
+.admin-manager-steps strong{font-size:14px;color:var(--ds-title)}
+.admin-manager-steps span{font-size:12px;line-height:17px;color:var(--ds-secondary)}
+.admin-manager-steps code{font-size:12px;color:var(--ds-title)}
+.admin-manager-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.admin-manager-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 14px;border:1px solid var(--ds-border);border-radius:var(--ds-radius);background:var(--ds-surface)}
+.admin-manager-list li>span:first-child{display:grid;gap:2px}
+.admin-manager-list small{color:var(--ds-secondary);font-size:12px}
+.admin-manager-form fieldset{border:0;padding:0;margin:0;min-width:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px;align-items:end}
+.admin-manager-form legend{display:flex;align-items:center;gap:6px;font-weight:600;color:var(--ds-title);margin:0 0 8px;padding:0;grid-column:1/-1}
+.admin-manager-form label{display:grid;gap:6px;margin:0}
+.admin-manager-form .btn{justify-self:start}
+.admin-manager-form .hint{grid-column:1/-1}
+.admin-manager-pairing p{margin:0 0 4px}
+.admin-manager-code{font-size:20px;letter-spacing:.08em;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}

@@ -11,7 +11,7 @@ try{
   requests.push([method,path]);
   const respond=(status,body)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
   const denied=()=>respond(401,{error:{code:'STAFF_AUTH_REQUIRED',message:'Acesso necessário'}});
-  if(path.endsWith('/staff/me'))return logged?respond(200,{staffId:'vst_test',displayName:'Operador teste',role:'WAITER',expiresAt:new Date(Date.now()+3600000).toISOString(),managerMfaVerified:false,csrfToken:'a'.repeat(64)}):denied();
+  if(path.endsWith('/staff/me'))return logged?respond(200,{staffId:'vst_test',displayName:'Operador teste',role:'WAITER',expiresAt:new Date(Date.now()+3600000).toISOString(),modules:{menu:true,orders:true,kds:true,billing:true,manualPrint:true},csrfToken:'a'.repeat(64)}):denied();
   if(path.endsWith('/staff/roster'))return paired?respond(200,{staff:[{id:'vst_test',displayName:'Operador teste',role:'WAITER'}]}):denied();
   if(path.endsWith('/devices/pair')&&method==='POST'){
    assert.deepEqual(req.postDataJSON(),{restaurantSlug:'teste',code:'ABC123'});paired=true;return respond(201,{deviceId:'vsd_test'});

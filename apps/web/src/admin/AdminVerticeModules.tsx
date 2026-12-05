@@ -38,7 +38,7 @@ export function AdminVerticeModules({restaurantId,active,onSaved}:{restaurantId:
   {data&&draft&&<>
    <div className="setup-chips" aria-label="Pré-requisitos">
     {chip(data.keysReady,'Chaves da equipe configuradas','Chaves da equipe pendentes')}
-    {chip(data.managerReady,'Gerente com MFA e aparelho prontos','Gerente com MFA pendente')}
+    {chip(data.managerReady,'Gerente criado','Gerente pendente (Acessos)')}
     {chip(!data.occupied&&!data.openChecks,'Nenhuma mesa ocupada','Há mesas ocupadas ou comandas abertas')}
    </div>
    <fieldset disabled={busy} className="admin-module-list"><legend>Módulos</legend>

@@ -24,7 +24,7 @@ import {handleVerticeKitchenRoute} from './routes/verticeKitchenRoutes';
 import {handleVerticeStaffCalls} from './routes/verticeStaffCalls';
 import {handleVerticeOperationControls} from './routes/verticeOperationControls';
 import {handleVerticeOrderRoute} from './routes/verticeOrderRoutes';
-import {handleVerticeStaffRoute,verticeStaffAuth,staffMay} from './verticeStaffRoutes';
+import {handleVerticeStaffRoute,handleAdminVerticeTeam,verticeStaffAuth,staffMay} from './verticeStaffRoutes';
 import {customerCollectionReady} from './customerIdentity';
 import {cleanupInactiveCustomers} from './customerLifecycle';
 import {loadDashboardCustomerNames} from './customerDashboardNames';
@@ -910,6 +910,9 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
  if(p.startsWith('/api/v1/admin/')){
    const admin=await adminAuth(req,db);
    const modulePath=p.match(/^\/api\/v1\/admin\/restaurants\/(rst_[A-Za-z0-9_-]{1,100})\/vertice\/modules$/);
+   // 05/12/2026: a TOORU cria o acesso da gerência (nome + PIN) e o código do primeiro aparelho.
+   const teamPath=p.match(/^\/api\/v1\/admin\/restaurants\/(rst_[A-Za-z0-9_-]{1,100})\/vertice(\/team(?:\/vst_[a-f0-9-]{16,64}(?:\/pin)?)?|\/pairings)$/);
+   if(teamPath)return handleAdminVerticeTeam(req,teamPath[1],teamPath[2],db,env,{id:admin.id,admin_id:admin.admin_id},{restaurantAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies});
    if(modulePath)return handleAdminModules(req,modulePath[1],db,env,{id:admin.id,admin_id:admin.admin_id},{one,readBody,fail,json,now,digest,cookies,newEvent,notify:rid=>ctx.waitUntil(drainEvents(env,rid))});
    if(m==='POST'&&p==='/api/v1/admin/auth/recovery-codes'){
      const body=await readBody(req),code=String(body.totpCode||'');

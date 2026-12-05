@@ -25,9 +25,9 @@ test('UX2: marcar/desmarcar um módulo sempre gera uma combinação aceita pelo 
  }
 });
 test('UX2: motivos de bloqueio espelham as regras do servidor',()=>{
- assert.match(blockedReason(snap({keysReady:false}),'staff')||'',/chaves da equipe/);
+ assert.match(blockedReason(snap({keysReady:false}),'staff')||'',/chave da equipe/);
  assert.equal(blockedReason(snap(),'menu'),null);
- assert.match(blockedReason(snap({modules:{...off,menu:true,staff:true}}),'orders')||'',/gerente com MFA/);
+ assert.match(blockedReason(snap({modules:{...off,menu:true,staff:true}}),'orders')||'',/criar o gerente/);
  assert.match(blockedReason(snap({modules:{...off,menu:true,staff:true},managerReady:true,occupied:true}),'orders')||'',/mesas ocupadas/);
  assert.equal(blockedReason(snap({modules:{...off,menu:true,staff:true},managerReady:true}),'orders'),null);
  assert.match(blockedReason(snap({modules:{...off,menu:true,staff:true}}),'kds')||'',/junto com Pedidos/);
@@ -36,18 +36,27 @@ test('UX2: Admin mostra a configuração guiada no topo do restaurante e mesa re
  const admin=read('admin/Admin.tsx'),guide=read('admin/AdminSetupGuide.tsx'),api=readFileSync(new URL('../src/index.ts',import.meta.url),'utf8');
  assert.ok(admin.indexOf('<AdminSetupGuide')>0&&admin.indexOf('<AdminSetupGuide')<admin.indexOf('<AdminRestaurantTabs active'));
  assert.match(admin,/onSaved=\{\(\)=>setSetupRefresh\(v=>v\+1\)\}/);
- assert.match(guide,/Preparar o gerente com MFA/);
+ assert.match(guide,/Criar o gerente do restaurante/);
+ assert.ok(!/MFA/.test(guide),'gerente sem autenticador (05/12/2026)');
  assert.match(guide,/onActivate/);
  assert.ok(!admin.includes('PRONTO PARA ATIVAR?'),'checklist antigo no fim da aba foi substituído');
  assert.match(api,/WHERE NOT EXISTS\(SELECT 1 FROM tables WHERE restaurant_id=\? AND label=\?\)/);
  assert.match(api,/fail\(409,'TABLE_LABEL_EXISTS'\)/);
 });
-test('UX3: guia da gerência no /restaurante e aviso do Cardápio levam ao próximo passo',()=>{
- const staff=read('restaurante/VerticeStaff.tsx'),guide=read('restaurante/StaffSetupGuide.tsx'),menu=read('restaurante/VerticeMenuEditor.tsx');
- assert.match(staff,/<StaffSetupGuide data=\{data\}/);
- assert.match(staff,/id="vertice-staff-new"/);
- assert.match(staff,/id="vertice-staff-pair"/);
- for(const t of ['Cadastrar o gerente','Autorizar este aparelho','ativar o MFA do gerente','Voltar aqui e atualizar'])assert.ok(guide.includes(t),t);
- assert.ok(!/localStorage|fetch\(|api\(/.test(guide),'o guia só lê os dados já carregados');
- assert.match(menu,/Ir para Equipe e aparelhos/);
+test('Gerente sem autenticador (05/12/2026): TOORU cria no Admin e o gerente cadastra a equipe no /equipe',()=>{
+ const staff=read('restaurante/VerticeStaff.tsx'),menu=read('restaurante/VerticeMenuEditor.tsx'),admin=read('admin/Admin.tsx'),card=read('admin/AdminVerticeManager.tsx');
+ const index=readFileSync(new URL('../src/index.ts',import.meta.url),'utf8'),routes=readFileSync(new URL('../src/verticeStaffRoutes.ts',import.meta.url),'utf8');
+ // Admin: cartão do gerente na aba Acessos, rota protegida pela sessão admin com MFA e só cria perfil Gerência.
+ assert.match(admin,/<AdminVerticeManager key=\{selected\} restaurantId=\{selected\} active=\{restaurantTab==='access'\}/);
+ assert.match(card,/role:'MANAGER'/);assert.match(card,/'X-CSRF-Token':data!\.csrfToken/);
+ assert.match(index,/handleAdminVerticeTeam\(req,teamPath\[1\]/);
+ assert.match(routes,/s\.mfa_verified=1 AND a\.status='ACTIVE'/);
+ assert.match(routes,/if\(!input\|\|admin&&input\.role!=='MANAGER'\)h\.fail\(422,'INVALID_STAFF'\)/);
+ // /equipe: gerente vê o cadastro da equipe; nada de MFA nem de ferramentas desligadas.
+ assert.match(staff,/principal\.role==='MANAGER'&&<VerticeStaffEditor mode=\{\{kind:'manager'/);
+ for(const gone of ['ManagerMfa','ModuleNotice','Ferramentas ainda desligadas','Autenticação reforçada','StaffSetupGuide'])assert.ok(!staff.includes(gone),gone);
+ for(const gated of ["on('orders')&&has('CREATE_ORDER')","on('kds')&&(has('VIEW_KDS')","on('billing')&&has('VIEW_BILL')","on('manualPrint')&&(has('PRINT_ORDER')"])assert.ok(staff.includes(gated),gated);
+ assert.match(staff,/id="vertice-staff-new"/);assert.match(staff,/id="vertice-staff-pair"/);
+ // Cardápio: o login do restaurante edita sem depender da gerência no mesmo navegador.
+ assert.ok(!menu.includes('vertice-menu-locked'));
 });

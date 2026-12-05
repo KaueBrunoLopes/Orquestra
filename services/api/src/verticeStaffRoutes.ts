@@ -6,7 +6,7 @@
 import {staffWriteGuard} from './auth/staffWriteGuard';
 import {handleStaffMfa} from './auth/staffMfaRoutes';
 import {csrfAllowed,sessionCsrfToken} from './auth/requestSecurity';
-import type {Database,Env} from './platform';
+import type {Database,Env,Prepared} from './platform';
 import {readVerticeModules,type ModuleDatabaseRow} from './verticeCatalog';
 import {sortedOperationalRequests} from './quickCatalog';
 import {canStaffPerform,createStaffPinHash,verifyStaffPin,validStaffPin,STAFF_PERMISSIONS,type Permission,type StaffRole} from './verticeStaffSeats';
@@ -79,7 +79,7 @@ export async function verticeStaffAuth(req:Request,db:Database,h:StaffHelpers,cs
  const token=jar[STAFF_SESSION_COOKIE],deviceToken=jar[STAFF_DEVICE_COOKIE];
  if(!token)h.fail(401,'STAFF_AUTH_REQUIRED');
  if(!deviceToken)h.fail(401,'STAFF_DEVICE_REQUIRED');
- const row=await h.one(db,`SELECT s.id,s.restaurant_id,s.staff_id,s.device_id,s.expires_at,s.revoked_at,s.mfa_verified_at,
+ const row=await h.one(db,`SELECT s.id,s.restaurant_id,s.staff_id,s.device_id,s.expires_at,s.revoked_at,
   m.display_name,m.role,m.status AS staff_status,d.status AS device_status,d.device_token_digest,
   r.status AS restaurant_status
   FROM vertice_staff_sessions s
@@ -99,7 +99,8 @@ export async function verticeStaffAuth(req:Request,db:Database,h:StaffHelpers,cs
  ]);
  return {sessionId:row.id,restaurantId:row.restaurant_id,staffId:row.staff_id,deviceId:row.device_id,
   role:row.role,displayName:row.display_name,expiresAt:row.expires_at,
-  managerMfaVerified:row.role==='MANAGER'&&typeof row.mfa_verified_at==='string',
+  // Sem segundo fator de gerente (05/12/2026): mantido no contrato por compatibilidade.
+  managerMfaVerified:row.role==='MANAGER',
   permissions:effectivePermissionOverrides(grants as any,overrides as any)};
 }
 export function staffMay(p:StaffPrincipal,permission:Permission):boolean{
@@ -255,79 +256,103 @@ export async function handleVerticeStaffRoute(req:Request,url:URL,db:Database,en
   response.headers.append('Set-Cookie',staffCookie(env,STAFF_SESSION_COOKIE,'',0));
   return response;
  }
+ // ---------- Gerente logado no /equipe: cadastro da equipe e dos aparelhos ----------
+ // 05/12/2026 (decisão do proprietário): o gerente administra a equipe pelo próprio /equipe, sem segundo fator
+ // e sem depender do painel do restaurante aberto no mesmo navegador.
+ const teamOp=matchTeamOp(path,m,'/api/v1/vertice/staff/team','/api/v1/vertice/staff/pairings','/api/v1/vertice/staff/devices');
+ if(teamOp){
+  const p=await verticeStaffAuth(req,db,h);
+  if(!staffMay(p,'MANAGE_STAFF'))h.fail(403,'STAFF_PERMISSION_DENIED');
+  const rid=p.restaurantId;
+  return runTeamOp(req,db,env,h,teamOp,{rid,kind:'MANAGER',selfStaffId:p.staffId,selfDeviceId:p.deviceId,
+   authorize:staffAuthorizer(db,rid,'STAFF',p.staffId,at=>staffWriteGuard(p,'MANAGE_STAFF',at)),
+   extra:async()=>({})});
+ }
  if(isStaff)h.fail(404,'NOT_FOUND');
 
- // ---------- Portal do restaurante: bootstrap + gestão individual reforçada ----------
+ // ---------- Portal do restaurante: gestão da equipe e dos aparelhos com o login do restaurante ----------
  const auth=await h.restaurantAuth(req,db),rid=auth.restaurant_id as string;
  await staffModuleOn(db,h,rid);
  const portalToken=h.cookies(req).tooru_rest;
  if(!await csrfAllowed(req,'restaurant-staff-management',portalToken,h.digest))h.fail(403,'CSRF_FAILED');
- // Depois de qualquer fator ativado, não voltar ao bootstrap por desativação/demissão.
- const enrolled=!!await h.one(db,'SELECT 1 AS ok FROM vertice_staff_mfa WHERE restaurant_id=? AND activated_at IS NOT NULL LIMIT 1',rid);
- let manager:StaffPrincipal|null=null;
- if(enrolled){
-  try{
-   const p=await verticeStaffAuth(req,db,h,'x-staff-csrf-token');
-   if(p.restaurantId===rid&&p.role==='MANAGER'&&staffMay(p,'MANAGE_STAFF')&&
-      await h.one(db,'SELECT 1 AS ok FROM vertice_staff_mfa WHERE restaurant_id=? AND staff_id=? AND activated_at IS NOT NULL',rid,p.staffId))manager=p;
-  }catch{/* Portal continua consultivo; mutação é fail-closed. */}
+ const op=matchTeamOp(path,m,PORTAL_STAFF,PORTAL_DEVICES+'/pairings',PORTAL_DEVICES);
+ if(!op)h.fail(405,'METHOD_NOT_ALLOWED');
+ // A autorização é registrada como marcador único na MESMA transação das mutações (portal, restaurante e módulo).
+ return runTeamOp(req,db,env,h,op,{rid,kind:'RESTAURANT',
+  authorize:staffAuthorizer(db,rid,'RESTAURANT',auth.id,at=>({sql:`EXISTS(SELECT 1 FROM auth_sessions a JOIN restaurants r ON r.id=a.restaurant_id
+   JOIN vertice_restaurant_modules v ON v.restaurant_id=r.id
+   WHERE a.id=? AND a.restaurant_id=? AND a.revoked_at IS NULL AND a.expires_at>? AND r.status='ACTIVE' AND v.staff_enabled=1)`,args:[auth.id,rid,at]})),
+  extra:async()=>({csrfToken:await sessionCsrfToken('restaurant-staff-management',portalToken,h.digest)})});
+}
+
+type TeamOp={op:'list'|'create'|'patch'|'pin'|'pair'|'revoke';id?:string};
+function matchTeamOp(path:string,m:string,staffBase:string,pairingsPath:string,devicesBase:string):TeamOp|null{
+ if(path===staffBase)return m==='GET'?{op:'list'}:m==='POST'?{op:'create'}:null;
+ if(path===pairingsPath)return m==='POST'?{op:'pair'}:null;
+ if(path.startsWith(staffBase+'/')){
+  const x=path.slice(staffBase.length+1).match(/^(vst_[a-f0-9-]{16,64})(\/pin)?$/);
+  if(!x)return null;
+  if(!x[2]&&m==='PATCH')return {op:'patch',id:x[1]};
+  if(x[2]&&m==='POST')return {op:'pin',id:x[1]};
+  return null;
  }
- const canManage=!enrolled||!!manager;
- if(path===PORTAL_STAFF&&m==='GET'){
+ if(path.startsWith(devicesBase+'/')){
+  const x=path.slice(devicesBase.length+1).match(/^(vsd_[a-f0-9-]{16,64})\/revoke$/);
+  return x&&m==='POST'?{op:'revoke',id:x[1]}:null;
+ }
+ return null;
+}
+type Proof={statements:Prepared[];sql:string;args:unknown[]};
+type Authorizer=(at:string,action:string,targetType:'STAFF'|'DEVICE'|'PAIRING',targetId:string,condition?:string,args?:unknown[])=>Proof;
+type TeamContext={rid:string;kind:'RESTAURANT'|'MANAGER'|'ADMIN';selfStaffId?:string;selfDeviceId?:string;
+ authorize:Authorizer;extra:()=>Promise<Record<string,unknown>>};
+/** Marcador de auditoria em vertice_staff_audit condicionado à autorização revalidada na escrita. */
+function staffAuthorizer(db:Database,rid:string,actorType:'RESTAURANT'|'STAFF'|'SYSTEM',actorRef:string,guard:(at:string)=>{sql:string;args:unknown[]}):Authorizer{
+ return (at,action,targetType,targetId,condition='1=1',args=[])=>{
+  const id=uuid('vsa_'),g=guard(at);
+  return {statements:[db.prepare(`INSERT INTO vertice_staff_audit(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at)
+   SELECT ?,?,?,?,?,?,?,? WHERE (${g.sql}) AND (${condition})`).bind(id,rid,actorType,actorRef,action,targetType,targetId,at,...g.args,...args)],
+   sql:'EXISTS(SELECT 1 FROM vertice_staff_audit WHERE id=? AND restaurant_id=?)',args:[id,rid]};
+ };
+}
+async function runTeamOp(req:Request,db:Database,env:Env,h:StaffHelpers,op:TeamOp,ctx:TeamContext):Promise<Response>{
+ const {rid,authorize}=ctx,admin=ctx.kind==='ADMIN';
+ // A TOORU (Admin) só cria e mantém o acesso da gerência; o restante da equipe é do restaurante.
+ const managerOnly=admin?" AND role='MANAGER'":"";
+ if(op.op==='list'){
   const at=h.now();
   const [staff,devices]=await Promise.all([
    h.all(db,`SELECT id,display_name AS displayName,role,status,revision,locked_until AS lockedUntil,created_at AS createdAt,updated_at AS updatedAt
-    FROM vertice_staff_members WHERE restaurant_id=? ORDER BY status,display_name,id LIMIT ${MAX_STAFF_PER_RESTAURANT}`,rid),
-   h.all(db,`SELECT id,label,status,authorized_at AS authorizedAt,revoked_at AS revokedAt FROM vertice_staff_devices
+    FROM vertice_staff_members WHERE restaurant_id=?${managerOnly} ORDER BY status,display_name,id LIMIT ${MAX_STAFF_PER_RESTAURANT}`,rid),
+   admin?Promise.resolve([]):h.all(db,`SELECT id,label,status,authorized_at AS authorizedAt,revoked_at AS revokedAt FROM vertice_staff_devices
     WHERE restaurant_id=? ORDER BY status,authorized_at DESC LIMIT 200`,rid)
   ]);
   return h.json({staff:staff.map(s=>({...s,locked:isPinLocked(s.lockedUntil,at)})),devices,
-   managerRequired:enrolled,canManage,
-   ...(manager?{staffCsrfToken:await sessionCsrfToken('staff-session',h.cookies(req)[STAFF_SESSION_COOKIE],h.digest)}:{}),
-   csrfToken:await sessionCsrfToken('restaurant-staff-management',portalToken,h.digest)});
+   managerRequired:false,canManage:true,...await ctx.extra()});
  }
- if(!canManage)h.fail(403,'STAFF_MANAGER_MFA_REQUIRED');
- const actor=manager?.staffId??auth.id,actorType=manager?'STAFF':'RESTAURANT';
- // A autorização é registrada como marcador único na MESMA transação das mutações.
- // A decisão é revalidada na escrita (portal, módulo, sessão, dispositivo, fator e permissão).
- const authorization=(at:string)=>{
-  const portal={sql:`EXISTS(SELECT 1 FROM auth_sessions a JOIN restaurants r ON r.id=a.restaurant_id
-   JOIN vertice_restaurant_modules v ON v.restaurant_id=r.id
-   WHERE a.id=? AND a.restaurant_id=? AND a.revoked_at IS NULL AND a.expires_at>? AND r.status='ACTIVE' AND v.staff_enabled=1)`,args:[auth.id,rid,at]};
-  if(!manager)return {sql:portal.sql+" AND NOT EXISTS(SELECT 1 FROM vertice_staff_mfa WHERE restaurant_id=? AND activated_at IS NOT NULL)",args:[...portal.args,rid]};
-  const guard=staffWriteGuard(manager,'MANAGE_STAFF',at);
-  return {sql:portal.sql+" AND "+guard.sql+" AND EXISTS(SELECT 1 FROM vertice_staff_mfa WHERE restaurant_id=? AND staff_id=? AND activated_at IS NOT NULL)",args:[...portal.args,...guard.args,rid,manager.staffId]};
- };
- const authorize=(at:string,action:string,targetType:'STAFF'|'DEVICE'|'PAIRING',targetId:string,condition='1=1',args:unknown[]=[])=>{
-  const id=uuid('vsa_'),guard=authorization(at);
-  return {statement:db.prepare(`INSERT INTO vertice_staff_audit(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at)
-   SELECT ?,?,?,?,?,?,?,? WHERE (${guard.sql}) AND (${condition})`).bind(id,rid,actorType,actor,action,targetType,targetId,at,...guard.args,...args),
-   sql:'EXISTS(SELECT 1 FROM vertice_staff_audit WHERE id=? AND restaurant_id=?)',args:[id,rid]};
- };
- if(path===PORTAL_STAFF&&m==='POST'){
+ if(op.op==='create'){
   if(!staffPepperReady(env.STAFF_PIN_PEPPER))h.fail(503,'STAFF_AUTH_NOT_CONFIGURED');
   const input=normalizeNewStaff(await h.readBody(req));
-  if(!input)h.fail(422,'INVALID_STAFF');
+  if(!input||admin&&input.role!=='MANAGER')h.fail(422,'INVALID_STAFF');
   const salt=crypto.getRandomValues(new Uint8Array(16)),pinHash=await createStaffPinHash(input.pin,env.STAFF_PIN_PEPPER,salt);
   if(!pinHash)h.fail(422,'INVALID_STAFF');
   const id=uuid('vst_'),at=h.now();
   const proof=authorize(at,'STAFF_CREATED','STAFF',id,'(SELECT COUNT(*) FROM vertice_staff_members WHERE restaurant_id=?)<?',[rid,MAX_STAFF_PER_RESTAURANT]);
-  const rs=await db.batch([proof.statement,
+  const rs=await db.batch([...proof.statements,
    db.prepare(`INSERT INTO vertice_staff_members(id,restaurant_id,display_name,role,pin_hash,pin_salt,created_at,updated_at)
     SELECT ?,?,?,?,?,?,?,? WHERE ${proof.sql}`).bind(id,rid,input.displayName,input.role,pinHash,b64url(salt),at,at,...proof.args)
   ]);
-  if(!changed(rs[1]))h.fail(409,'STAFF_WRITE_CONFLICT');
+  if(!changed(rs[proof.statements.length]))h.fail(409,'STAFF_WRITE_CONFLICT');
   return h.json({id,displayName:input.displayName,role:input.role,status:'ACTIVE',revision:1},201);
  }
- const staffPath=path.match(/^\/api\/v1\/restaurant\/vertice\/staff\/(vst_[a-f0-9-]{16,64})(\/pin)?$/);
- if(staffPath&&!staffPath[2]&&m==='PATCH'){
-  const id=staffPath[1],patch=normalizeStaffPatch(await h.readBody(req));
-  if(!patch)h.fail(422,'INVALID_STAFF');
-  if(manager?.staffId===id&&(patch.status==='DISABLED'||patch.role!==undefined&&patch.role!=='MANAGER'))h.fail(409,'STAFF_MANAGER_SELF_LOCKOUT');
+ if(op.op==='patch'&&op.id){
+  const id=op.id,patch=normalizeStaffPatch(await h.readBody(req));
+  if(!patch||admin&&patch.role!==undefined&&patch.role!=='MANAGER')h.fail(422,'INVALID_STAFF');
+  if(ctx.selfStaffId===id&&(patch.status==='DISABLED'||patch.role!==undefined&&patch.role!=='MANAGER'))h.fail(409,'STAFF_MANAGER_SELF_LOCKOUT');
   const at=h.now(),next=patch.revision+1;
   const proof=authorize(at,patch.status==='DISABLED'?'STAFF_DISABLED':'STAFF_UPDATED','STAFF',id,
-    'EXISTS(SELECT 1 FROM vertice_staff_members WHERE id=? AND restaurant_id=? AND revision=?)',[id,rid,patch.revision]);
-  const rs=await db.batch([proof.statement,
+    `EXISTS(SELECT 1 FROM vertice_staff_members WHERE id=? AND restaurant_id=? AND revision=?${managerOnly})`,[id,rid,patch.revision]);
+  const rs=await db.batch([...proof.statements,
    db.prepare(`UPDATE vertice_staff_members SET display_name=COALESCE(?,display_name),role=COALESCE(?,role),
      status=COALESCE(?,status),revision=revision+1,updated_at=? WHERE id=? AND restaurant_id=? AND revision=? AND ${proof.sql}`)
     .bind(patch.displayName??null,patch.role??null,patch.status??null,at,id,rid,patch.revision,...proof.args),
@@ -335,55 +360,81 @@ export async function handleVerticeStaffRoute(req:Request,url:URL,db:Database,en
     AND ${proof.sql} AND EXISTS(SELECT 1 FROM vertice_staff_members WHERE id=? AND restaurant_id=? AND revision=? AND (status='DISABLED' OR ?=1))`)
     .bind(at,rid,id,...proof.args,id,rid,next,patch.role!==undefined?1:0)
   ]);
-  if(!changed(rs[1]))h.fail(409,'STAFF_REVISION_CONFLICT');
+  if(!changed(rs[proof.statements.length]))h.fail(409,'STAFF_REVISION_CONFLICT');
   return h.json(await h.one(db,'SELECT id,display_name AS displayName,role,status,revision FROM vertice_staff_members WHERE id=? AND restaurant_id=?',id,rid));
  }
- if(staffPath&&staffPath[2]&&m==='POST'){
+ if(op.op==='pin'&&op.id){
   if(!staffPepperReady(env.STAFF_PIN_PEPPER))h.fail(503,'STAFF_AUTH_NOT_CONFIGURED');
-  const id=staffPath[1],body=await h.readBody(req);
+  const id=op.id,body=await h.readBody(req);
   if(!validStaffPin(body.pin)||!Number.isSafeInteger(body.revision)||body.revision<1)h.fail(422,'INVALID_PIN');
   const salt=crypto.getRandomValues(new Uint8Array(16)),pinHash=await createStaffPinHash(body.pin,env.STAFF_PIN_PEPPER,salt);
   if(!pinHash)h.fail(422,'INVALID_PIN');
   const at=h.now(),next=body.revision+1;
   const proof=authorize(at,'STAFF_PIN_RESET','STAFF',id,
-   'EXISTS(SELECT 1 FROM vertice_staff_members WHERE id=? AND restaurant_id=? AND revision=?)',[id,rid,body.revision]);
-  const rs=await db.batch([proof.statement,
+   `EXISTS(SELECT 1 FROM vertice_staff_members WHERE id=? AND restaurant_id=? AND revision=?${managerOnly})`,[id,rid,body.revision]);
+  const rs=await db.batch([...proof.statements,
    db.prepare(`UPDATE vertice_staff_members SET pin_hash=?,pin_salt=?,failed_pin_attempts=0,locked_until=NULL,
      revision=revision+1,updated_at=? WHERE id=? AND restaurant_id=? AND revision=? AND ${proof.sql}`)
     .bind(pinHash,b64url(salt),at,id,rid,body.revision,...proof.args),
    db.prepare(`UPDATE vertice_staff_sessions SET revoked_at=? WHERE restaurant_id=? AND staff_id=? AND revoked_at IS NULL AND ${proof.sql}`)
     .bind(at,rid,id,...proof.args)
   ]);
-  if(!changed(rs[1]))h.fail(409,'STAFF_REVISION_CONFLICT');
+  if(!changed(rs[proof.statements.length]))h.fail(409,'STAFF_REVISION_CONFLICT');
   return h.json({id,revision:next});
  }
- if(path===PORTAL_DEVICES+'/pairings'&&m==='POST'){
+ if(op.op==='pair'){
+  await staffModuleOn(db,h,rid);
   await h.throttle(db,'vertice-pairing-create',rid,10,15*60_000);
   const body=await h.readBody(req),label=normalizeLabel(body.label,2,80);
   if(!label)h.fail(422,'INVALID_DEVICE_LABEL');
   const code=createPairingCode(),id=uuid('vdp_'),at=h.now(),expiresAt=new Date(Date.parse(at)+PAIRING_TTL_MS).toISOString();
   const proof=authorize(at,'DEVICE_PAIRING_CREATED','PAIRING',id);
-  const rs=await db.batch([proof.statement,
+  const rs=await db.batch([...proof.statements,
    db.prepare(`INSERT INTO vertice_device_pairings(id,restaurant_id,code_digest,label,created_at,expires_at) SELECT ?,?,?,?,?,? WHERE ${proof.sql}`)
     .bind(id,rid,await h.digest('vdp:'+code),label,at,expiresAt,...proof.args)
   ]);
-  if(!changed(rs[1]))h.fail(409,'STAFF_WRITE_CONFLICT');
+  if(!changed(rs[proof.statements.length]))h.fail(409,'STAFF_WRITE_CONFLICT');
   const restaurant=await h.one(db,'SELECT slug FROM restaurants WHERE id=?',rid);
   return h.json({pairingId:id,code,label,expiresAt,restaurantSlug:restaurant?.slug??null},201);
  }
- const devicePath=path.match(/^\/api\/v1\/restaurant\/vertice\/devices\/(vsd_[a-f0-9-]{16,64})\/revoke$/);
- if(devicePath&&m==='POST'){
-  const id=devicePath[1];
+ if(op.op==='revoke'&&op.id&&!admin){
+  const id=op.id;
   if(!isDeviceId(id))h.fail(422,'INVALID_DEVICE');
-  if(manager?.deviceId===id)h.fail(409,'STAFF_MANAGER_SELF_LOCKOUT');
+  if(ctx.selfDeviceId===id)h.fail(409,'STAFF_MANAGER_SELF_LOCKOUT');
   const at=h.now(),proof=authorize(at,'DEVICE_REVOKED','DEVICE',id,
    "EXISTS(SELECT 1 FROM vertice_staff_devices WHERE id=? AND restaurant_id=? AND status='AUTHORIZED')",[id,rid]);
-  const rs=await db.batch([proof.statement,
+  const rs=await db.batch([...proof.statements,
    db.prepare(`UPDATE vertice_staff_devices SET status='REVOKED',revoked_at=? WHERE id=? AND restaurant_id=? AND status='AUTHORIZED' AND ${proof.sql}`).bind(at,id,rid,...proof.args),
    db.prepare(`UPDATE vertice_staff_sessions SET revoked_at=? WHERE restaurant_id=? AND device_id=? AND revoked_at IS NULL AND ${proof.sql}`).bind(at,rid,id,...proof.args)
   ]);
-  if(!changed(rs[1]))h.fail(404,'DEVICE_NOT_ACTIVE');
+  if(!changed(rs[proof.statements.length]))h.fail(404,'DEVICE_NOT_ACTIVE');
   return new Response(null,{status:204});
  }
- h.fail(405,'METHOD_NOT_ALLOWED');
+ return h.fail(405,'METHOD_NOT_ALLOWED');
+}
+
+/** TOORU (Admin com MFA): cria e mantém o acesso da gerência de um restaurante e gera o código do primeiro aparelho.
+ * 05/12/2026 (decisão do proprietário). Auditoria dupla: marcador em vertice_staff_audit (ator SYSTEM, referência do admin)
+ * e registro ADMIN em audit_logs, ambos na mesma transação e condicionados à sessão admin com MFA. */
+export async function handleAdminVerticeTeam(req:Request,rid:string,subpath:string,db:Database,env:Env,admin:{id:string;admin_id:string},h:StaffHelpers):Promise<Response>{
+ const token=h.cookies(req).tooru_admin;
+ if(!await csrfAllowed(req,'admin-vertice-team',token,h.digest))return h.fail(403,'CSRF_FAILED');
+ const restaurant=await h.one(db,'SELECT id,slug,status FROM restaurants WHERE id=? AND deleted_at IS NULL',rid);
+ if(!restaurant)return h.fail(404,'RESTAURANT_NOT_FOUND');
+ const base='/team',op=matchTeamOp(subpath,req.method,base,'/pairings','/devices');
+ if(!op||op.op==='revoke')return h.fail(405,'METHOD_NOT_ALLOWED');
+ const adminGuard=(at:string)=>({sql:`EXISTS(SELECT 1 FROM admin_sessions s JOIN admin_accounts a ON a.id=s.admin_id
+  WHERE s.id=? AND s.admin_id=? AND s.revoked_at IS NULL AND s.expires_at>? AND s.mfa_verified=1 AND a.status='ACTIVE')
+  AND EXISTS(SELECT 1 FROM restaurants WHERE id=? AND deleted_at IS NULL)`,args:[admin.id,admin.admin_id,at,rid]});
+ const staffMarker=staffAuthorizer(db,rid,'SYSTEM',admin.admin_id,adminGuard);
+ const authorize:Authorizer=(at,action,targetType,targetId,condition='1=1',args=[])=>{
+  const first=staffMarker(at,action,targetType,targetId,condition,args);
+  const id=uuid('aud_');
+  // O segundo marcador (audit_logs) depende do primeiro: a mutação só ocorre com os dois registrados.
+  const adminLog=db.prepare(`INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at)
+   SELECT ?,?,'ADMIN',?,?,?,?,? WHERE ${first.sql}`).bind(id,rid,admin.admin_id,'VERTICE_'+action,targetType,targetId,at,...first.args);
+  return {statements:[...first.statements,adminLog],sql:first.sql+' AND EXISTS(SELECT 1 FROM audit_logs WHERE id=? AND restaurant_id=?)',args:[...first.args,id,rid]};
+ };
+ return runTeamOp(req,db,env,h,op,{rid,kind:'ADMIN',authorize,
+  extra:async()=>({restaurantSlug:restaurant.slug,csrfToken:await sessionCsrfToken('admin-vertice-team',token,h.digest)})});
 }

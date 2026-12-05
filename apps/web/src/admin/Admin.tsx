@@ -7,6 +7,7 @@ import {AdminCapacityUsage} from './AdminCapacityUsage';
 import {AdminRestaurantCatalog,type CatalogResult,type CatalogRestaurant} from './AdminRestaurantCatalog';
 import {AdminRecentActivity,AdminSupportTools,type AdminAuditEvent} from './AdminSupportPanel';
 import {AdminVerticeModules} from './AdminVerticeModules';
+import {AdminVerticeManager} from './AdminVerticeManager';
 import {AdminSetupGuide} from './AdminSetupGuide';
 import {AdminRestaurantTabs,type RestaurantTab} from './AdminRestaurantTabs';
 import {AdminRestaurantAudit} from './AdminRestaurantAudit';
@@ -514,6 +515,7 @@ export function Admin(){
    </div>
    <div className="admin-restaurant-pane" role="tabpanel" id="admin-restaurant-panel-access" aria-labelledby="admin-restaurant-tab-access" tabIndex={0} hidden={restaurantTab!=='access'}>
     <section className="panel"><p className="eyebrow">ACESSO OPERACIONAL</p><h2>Credenciais do restaurante</h2><p>Uma senha compartilhada; até três sessões simultâneas com duração máxima de 24 horas.</p><button className="btn secondary small" disabled={busy} onClick={()=>void resetCredential()}><LockKeyhole size={16}/> Gerar nova senha</button>{credential&&<div className="credential"><strong>Senha temporária — exibida uma única vez</strong><code>{credential}</code><button className="text-button" onClick={()=>void navigator.clipboard.writeText(credential)}><Copy size={16}/> Copiar</button><small>Guarde em local seguro. Esta senha não será exibida novamente.</small></div>}</section>
+    <AdminVerticeManager key={selected} restaurantId={selected} active={restaurantTab==='access'} onChanged={()=>setSetupRefresh(v=>v+1)}/>
     <p className="admin-restaurant-tab-note">A senha temporária permanece visível ao trocar de aba. Copie e guarde em segurança: ela deixa de ser exibida ao sair deste restaurante ou encerrar a sessão.</p>
    </div>
    <div className="admin-restaurant-pane" role="tabpanel" id="admin-restaurant-panel-settings" aria-labelledby="admin-restaurant-tab-settings" tabIndex={0} hidden={restaurantTab!=='settings'}>

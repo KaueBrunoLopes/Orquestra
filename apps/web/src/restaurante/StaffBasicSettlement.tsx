@@ -18,7 +18,7 @@ export function StaffBasicSettlement({csrfToken,onPendingChange,canAdjust=false}
  useEffect(()=>{void load();},[]);
  useEffect(()=>{onPendingChange(uncertain);return()=>onPendingChange(false);},[uncertain]);
  useEffect(()=>{if(!uncertain)return;const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue='';};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[uncertain]);
- // Item cancelado continua cobrado até caixa ou gerente com MFA registrar o ajuste (decisão de 02/12/2026).
+ // Item cancelado continua cobrado até caixa ou gerente registrar o ajuste (decisão de 02/12/2026; sem MFA de gerente desde 05/12/2026).
  async function adjust(item:Cancelled){
   if(lock.current||!navigator.onLine||!selected?.checkId||reason.trim().length<2)return;
   if(!window.confirm('Descontar '+money(item.chargedCents)+' de '+item.productName+' cancelado?'))return;

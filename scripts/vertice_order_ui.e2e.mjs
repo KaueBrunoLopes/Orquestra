@@ -8,7 +8,7 @@ try{
  await page.route('**/api/v1/**',async route=>{
   const req=route.request(),p=new URL(req.url()).pathname;
   const json=(status,data)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
-  if(p.endsWith('/staff/me'))return json(200,{staffId:'vst_test',displayName:'Garçom teste',role:'WAITER',expiresAt:new Date(Date.now()+3600000).toISOString(),managerMfaVerified:false,csrfToken:csrf,permissions:['CREATE_ORDER']});
+  if(p.endsWith('/staff/me'))return json(200,{staffId:'vst_test',displayName:'Garçom teste',role:'WAITER',expiresAt:new Date(Date.now()+3600000).toISOString(),modules:{menu:true,orders:true,kds:true,billing:true,manualPrint:true},csrfToken:csrf,permissions:['CREATE_ORDER']});
   if(p.endsWith('/orders/bootstrap'))return json(200,{tables:[{id:'tbl_a',label:'Mesa 01'}],products:[{id:'vmp_test',name:'Prato do dia',priceCents:1299,revision:1,availability:'AVAILABLE'}]});
   if(p.endsWith('/context'))return json(200,{expectedVersion:version,occupancyRef:occupancy,seatCount:4,csrfToken:csrf});
   if(p.endsWith('/rounds')){

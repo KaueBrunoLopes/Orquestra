@@ -1,10 +1,9 @@
 /** TOORU: gestão explícita de recursos contratados. Não define preço/plano comercial.
- * Somente admin MFA + CSRF, versão otimista e autorização revalidada no batch.
+ * Somente admin MFA (TOORU) + CSRF, versão otimista e autorização revalidada no batch.
  * Mantém operação financeira e produção acessíveis até encerrar todas as ocupações.
  */
 import type {Database,Env,Prepared} from '../platform';
 import {csrfAllowed,sessionCsrfToken} from '../auth/requestSecurity';
-import {staffMfaKeyReady} from '../auth/staffMfa';
 import {staffPepperReady} from '../verticeStaffAuth';
 import {VERTICE_MODULES,DISABLED_MODULES,type ModuleFlags} from '../verticeCatalog';
 import {randomId} from '../crypto';
@@ -27,12 +26,13 @@ export function validDependencies(f:ModuleFlags):boolean{
 const modulesSql='SELECT '+cols.join(',')+',revision FROM vertice_restaurant_modules WHERE restaurant_id=?';
 const occupancySql='EXISTS(SELECT 1 FROM table_sessions WHERE restaurant_id=? AND closed_at IS NULL)';
 const checkSql='EXISTS(SELECT 1 FROM vertice_checks WHERE restaurant_id=? AND closed_at IS NULL)';
-const managerSql=`EXISTS(SELECT 1 FROM vertice_staff_members m JOIN vertice_staff_mfa f
- ON f.restaurant_id=m.restaurant_id AND f.staff_id=m.id WHERE m.restaurant_id=? AND m.status='ACTIVE'
- AND m.role='MANAGER' AND f.activated_at IS NOT NULL
+// 05/12/2026 (decisão do proprietário): basta um gerente ativo, criado pela TOORU no Admin; sem segundo fator.
+// Mantém dois parâmetros (restaurant_id) para não alterar os binds existentes.
+const managerSql=`EXISTS(SELECT 1 FROM vertice_staff_members m WHERE m.restaurant_id=? AND m.status='ACTIVE'
+ AND m.role='MANAGER'
  AND COALESCE((SELECT allowed FROM vertice_staff_overrides WHERE restaurant_id=m.restaurant_id AND staff_id=m.id AND permission='MANAGE_STAFF'),
  (SELECT allowed FROM vertice_role_grants WHERE restaurant_id=m.restaurant_id AND role=m.role AND permission='MANAGE_STAFF'),1)=1)
- AND EXISTS(SELECT 1 FROM vertice_staff_devices WHERE restaurant_id=? AND status='AUTHORIZED')`;
+ AND EXISTS(SELECT 1 FROM restaurants WHERE id=?)`;
 export async function handleAdminModules(req:Request,rid:string,db:Database,env:Env,admin:{id:string;admin_id:string},h:Helpers){
  const token=h.cookies(req).tooru_admin;
  if(!await csrfAllowed(req,'admin-vertice-modules',token,h.digest))return h.fail(403,'CSRF_FAILED');
@@ -40,7 +40,7 @@ export async function handleAdminModules(req:Request,rid:string,db:Database,env:
  if(!restaurant)return h.fail(404,'RESTAURANT_NOT_FOUND');
  const row=await h.one(db,modulesSql,rid),current=rawFlags(row),revision=Number(row?.revision??0);
  const readiness=await h.one(db,`SELECT (${occupancySql}) AS occupied,(${checkSql}) AS openChecks,(${managerSql}) AS managerReady`,rid,rid,rid,rid);
- const keysReady=staffPepperReady(env.STAFF_PIN_PEPPER)&&staffMfaKeyReady(env.STAFF_MFA_ENCRYPTION_KEY);
+ const keysReady=staffPepperReady(env.STAFF_PIN_PEPPER);
  const response={modules:current,revision,occupied:!!readiness?.occupied,openChecks:!!readiness?.openChecks,managerReady:!!readiness?.managerReady,keysReady,csrfToken:await sessionCsrfToken('admin-vertice-modules',token,h.digest)};
  if(req.method==='GET')return h.json(response);
  if(req.method!=='PATCH')return h.fail(405,'METHOD_NOT_ALLOWED');

@@ -100,13 +100,11 @@ test('P3: módulos OFF, CSRF, rodada, replay, concorrência, NFC coletivo, preç
  await Promise.all(waits);assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
 });
 
-test('P3: configuração exige gerente com MFA e versão; bootstrap não mistura restaurantes',async()=>{
+test('P3: configuração exige gerente (sem segundo fator desde 05/12/2026) e versão; bootstrap não mistura restaurantes',async()=>{
  db.exec("UPDATE vertice_restaurant_modules SET orders_enabled=1 WHERE restaurant_id='rst_a'");
  db.exec("UPDATE vertice_staff_members SET role='MANAGER' WHERE id='vst_a'");
  const path='/api/v1/vertice/orders/settings',csrf=sha('vertice-csrf:v1:staff-session:staff-token-a');
  assert.equal((await call(path,staff('b'))).status,403);
- assert.equal((await call(path,staff('a'))).status,403);
- db.prepare("UPDATE vertice_staff_sessions SET mfa_verified_at=? WHERE id='vss_a'").run(at);
  const before=await call(path,staff('a'));assert.equal(before.status,200);assert.equal(before.data.revision,1);
  const change={revision:1,orderMode:'NFC',nfcNeedsApproval:false};
  assert.equal((await call(path,staff('a'),change,null,'PATCH')).status,403);
@@ -153,7 +151,7 @@ test('P3: aprovação NFC e cancelamento em preparo são atômicos, auditados e 
  await Promise.all(waits);assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
 });
 
-test('P2: permissões e cadeiras exigem MFA, versão, isolamento e consumo preservado',async()=>{
+test('P2: permissões e cadeiras exigem gerência, versão, isolamento e consumo preservado',async()=>{
  const base='/api/v1/vertice/operation/',csrf=sha('vertice-csrf:v1:staff-session:staff-token-a');
  const snapshot=await call(base+'permissions',staff('a'));
  assert.equal(snapshot.status,200);assert.equal(snapshot.data.revision,0);
@@ -189,9 +187,9 @@ test('P2: permissões e cadeiras exigem MFA, versão, isolamento e consumo prese
  db.prepare("UPDATE vertice_order_items SET seat_number=1 WHERE id=?").run(item.id);
  assert.equal((await call(path,staff('a'),{seatCount:4,revision:1,reason:'Consumo transferido'},csrf,'PATCH')).status,200);
  assert.equal(count('vertice_table_seat_events'),2);
- db.exec("UPDATE vertice_staff_sessions SET mfa_verified_at=NULL WHERE id='vss_a'");
+ db.exec("UPDATE vertice_staff_members SET role='CASHIER' WHERE id='vst_a'");
  assert.equal((await call(base+'seats',staff('a'))).status,403);
- db.prepare("UPDATE vertice_staff_sessions SET mfa_verified_at=? WHERE id='vss_a'").run(at);
+ db.exec("UPDATE vertice_staff_members SET role='MANAGER' WHERE id='vst_a'");
  await Promise.all(waits);assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
 });
 
@@ -382,24 +380,22 @@ test('P6: pagamentos parciais, estorno, cancelamento, divisão exata e fechament
  await Promise.all(waits);assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
 });
 
-test('P7: catálogo exige CSRF do portal e EDIT_MENU individual quando staff ON',async()=>{
- const path='/api/v1/restaurant/vertice/menu',portal='tooru_rest=portal-token-a',cookie=portal+'; '+staff('a');
+test('P7: catálogo exige CSRF do portal; login do restaurante edita mesmo com Equipe ligada (05/12/2026)',async()=>{
+ const path='/api/v1/restaurant/vertice/menu',portal='tooru_rest=portal-token-a';
  const staffCsrf=sha('vertice-csrf:v1:staff-session:staff-token-a');
  db.exec("UPDATE vertice_restaurant_modules SET menu_enabled=1 WHERE restaurant_id='rst_a'");
- const get=await call(path,portal);assert.equal(get.status,200);assert.equal(get.data.canEdit,false);
+ const get=await call(path,portal);assert.equal(get.status,200);assert.equal(get.data.canEdit,true);assert.equal(get.data.staffRequired,false);
+ assert.equal(get.data.staffCsrfToken,undefined);
  const input={name:'Categoria segurança',position:20,visible:true};
  assert.equal((await call(path+'/categories',portal,input,null)).status,403);
  assert.equal((await call(path+'/categories',portal,input,staffCsrf)).status,403);
- assert.equal((await call(path+'/categories',portal,input,get.data.csrfToken)).data.error.code,'CATALOG_STAFF_REQUIRED');
- assert.equal((await call(path+'/categories',cookie,input,get.data.csrfToken)).status,403);
- const allowed=await call(path,cookie);assert.equal(allowed.data.canEdit,true);assert.equal(allowed.data.staffCsrfToken,staffCsrf);
- assert.equal((await call(path+'/categories',portal+'; '+staff('b'),input,get.data.csrfToken,'POST',sha('vertice-csrf:v1:staff-session:staff-token-b'))).status,403);
- const good=await call(path+'/categories',cookie,input,get.data.csrfToken,'POST',staffCsrf);assert.equal(good.status,201,JSON.stringify(good.data));
- assert.equal((await call(path+'/categories/'+good.data.id,cookie,{...input,name:'Atualizada',revision:1},get.data.csrfToken,'PATCH',staffCsrf)).status,200);
- db.prepare("INSERT INTO vertice_staff_overrides(restaurant_id,staff_id,permission,allowed,updated_at) VALUES('rst_a','vst_a','EDIT_MENU',0,?)").run(at);
- assert.equal((await call(path+'/categories',cookie,input,get.data.csrfToken,'POST',staffCsrf)).status,403);
- db.exec("DELETE FROM vertice_staff_overrides WHERE restaurant_id='rst_a' AND staff_id='vst_a' AND permission='EDIT_MENU'");
- assert.equal((db.prepare("SELECT count(*) AS n FROM audit_logs WHERE action IN ('VERTICE_CATEGORY_CREATED','VERTICE_CATEGORY_UPDATED') AND actor_type='STAFF' AND actor_ref='vst_a'").get() as any).n,2);
+ // Sessão de funcionário sozinha não edita pelo portal: o tenant vem sempre do login do restaurante.
+ assert.equal((await call(path+'/categories',staff('a'),input,staffCsrf)).status,401);
+ const good=await call(path+'/categories',portal,input,get.data.csrfToken);assert.equal(good.status,201,JSON.stringify(good.data));
+ assert.equal((await call(path+'/categories/'+good.data.id,portal,{...input,name:'Atualizada',revision:1},get.data.csrfToken,'PATCH')).status,200);
+ // Token do restaurante A não serve no restaurante B.
+ assert.equal((await call(path+'/categories','tooru_rest=portal-token-b',input,get.data.csrfToken)).status,403);
+ assert.equal((db.prepare("SELECT count(*) AS n FROM audit_logs WHERE action IN ('VERTICE_CATEGORY_CREATED','VERTICE_CATEGORY_UPDATED') AND actor_type='RESTAURANT' AND restaurant_id='rst_a'").get() as any).n,2);
  // Cardápio consultivo contratado isoladamente mantém operação via portal.
  db.exec("UPDATE vertice_restaurant_modules SET menu_enabled=1,orders_enabled=0,staff_enabled=0 WHERE restaurant_id='rst_b'");
  const portalB='tooru_rest=portal-token-b',menuB=await call(path,portalB);

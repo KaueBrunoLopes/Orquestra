@@ -80,7 +80,7 @@ export async function handleVerticeOrderRoute(req:Request,url:URL,db:Database,h:
       JOIN vertice_staff_devices d ON d.restaurant_id=s.restaurant_id AND d.id=s.device_id
       JOIN restaurants r ON r.id=s.restaurant_id JOIN vertice_restaurant_modules v ON v.restaurant_id=r.id
       WHERE s.id=? AND s.restaurant_id=? AND s.staff_id=? AND s.device_id=? AND s.revoked_at IS NULL AND s.expires_at>?
-      AND s.mfa_verified_at IS NOT NULL AND m.status='ACTIVE' AND m.role='MANAGER' AND d.status='AUTHORIZED' AND r.status='ACTIVE'
+      AND m.status='ACTIVE' AND m.role='MANAGER' AND d.status='AUTHORIZED' AND r.status='ACTIVE'
       AND v.menu_enabled=1 AND v.orders_enabled=1 AND v.staff_enabled=1
       AND COALESCE((SELECT allowed FROM vertice_staff_overrides WHERE restaurant_id=m.restaurant_id AND staff_id=m.id AND permission='CONFIGURE_OPERATION'),
        (SELECT allowed FROM vertice_role_grants WHERE restaurant_id=m.restaurant_id AND role=m.role AND permission='CONFIGURE_OPERATION'),1)=1)

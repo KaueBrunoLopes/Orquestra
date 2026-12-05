@@ -27,10 +27,17 @@ test('Vértice P2: override jamais concede estorno/desconto a garçom/cozinha',(
   const account={role,active:true,deviceAuthorized:true,managerMfaVerified:true};
   assert.equal(canStaffPerform(account,'APPLY_DISCOUNT'),true);
  }
+ // 05/12/2026 (decisão do proprietário): gerente sem segundo fator; gestão continua exclusiva da gerência.
  const manager={role:'MANAGER' as const,active:true,deviceAuthorized:true,managerMfaVerified:false};
- assert.equal(canStaffPerform(manager,'MANAGE_STAFF'),false);
- assert.equal(canStaffPerform(manager,'APPLY_REFUND'),false);
- assert.equal(canStaffPerform({...manager,managerMfaVerified:true},'APPLY_REFUND'),true);
+ assert.equal(canStaffPerform(manager,'MANAGE_STAFF'),true);
+ assert.equal(canStaffPerform(manager,'CONFIGURE_OPERATION'),true);
+ assert.equal(canStaffPerform(manager,'APPLY_REFUND'),true);
+ assert.equal(canStaffPerform({...manager,deviceAuthorized:false},'MANAGE_STAFF'),false);
+ for(const role of ['WAITER','KITCHEN','CASHIER'] as const){
+  const account={role,active:true,deviceAuthorized:true,permissions:{MANAGE_STAFF:true,CONFIGURE_OPERATION:true} as const};
+  assert.equal(canStaffPerform(account,'MANAGE_STAFF'),false);
+  assert.equal(canStaffPerform(account,'CONFIGURE_OPERATION'),false);
+ }
 });
 test('Vértice P2: PIN individual protegido por KDF PBKDF2 e pepper de servidor',async()=>{
  assert.equal(validStaffPin('123456'),true);

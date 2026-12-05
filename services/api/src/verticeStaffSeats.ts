@@ -21,13 +21,13 @@ const DEFAULTS:Record<StaffRole,readonly Permission[]>={
  MANAGER:[...STAFF_PERMISSIONS]
 };
 const FINANCIAL=new Set<Permission>(['REGISTER_PAYMENT','APPLY_DISCOUNT','APPLY_REFUND']);
-const REQUIRES_MFA=new Set<Permission>(['MANAGE_STAFF','CONFIGURE_OPERATION','APPLY_REFUND']);
 
 export interface StaffAuthorization {
  role:StaffRole;
  active:boolean;
  deviceAuthorized:boolean;
- managerMfaVerified:boolean;
+ /** Obsoleto desde 05/12/2026 (decisão do proprietário): gerente não usa mais segundo fator; ignorado. */
+ managerMfaVerified?:boolean;
  permissions?:Partial<Record<Permission,boolean>>;
 }
 export function canStaffPerform(staff:StaffAuthorization,permission:Permission):boolean{
@@ -36,9 +36,9 @@ export function canStaffPerform(staff:StaffAuthorization,permission:Permission):
  // A decisão aprovada é mais forte que qualquer override/role customizado.
  if(FINANCIAL.has(permission)&&staff.role!=='CASHIER'&&staff.role!=='MANAGER')return false;
  if(staff.role==='WAITER'&&permission==='CANCEL_PREPARATION')return true;
- // Gestão da equipe e configuração são gerenciais; override não contorna MFA.
+ // Gestão da equipe e configuração são exclusivas da gerência; override não as concede a outros perfis.
+ // 05/12/2026: o gerente (criado pela TOORU no Admin) entra só com PIN em aparelho autorizado, sem segundo fator.
  if((permission==='MANAGE_STAFF'||permission==='CONFIGURE_OPERATION')&&staff.role!=='MANAGER')return false;
- if(staff.role==='MANAGER'&&REQUIRES_MFA.has(permission)&&!staff.managerMfaVerified)return false;
  const own=staff.permissions?.[permission];
  return own===undefined?DEFAULTS[staff.role].includes(permission):own===true;
 }

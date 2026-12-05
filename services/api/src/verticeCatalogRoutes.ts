@@ -1,8 +1,7 @@
 /** Vértice P0/P1 — API de catálogo isolada por restaurante, inativa sem entitlement.
  * Contrato novo. Não altera rotas NFC, WAITER, BILL ou quick requests já existentes.
  */
-import {staffWriteGuard} from './auth/staffWriteGuard';
-import {verticeStaffAuth,staffMay,STAFF_SESSION_COOKIE,type StaffHelpers,type StaffPrincipal} from './verticeStaffRoutes';
+import {type StaffHelpers} from './verticeStaffRoutes';
 import {csrfAllowed,sessionCsrfToken} from './auth/requestSecurity';
 import type {Database,Prepared} from './platform';
 import {normalizeCategory,normalizeProduct,readVerticeModules,isCategoryId,isProductId,type ModuleDatabaseRow} from './verticeCatalog';
@@ -61,7 +60,8 @@ export async function handleVerticeCatalogRoute(req:Request,url:URL,db:Database,
    products:products.map(x=>({id:x.id,categoryId:x.categoryId,name:x.name,description:x.description,
     priceCents:x.priceCents,photoUrl:x.photoUrl,availability:x.availability,position:x.position,revision:x.revision}))});
  }
- // Portal permanece fonte de tenant; quando staff está ON exige identidade individual e EDIT_MENU.
+ // Portal é a fonte de tenant. 05/12/2026 (decisão do proprietário): o login do restaurante edita o cardápio
+ // mesmo com Equipe ligada; não exige mais a gerência conectada no mesmo navegador.
  const auth=await h.auth(req,db),rid=auth.restaurant_id;
  const row=await h.one(db,modulesSql,rid);
  const modules=readVerticeModules(row as ModuleDatabaseRow|null);
@@ -72,37 +72,26 @@ export async function handleVerticeCatalogRoute(req:Request,url:URL,db:Database,
  if(!modules.menu)return h.fail(404,'VERTICE_MENU_NOT_AVAILABLE');
  const portalToken=h.cookies(req).tooru_rest;
  if(!await csrfAllowed(req,'restaurant-catalog',portalToken,h.digest))return h.fail(403,'CSRF_FAILED');
- let principal:StaffPrincipal|null=null;
- if(modules.staff){
-  try{
-   const p=await verticeStaffAuth(req,db,h,'x-staff-csrf-token');
-   if(p.restaurantId===rid&&staffMay(p,'EDIT_MENU')&&(p.role!=='MANAGER'||p.managerMfaVerified))principal=p;
-  }catch{/* leitura consultiva; nenhuma escrita sem as duas sessões */}
- }
- const canEdit=!modules.staff||!!principal;
+ const canEdit=true;
  if(m==='GET'&&path==='/api/v1/restaurant/vertice/menu'){
   const [categories,products]=await Promise.all([
    h.all(db,`SELECT ${categoryFields} FROM vertice_menu_categories WHERE restaurant_id=? ORDER BY position,id LIMIT 150`,rid),
    h.all(db,`SELECT ${productFields} FROM vertice_menu_products WHERE restaurant_id=? ORDER BY position,id LIMIT 750`,rid)
   ]);
-  return h.json({categories,products,canEdit,staffRequired:modules.staff,
-   ...(principal?{staffCsrfToken:await sessionCsrfToken('staff-session',h.cookies(req)[STAFF_SESSION_COOKIE],h.digest)}:{}),
+  return h.json({categories,products,canEdit,staffRequired:false,
    csrfToken:await sessionCsrfToken('restaurant-catalog',portalToken,h.digest)});
  }
- if(!canEdit)return h.fail(403,'CATALOG_STAFF_REQUIRED');
  // Marcador de autorização e auditoria na mesma transação da mudança, inclusive
  // revalidação de entitlement, sessão de portal e permissão individual.
  const authorize=(at:string,action:string,targetType:string,targetId:string,condition='1=1',args:unknown[]=[])=>{
   const portal=`EXISTS(SELECT 1 FROM auth_sessions a JOIN restaurants r ON r.id=a.restaurant_id
    JOIN vertice_restaurant_modules v ON v.restaurant_id=r.id
-   WHERE a.id=? AND a.restaurant_id=? AND a.revoked_at IS NULL AND a.expires_at>? AND r.status='ACTIVE' AND v.menu_enabled=1 AND v.staff_enabled=?)`;
-  const guard=principal?staffWriteGuard(principal,'EDIT_MENU',at):null;
-  const mfa=principal?" AND EXISTS(SELECT 1 FROM vertice_staff_sessions s JOIN vertice_staff_members m ON m.id=s.staff_id AND m.restaurant_id=s.restaurant_id WHERE s.id=? AND s.restaurant_id=? AND (m.role<>'MANAGER' OR s.mfa_verified_at IS NOT NULL))":"";
-  const sql=portal+(guard?" AND "+guard.sql+mfa:"");
-  const authArgs=[auth.id,rid,at,principal?1:0,...(guard?.args??[]),...(principal?[principal.sessionId,rid]:[])];
+   WHERE a.id=? AND a.restaurant_id=? AND a.revoked_at IS NULL AND a.expires_at>? AND r.status='ACTIVE' AND v.menu_enabled=1)`;
+  const sql=portal;
+  const authArgs=[auth.id,rid,at];
   const id='aud_'+crypto.randomUUID();
   return {statement:db.prepare(`INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at)
-    SELECT ?,?,?,?,?,?,?,? WHERE (${sql}) AND (${condition})`).bind(id,rid,principal?'STAFF':'RESTAURANT',principal?.staffId??auth.id,action,targetType,targetId,at,...authArgs,...args),
+    SELECT ?,?,?,?,?,?,?,? WHERE (${sql}) AND (${condition})`).bind(id,rid,'RESTAURANT',auth.id,action,targetType,targetId,at,...authArgs,...args),
     sql:'EXISTS(SELECT 1 FROM audit_logs WHERE id=? AND restaurant_id=?)',args:[id,rid]};
  };
  if(m==='POST'&&path==='/api/v1/restaurant/vertice/menu/categories'){

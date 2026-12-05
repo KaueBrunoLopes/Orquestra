@@ -19,8 +19,9 @@
 | Último backup real | Run [47010412726](https://github.com/KaueBrunoLopes/Orquestra/actions/runs/47010412726) (etiqueta no PR #127), TOORUBK1, 30 migrações, restauração isolada OK |
 | Desenvolvimento P0–P7 | Concluído e publicado **só** em homologação |
 | Regressão legada (7 testes) | Aprovada pelo proprietário em 02/12/2026 (NFC, chamar garçom, receber/atender, pedir conta, liberar mesa, sincronização entre navegadores, isolamento) |
-| Chaves da equipe no Worker homolog | `STAFF_PIN_PEPPER` e `STAFF_MFA_ENCRYPTION_KEY` cadastradas em 02/12/2026. **Não girar a chave MFA** sem procedimento de recuperação |
-| Piloto (etapas 5–14) | Coberto pela simulação automática `scripts/vertice_pilot_simulation_local.mjs` (230 verificações, no CI) |
+| Chaves da equipe no Worker homolog | `STAFF_PIN_PEPPER` e `STAFF_MFA_ENCRYPTION_KEY` cadastradas em 02/12/2026. Desde 05/12/2026 só o `STAFF_PIN_PEPPER` é exigido (gerente sem MFA); não remover a chave MFA enquanto existirem fatores antigos no banco |
+| **Gerente sem autenticador (05/12/2026)** | Decisão do proprietário: gerente sem MFA, criado pela TOORU no Admin (aba Acessos); o gerente cadastra a equipe no próprio `/equipe`; o `/equipe` mostra só o que está ligado e permitido. PR seguinte ao #134; ver seção 2.2 |
+| Piloto (etapas 5–14) | Coberto pela simulação automática `scripts/vertice_pilot_simulation_local.mjs` (227 verificações, no CI) |
 | Aceite visual Blue Gray | **Aprovado** pelo proprietário em 03/12/2026 (painel `/restaurante`, claro e escuro). `/equipe` em Blue Gray publicado na homolog em 05/12/2026 (PR #131, backup 47533206295, deploy 47533330894). 05/12/2026: revisão de UX ([VERTICE_UX_REVISAO_E_PLANO_2026-12-05.md](VERTICE_UX_REVISAO_E_PLANO_2026-12-05.md)) PR #133 (UX1) levou o Blue Gray ao Admin, logins, NFC, página inicial e privacidade, **publicado na homolog** em 05/12/2026 (backup 47541474496, deploy 47542147156); UX2/UX3 (configuração guiada no Admin, módulos em cartões, guia da gerência no `/restaurante`) no PR seguinte. Aceite visual pendente |
 | Painel `/equipe` após login | Corrigido no PR #131 (seção 2.1), **publicado na homolog** em 05/12/2026; aceite do proprietário pendente |
 | Impressão física | **Pendente** (sem impressora). Bloqueia só a liberação comercial do módulo Impressão manual |
@@ -55,21 +56,21 @@ Endereços de homologação: <https://orquestra-homolog.kauenegeko.workers.dev/a
 Ativar Pedidos/Caixa exige não haver ocupação nem comanda aberta. Desligar Equipe revoga todas as sessões.
 
 **Ordem de ativação (sem ciclo), mostrada no Admin pela "Configuração do restaurante":** mesas → tags → senha →
-ativar → Cardápio + Equipe (só exigem as chaves do Worker) → gerente com MFA (no `/restaurante` → Equipe e aparelhos:
-cadastrar gerente e gerar código; no aparelho: `/equipe`, PIN, MFA) → Pedidos + KDS (exigem gerente com MFA, aparelho
-autorizado e nenhuma mesa ocupada) → Caixa → Impressão. Com Equipe ligada, editar o cardápio exige a gerência
-(ou alguém com `EDIT_MENU`) conectada no `/equipe` **do mesmo navegador**.
+ativar → Cardápio + Equipe (só exigem o `STAFF_PIN_PEPPER`) → **TOORU cria o gerente no Admin** (aba Acessos: nome,
+PIN e código do aparelho) → Pedidos + KDS (exigem um gerente ativo e nenhuma mesa ocupada) → Caixa → Impressão.
+O gerente entra no `/equipe` com o PIN e cadastra garçons, cozinha e caixa ali mesmo. O login do restaurante continua
+podendo cadastrar a equipe e edita o cardápio sem depender de ninguém conectado no mesmo navegador (05/12/2026).
 
 ### 2.1 O que o `/equipe` mostra depois do login (05/12/2026)
 
 | Bloco | Quem vê (permissão) | Depende de |
 |---|---|---|
-| Aviso "Ferramentas ainda desligadas" | Qualquer perfil, só com os módulos do seu perfil desligados | `GET /api/v1/vertice/staff/me` → `modules` |
+| Equipe (cadastro, PIN, desativar, autorizar e revogar aparelhos) | Gerente (`MANAGE_STAFF`), primeiro bloco da tela | Só o módulo Equipe. `/api/v1/vertice/staff/team`, `/pairings`, `/devices/{id}/revoke` |
 | Mesas e chamados + "Marcar como atendido" | `VIEW_TABLES` (garçom, caixa, gerente) | Só o módulo Equipe. `GET /api/v1/vertice/staff/floor` (sem nome/telefone de cliente, tempo real por `sync.required`) e `POST /api/v1/vertice/calls/{id}/attend` |
 | Aprovar/cancelar pedidos NFC, lançar pedidos, transferências, conta | Conforme permissões | Pedidos e comandas |
 | Fila da cozinha e itens prontos | `VIEW_KDS` / `VIEW_TABLES` | Cozinha digital (KDS) |
 | Caixa avançado / impressão | Conforme permissões | Caixa avançado / Impressão manual |
-| MFA, permissões, cadeiras e configurações | Gerente (MFA) | Equipe (+ módulos de cada configuração) |
+| Permissões, cadeiras e configurações | Gerente | Pedidos (+ KDS/Impressão para as configurações deles) |
 
 **Decisão do proprietário (05/12/2026): o garçom pode marcar o chamado como atendido pelo `/equipe`.** Vale para
 "Chamar garçom" e pedidos rápidos; permissão `VIEW_TABLES` revalidada na transação, tenant da sessão, 409 se outro
@@ -80,6 +81,29 @@ Pedido de conta (BILL) e liberar mesa **continuam só no painel do restaurante**
 inicia o fechamento financeiro). Tema: Blue Gray claro/escuro segue o sistema do aparelho e
 um botão alterna em memória (sem `localStorage`, por ser aparelho compartilhado).
 Com os módulos desligados o restaurante funciona exatamente como o legado.
+
+**Pedido do proprietário (05/12/2026): o `/equipe` não mostra ferramentas indisponíveis.** Cada bloco só aparece com
+o módulo ligado **e** a permissão do perfil; não há mais aviso de "ferramentas desligadas". Perfil sem nenhuma tarefa
+vê só "Turno iniciado. Nenhuma tarefa para o seu perfil no momento.". Avisos de configuração ficam no Admin.
+
+### 2.2 Gerente sem autenticador, criado pela TOORU (decisão do proprietário, 05/12/2026)
+
+Motivo: o fluxo anterior (gerente cadastrado no `/restaurante`, MFA ativado no `/equipe`, gestão exigindo os dois
+painéis no mesmo navegador) ficou confuso no teste do proprietário. Decisão: "vamos fazer sem essa autenticação; quem
+vai criar o login do gerente vai ser a TOORU no painel de adm".
+
+- Admin → restaurante → **Acessos → Gerente do restaurante**: criar gerente (nome + PIN de 6–8 dígitos), novo PIN,
+  desativar/reativar e gerar o código de uso único do aparelho (exige o módulo Equipe ligado). A TOORU só cria e mantém
+  perfis Gerência (`/api/v1/admin/restaurants/{id}/vertice/team|pairings`, sessão admin com MFA + CSRF próprio
+  `admin-vertice-team`). Auditoria dupla: `vertice_staff_audit` (ator `SYSTEM`, referência do admin) e `audit_logs`
+  (`ADMIN`, ação `VERTICE_STAFF_*`), na mesma transação da mudança.
+- Gerente: PIN em aparelho autorizado, **sem segundo fator**. Mantidos: PIN com PBKDF2 + pepper e bloqueio após 5 erros,
+  sessão presa ao aparelho, CSRF, isolamento por restaurante, gestão e configuração exclusivas da gerência,
+  pagamentos/descontos/estornos só caixa e gerência, autotravamento (não desativa a si nem revoga o próprio aparelho).
+- Removidos: exigência de MFA em `canStaffPerform`, `staffWriteGuard`, baixa (`WRITE_OFF`), configurações de pedidos,
+  cardápio e prontidão dos módulos (`managerReady` = existe um gerente ativo). As rotas `/api/v1/vertice/staff/mfa/*`
+  continuam no código sem efeito sobre permissões (remover numa limpeza futura); nenhuma migração.
+- Sem migração de banco: a produção pode receber a mudança pelo fluxo normal.
 
 ## 3. Arquitetura
 
@@ -118,7 +142,7 @@ A fonte é o documento-mestre congelado [VERTICE_DOCUMENTO_MESTRE_APROVADO_2026-
 
 - Pedido NFC é da **mesa**, nunca da cadeira; aprovação pelo garçom ou automática.
 - "Pedir conta" pelo NFC só avisa e inicia conferência: **a mesa só é liberada depois do fechamento financeiro** (com módulos ligados).
-- Cancelar preparo não perdoa cobrança; desconto/estorno só caixa ou gerência. No fechamento básico, caixa ou gerente com MFA ajusta item cancelado (decisão de 02/12/2026).
+- Cancelar preparo não perdoa cobrança; desconto/estorno só caixa ou gerência. No fechamento básico, caixa ou gerente ajusta item cancelado (decisão de 02/12/2026).
 - Pronto (`READY`) registra entrega **presumida** (`AUTO_ASSUMED`), nunca prova física.
 - Sem internet, o lançamento é bloqueado: não existe fila offline de pedidos.
 - Preços em centavos, snapshot de nome/preço no pedido, idempotência por operação, ledger imutável.
@@ -131,7 +155,7 @@ recente: [ETAPAS_17_18_AUDITORIA_E_PLANO_LIBERACAO_VERTICE.md](ETAPAS_17_18_AUDI
 
 - Tenant sempre do principal autenticado; todas as consultas filtram por `restaurant_id`.
 - Sessão da equipe presa ao aparelho (cookie HttpOnly/Strict/Secure); PIN com PBKDF2 + pepper; 5 erros = bloqueio de 15 min.
-- MFA da gerência por TOTP com anti-replay, 10 códigos de recuperação, limite 5 provas/15 min. **Sem reset arbitrário** se o MFA for perdido sem códigos.
+- Gerente **sem MFA** desde 05/12/2026 (decisão do proprietário, seção 2.2), criado pela TOORU no Admin. MFA continua obrigatório para o **Admin TOORU**.
 - CSRF por escopo + conferência de origem em toda mutação; respostas `no-store`, `nosniff`, `DENY`, `no-referrer`.
 - WebSocket revalida a sessão a cada evento; equipe recebe só `sync.required`.
 
@@ -216,7 +240,7 @@ Domínio definitivo escolhido pelo proprietário em 03/12/2026. É o endereço g
 ## 10. Testes
 
 - `npm run typecheck`, `npm test` (284 testes Node), suítes Python em `services/api/test`, prova P7 com Worker + D1 local,
-  simulação do piloto (230 verificações), 6 testes de navegador (Chromium, API simulada), gates de backup e Free-first.
+  simulação do piloto (227 verificações), 6 testes de navegador (Chromium, API simulada), gates de backup e Free-first.
 - Tudo roda em `ci.yml` a cada push e PR; o navegador roda em todo PR para a homolog.
 - Testes locais e sintéticos **não** são prova remota. Status possíveis: implementado, CI aprovado, publicado em
   homolog, testado remotamente, liberado em produção.
@@ -250,7 +274,7 @@ autorização expressa do Kaue com SHA exato.
 - `main` e produção preservadas; nenhum push em branch que dispare deploy sem autorização.
 - Nunca habilitar módulos em restaurante real durante testes; só dados fictícios.
 - Nunca pedir senha, chave, PIN ou código MFA pelo chat; não substituir chaves sem diagnóstico.
-- Não enfraquecer autenticação, MFA ou permissões; sem reset arbitrário de MFA.
+- Não enfraquecer autenticação, MFA do Admin TOORU ou permissões; sem reset arbitrário de MFA. Exceção decidida pelo proprietário em 05/12/2026: gerente do restaurante sem MFA (seção 2.2).
 - Não misturar Vértice e Revendas.
 - Preservar Blue Gray, modo escuro e responsividade. Redesenho do Admin, logins e NFC autorizado em 05/12/2026 dentro do plano de UX; fora dele, pedir autorização.
 - Não simular resultados; atualizar este documento a cada avanço.

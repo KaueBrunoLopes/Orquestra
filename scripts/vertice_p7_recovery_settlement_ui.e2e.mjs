@@ -3,46 +3,50 @@ import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 const browser=await chromium.launch({headless:true});
 const url='http://127.0.0.1:4173/equipe',csrf='a'.repeat(64);
-const principal=(role,verified,permissions=[])=>({staffId:'vst_test',displayName:'Teste P7',role,expiresAt:new Date(Date.now()+3600000).toISOString(),managerMfaVerified:verified,csrfToken:csrf,permissions});
+const principal=(role,_unused,permissions=[],modules={menu:true,orders:true,kds:false,billing:false,manualPrint:false})=>({staffId:'vst_test',displayName:'Teste P7',role,expiresAt:new Date(Date.now()+3600000).toISOString(),csrfToken:csrf,permissions,modules});
 try{
+ // 05/12/2026: gerente sem autenticador cadastra a equipe e autoriza aparelhos pelo próprio /equipe.
  const ctx=await browser.newContext({viewport:{width:390,height:844}}),page=await ctx.newPage();
- let rotated=false,startCount=0,confirmCount=0;
- const candidate={rotationId:'11111111-1111-4111-8111-111111111111',secret:'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567',expiresAt:new Date(Date.now()+300000).toISOString()};
- const codes=['VTX-111111-222222-333333-444444','VTX-555555-666666-777777-888888'];
+ const team=[{id:'vst_test',displayName:'Teste P7',role:'MANAGER',status:'ACTIVE',revision:1,locked:false}],created=[],pairings=[];
  await page.route('**/api/v1/**',async route=>{
   const req=route.request(),p=new URL(req.url()).pathname,m=req.method();
   const json=(status,body)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
-  if(p.endsWith('/staff/me'))return json(200,principal('MANAGER',rotated));
-  if(p.endsWith('/mfa/status'))return json(200,{enrolled:true,configured:true,verified:rotated});
-  if(m==='POST'&&p.endsWith('/mfa/rotate-start')){
-   assert.equal(req.headers()['x-csrf-token'],csrf);startCount++;
-   assert.deepEqual(req.postDataJSON(),{method:'RECOVERY',code:'VTX-AAAAAA-BBBBBB-CCCCCC-DDDDDD'});
-   return json(201,candidate);
+  if(p.endsWith('/staff/me'))return json(200,principal('MANAGER',false,['VIEW_TABLES','MANAGE_STAFF','CONFIGURE_OPERATION','EDIT_MENU'],{menu:true,orders:false,kds:false,billing:false,manualPrint:false}));
+  if(p.includes('/mfa/'))throw new Error('o /equipe não deve mais chamar MFA');
+  if(p.endsWith('/vertice/staff/team')&&m==='GET')return json(200,{staff:team,devices:[{id:'vsd_test',label:'Celular do gerente',status:'AUTHORIZED'}],managerRequired:false,canManage:true});
+  if(p.endsWith('/vertice/staff/team')&&m==='POST'){
+   assert.equal(req.headers()['x-csrf-token'],csrf);const body=req.postDataJSON();created.push(body);
+   team.push({id:'vst_new0000000000000000',displayName:body.displayName,role:body.role,status:'ACTIVE',revision:1,locked:false});
+   return json(201,{id:'vst_new0000000000000000',displayName:body.displayName,role:body.role,status:'ACTIVE',revision:1});
   }
-  if(m==='POST'&&p.endsWith('/mfa/rotate-confirm')){
-   assert.equal(req.headers()['x-csrf-token'],csrf);confirmCount++;
-   const body=req.postDataJSON();assert.equal(body.rotationId,candidate.rotationId);
-   if(confirmCount===1)return json(401,{error:{code:'STAFF_MFA_INVALID'}});
-   assert.equal(body.code,'123456');rotated=true;return json(200,{verified:true,recoveryCodes:codes});
-  }
+  if(p.endsWith('/vertice/staff/pairings')&&m==='POST'){assert.equal(req.headers()['x-csrf-token'],csrf);pairings.push(req.postDataJSON());return json(201,{pairingId:'vdp_x',code:'ABCDE-FGHJK',label:'Celular do salão',restaurantSlug:'bistro-teste',expiresAt:new Date(Date.now()+600000).toISOString()});}
+  if(p.endsWith('/staff/floor'))return json(200,{tables:[],requests:[],serverTime:new Date().toISOString()});
   return json(404,{error:{code:'NOT_FOUND'}});
  });
- await page.goto(url);await page.getByRole('button',{name:'Substituir autenticador',exact:true}).click();
- const section=page.getByRole('region',{name:'Substituir autenticador'});
- await section.getByLabel('Código do fator atual').fill('VTX-AAAAAA-BBBBBB-CCCCCC-DDDDDD');
- await section.getByRole('button',{name:'Gerar chave temporária'}).click();
- await section.getByText(candidate.secret,{exact:true}).waitFor();
- assert.equal(startCount,1);assert.equal(rotated,false);
- await section.getByLabel('Código do novo autenticador').fill('000000');
- await section.getByRole('button',{name:'Confirmar novo autenticador'}).click();
- await section.getByRole('alert').waitFor();
- assert.equal(await section.getByLabel('Código do novo autenticador').inputValue(),'');
- await section.getByLabel('Código do novo autenticador').fill('123456');
- await section.getByRole('button',{name:'Confirmar novo autenticador'}).click();
- await page.getByRole('region',{name:'Novos códigos de recuperação'}).getByText(codes[0],{exact:true}).waitFor();
- assert.equal(rotated,true);assert.equal(confirmCount,2);
- await page.getByRole('button',{name:'Já guardei os novos códigos'}).click();
- assert.equal(await page.getByText(codes[0],{exact:true}).count(),0);
+ await page.routeWebSocket(/\/api\/v1\/vertice\/stream$/,ws=>ws.close({code:1011}));
+ await page.goto(url);
+ const teamSection=page.getByRole('region',{name:'Equipe',exact:true});
+ await teamSection.getByRole('heading',{name:'Novo funcionário'}).waitFor();
+ // Cadastro da equipe é a primeira coisa que o gerente vê, antes das mesas.
+ const order=await page.evaluate(()=>{const t=document.getElementById('staff-team-title'),m=[...document.querySelectorAll('h2')].find(h=>h.textContent==='Mesas e chamados');return !!t&&!!m&&!!(t.compareDocumentPosition(m)&Node.DOCUMENT_POSITION_FOLLOWING);});
+ assert.equal(order,true);
+ await page.getByText('Teste P7 (você)').waitFor();
+ await teamSection.getByLabel('Nome').fill('Garçom Novo');
+ await teamSection.getByLabel('Perfil').selectOption('WAITER');
+ await teamSection.getByLabel('PIN (6 a 8 números)').fill('482915');
+ await teamSection.getByRole('button',{name:'Cadastrar'}).click();
+ await page.getByText('Garçom Novo cadastrado.',{exact:false}).waitFor();
+ assert.deepEqual(created,[{displayName:'Garçom Novo',role:'WAITER',pin:'482915'}]);
+ assert.equal(await teamSection.getByLabel('PIN (6 a 8 números)').inputValue(),'');
+ await page.locator('.vertice-staff-row',{hasText:'Garçom Novo'}).waitFor();
+ // O próprio gerente não tem botão de desativar.
+ assert.equal(await page.locator('.vertice-staff-row',{hasText:'Teste P7 (você)'}).getByRole('button',{name:'Desativar'}).count(),0);
+ await page.getByLabel('Nome do aparelho').fill('Celular do salão');
+ await page.getByRole('button',{name:'Gerar código'}).click();
+ await page.getByText('ABCDE-FGHJK').waitFor();
+ assert.deepEqual(pairings,[{label:'Celular do salão'}]);
+ assert.equal(await page.getByText('autenticador',{exact:false}).count(),0);
+ assert.equal(await page.getByText('desligad',{exact:false}).count(),0);
  assert.equal(await page.evaluate(()=>localStorage.length+sessionStorage.length),0);
  await ctx.close();
 
@@ -76,7 +80,7 @@ try{
  assert.equal(commands.length,2);assert.equal(settled,true);
  assert.equal(await p2.evaluate(()=>localStorage.length+sessionStorage.length),0);
  await c2.close();
- // Decisão 02/12/2026: caixa (ou gerente com MFA) desconta no fechamento básico o item cancelado ainda cobrado.
+ // Decisão 02/12/2026: caixa (ou gerente) desconta no fechamento básico o item cancelado ainda cobrado.
  const c3=await browser.newContext({viewport:{width:393,height:852}}),p3=await c3.newPage();
  let adjusted=null;
  await p3.route('**/api/v1/**',async route=>{
@@ -103,5 +107,5 @@ try{
  await b3.getByText('Saldo a quitar: R$',{exact:false}).filter({hasText:'20,00'}).waitFor();
  assert.equal(await b3.getByRole('button',{name:'Descontar'}).count(),0);
  await c3.close();
- console.log('P7: MFA replacement and one-time codes; basic settlement production guard, same-key retry and cancelled-item adjustment: OK (API simulada).');
+ console.log('P7: manager registers team and pairs devices without MFA; basic settlement production guard, same-key retry and cancelled-item adjustment: OK (API simulada).');
 }finally{await browser.close();}

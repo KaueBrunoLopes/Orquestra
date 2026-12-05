@@ -111,7 +111,7 @@ try{
  let st=await adminState();
  eq(st.occupied,true,'Admin mostra "Ocupações abertas: sim"');
  eq(st.keysReady,true,'Admin mostra "Chaves de equipe: configuradas" com chaves no formato da homologação');
- eq(st.managerReady,false,'Admin mostra "Gerente MFA e aparelho: pendentes"');
+ eq(st.managerReady,false,'Admin mostra "Gerente pendente"');
  const rel=await pc.post('/api/v1/restaurant/tables/'+T('01').tid+'/release',{reason:'Encerrar ocupação de teste'});
  ok(rel.status===200||rel.status===204,'Restaurante libera a Mesa 01 pelo painel',rel);
  st=await adminState();
@@ -119,10 +119,10 @@ try{
  eq((await g0.get('/api/v1/public/tags/'+T('01').pub+'/vertice/orders/context')).status>=400,true,'Sessão do cliente anterior não é reaproveitada após liberar a mesa');
 
  // ---------- Etapa 4: somente Cardápio + Equipe ----------
- step('E4','Admin com MFA ativa somente Cardápio interno e Equipe individual');
+ step('E4','Admin TOORU (com MFA) ativa somente Cardápio interno e Equipe individual');
  const flags=(o)=>({menu:false,staff:false,orders:false,kds:false,billing:false,manualPrint:false,...o});
  const patchModules=async(modules,reason)=>{const s=await adminState();return admin.patch(modulesPath,{modules,revision:s.revision,reason},{'x-csrf-token':s.csrfToken});};
- eq((await patchModules(flags({menu:true,staff:true,orders:true,kds:true}),'Piloto — tentativa antecipada')).code,'MODULE_MANAGER_REQUIRED','Pedidos+KDS recusados antes de gerente com MFA e aparelho');
+ eq((await patchModules(flags({menu:true,staff:true,orders:true,kds:true}),'Piloto — tentativa antecipada')).code,'MODULE_MANAGER_REQUIRED','Pedidos+KDS recusados antes de criar o gerente');
  eq((await patchModules(flags({menu:true,staff:true,orders:true}),'Piloto — dependência')).code,'MODULE_DEPENDENCY_REQUIRED','Pedidos sem KDS recusado (dependência)');
  eq((await otherRest.patch(modulesPath,{modules:flags({menu:true,staff:true}),revision:0,reason:'Portal tentando'},{})).status,401,'Portal de restaurante não altera recursos contratados');
  let r=await patchModules(flags({menu:true,staff:true}),'Piloto de homologação — etapa 1');
@@ -130,17 +130,28 @@ try{
  eq(await n("SELECT count(*) AS n FROM audit_logs WHERE action='VERTICE_MODULES_CHANGED' AND restaurant_id='rst_piloto'"),1,'Ativação auditada');
  eq((await (await otherRest.get('/api/v1/restaurant/vertice/modules')).data?.modules?.staff)??false,false,'Restaurante de controle continua com módulos desligados');
 
- // ---------- Etapa 5: equipe fictícia via portal (bootstrap) ----------
- step('E5','Cadastro de gerente e funcionários fictícios pelo login do restaurante');
- const staffBase='/api/v1/restaurant/vertice/staff';
+ // ---------- Etapa 5: TOORU cria o gerente no Admin; restaurante cadastra a equipe (decisão 05/12/2026) ----------
+ step('E5','Admin TOORU cria os gerentes (nome + PIN, sem autenticador); funcionários pelo login do restaurante');
+ const staffBase='/api/v1/restaurant/vertice/staff',adminTeam='/api/v1/admin/restaurants/rst_piloto/vertice/team';
+ const pins={},ids={};
+ const at0=await admin.get(adminTeam);
+ eq(at0.status,200,'Admin abre "Gerente do restaurante"',at0.data);eq(at0.data.staff.length,0,'Nenhum gerente ainda');eq(at0.data.restaurantSlug,'piloto-ficticio','Admin mostra o identificador para o /equipe');
+ eq((await admin.post(adminTeam,{displayName:'Garçom pelo Admin',role:'WAITER',pin:'482915'},{'x-csrf-token':at0.data.csrfToken})).status,422,'Admin só cria perfil Gerência');
+ eq((await admin.post(adminTeam,{displayName:'Sem CSRF',role:'MANAGER',pin:'482915'})).status,403,'Criação de gerente sem CSRF recusada');
+ eq((await pc.post(adminTeam,{displayName:'Portal tentando',role:'MANAGER',pin:'482915'},{})).status,401,'Login do restaurante não usa a rota do Admin');
+ for(const name of ['Gerente Teste','Gerente Reserva']){
+  pins[name]=String(100000+Math.floor(Math.random()*899999)).replace(/(\d)\1{5}/,'482915');
+  const c=await admin.post(adminTeam,{displayName:name,role:'MANAGER',pin:pins[name]},{'x-csrf-token':at0.data.csrfToken});
+  eq(c.status,201,'Admin criou '+name,c.data);ids[name]=c.data.id;
+ }
+ eq(await n("SELECT count(*) AS n FROM audit_logs WHERE action='VERTICE_STAFF_CREATED' AND actor_type='ADMIN' AND restaurant_id='rst_piloto'"),2,'Criação do gerente auditada como ação da TOORU');
+ eq((await adminState()).managerReady,true,'Admin mostra "Gerente criado"');
  let list=await pc.get(staffBase);
- eq(list.status,200,'Lista de equipe disponível');eq(list.data.canManage,true,'Bootstrap: login do restaurante pode gerenciar antes de qualquer MFA');
+ eq(list.status,200,'Lista de equipe disponível');eq(list.data.canManage,true,'Login do restaurante gerencia a equipe');
  const portalCsrf=list.data.csrfToken;
- const pins={};
- const team=[['Gerente Teste','MANAGER'],['Gerente Reserva','MANAGER'],['Garçom Teste','WAITER'],['Cozinha Teste','KITCHEN'],['Caixa Teste','CASHIER']];
+ const team=[['Garçom Teste','WAITER'],['Cozinha Teste','KITCHEN'],['Caixa Teste','CASHIER']];
  eq((await pc.post(staffBase,{displayName:'Fraco Teste',role:'WAITER',pin:'111111'},{'x-csrf-token':portalCsrf})).status,422,'PIN fraco (repetido) recusado');
  eq((await pc.post(staffBase,{displayName:'Sem CSRF',role:'WAITER',pin:'482915'})).status,403,'Cadastro sem CSRF recusado');
- const ids={};
  for(const [name,role] of team){
   pins[name]=String(100000+Math.floor(Math.random()*899999)).replace(/(\d)\1{5}/,'482915');
   const c=await pc.post(staffBase,{displayName:name,role,pin:pins[name]},{'x-csrf-token':portalCsrf});
@@ -151,12 +162,11 @@ try{
  eq((await otherRest.get(staffBase)).status,404,'Restaurante de controle (módulo OFF) não vê equipe');
  eq(await n("SELECT count(*) AS n FROM vertice_staff_members WHERE pin_hash LIKE '%'||?||'%'",pins['Garçom Teste']),0,'PIN nunca gravado em claro');
 
- // ---------- Etapa 6: aparelhos, PIN, bloqueio e MFA ----------
- step('E6','Pareamento de aparelhos, login por PIN, bloqueio e MFA do gerente (TOTP gerado no teste)');
+ // ---------- Etapa 6: aparelhos, PIN, bloqueio e gerente no /equipe ----------
+ step('E6','Pareamento de aparelhos, login por PIN, bloqueio e gerente cadastrando a equipe pelo /equipe');
  const pairings='/api/v1/restaurant/vertice/devices/pairings';
  const pairDevice=async(b,label,mgr)=>{
-  const hdr={'x-csrf-token':(await pc.get(staffBase)).data.csrfToken,...(mgr?{'x-staff-csrf-token':mgr}:{})};
-  const p=await pc.post(pairings,{label},hdr);eq(p.status,201,'Código de pareamento gerado para '+label,p.data);
+  const p=mgr?await pc.post('/api/v1/vertice/staff/pairings',{label},{'x-csrf-token':mgr}):await pc.post(pairings,{label},{'x-csrf-token':(await pc.get(staffBase)).data.csrfToken});eq(p.status,201,'Código de pareamento gerado para '+label,p.data);
   eq(p.data.code.length,11,'Código curto de uso único');
   const res=await b.post('/api/v1/vertice/devices/pair',{restaurantSlug:p.data.restaurantSlug,code:p.data.code});
   eq(res.status,201,label+' autorizado em /equipe',res.data);
@@ -177,71 +187,44 @@ try{
  eq(cashier.locked,true,'Painel mostra PIN bloqueado');
  pins['Caixa Teste']='731946';
  eq((await pc.post(staffBase+'/'+ids['Caixa Teste']+'/pin',{pin:pins['Caixa Teste'],revision:cashier.revision},{'x-csrf-token':(await pc.get(staffBase)).data.csrfToken})).status,200,'Redefinir PIN desbloqueia');
- // Gerente entra no computador e cadastra MFA.
+ // Gerente criado pela TOORU entra só com o PIN, sem segundo fator (decisão 05/12/2026).
  eq((await staffLogin(pc,'Gerente Teste')).status,201,'Gerente Teste inicia turno com PIN');
  let me=(await pc.get('/api/v1/vertice/staff/me')).data;
- eq(me.managerMfaVerified,false,'Turno do gerente começa sem segundo fator');
- ok(!me.permissions.includes('CONFIGURE_OPERATION')&&!me.permissions.includes('MANAGE_STAFF'),'Sem MFA verificado o gerente não configura operação nem equipe',me.permissions);
- eq((await pc.get('/api/v1/restaurant/vertice/menu')).data.canEdit,false,'Sem MFA verificado o gerente não edita cardápio');
- const mfa='/api/v1/vertice/staff/mfa/';
- eq((await pc.get(mfa+'status')).data.configured,true,'MFA configurado no servidor');
- const noPortal=browser('gerente-sem-portal');
- const enrollNoPortal=await (async()=>{const id=await (async()=>{const hdr={'x-csrf-token':(await pc.get(staffBase)).data.csrfToken};const p=await pc.post(pairings,{label:'Aparelho sem portal'},hdr);await noPortal.post('/api/v1/vertice/devices/pair',{restaurantSlug:p.data.restaurantSlug,code:p.data.code});return p;})();
-  await staffLogin(noPortal,'Gerente Reserva');const m2=(await noPortal.get('/api/v1/vertice/staff/me')).data;return noPortal.post(mfa+'enroll',{},{'x-csrf-token':m2.csrfToken});})();
- eq(enrollNoPortal.status,401,'Cadastro de MFA sem o portal do restaurante no mesmo navegador recusado',enrollNoPortal.data);
- const enroll=await pc.post(mfa+'enroll',{},{'x-csrf-token':me.csrfToken});
- eq(enroll.status,201,'Chave TOTP temporária emitida (5 min)',enroll.data);
- ok(/^[A-Z2-7]{32}$/.test(enroll.data.secret)&&enroll.data.otpauthUri.startsWith('otpauth://totp/'),'Chave em Base32 compatível com Google/Microsoft Authenticator');
- eq((await pc.post(mfa+'verify',{code:'000000'},{'x-csrf-token':me.csrfToken})).status,401,'Código TOTP errado recusado');
- const firstCode=totp(enroll.data.secret);
- const verify=await pc.post(mfa+'verify',{code:firstCode},{'x-csrf-token':me.csrfToken});
- eq(verify.status,200,'Código TOTP correto ativa o fator',verify.data);
- eq(verify.data.recoveryCodes.length,10,'10 códigos de recuperação entregues uma única vez');
- const recovery=verify.data.recoveryCodes;
- eq(await n("SELECT count(*) AS n FROM vertice_staff_mfa_recovery WHERE staff_id=? AND code_digest NOT LIKE 'VTX%'",ids['Gerente Teste']),10,'Somente resumos dos códigos de recuperação no banco');
- me=(await pc.get('/api/v1/vertice/staff/me')).data;
- eq(me.managerMfaVerified,true,'Segundo fator verificado neste turno');
- ok(me.permissions.includes('EDIT_MENU')&&me.permissions.includes('CONFIGURE_OPERATION'),'Gerente verificado ganha permissões protegidas');
- eq((await pc.post(mfa+'enroll',{},{'x-csrf-token':me.csrfToken})).status,409,'Fator ativo não pode ser substituído por novo cadastro');
- // Depois do MFA, o login do restaurante sozinho não gerencia mais.
+ ok(['MANAGE_STAFF','CONFIGURE_OPERATION','EDIT_MENU','APPLY_REFUND'].every(x=>me.permissions.includes(x)),'Gerente recebe as funções de gerência sem autenticador',me.permissions);
+ const mgrTeam='/api/v1/vertice/staff/team';
+ const t0=await pc.get(mgrTeam);
+ eq(t0.status,200,'Gerente vê a equipe no próprio /equipe',t0.data);eq(t0.data.staff.filter(s=>s.status==='ACTIVE').length,5,'Gerente vê os cinco cadastros');
+ eq(t0.data.csrfToken,undefined,'Token do portal não vai para o /equipe');
+ eq((await pc.post(mgrTeam,{displayName:'Sem CSRF',role:'WAITER',pin:'582914'})).status,403,'Cadastro pelo /equipe sem CSRF recusado');
+ const extra=await pc.post(mgrTeam,{displayName:'Garçom Extra',role:'WAITER',pin:'582914'},{'x-csrf-token':me.csrfToken});
+ eq(extra.status,201,'Gerente cadastra funcionário pelo /equipe',extra.data);
+ eq((await pc.patch(mgrTeam+'/'+extra.data.id,{status:'DISABLED',revision:1},{'x-csrf-token':me.csrfToken})).status,200,'Gerente desativa funcionário pelo /equipe');
+ const self=t0.data.staff.find(s=>s.id===ids['Gerente Teste']);
+ eq((await pc.patch(mgrTeam+'/'+self.id,{status:'DISABLED',revision:self.revision},{'x-csrf-token':me.csrfToken})).code,'STAFF_MANAGER_SELF_LOCKOUT','Gerente não desativa o próprio acesso');
+ eq(await n("SELECT count(*) AS n FROM vertice_staff_audit WHERE actor_type='STAFF' AND actor_ref=? AND action IN ('STAFF_CREATED','STAFF_DISABLED')",ids['Gerente Teste']),2,'Cadastro pelo gerente auditado em nome dele');
  eq((await otherRest.get(staffBase)).status,404,'Isolamento: restaurante de controle continua sem acesso');
  const bare=browser('portal-sem-gerente');await login(bare,'piloto-ficticio','rst_piloto');
- const bareList=await bare.get(staffBase);
- eq(bareList.data.managerRequired,true,'Portal passa a exigir gerente com MFA');
- eq((await bare.post(staffBase,{displayName:'Intruso Teste',role:'MANAGER',pin:'482915'},{'x-csrf-token':bareList.data.csrfToken})).status,403,'Portal sozinho não cria funcionário após MFA');
- const withMgr=await pc.get(staffBase);eq(withMgr.data.canManage,true,'Portal + gerente com MFA no mesmo navegador gerencia');
- const phoneDevice=await pairDevice(phone,'Celular salão',withMgr.data.staffCsrfToken);
- const tabletDevice=await pairDevice(tablet,'Tablet cozinha',(await pc.get(staffBase)).data.staffCsrfToken);
- const cashDevice=await pairDevice(cash,'Caixa balcão',(await pc.get(staffBase)).data.staffCsrfToken);
+ eq((await bare.get(staffBase)).data.canManage,true,'Login do restaurante em outro navegador gerencia sem gerente conectado');
+ const phoneDevice=await pairDevice(phone,'Celular salão',me.csrfToken);
+ const tabletDevice=await pairDevice(tablet,'Tablet cozinha',me.csrfToken);
+ const cashDevice=await pairDevice(cash,'Caixa balcão',me.csrfToken);
+ const noPortal=browser('gerente-reserva');await pairDevice(noPortal,'Aparelho do gerente reserva',me.csrfToken);
+ eq((await staffLogin(noPortal,'Gerente Reserva')).status,201,'Gerente reserva entra em aparelho próprio, sem o painel do restaurante');
  eq((await staffLogin(phone,'Garçom Teste')).status,201,'Garçom inicia turno no celular');
  const waiterMe=(await phone.get('/api/v1/vertice/staff/me')).data;
  ok(waiterMe.permissions.includes('CREATE_ORDER')&&!waiterMe.permissions.includes('EDIT_MENU')&&!waiterMe.permissions.includes('MANAGE_STAFF'),'Garçom só recebe funções de salão',waiterMe.permissions);
- eq((await phone.get(mfa+'status')).status,403,'MFA é exclusivo de gerente');
+ eq((await phone.get(mgrTeam)).status,403,'Garçom não acessa o cadastro da equipe');
  eq((await staffLogin(tablet,'Cozinha Teste')).status,201,'Cozinha inicia turno no tablet');
  eq((await staffLogin(cash,'Caixa Teste')).status,201,'Caixa inicia turno com o PIN redefinido');
- st=await adminState();
- eq(st.managerReady,true,'Admin mostra "Gerente MFA e aparelho: prontos"');
- // Novo turno do gerente: MFA exigido de novo; código de recuperação funciona uma única vez.
- await pc.post('/api/v1/vertice/staff/logout',{},{'x-csrf-token':me.csrfToken});
- eq((await staffLogin(pc,'Gerente Teste')).status,201,'Gerente inicia novo turno');
- me=(await pc.get('/api/v1/vertice/staff/me')).data;eq(me.managerMfaVerified,false,'Novo turno exige MFA de novo');
- eq((await pc.post(mfa+'verify',{code:firstCode},{'x-csrf-token':me.csrfToken})).status,401,'Mesmo código TOTP não pode ser reutilizado (anti-replay)');
- eq((await pc.post(mfa+'recover',{code:recovery[0]},{'x-csrf-token':me.csrfToken})).status,200,'Código de recuperação verifica o turno');
- await pc.post('/api/v1/vertice/staff/logout',{},{'x-csrf-token':me.csrfToken});await staffLogin(pc,'Gerente Teste');me=(await pc.get('/api/v1/vertice/staff/me')).data;
- eq((await pc.post(mfa+'recover',{code:recovery[0]},{'x-csrf-token':me.csrfToken})).status,401,'Código de recuperação usado não vale de novo');
- eq((await pc.post(mfa+'verify',{code:totp(enroll.data.secret,1)},{'x-csrf-token':me.csrfToken})).status,429,'6ª tentativa de segundo fator em 15 minutos bloqueada (limite de 5)');
- await run("DELETE FROM security_rate_limits WHERE scope='staff-mfa-proof'"); // simula a janela de 15 minutos passando
- eq((await pc.post(mfa+'verify',{code:totp(enroll.data.secret,1)},{'x-csrf-token':me.csrfToken})).status,200,'Após a janela, o próximo código TOTP verifica o turno');
- me=(await pc.get('/api/v1/vertice/staff/me')).data;eq(me.managerMfaVerified,true,'Gerente verificado para configurar');
  const mgrCsrf=me.csrfToken;
 
  // ---------- Etapa 7: cardápio e cadeiras ----------
- step('E7','Categorias, produtos, preços e cadeiras pelo gerente com MFA');
+ step('E7','Categorias e produtos pelo login do restaurante; cadeiras pelo gerente');
  const menu='/api/v1/restaurant/vertice/menu';
- const bareMenu=await bare.get(menu);eq(bareMenu.data.canEdit,false,'Portal sem gerente vê cardápio só para consulta');
- eq((await bare.post(menu+'/categories',{name:'Indevida',position:1,visible:true},{'x-csrf-token':bareMenu.data.csrfToken})).code,'CATALOG_STAFF_REQUIRED','Portal sem gerente não edita cardápio');
- const m0=await pc.get(menu);eq(m0.data.canEdit,true,'Gerente com MFA no mesmo navegador edita cardápio');
- const mh={'x-csrf-token':m0.data.csrfToken,'x-staff-csrf-token':m0.data.staffCsrfToken};
+ const bareMenu=await bare.get(menu);eq(bareMenu.data.canEdit,true,'Login do restaurante edita o cardápio sem depender do gerente no mesmo navegador');
+ eq((await bare.post(menu+'/categories',{name:'Sem CSRF',position:1,visible:true},{})).status,403,'Edição de cardápio sem CSRF recusada');
+ const m0=await pc.get(menu);eq(m0.data.canEdit,true,'Painel do restaurante edita o cardápio');
+ const mh={'x-csrf-token':m0.data.csrfToken};
  const cats={};
  for(const [i,name] of ['Entradas','Pratos principais','Bebidas'].entries()){const c=await pc.post(menu+'/categories',{name,position:i+1,visible:true},mh);eq(c.status,201,'Categoria '+name,c.data);cats[name]=c.data.id;}
  const products=[['Bruschetta Teste','Entradas',2490,'AVAILABLE'],['Prato Executivo Teste','Pratos principais',4990,'AVAILABLE'],['Massa Teste','Pratos principais',4200,'AVAILABLE'],['Suco Teste','Bebidas',990,'AVAILABLE'],['Sobremesa Teste','Entradas',1850,'SOLD_OUT']];
@@ -382,13 +365,13 @@ try{
   FROM vertice_order_items i JOIN vertice_checks c ON c.id=i.current_check_id JOIN table_sessions s ON s.id=c.table_session_id WHERE s.id=?`,occ2.occupancyId);
  eq(occ2.balanceCents,sums.allCents,'Saldo da Mesa 02 = itens da comanda, inclusive o cancelado (cobrança intacta por padrão)');
  ok(sums.allCents>sums.liveCents,'Item cancelado continua cobrado por padrão (regra aprovada)');
- // Decisão do proprietário (02/12/2026): caixa ou gerente com MFA ajusta no fechamento básico.
+ // Decisão do proprietário (02/12/2026): caixa ou gerente ajusta no fechamento básico (sem MFA de gerente desde 05/12/2026).
  const cancelled=occ2.cancelledItems??[];eq(cancelled.length,1,'Fila do fechamento básico lista o item cancelado ainda cobrado');
  const ci=cancelled[0];eq(ci.chargedCents,4200,'Valor ainda cobrado do item cancelado (R$ 42,00)');
  const adjBody=(k,extra={})=>({checkId:occ2.checkId,kind:'CANCEL_ADJUSTMENT',itemId:ci.id,amountCents:ci.chargedCents,reason:'Massa cancelada, cliente não paga',expectedRevision:occ2.revision,idempotencyKey:k,...extra});
  eq((await phone.post(fb+'adjust',adjBody(key('adj-waiter')),{'x-csrf-token':waiterMe.csrfToken})).status,403,'Garçom não registra desconto');
- const reserveMe=(await noPortal.get('/api/v1/vertice/staff/me')).data;
- eq((await noPortal.post(fb+'adjust',adjBody(key('adj-nomfa')),{'x-csrf-token':reserveMe.csrfToken})).status,403,'Gerente sem MFA verificado não registra desconto');
+ const kitchenMe=(await tablet.get('/api/v1/vertice/staff/me')).data;
+ eq((await tablet.post(fb+'adjust',adjBody(key('adj-kitchen')),{'x-csrf-token':kitchenMe.csrfToken})).status,403,'Cozinha não registra desconto');
  eq((await cash.post(fb+'adjust',adjBody(key('adj-noreason'),{reason:''}),{'x-csrf-token':cashMe.csrfToken})).status,422,'Desconto sem motivo recusado');
  eq((await cash.post(fb+'adjust',adjBody(key('adj-over'),{amountCents:ci.chargedCents+1}),{'x-csrf-token':cashMe.csrfToken})).status,409,'Desconto maior que o valor cobrado recusado');
  const live=await first("SELECT id FROM vertice_order_items WHERE current_check_id=? AND state<>'CANCELLED' LIMIT 1",occ2.checkId);
@@ -433,7 +416,7 @@ try{
  s=(await cash.get(cp)).data;eq(s.balanceCents,9450,'Saldo após R$ 50,00 no cartão');
  const rev=await cash.post(cp+'/entries',entry('PAYMENT_REVERSAL',1000,'rev1',{relatedEntryId:pp.find(x=>x.status===201).data.entryId}),{'x-csrf-token':cashMe.csrfToken});
  ok(rev.status===201||rev.status===403,'Estorno parcial: permitido ao caixa ou exige gerência',rev);
- evidence.refundActor=rev.status===201?'CAIXA (APPLY_REFUND padrão do perfil Caixa)':'GERENTE com MFA';
+ evidence.refundActor=rev.status===201?'CAIXA (APPLY_REFUND padrão do perfil Caixa)':'GERENTE';
  if(rev.status===403){const r2=await pc.post(cp+'/entries',entry('PAYMENT_REVERSAL',1000,'rev1m',{relatedEntryId:pp.find(x=>x.status===201).data.entryId}),{'x-csrf-token':mgrCsrf});eq(r2.status,201,'Estorno feito pelo gerente com MFA',r2.data);}
  s=(await cash.get(cp)).data;eq(s.balanceCents,10450,'Saldo após estorno de R$ 10,00');
  // Cancelamento de um suco + ajuste
@@ -443,7 +426,7 @@ try{
  s=(await cash.get(cp)).data;
  const adj=await cash.post(cp+'/entries',entry('CANCEL_ADJUSTMENT',1980,'adj',{itemId:suco.id}),{'x-csrf-token':cashMe.csrfToken});
  ok(adj.status===201||adj.status===403,'Ajuste do cancelamento',adj);
- if(adj.status===403){const a2=await pc.post(cp+'/entries',entry('CANCEL_ADJUSTMENT',1980,'adjm',{itemId:suco.id}),{'x-csrf-token':mgrCsrf});eq(a2.status,201,'Ajuste feito pelo gerente com MFA',a2.data);}
+ if(adj.status===403){const a2=await pc.post(cp+'/entries',entry('CANCEL_ADJUSTMENT',1980,'adjm',{itemId:suco.id}),{'x-csrf-token':mgrCsrf});eq(a2.status,201,'Ajuste feito pelo gerente',a2.data);}
  s=(await cash.get(cp)).data;eq(s.balanceCents,8470,'Saldo após ajuste: R$ 84,70');
  eq((await cash.post(cp+'/close',{expectedRevision:s.revision,participants:2,idempotencyKey:key('close-early')},{'x-csrf-token':cashMe.csrfToken})).status,409,'Fechamento recusado com saldo e itens pendentes');
  const pr=(await tablet.get(kitchen+'queue')).data.items.filter(i=>i.state!=='READY');for(const it of pr)await adv(it,'f-'+it.id.slice(-6));
@@ -488,7 +471,7 @@ try{
  eq(await n("SELECT count(*) AS n FROM vertice_staff_members WHERE restaurant_id='rst_controle'"),0,'Restaurante de controle sem equipe');
  eq(await n("SELECT count(*) AS n FROM vertice_order_items WHERE restaurant_id='rst_controle'"),0,'Restaurante de controle sem pedidos');
  const auditDump=JSON.stringify(await all('SELECT * FROM vertice_staff_audit'))+JSON.stringify(await all('SELECT * FROM audit_logs'));
- ok(!Object.values(pins).some(p=>auditDump.includes(p))&&!auditDump.includes(enroll.data.secret)&&!recovery.some(c=>auditDump.includes(c)),'Auditoria sem PIN, chave TOTP ou códigos de recuperação');
+ ok(!Object.values(pins).some(p=>auditDump.includes(p)),'Auditoria sem PIN');
  evidence.finishedAt=new Date().toISOString();evidence.result='PASS';
  evidence.counts={staff:await n('SELECT count(*) AS n FROM vertice_staff_members'),devices:await n('SELECT count(*) AS n FROM vertice_staff_devices'),rounds:await n('SELECT count(*) AS n FROM vertice_check_rounds'),items:await n('SELECT count(*) AS n FROM vertice_order_items'),closures:await n('SELECT count(*) AS n FROM vertice_financial_closures'),staffAudit:await n('SELECT count(*) AS n FROM vertice_staff_audit')};
  console.log('\nPASS simulação do piloto: '+evidence.checks+' verificações em '+evidence.steps.length+' etapas.');
