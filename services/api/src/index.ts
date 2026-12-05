@@ -1127,7 +1127,11 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
      const body=await readBody(req),label=String(body.label||'').trim(),id=randomId('tbl_'),at=now();
      if(label.length<1||label.length>30)fail(422,'INVALID_TABLE_LABEL');
      const rest=await one(db,'SELECT id FROM restaurants WHERE id=? AND deleted_at IS NULL',matched[1]);if(!rest)fail(404,'RESTAURANT_NOT_FOUND');
-     await exec(db,'INSERT INTO tables(id,restaurant_id,label,created_at) VALUES(?,?,?,?)',id,matched[1],label,at);
+     // UX 05/12/2026: identificação repetida (inclusive de mesa arquivada) responde 409 claro, não 503 genérico.
+     let inserted=0;
+     try{inserted=changes(await exec(db,'INSERT INTO tables(id,restaurant_id,label,created_at) SELECT ?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM tables WHERE restaurant_id=? AND label=?)',id,matched[1],label,at,matched[1],label));}
+     catch(err){if(err instanceof Error&&/UNIQUE/i.test(err.message))fail(409,'TABLE_LABEL_EXISTS');throw err;}
+     if(!inserted)fail(409,'TABLE_LABEL_EXISTS');
      return json({id,label},201);
    }
 

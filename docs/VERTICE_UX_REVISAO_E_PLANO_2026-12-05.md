@@ -61,9 +61,9 @@ restaurante, política de privacidade): **decisão do proprietário** (seção 4
 ## 3. Planejamento reescrito
 | PR | Escopo | Estado |
 |---|---|---|
-| UX1 | Blue Gray em Admin (claro/escuro), login do Admin, login do `/restaurante`, NFC (claro/escuro pelo aparelho), página inicial com as três entradas (restaurante, equipe, TOORU) e política de privacidade. Tokens compartilhados em `apps/web/src/shared/blueGray.css` | Este PR |
-| UX2 | Admin: cartão **Configuração do restaurante** (marca → mesas → tags → senha → ativar → módulos → gerente → Pedidos/KDS → caixa → impressão), módulos em cartões com dependências automáticas e motivos, erro claro de mesa repetida. Substitui o PR #132 | Próximo |
-| UX3 | `/restaurante`: guia da equipe (gerente, pareamento, `/equipe`, MFA) com estado, Cardápio somente consulta explicando o passo pendente, formulários de equipe em Blue Gray | Próximo |
+| UX1 | Blue Gray em Admin (claro/escuro), login do Admin, login do `/restaurante`, NFC (claro/escuro pelo aparelho), página inicial com as três entradas (restaurante, equipe, TOORU) e política de privacidade. Tokens compartilhados em `apps/web/src/shared/blueGray.css` | PR #133, publicado na homolog em 05/12/2026 (FF `597b9b7→946a53e`, deploy 47542147156) |
+| UX2 | Admin: cartão **Configuração do restaurante** (marca → mesas → tags → senha → ativar → módulos → gerente → Pedidos/KDS → caixa → impressão), módulos em cartões com dependências automáticas e motivos, erro claro de mesa repetida. Substitui o PR #132 | PR UX2+UX3 (mesmo PR) |
+| UX3 | `/restaurante`: guia da equipe (gerente, pareamento, `/equipe`, MFA) com estado, Cardápio somente consulta explicando o passo pendente, formulários de equipe em Blue Gray | PR UX2+UX3 (mesmo PR) |
 | UX4 | Ajustes finos: Configurações do restaurante em cartões únicos, ações por mesa agrupadas no Admin | Se couber antes do lançamento |
 | Lançamento | Publicar cada PR na homologação (etiqueta + backup), validação visual do proprietário, FF da `main` para produção | Depois do aceite |
 
@@ -74,3 +74,19 @@ até o teste físico, Access/WAF, WebSocket autenticado, carga e restauração r
 1. **Nome exibido do produto**: manter "Orquestra" nas abas do navegador, no rodapé do `/restaurante` e na
    política de privacidade, ou trocar tudo por "Vértice". (Hoje a política diz "Privacidade no ORQUESTRA".)
 2. Aceite visual do novo Blue Gray no Admin, logins, NFC e página inicial antes da produção.
+
+## 5. O que mudou em UX2 e UX3 (para conferência)
+- **Admin → restaurante**: cartão "Configuração do restaurante" logo abaixo do cabeçalho, com barra de progresso,
+  "Próximo: …" e um botão por etapa (abre a aba certa ou ativa o restaurante, com a confirmação de sempre). Fecha
+  sozinho quando as etapas obrigatórias terminam. Os módulos Vértice entram na lista só depois da ativação.
+  O antigo "Pronto para ativar?" no fim da aba Configurações saiu (estava duplicado e escondido).
+- **Recursos contratados**: cartões por módulo com descrição, "Precisa de", motivo do bloqueio e etiqueta "Ligado";
+  marcar Pedidos marca Cardápio, Equipe e KDS juntos; desmarcar Cardápio ou Equipe desliga o que depende deles;
+  resumo "Vai ligar / Vai desligar" antes de salvar. As mesmas regras continuam no servidor
+  (`validDependencies`), e um teste confere as 64 combinações contra a expressão do servidor.
+- **Mesa repetida**: `POST /admin/restaurants/{id}/tables` responde 409 `TABLE_LABEL_EXISTS` (mensagem já existente),
+  não mais 503. Mesa sem tag mostra "Nova tag NFC" como botão principal.
+- **/restaurante → Equipe e aparelhos**: "Configure a gerência em 4 passos" (cadastrar gerente → autorizar este aparelho
+  → /equipe com PIN e MFA → voltar e atualizar), com o estado real de cada passo e o botão do próximo.
+- **/restaurante → Cardápio** somente consulta: explica que falta a gerência conectada neste aparelho e leva ao /equipe
+  ou ao guia da equipe.

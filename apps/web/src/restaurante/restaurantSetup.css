@@ -1,0 +1,35 @@
+/* Vértice — Equipe e aparelhos e Cardápio no /restaurante (UX 05/12/2026). Usa os tokens de restaurantBlueGray.css. */
+.vertice-staff-editor{display:grid;gap:16px}
+.vertice-staff-editor .panel{margin:0}
+.vertice-staff-editor fieldset{border:0;padding:0;margin:0;min-width:0;display:grid;gap:12px}
+.vertice-staff-editor legend{font-weight:600;color:var(--ds-title,#1f2633);margin:0 0 8px;padding:0}
+.vertice-staff-editor form label{display:grid;gap:6px}
+.vertice-staff-editor #vertice-staff-new fieldset{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));align-items:end}
+.vertice-staff-editor #vertice-staff-new fieldset .btn{width:100%}
+.vertice-staff-editor #vertice-staff-pair fieldset{grid-template-columns:minmax(0,1fr) auto;align-items:end}
+@media(max-width:600px){.vertice-staff-editor #vertice-staff-pair fieldset{grid-template-columns:1fr}}
+.vertice-staff-editor .inline-controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.vertice-staff-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--ds-border,#dadee6)}
+.vertice-staff-row p{margin:0;grid-column:1}
+.vertice-staff-row .inline-controls{grid-column:2;grid-row:1/span 2}
+@media(max-width:700px){.vertice-staff-row{grid-template-columns:1fr}.vertice-staff-row .inline-controls{grid-column:1;grid-row:auto}}
+.staff-setup-guide h2{margin:0 0 4px}
+.staff-setup-steps{list-style:none;margin:12px 0 0;padding:0;display:grid}
+.staff-setup-steps li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--ds-border,#dadee6)}
+.staff-setup-steps li:last-child{border-bottom:0}
+.staff-setup-steps li>div{display:grid;gap:2px;min-width:0}
+.staff-setup-steps strong{font-size:14px;color:var(--ds-title,#1f2633)}
+.staff-setup-steps small{font-size:13px;line-height:18px;color:var(--ds-secondary,#606b80)}
+.staff-setup-icon{display:grid;place-items:center;color:var(--ds-secondary,#606b80)}
+.staff-setup-steps .is-done .staff-setup-icon{color:var(--ok,#166534)}
+.staff-setup-steps .is-done strong{font-weight:500;color:var(--ds-text,#475166)}
+.staff-setup-steps .is-next .staff-setup-icon{color:var(--blue,#1e40af)}
+.staff-setup-steps .is-waiting{opacity:.7}
+.staff-setup-steps .btn{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+@media(max-width:600px){.staff-setup-steps li{grid-template-columns:24px minmax(0,1fr)}.staff-setup-steps .btn{grid-column:2;justify-self:start}}
+.staff-setup-guide.is-complete{padding:12px 16px}
+.staff-setup-done{display:flex;align-items:center;gap:8px;margin:0;color:var(--ok,#166534)!important;font-weight:600}
+.notice.vertice-menu-locked{display:grid!important;gap:8px;align-items:start}
+.vertice-menu-locked p{margin:0;color:inherit}
+.vertice-menu-locked .inline-controls{display:flex;gap:8px;flex-wrap:wrap}
+.vertice-staff-editor form :is(input,select){margin:0}

@@ -21,7 +21,7 @@
 | Regressão legada (7 testes) | Aprovada pelo proprietário em 02/12/2026 (NFC, chamar garçom, receber/atender, pedir conta, liberar mesa, sincronização entre navegadores, isolamento) |
 | Chaves da equipe no Worker homolog | `STAFF_PIN_PEPPER` e `STAFF_MFA_ENCRYPTION_KEY` cadastradas em 02/12/2026. **Não girar a chave MFA** sem procedimento de recuperação |
 | Piloto (etapas 5–14) | Coberto pela simulação automática `scripts/vertice_pilot_simulation_local.mjs` (230 verificações, no CI) |
-| Aceite visual Blue Gray | **Aprovado** pelo proprietário em 03/12/2026 (painel `/restaurante`, claro e escuro). `/equipe` em Blue Gray publicado na homolog em 05/12/2026 (PR #131, backup 47533206295, deploy 47533330894). 05/12/2026: revisão de UX ([VERTICE_UX_REVISAO_E_PLANO_2026-12-05.md](VERTICE_UX_REVISAO_E_PLANO_2026-12-05.md)) e PR UX1 levando o Blue Gray ao Admin, logins, NFC, página inicial e privacidade (autorizado pelo proprietário); aceite visual desses pontos pendente |
+| Aceite visual Blue Gray | **Aprovado** pelo proprietário em 03/12/2026 (painel `/restaurante`, claro e escuro). `/equipe` em Blue Gray publicado na homolog em 05/12/2026 (PR #131, backup 47533206295, deploy 47533330894). 05/12/2026: revisão de UX ([VERTICE_UX_REVISAO_E_PLANO_2026-12-05.md](VERTICE_UX_REVISAO_E_PLANO_2026-12-05.md)) PR #133 (UX1) levou o Blue Gray ao Admin, logins, NFC, página inicial e privacidade, **publicado na homolog** em 05/12/2026 (backup 47541474496, deploy 47542147156); UX2/UX3 (configuração guiada no Admin, módulos em cartões, guia da gerência no `/restaurante`) no PR seguinte. Aceite visual pendente |
 | Painel `/equipe` após login | Corrigido no PR #131 (seção 2.1), **publicado na homolog** em 05/12/2026; aceite do proprietário pendente |
 | Impressão física | **Pendente** (sem impressora). Bloqueia só a liberação comercial do módulo Impressão manual |
 | Liberação comercial / produção | **Autorizada pelo proprietário em 03/12/2026** ("publicar"; executar o planejamento até a publicação completa). Impressão manual fica desligada até o teste físico |
@@ -53,6 +53,12 @@ Endereços de homologação: <https://orquestra-homolog.kauenegeko.workers.dev/a
 | Impressão manual | `manualPrint` | Diálogo do navegador; fila, tentativa e reimpressão auditadas |
 
 Ativar Pedidos/Caixa exige não haver ocupação nem comanda aberta. Desligar Equipe revoga todas as sessões.
+
+**Ordem de ativação (sem ciclo), mostrada no Admin pela "Configuração do restaurante":** mesas → tags → senha →
+ativar → Cardápio + Equipe (só exigem as chaves do Worker) → gerente com MFA (no `/restaurante` → Equipe e aparelhos:
+cadastrar gerente e gerar código; no aparelho: `/equipe`, PIN, MFA) → Pedidos + KDS (exigem gerente com MFA, aparelho
+autorizado e nenhuma mesa ocupada) → Caixa → Impressão. Com Equipe ligada, editar o cardápio exige a gerência
+(ou alguém com `EDIT_MENU`) conectada no `/equipe` **do mesmo navegador**.
 
 ### 2.1 O que o `/equipe` mostra depois do login (05/12/2026)
 

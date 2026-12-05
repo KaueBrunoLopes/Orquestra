@@ -7,6 +7,7 @@ import {AdminCapacityUsage} from './AdminCapacityUsage';
 import {AdminRestaurantCatalog,type CatalogResult,type CatalogRestaurant} from './AdminRestaurantCatalog';
 import {AdminRecentActivity,AdminSupportTools,type AdminAuditEvent} from './AdminSupportPanel';
 import {AdminVerticeModules} from './AdminVerticeModules';
+import {AdminSetupGuide} from './AdminSetupGuide';
 import {AdminRestaurantTabs,type RestaurantTab} from './AdminRestaurantTabs';
 import {AdminRestaurantAudit} from './AdminRestaurantAudit';
 import {AdminTooruContactEditor} from './AdminTooruContactEditor';
@@ -43,6 +44,7 @@ export function Admin(){
  const [name,setName]=useState(''),[slug,setSlug]=useState(''),[creationTz,setCreationTz]=useState('America/Sao_Paulo'),[label,setLabel]=useState('');
  const [error,setError]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false);
  const [tooruContactDirty,setTooruContactDirty]=useState(false);
+ const [setupRefresh,setSetupRefresh]=useState(0);
  const [credential,setCredential]=useState('');
  const [recoveryTotp,setRecoveryTotp]=useState(''),[recoveryCodes,setRecoveryCodes]=useState<string[]>([]);
  const [editName,setEditName]=useState(''),[editTimezone,setEditTimezone]=useState('America/Sao_Paulo');
@@ -218,8 +220,8 @@ export function Admin(){
   element.scrollIntoView({block:'start',behavior:'smooth'});
   element.querySelector<HTMLElement>('summary')?.focus();
  }
- async function createRestaurant(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');try{const r=await post<{id:string}>('/admin/restaurants',{name,slug,timezone:creationTz});setName('');setSlug('');await refresh();setSelected(r.id);setMessage('Restaurante criado em preparação. Personalize a marca, configure o acesso e cadastre mesas e NFC antes de ativar.');}catch(e){setError(humanError(e));}finally{setBusy(false);}}
- async function newTable(e:React.FormEvent){e.preventDefault();setBusy(true);try{await post(`/admin/restaurants/${selected}/tables`,{label});setLabel('');await fetchTables(selected);void loadOverview();setMessage('Mesa cadastrada.');}catch(e){setError(humanError(e));}finally{setBusy(false);}}
+ async function createRestaurant(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');try{const r=await post<{id:string}>('/admin/restaurants',{name,slug,timezone:creationTz});setName('');setSlug('');await refresh();setSelected(r.id);setRestaurantTab('tables');setMessage('Restaurante criado em preparação. Siga a Configuração do restaurante abaixo: mesas, tags NFC, senha e ativação.');}catch(e){setError(humanError(e));}finally{setBusy(false);}}
+ async function newTable(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');setMessage('');try{await post(`/admin/restaurants/${selected}/tables`,{label});setLabel('');await fetchTables(selected);void loadOverview();setMessage('Mesa cadastrada.');}catch(e){setError(humanError(e));}finally{setBusy(false);}}
  async function createTag(tableId:string){if(!confirm('Criar uma nova tag NFC para esta mesa? A URL emitida será permanente.'))return;setBusy(true);try{const r=await post<{url:string}>(`/admin/tables/${tableId}/tags`,{});await fetchTables(selected);setMessage(`URL NFC emitida: ${r.url}`);}catch(e){setError(humanError(e));}finally{setBusy(false);}}
  async function renameTable(table:Table){
   const value=window.prompt('Nova identificação da mesa (até 30 caracteres):',table.label);
@@ -432,6 +434,12 @@ export function Admin(){
     </div>
     <div className="admin-restaurant-summary"><span><strong>{tables.length}</strong> mesas cadastradas</span><span><strong>{tags.filter(tag=>!tag.retired_at).length}</strong> tags não retiradas</span><span><strong>{hasOperationalAccount?'Configurado':'Pendente'}</strong> acesso operacional</span></div>
    </section>
+   <AdminSetupGuide key={selected} restaurantId={selected} restaurantActive={current?.status==='ACTIVE'}
+    hasTable={tables.some(t=>t.status==='ACTIVE')}
+    hasTag={tags.some(t=>t.status==='ACTIVE'&&!t.retired_at&&tables.some(m=>m.id===t.table_id&&m.status==='ACTIVE'))}
+    hasCredential={hasOperationalAccount} readyToActivate={readyToActivate} busy={busy} refreshKey={setupRefresh}
+    onGo={tab=>{setRestaurantTab(tab);window.requestAnimationFrame(()=>document.getElementById('admin-restaurant-tab-'+tab)?.scrollIntoView({block:'start',behavior:'smooth'}));}}
+    onActivate={()=>void setStatus('ACTIVE')}/>
    <AdminRestaurantTabs active={restaurantTab} onChange={setRestaurantTab} tableCount={tables.length}/>
    <div className="admin-restaurant-pane" role="tabpanel" id="admin-restaurant-panel-brand" aria-labelledby="admin-restaurant-tab-brand" tabIndex={0} hidden={restaurantTab!=='brand'}>
         <div className="admin-grid branding-grid"><section className="panel"><p className="eyebrow">IDENTIDADE DO ESTABELECIMENTO</p><h2>Marca, cardápio e boas-vindas</h2>
@@ -486,7 +494,7 @@ export function Admin(){
         <button className="btn secondary small" disabled={busy} onClick={()=>void renameTable(table)}>Renomear</button>
         <button className="btn secondary small" disabled={busy} onClick={()=>void manageTable(table,table.disabled_at?'enable':'disable')}>{table.disabled_at?'Reativar mesa':'Desativar mesa'}</button>
         {!table.disabled_at&&<button className="btn secondary small" disabled={busy} onClick={()=>void manageTable(table,table.status==='ACTIVE'?'block':'unblock')}>{table.status==='ACTIVE'?'Bloquear mesa':'Desbloquear mesa'}</button>}
-        <button className="btn secondary small" disabled={busy} onClick={()=>void createTag(table.id)}><Nfc size={16}/> Nova tag NFC</button>
+        <button className={'btn small'+(tags.some(t=>t.table_id===table.id&&!t.retired_at)?' secondary':'')} disabled={busy} onClick={()=>void createTag(table.id)}><Nfc size={16}/> Nova tag NFC</button>
         <button type="button" className="btn secondary small admin-danger-button" disabled={busy} onClick={()=>void deleteTable(table)}><Trash2 size={15}/> Excluir mesa</button>
        </div>
       </div>
@@ -509,7 +517,7 @@ export function Admin(){
     <p className="admin-restaurant-tab-note">A senha temporária permanece visível ao trocar de aba. Copie e guarde em segurança: ela deixa de ser exibida ao sair deste restaurante ou encerrar a sessão.</p>
    </div>
    <div className="admin-restaurant-pane" role="tabpanel" id="admin-restaurant-panel-settings" aria-labelledby="admin-restaurant-tab-settings" tabIndex={0} hidden={restaurantTab!=='settings'}>
-    <AdminVerticeModules key={selected} restaurantId={selected} active={restaurantTab==='settings'}/>
+    <AdminVerticeModules key={selected} restaurantId={selected} active={restaurantTab==='settings'} onSaved={()=>setSetupRefresh(v=>v+1)}/>
     <section className="panel admin-restaurant-settings">
      <p className="eyebrow">CONFIGURAÇÕES OPERACIONAIS</p><h2>Preferências e ativação</h2>
      <p>Fuso horário do restaurante. Alterações são salvas junto com a identidade, sem afetar as URLs NFC.</p>
@@ -517,8 +525,7 @@ export function Admin(){
      <datalist id="restaurant-timezones"><option value="America/Sao_Paulo"/><option value="America/Campo_Grande"/><option value="America/Cuiaba"/><option value="America/Manaus"/><option value="America/Rio_Branco"/><option value="America/Belem"/></datalist>
      <button type="button" className="btn small" disabled={busy} onClick={()=>void saveRestaurant()}>Salvar configurações</button>
     </section>
-        {current?.status==='SUSPENDED'&&<section className="panel setup-checklist"><p className="eyebrow">PRONTO PARA ATIVAR?</p><h2>Verificação do restaurante</h2><p>O restaurante só poderá atender após concluir os três requisitos operacionais.</p>
-      <div><span>{hasOperationalAccount?'✓':'○'} Credencial operacional gerada</span><span>{tables.some(t=>t.status==='ACTIVE')?'✓':'○'} Pelo menos uma mesa ativa</span><span>{tags.some(t=>t.status==='ACTIVE'&&!t.retired_at&&tables.some(m=>m.id===t.table_id&&m.status==='ACTIVE'))?'✓':'○'} Pelo menos uma tag ativa vinculada a mesa ativa</span></div></section>}
+        
      <section className="panel admin-archive-danger-zone" aria-labelledby="admin-archive-restaurant-title">
       <p className="eyebrow">ZONA DE EXCLUSÃO</p>
       <h2 id="admin-archive-restaurant-title">Excluir restaurante</h2>

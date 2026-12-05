@@ -16,7 +16,7 @@ export function parseMoneyToCents(value:string):number|null{
  return Number.isSafeInteger(amount)&&amount<=100000000?amount:null;
 }
 const formatCents=(value:number)=>(value/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-export function VerticeMenuEditor(){
+export function VerticeMenuEditor({onOpenStaff}:{onOpenStaff?:()=>void}={}){
  const [catalog,setCatalog]=useState<Catalog>({categories:[],products:[]});
  const mutate=(path:string,body:unknown,method='POST')=>{
   if(!catalog.csrfToken||!catalog.canEdit||catalog.staffRequired&&!catalog.staffCsrfToken)throw new Error('Sessão de edição de catálogo indisponível');
@@ -108,7 +108,7 @@ export function VerticeMenuEditor(){
    <button type="button" className="btn secondary small" disabled={busy||savingProduct} onClick={()=>void load()}><RefreshCcw size={16}/> Recarregar</button>
   </header>
   <p className="vertice-menu-explanation"><ShieldAlert size={17}/> Este cardápio é independente das solicitações rápidas e do link de cardápio externo. Fotos são URLs HTTPS; o upload será tratado na integração de armazenamento.</p>
-  {catalog.staffRequired&&!catalog.canEdit&&<p className="notice warning">Catálogo somente para consulta. Entre em <a href="/equipe">Equipe</a> com permissão de edição e retorne para recarregar.</p>}
+  {catalog.staffRequired&&!catalog.canEdit&&<div className="notice warning vertice-menu-locked" role="status"><p><strong>Para editar o cardápio, a gerência precisa estar conectada neste aparelho.</strong> Abra o /equipe, entre com o PIN do gerente (ou de quem pode editar o cardápio), confirme o MFA e depois clique em Recarregar.</p><p>Ainda não tem gerente? Siga os primeiros passos em <strong>Equipe e aparelhos</strong>.</p><div className="inline-controls"><a className="btn small" href="/equipe" target="_blank" rel="noopener">Abrir /equipe</a>{onOpenStaff&&<button type="button" className="btn secondary small" onClick={onOpenStaff}>Ir para Equipe e aparelhos</button>}</div></div>}
   {error&&<p className="notice error" role="alert">{error}</p>}
   {notice&&<p className="notice success" role="status"><Check size={16}/>{notice}</p>}
   <div className="vertice-menu-layout">

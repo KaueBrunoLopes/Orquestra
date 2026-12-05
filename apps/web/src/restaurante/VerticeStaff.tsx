@@ -9,6 +9,8 @@ import {StaffOrderActions} from './StaffOrderActions';
 import {StaffOrders,StaffOrderSettings} from './StaffOrders';
 import {StaffFloor} from './StaffFloor';
 import './staffBlueGray.css';
+import './restaurantSetup.css';
+import {StaffSetupGuide} from './StaffSetupGuide';
 import {api,post,ApiError,humanError} from '../shared/api';
 
 type Role='WAITER'|'KITCHEN'|'CASHIER'|'MANAGER';
@@ -52,13 +54,14 @@ export function VerticeStaffEditor(){
  return <div className="vertice-staff-editor">
   <section className="panel"><h2>Equipe e aparelhos</h2><p>Gerencie acessos individuais. A gerência precisa verificar o segundo fator para ações protegidas.</p>
    {error&&<p className="notice error" role="alert">{error}</p>}
-   <button className="btn secondary small" disabled={busy} onClick={()=>void run(load)}>Atualizar lista</button>
-   <p><a href="/equipe">Abrir acesso da equipe neste aparelho</a></p>
+   <div className="inline-controls"><button className="btn secondary small" disabled={busy} onClick={()=>void run(load)}>Atualizar lista</button>
+   <a className="btn secondary small" href="/equipe" target="_blank" rel="noopener">Abrir /equipe neste aparelho</a></div>
    {!data&&<p role="status">Carregue os dados da equipe para administrar acessos.</p>}
    {data?.managerRequired&&!data.canManage&&<p className="notice warning" role="status">Gestão bloqueada. Abra o acesso da equipe neste aparelho, entre como gerente, verifique o MFA e retorne para atualizar a lista.</p>}
   </section>
+  {data&&<StaffSetupGuide data={data} busy={busy} onRefresh={()=>void run(load)}/>}
   {data?.canManage&&<>
-   <section className="panel"><h2>Novo funcionário</h2>
+<section className="panel" id="vertice-staff-new"><h2>Novo funcionário</h2>
     <form onSubmit={create}><fieldset disabled={busy}>
      <label>Nome de exibição<input value={displayName} onChange={e=>setName(e.target.value)} required minLength={2} maxLength={80}/></label>
      <label>Perfil<select value={role} onChange={e=>setRole(e.target.value as Role)}>{Object.entries(roles).map(([key,value])=><option key={key} value={key}>{value}</option>)}</select></label>
@@ -84,7 +87,7 @@ export function VerticeStaffEditor(){
      <button className="btn" type="submit">Redefinir</button> <button className="btn secondary" type="button" onClick={()=>{setReset(null);setNewPin('');}}>Cancelar</button>
     </fieldset></form>}
    </section>
-   <section className="panel"><h2>Parear aparelho</h2><form onSubmit={e=>{e.preventDefault();void run(async()=>{setPairing(null);setPairing(await mutate<Pairing>('/restaurant/vertice/devices/pairings',{label}));setLabel('');});}}><fieldset disabled={busy}><label>Nome do aparelho<input required minLength={2} maxLength={80} value={label} onChange={e=>setLabel(e.target.value)}/></label><button className="btn">Gerar código temporário</button></fieldset></form>
+   <section className="panel" id="vertice-staff-pair"><h2>Parear aparelho</h2><p>Gera um código de uso único para autorizar um celular, tablet ou computador da equipe no /equipe.</p><form onSubmit={e=>{e.preventDefault();void run(async()=>{setPairing(null);setPairing(await mutate<Pairing>('/restaurant/vertice/devices/pairings',{label}));setLabel('');});}}><fieldset disabled={busy}><label>Nome do aparelho<input required minLength={2} maxLength={80} value={label} onChange={e=>setLabel(e.target.value)}/></label><button className="btn">Gerar código temporário</button></fieldset></form>
     {pairing&&<div className="notice" role="status"><p>No aparelho autorizado, abra /equipe e informe:</p><p>Restaurante: <strong>{pairing.restaurantSlug}</strong></p><p>Código: <strong>{pairing.code}</strong></p><p>Válido até {new Date(pairing.expiresAt).toLocaleTimeString('pt-BR')}. Uso único.</p><button className="btn secondary small" onClick={()=>setPairing(null)}>Ocultar código</button></div>}
    </section>
    <section className="panel"><h2>Aparelhos pareados</h2>

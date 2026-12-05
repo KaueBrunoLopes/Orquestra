@@ -1,0 +1,50 @@
+/* Vértice — configuração guiada e módulos em cartões no Admin (UX 05/12/2026). Tokens Blue Gray. */
+.admin-portal .sr-only{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
+.admin-setup-guide{margin:0 0 16px;padding:0;overflow:hidden}
+.admin-setup-head{display:flex;align-items:center;gap:16px;width:100%;padding:16px 20px;background:transparent;border:0;text-align:left;color:var(--ds-title);cursor:pointer}
+.admin-setup-head>span:first-child{display:grid;gap:2px;flex:1;min-width:0}
+.admin-setup-head strong{font-size:16px;line-height:22px;color:var(--ds-title)}
+.admin-setup-head small{font-size:13px;color:var(--ds-secondary)}
+.admin-setup-head .eyebrow{margin:0}
+.admin-setup-progress{flex:0 0 120px;height:6px;border-radius:999px;background:var(--ds-raised);overflow:hidden}
+.admin-setup-progress span{display:block;height:100%;background:var(--ok);border-radius:999px}
+#admin-setup-steps{padding:0 20px 16px;border-top:1px solid var(--ds-border)}
+.setup-steps{list-style:none;margin:0;padding:0;display:grid;gap:0}
+.setup-step{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--ds-border)}
+.setup-steps .setup-step:last-child{border-bottom:0}
+.setup-step-icon{display:grid;place-items:center;color:var(--ds-secondary)}
+.setup-step.is-done .setup-step-icon{color:var(--ok)}
+.setup-step.is-todo .setup-step-icon{color:var(--blue)}
+.setup-step.is-blocked{opacity:.75}
+.setup-step-copy{display:grid;gap:2px;min-width:0}
+.setup-step-copy strong{font-size:14px;line-height:20px;color:var(--ds-title);font-weight:600}
+.setup-step.is-done .setup-step-copy strong{color:var(--ds-text);font-weight:500}
+.setup-step-copy small{font-size:13px;line-height:18px;color:var(--ds-secondary)}
+.setup-step-where{color:var(--blue)!important;font-weight:600}
+.setup-step-number{color:var(--ds-secondary);font-weight:600}
+.setup-step.is-next{background:color-mix(in srgb,var(--blue-bg) 45%,transparent);margin:0 -20px;padding:12px 20px}
+.setup-group-title{margin:16px 0 0;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--ds-secondary)}
+.setup-group-title small{text-transform:none;letter-spacing:normal;font-weight:500}
+.setup-chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 16px}
+.setup-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;line-height:18px}
+.setup-chip.is-ok{background:var(--ok-bg);color:var(--ok)}
+.setup-chip.is-pending{background:var(--warn-bg);color:var(--warn)}
+.admin-module-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:8px;margin:0 0 12px}
+.admin-module-list legend{grid-column:1/-1}
+.admin-module-card{display:grid!important;grid-template-columns:20px minmax(0,1fr);align-items:start;gap:12px;padding:12px 14px;border:1px solid var(--ds-border);border-radius:var(--ds-radius);background:var(--ds-surface);cursor:pointer;margin:0!important}
+.admin-module-card:hover{border-color:var(--ds-border-strong)}
+.admin-module-card.is-on{border-color:color-mix(in srgb,var(--brand) 45%,var(--ds-border));box-shadow:inset 3px 0 0 var(--brand)}
+.admin-module-card.is-blocked{background:var(--ds-background);cursor:not-allowed}
+.admin-module-card input{margin:2px 0 0}
+.admin-module-copy{display:grid;gap:4px;min-width:0}
+.admin-module-copy strong{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px;color:var(--ds-title)}
+.admin-module-copy small{font-size:12px;line-height:17px;color:var(--ds-secondary);font-weight:400}
+.admin-module-needs{color:var(--ds-text)!important}
+.admin-module-blocked{display:flex;align-items:flex-start;gap:4px;color:var(--warn)!important;font-weight:600!important}
+.admin-modules label:not(.admin-module-card){display:grid;gap:6px;margin:12px 0}
+.admin-modules .inline-controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+@media(max-width:620px){
+ .admin-setup-progress{display:none}
+ .setup-step{grid-template-columns:24px minmax(0,1fr)}
+ .setup-step .btn{grid-column:2;justify-self:start}
+}

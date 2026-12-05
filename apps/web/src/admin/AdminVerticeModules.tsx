@@ -1,36 +1,69 @@
 import {useEffect,useRef,useState} from 'react';
+import {CheckCircle2,CircleAlert,Lock} from 'lucide-react';
 import {api,humanError} from '../shared/api';
-const entries=[['menu','Cardápio interno'],['staff','Equipe individual'],['orders','Pedidos e comandas'],['kds','Cozinha digital (KDS)'],['billing','Caixa avançado'],['manualPrint','Impressão manual']] as const;
-type Flags=Record<typeof entries[number][0],boolean>;
-type Snapshot={modules:Flags;revision:number;occupied:boolean;openChecks:boolean;managerReady:boolean;keysReady:boolean;csrfToken:string};
-export function AdminVerticeModules({restaurantId,active}:{restaurantId:string;active:boolean}){
- const [data,setData]=useState<Snapshot|null>(null),[draft,setDraft]=useState<Flags|null>(null),[reason,setReason]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
+import {MODULES,blockedReason,changeSummary,toggleModule,validDependencies,type ModuleFlags,type ModulesSnapshot} from './verticeModules';
+import './adminSetup.css';
+
+/** Recursos contratados — Vértice. UX 05/12/2026: cartões por módulo, dependências marcadas
+ * automaticamente e motivo do bloqueio ao lado de cada um. Regras e auditoria seguem no servidor. */
+export function AdminVerticeModules({restaurantId,active,onSaved}:{restaurantId:string;active:boolean;onSaved?:()=>void}){
+ const [data,setData]=useState<ModulesSnapshot|null>(null),[draft,setDraft]=useState<ModuleFlags|null>(null),[reason,setReason]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
  const lock=useRef(false);
  const path='/admin/restaurants/'+encodeURIComponent(restaurantId)+'/vertice/modules';
  useEffect(()=>{
   if(!active)return;let alive=true;
   setData(null);setDraft(null);setReason('');setError('');setNotice('');
-  void api<Snapshot>(path).then(r=>{if(alive){setData(r);setDraft(r.modules);}}).catch(e=>{if(alive)setError(humanError(e));});
+  void api<ModulesSnapshot>(path).then(r=>{if(alive){setData(r);setDraft(r.modules);}}).catch(e=>{if(alive)setError(humanError(e));});
   return()=>{alive=false;};
  },[active,path]);
- const changed=!!data&&!!draft&&entries.some(([k])=>data.modules[k]!==draft[k]);
- const dependencies=!!draft&&(!draft.orders||draft.menu&&draft.staff&&draft.kds)&&(!draft.kds||draft.orders)&&(!draft.billing||draft.orders)&&(!draft.manualPrint||draft.kds);
+ const changed=!!data&&!!draft&&MODULES.some(({key})=>data.modules[key]!==draft[key]);
+ const dependencies=!!draft&&validDependencies(draft);
+ const summary=data&&draft?changeSummary(data.modules,draft):{on:[],off:[]};
+ const blockedOn=data&&draft?MODULES.filter(m=>!data.modules[m.key]&&draft[m.key]&&blockedReason(data,m.key)):[];
  async function save(){
   if(!active||!data||!draft||!changed||!dependencies||reason.trim().length<5||lock.current||!navigator.onLine)return;
   if(!window.confirm('Confirmar alteração dos recursos contratados deste restaurante? Nenhuma cobrança é gerada.'))return;
   lock.current=true;setBusy(true);setError('');setNotice('');
-  try{const saved=await api<Snapshot>(path,{method:'PATCH',headers:{'X-CSRF-Token':data.csrfToken},body:JSON.stringify({modules:draft,revision:data.revision,reason:reason.trim()})});setData(saved);setDraft(saved.modules);setReason('');setNotice('Recursos atualizados.');}
+  try{const saved=await api<ModulesSnapshot>(path,{method:'PATCH',headers:{'X-CSRF-Token':data.csrfToken},body:JSON.stringify({modules:draft,revision:data.revision,reason:reason.trim()})});setData(saved);setDraft(saved.modules);setReason('');setNotice('Recursos atualizados.');onSaved?.();}
   catch(e){setError(humanError(e));}
   finally{lock.current=false;setBusy(false);}
  }
- return <section className="panel" aria-label="Recursos contratados">
- <h2>Recursos contratados — Vértice</h2><p>Ativação individual por restaurante, sem contratação ou cobrança automática. Os novos recursos começam desligados.</p>
- {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
- {data&&draft&&<><p>Chaves de equipe: {data.keysReady?'configuradas':'pendentes'} · Gerente MFA e aparelho: {data.managerReady?'prontos':'pendentes'} · Ocupações abertas: {data.occupied||data.openChecks?'sim':'não'}</p>
- <fieldset disabled={busy}><legend>Módulos</legend>{entries.map(([key,label])=><label key={key}><input type="checkbox" checked={draft[key]} onChange={e=>setDraft(v=>v?{...v,[key]:e.target.checked}:v)}/> {label}</label>)}</fieldset>
- {!dependencies&&<p role="status">Pedidos exigem cardápio, equipe e KDS; caixa exige pedidos, impressão exige KDS.</p>}
- <label>Motivo da alteração<input maxLength={160} value={reason} onChange={e=>setReason(e.target.value)} disabled={busy}/></label>
- <button type="button" className="btn small" disabled={busy||!changed||!dependencies||reason.trim().length<5} onClick={()=>void save()}>Salvar recursos</button>
- <button type="button" className="btn secondary small" disabled={busy} onClick={()=>{setDraft(data.modules);setReason('');}}>Descartar alterações</button></>}
+ const chip=(ok:boolean,yes:string,no:string)=><span className={'setup-chip '+(ok?'is-ok':'is-pending')}>{ok?<CheckCircle2 size={14} aria-hidden="true"/>:<CircleAlert size={14} aria-hidden="true"/>}{ok?yes:no}</span>;
+ return <section className="panel admin-modules" aria-label="Recursos contratados">
+  <p className="eyebrow">MÓDULOS VÉRTICE</p>
+  <h2>Recursos contratados — Vértice</h2>
+  <p>Ligue só o que o restaurante contratou. Tudo começa desligado e nada é cobrado automaticamente. Ao marcar um módulo, os que ele exige são marcados junto.</p>
+  {error&&<p className="notice error" role="alert">{error}</p>}{notice&&<p className="notice success" role="status">{notice}</p>}
+  {!data&&!error&&<p role="status">Carregando recursos…</p>}
+  {data&&draft&&<>
+   <div className="setup-chips" aria-label="Pré-requisitos">
+    {chip(data.keysReady,'Chaves da equipe configuradas','Chaves da equipe pendentes')}
+    {chip(data.managerReady,'Gerente com MFA e aparelho prontos','Gerente com MFA pendente')}
+    {chip(!data.occupied&&!data.openChecks,'Nenhuma mesa ocupada','Há mesas ocupadas ou comandas abertas')}
+   </div>
+   <fieldset disabled={busy} className="admin-module-list"><legend>Módulos</legend>
+    {MODULES.map(m=>{
+     const on=draft[m.key],was=data.modules[m.key],blocked=!was?blockedReason(data,m.key):null;
+     return <label key={m.key} className={'admin-module-card'+(on?' is-on':'')+(blocked?' is-blocked':'')}>
+      <input type="checkbox" checked={on} disabled={!on&&!!blocked} onChange={e=>setDraft(v=>v?toggleModule(v,m.key,e.target.checked):v)}/>
+      <span className="admin-module-copy">
+       <strong>{m.label}{was&&<span className="setup-chip is-ok">Ligado</span>}</strong>
+       <small>{m.description}</small>
+       {m.needs&&<small className="admin-module-needs">Precisa de: {m.needs}</small>}
+       {blocked&&<small className="admin-module-blocked"><Lock size={13} aria-hidden="true"/> {blocked}</small>}
+      </span>
+     </label>;
+    })}
+   </fieldset>
+   {!dependencies&&<p className="notice warning" role="status">Pedidos exigem cardápio, equipe e KDS; caixa exige pedidos, impressão exige KDS.</p>}
+   {changed&&<p className="notice" role="status">{summary.on.length>0&&<>Vai ligar: <strong>{summary.on.join(', ')}</strong>. </>}{summary.off.length>0&&<>Vai desligar: <strong>{summary.off.join(', ')}</strong>.</>}{summary.off.some(l=>l==='Equipe individual')&&' Desligar a Equipe encerra todos os turnos.'}</p>}
+   {blockedOn.length>0&&<p className="notice warning" role="status">{blockedOn.map(m=>m.label).join(', ')}: {blockedReason(data,blockedOn[0].key)}</p>}
+   <label>Motivo da alteração (fica registrado na auditoria)<input maxLength={160} value={reason} onChange={e=>setReason(e.target.value)} disabled={busy} placeholder="Ex.: contrato do piloto assinado"/></label>
+   <div className="inline-controls">
+    <button type="button" className="btn small" disabled={busy||!changed||!dependencies||reason.trim().length<5||blockedOn.length>0} onClick={()=>void save()}>Salvar recursos</button>
+    <button type="button" className="btn secondary small" disabled={busy||!changed} onClick={()=>{setDraft(data.modules);setReason('');}}>Descartar alterações</button>
+    {changed&&reason.trim().length<5&&<small className="hint">Escreva o motivo (mínimo de 5 letras) para salvar.</small>}
+   </div>
+  </>}
  </section>;
 }
