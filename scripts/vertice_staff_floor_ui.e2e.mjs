@@ -26,14 +26,19 @@ try{
  for(const [width,height] of [[320,700],[390,844],[1280,900]]){
   const context=await browser.newContext({viewport:{width,height},colorScheme:'light'});
   const page=await context.newPage(),paths=[];
-  let floorCalls=0,role='WAITER';
+  let floorCalls=0,role='WAITER';const attends=[],hidden=[],taken=[];
   await page.route('**/api/v1/**',async route=>{
    const req=route.request(),p=new URL(req.url()).pathname;paths.push([req.method(),p]);
    const json=(status,data)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
    if(p.endsWith('/staff/me'))return json(200,{staffId:'vst_test',displayName:'Garçom Fictício',role,expiresAt:new Date(Date.now()+3600000).toISOString(),managerMfaVerified:false,csrfToken:csrf,
     permissions:role==='WAITER'?['VIEW_TABLES','CREATE_ORDER','APPROVE_NFC','CANCEL_PREPARATION','VIEW_BILL']:['VIEW_KDS','UPDATE_KDS','PRINT_ORDER'],
     modules:{menu:true,orders:false,kds:false,billing:false,manualPrint:false}});
-   if(p.endsWith('/staff/floor')){floorCalls++;assert.equal(req.method(),'GET');return role==='WAITER'?json(200,floor):json(403,{error:{code:'STAFF_PERMISSION_DENIED'}});}
+   if(p.endsWith('/staff/floor')){floorCalls++;assert.equal(req.method(),'GET');return role==='WAITER'?json(200,{...floor,requests:floor.requests.filter(r=>!hidden.includes(r.id))}):json(403,{error:{code:'STAFF_PERMISSION_DENIED'}});}
+   const call=p.match(/\/vertice\/calls\/([^/]+)\/attend$/);
+   if(call){assert.equal(req.method(),'POST');assert.equal(req.headers()['x-csrf-token'],csrf);attends.push(call[1]);
+    hidden.push(call[1]);
+    if(taken.includes(call[1]))return json(409,{error:{code:'REQUEST_STATE_CONFLICT'}});
+    return json(200,{status:'ATTENDED',tableReleased:false});}
    // Módulos desligados: as demais telas respondem 404 como no Worker.
    return json(404,{error:{code:'VERTICE_ORDERS_NOT_AVAILABLE'}});
   });
@@ -65,6 +70,22 @@ try{
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,`sem rolagem horizontal em ${width}px`);
   for(const b of await page.getByRole('button').all())assert.ok((await b.boundingBox()).height>=40,'alvo de toque');
   if(shots)await page.screenshot({path:`${shots}/equipe-garcom-claro-${width}.png`,fullPage:true});
+  // Conta não tem botão; garçom e pedido rápido podem ser marcados como atendidos.
+  assert.equal(await page.locator('.staff-call.bill').getByRole('button').count(),0);
+  await page.locator('.staff-call.bill').getByText('Concluir a conta no painel do restaurante.').waitFor();
+  await page.getByRole('button',{name:'Marcar como atendido: mesa 01, chamou o garçom'}).click();
+  await page.getByText('Mesa 01: chamado marcado como atendido.').waitFor();
+  await page.waitForFunction(()=>document.querySelectorAll('.staff-call').length===2);
+  assert.deepEqual(attends,['req_w']);
+  taken.push('qreq_1');
+  // Outro aparelho já atendeu: aviso claro e lista atualizada.
+  await page.getByRole('button',{name:'Marcar como atendido: mesa 03, pedido rápido: água'}).click();
+  await page.getByText('Este chamado já foi atendido ou a mesa foi liberada.').waitFor();
+  await page.waitForFunction(()=>document.querySelectorAll('.staff-call').length===1);
+  assert.deepEqual(attends,['req_w','qreq_1']);
+  hidden.length=0;taken.length=0;attends.length=0;
+  await page.getByRole('button',{name:'Atualizar mesas'}).click();
+  await page.waitForFunction(()=>document.querySelectorAll('.staff-call').length===3);
   await page.getByRole('button',{name:'Modo escuro'}).click();
   assert.equal(await root.getAttribute('data-staff-theme'),'dark');
   assert.equal(await root.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(19, 26, 37)');

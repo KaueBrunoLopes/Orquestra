@@ -95,16 +95,16 @@ function seedFloor(){
  sqlite.prepare('INSERT INTO tables(id,restaurant_id,label,created_at) VALUES(?,?,?,?)').run('tbl_a2','rst_a','02',now);
  sqlite.prepare('INSERT INTO tables(id,restaurant_id,label,created_at,deleted_at) VALUES(?,?,?,?,?)').run('tbl_a3','rst_a','03',now,now);
  sqlite.prepare('INSERT INTO table_sessions(id,restaurant_id,table_id,opened_at) VALUES(?,?,?,?)').run('ts_a','rst_a','tbl_a',now);
- sqlite.prepare('INSERT INTO service_requests(id,restaurant_id,table_session_id,type,retention_month,created_at) VALUES(?,?,?,?,?,?)').run('req_aw','rst_a','ts_a','WAITER',month,'2026-12-05T12:00:00.000Z');
- sqlite.prepare('INSERT INTO service_requests(id,restaurant_id,table_session_id,type,retention_month,created_at) VALUES(?,?,?,?,?,?)').run('req_ab','rst_a','ts_a','BILL',month,'2026-12-05T12:05:00.000Z');
- sqlite.prepare('INSERT INTO quick_requests(id,restaurant_id,table_session_id,item_id,item_label,retention_month,created_at) VALUES(?,?,?,?,?,?,?)').run('qreq_a','rst_a','ts_a','water','Água',month,'2026-12-05T11:00:00.000Z');
+ sqlite.prepare('INSERT INTO service_requests(id,restaurant_id,table_session_id,type,retention_month,created_at) VALUES(?,?,?,?,?,?)').run('req_00000000-0000-4000-8000-0000000000a1','rst_a','ts_a','WAITER',month,'2026-12-05T12:00:00.000Z');
+ sqlite.prepare('INSERT INTO service_requests(id,restaurant_id,table_session_id,type,retention_month,created_at) VALUES(?,?,?,?,?,?)').run('req_00000000-0000-4000-8000-0000000000b1','rst_a','ts_a','BILL',month,'2026-12-05T12:05:00.000Z');
+ sqlite.prepare('INSERT INTO quick_requests(id,restaurant_id,table_session_id,item_id,item_label,retention_month,created_at) VALUES(?,?,?,?,?,?,?)').run('qreq_00000000-0000-4000-8000-0000000000d1','rst_a','ts_a','water','Água',month,'2026-12-05T11:00:00.000Z');
  // B: outro restaurante, nunca pode aparecer para A.
  sqlite.prepare('INSERT INTO table_sessions(id,restaurant_id,table_id,opened_at) VALUES(?,?,?,?)').run('ts_b','rst_b','tbl_b',now);
- sqlite.prepare('INSERT INTO service_requests(id,restaurant_id,table_session_id,type,retention_month,created_at) VALUES(?,?,?,?,?,?)').run('req_bw','rst_b','ts_b','WAITER',month,now);
+ sqlite.prepare('INSERT INTO service_requests(id,restaurant_id,table_session_id,type,retention_month,created_at) VALUES(?,?,?,?,?,?)').run('req_00000000-0000-4000-8000-0000000000c1','rst_b','ts_b','WAITER',month,now);
 }
 const snapshot=()=>JSON.stringify(['table_sessions','service_requests','quick_requests','client_sessions'].map(t=>sqlite.prepare('SELECT * FROM '+t+' ORDER BY id').all()));
 
-test('Vértice equipe: garçom vê mesas e chamados do próprio restaurante, sem dados de cliente e sem alterar nada',async()=>{
+test('Vértice equipe: garçom vê mesas e chamados do próprio restaurante, sem dados de cliente, e atende só garçom/pedido rápido',async()=>{
  enableStaff('a',1);
  env.STAFF_PIN_PEPPER=PEPPER;
  seedFloor();
@@ -132,7 +132,7 @@ test('Vértice equipe: garçom vê mesas e chamados do próprio restaurante, sem
  // Prioridade igual ao painel do restaurante: conta, garçom, pedido rápido.
  assert.deepEqual(floor.data.requests.map((r:any)=>[r.type,r.tableLabel,r.itemLabel]),[['BILL','01',null],['WAITER','01',null],['QUICK','01','Água']]);
  const dump=JSON.stringify(floor.data);
- for(const leak of ['rst_b','req_bw','ts_b','customer','phone','Names'])assert.equal(dump.includes(leak),false,leak);
+ for(const leak of ['rst_b','req_00000000-0000-4000-8000-0000000000c1','ts_b','customer','phone','Names'])assert.equal(dump.includes(leak),false,leak);
  assert.equal(snapshot(),before,'leitura não altera mesas nem chamados');
  assert.equal((await call('POST','/api/v1/vertice/staff/floor',{jar:ws,body:{}})).status,405);
 
@@ -142,6 +142,37 @@ test('Vértice equipe: garçom vê mesas e chamados do próprio restaurante, sem
  // Override individual retira a permissão do garçom imediatamente.
  sqlite.prepare('INSERT INTO vertice_staff_overrides(restaurant_id,staff_id,permission,allowed,updated_at) VALUES(?,?,?,?,?)').run('rst_a',waiter.data.id,'VIEW_TABLES',0,now);
  assert.equal((await call('GET','/api/v1/vertice/staff/floor',{jar:ws})).status,403);
+ sqlite.prepare('DELETE FROM vertice_staff_overrides WHERE staff_id=?').run(waiter.data.id);
+
+ // Marcar como atendido (decisão de 05/12/2026): garçom e pedido rápido; conta continua no painel do restaurante.
+ const attend=(id:string,jar:Record<string,string>,opts:{csrf?:string|null}={})=>call('POST','/api/v1/vertice/calls/'+id+'/attend',{jar,body:{},...opts});
+ assert.equal((await attend('req_00000000-0000-4000-8000-0000000000a1',{})).status,401);
+ assert.equal((await attend('req_00000000-0000-4000-8000-0000000000a1',ws,{csrf:null})).status,403,'CSRF obrigatório');
+ assert.equal((await attend('req_00000000-0000-4000-8000-0000000000a1',ks)).status,403,'cozinha sem VIEW_TABLES');
+ assert.equal((await attend('req_00000000-0000-4000-8000-0000000000c1',ws)).status,404,'chamado de outro restaurante');
+ const bill=await attend('req_00000000-0000-4000-8000-0000000000b1',ws);
+ assert.equal(bill.status,422);assert.equal(bill.data.error.code,'STAFF_BILL_IN_RESTAURANT_PANEL');
+ assert.equal((await call('GET','/api/v1/vertice/calls/req_00000000-0000-4000-8000-0000000000a1/attend',{jar:ws})).status,405);
+ const okWaiter=await attend('req_00000000-0000-4000-8000-0000000000a1',ws);
+ assert.equal(okWaiter.status,200);assert.deepEqual(okWaiter.data,{status:'ATTENDED',tableReleased:false});
+ assert.equal((await attend('req_00000000-0000-4000-8000-0000000000a1',ws)).status,409,'segunda vez: já atendido');
+ const okQuick=await attend('qreq_00000000-0000-4000-8000-0000000000d1',ws);assert.equal(okQuick.status,200);
+ const row=sqlite.prepare("SELECT status,completed_by_session_id FROM service_requests WHERE id='req_00000000-0000-4000-8000-0000000000a1'").get() as any;
+ assert.equal(row.status,'ATTENDED');assert.match(row.completed_by_session_id,/^vss_/);
+ assert.equal((sqlite.prepare("SELECT count(*) AS n FROM request_events WHERE request_id='req_00000000-0000-4000-8000-0000000000a1' AND action='ATTENDED' AND actor_type='STAFF'").get() as any).n,1);
+ assert.equal((sqlite.prepare("SELECT count(*) AS n FROM quick_request_events WHERE request_id='qreq_00000000-0000-4000-8000-0000000000d1' AND action='ATTENDED'").get() as any).n,1);
+ assert.deepEqual((sqlite.prepare("SELECT action FROM vertice_staff_audit WHERE actor_type='STAFF' AND actor_ref=? AND action LIKE '%ATTENDED' ORDER BY action").all(waiter.data.id) as any[]).map(r=>r.action),['QUICK_REQUEST_ATTENDED','WAITER_CALL_ATTENDED']);
+ // Nada além do próprio chamado mudou: mesa aberta, conta pendente, chamado do restaurante B intacto.
+ assert.equal((sqlite.prepare("SELECT closed_at FROM table_sessions WHERE id='ts_a'").get() as any).closed_at,null);
+ assert.equal((sqlite.prepare("SELECT status FROM service_requests WHERE id='req_00000000-0000-4000-8000-0000000000b1'").get() as any).status,'PENDING');
+ assert.equal((sqlite.prepare("SELECT status FROM service_requests WHERE id='req_00000000-0000-4000-8000-0000000000c1'").get() as any).status,'PENDING');
+ assert.ok((sqlite.prepare("SELECT count(*) AS n FROM event_outbox WHERE restaurant_id='rst_a' AND event_type='sync.required'").get() as any).n>=2);
+ assert.equal((sqlite.prepare("SELECT count(*) AS n FROM event_outbox WHERE restaurant_id='rst_b'").get() as any).n,0);
+ assert.deepEqual((await call('GET','/api/v1/vertice/staff/floor',{jar:ws})).data.requests.map((r:any)=>r.type),['BILL']);
+ // Override retira a permissão: atender também é recusado.
+ sqlite.prepare("INSERT INTO service_requests(id,restaurant_id,table_session_id,type,retention_month,created_at) VALUES('req_00000000-0000-4000-8000-0000000000a2','rst_a','ts_a','WAITER',?,?)").run(month,now);
+ sqlite.prepare('INSERT INTO vertice_staff_overrides(restaurant_id,staff_id,permission,allowed,updated_at) VALUES(?,?,?,?,?)').run('rst_a',waiter.data.id,'VIEW_TABLES',0,now);
+ assert.equal((await attend('req_00000000-0000-4000-8000-0000000000a2',ws)).status,403);
  sqlite.prepare('DELETE FROM vertice_staff_overrides WHERE staff_id=?').run(waiter.data.id);
 
  // Mesa liberada some da fila de chamados.

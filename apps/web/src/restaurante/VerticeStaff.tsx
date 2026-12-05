@@ -192,7 +192,7 @@ export function VerticeStaffAccess(){
     {error&&<p className="notice error" role="alert">{error}</p>}
     <ModuleNotice principal={principal}/>
     {principal.role==='MANAGER'&&<ManagerMfa principal={principal} onVerified={async()=>setPrincipal(await api<Principal>(staffBase+'/me'))}/>}
-    {has('VIEW_TABLES')&&<StaffFloor/>}
+    {has('VIEW_TABLES')&&<StaffFloor csrfToken={principal.csrfToken}/>}
     {(has('APPROVE_NFC')||has('CANCEL_PREPARATION'))&&<StaffOrderActions csrfToken={principal.csrfToken}/>}
     {has('CREATE_ORDER')&&<StaffOrders onPendingChange={setOrderPending}/>}
     {(has('VIEW_KDS')||has('VIEW_TABLES'))&&<StaffKitchen csrfToken={principal.csrfToken} viewKds={has('VIEW_KDS')} viewSalon={has('VIEW_TABLES')} updateKds={has('UPDATE_KDS')}/>}

@@ -97,6 +97,8 @@
 .staff-call.quick .staff-call-type{color:var(--quick)}
 .staff-call strong{font-size:16px}
 .staff-call small{color:var(--ds-secondary);font-size:12px;align-self:center}
+.staff-call .btn{grid-column:1/-1;margin-top:8px;width:100%}
+.staff-call-note{grid-column:1/-1;margin:6px 0 0!important;font-size:12px;color:var(--err)!important}
 .staff-empty{background:var(--ok-bg);color:var(--ok)!important;border-radius:6px;padding:10px 12px}
 .staff-floor .hint{font-size:12px;margin-top:8px}
 .staff-table-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,120px),1fr));gap:8px}

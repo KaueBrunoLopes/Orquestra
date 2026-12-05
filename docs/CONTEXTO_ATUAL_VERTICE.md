@@ -59,14 +59,19 @@ Ativar Pedidos/Caixa exige não haver ocupação nem comanda aberta. Desligar Eq
 | Bloco | Quem vê (permissão) | Depende de |
 |---|---|---|
 | Aviso "Ferramentas ainda desligadas" | Qualquer perfil, só com os módulos do seu perfil desligados | `GET /api/v1/vertice/staff/me` → `modules` |
-| Mesas e chamados (somente leitura) | `VIEW_TABLES` (garçom, caixa, gerente) | Só o módulo Equipe. `GET /api/v1/vertice/staff/floor`, sem nome/telefone de cliente, tempo real por `sync.required` |
+| Mesas e chamados + "Marcar como atendido" | `VIEW_TABLES` (garçom, caixa, gerente) | Só o módulo Equipe. `GET /api/v1/vertice/staff/floor` (sem nome/telefone de cliente, tempo real por `sync.required`) e `POST /api/v1/vertice/calls/{id}/attend` |
 | Aprovar/cancelar pedidos NFC, lançar pedidos, transferências, conta | Conforme permissões | Pedidos e comandas |
 | Fila da cozinha e itens prontos | `VIEW_KDS` / `VIEW_TABLES` | Cozinha digital (KDS) |
 | Caixa avançado / impressão | Conforme permissões | Caixa avançado / Impressão manual |
 | MFA, permissões, cadeiras e configurações | Gerente (MFA) | Equipe (+ módulos de cada configuração) |
 
-Atender chamado, liberar mesa e o ramo BILL **continuam só no painel do restaurante** (legado intacto). Permitir
-atender pelo `/equipe` é decisão de produto pendente. Tema: Blue Gray claro/escuro segue o sistema do aparelho e
+**Decisão do proprietário (05/12/2026): o garçom pode marcar o chamado como atendido pelo `/equipe`.** Vale para
+"Chamar garçom" e pedidos rápidos; permissão `VIEW_TABLES` revalidada na transação, tenant da sessão, 409 se outro
+aparelho já atendeu, nunca libera mesa. Registro: `request_events` com `actor_type='STAFF'` (pedido rápido:
+`quick_request_events` como `RESTAURANT`, pois a tabela não aceita outro valor sem migração), `actor_ref` e
+`completed_by_session_id` = sessão individual, e linha em `vertice_staff_audit` (`WAITER_CALL_ATTENDED`/`QUICK_REQUEST_ATTENDED`).
+Pedido de conta (BILL) e liberar mesa **continuam só no painel do restaurante** (o BILL libera a mesa no legado ou
+inicia o fechamento financeiro). Tema: Blue Gray claro/escuro segue o sistema do aparelho e
 um botão alterna em memória (sem `localStorage`, por ser aparelho compartilhado).
 Com os módulos desligados o restaurante funciona exatamente como o legado.
 
@@ -218,7 +223,7 @@ Domínio definitivo escolhido pelo proprietário em 03/12/2026. É o endereço g
 3. Branches antigas: arquivadas em tags `archive/*` e apagadas em 03/12/2026 (resta apagar `integration/vertice-pos-homolog-backup-2026-12-02`, sem uso desde o PR #127).
 
 ### Claude consegue fazer (sem você)
-0. Publicar na homolog o PR de 05/12 do `/equipe` (mesas e chamados + Blue Gray) depois da etiqueta `vertice-backup-homolog`, e levar à `main` só com o seu ok.
+0. Publicar na homolog o PR #131 do `/equipe` (mesas e chamados, marcar como atendido, Blue Gray) depois da etiqueta `vertice-backup-homolog`, e levar à `main` só com o seu ok.
 1. Preparar o plano de produção (Fase C abaixo) em documento, sem executar.
 2. Teste autenticado remoto de HTTP/WebSocket em homologação com dados fictícios, se houver credencial de teste dedicada.
 3. Paginação das listas grandes e fechamento imediato do WebSocket revogado (melhorias não bloqueantes).
