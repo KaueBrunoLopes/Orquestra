@@ -5,7 +5,7 @@
 > Atualize-o no mesmo PR de qualquer mudança relevante. Evidência verificável e o checkpoint
 > mais recente prevalecem sobre registros antigos; decisões de produto aprovadas continuam válidas.
 
-Última revisão: 05/12/2026.
+Última revisão: 05/12/2026 (revisão de UX e Blue Gray em todos os painéis).
 
 ---
 
@@ -21,8 +21,8 @@
 | Regressão legada (7 testes) | Aprovada pelo proprietário em 02/12/2026 (NFC, chamar garçom, receber/atender, pedir conta, liberar mesa, sincronização entre navegadores, isolamento) |
 | Chaves da equipe no Worker homolog | `STAFF_PIN_PEPPER` e `STAFF_MFA_ENCRYPTION_KEY` cadastradas em 02/12/2026. **Não girar a chave MFA** sem procedimento de recuperação |
 | Piloto (etapas 5–14) | Coberto pela simulação automática `scripts/vertice_pilot_simulation_local.mjs` (230 verificações, no CI) |
-| Aceite visual Blue Gray | **Aprovado** pelo proprietário em 03/12/2026 (painel `/restaurante`, claro e escuro). `/equipe` migrado para Blue Gray em 05/12/2026 (PR desta data, ainda não publicado; aceite visual pendente). Admin, login do `/restaurante` e NFC continuam no tema creme/bordô |
-| Painel `/equipe` após login | 05/12/2026: o proprietário viu só "Olá… Encerrar turno". Causa: todas as telas do garçom dependiam de Pedidos/KDS (desligados no restaurante de teste) e sumiam sem aviso, e não existia visão de mesas/chamados. Corrigido no PR de 05/12 (ver seção 2.1); publicação na homolog pendente |
+| Aceite visual Blue Gray | **Aprovado** pelo proprietário em 03/12/2026 (painel `/restaurante`, claro e escuro). `/equipe` em Blue Gray publicado na homolog em 05/12/2026 (PR #131, backup 47533206295, deploy 47533330894). 05/12/2026: revisão de UX ([VERTICE_UX_REVISAO_E_PLANO_2026-12-05.md](VERTICE_UX_REVISAO_E_PLANO_2026-12-05.md)) e PR UX1 levando o Blue Gray ao Admin, logins, NFC, página inicial e privacidade (autorizado pelo proprietário); aceite visual desses pontos pendente |
+| Painel `/equipe` após login | Corrigido no PR #131 (seção 2.1), **publicado na homolog** em 05/12/2026; aceite do proprietário pendente |
 | Impressão física | **Pendente** (sem impressora). Bloqueia só a liberação comercial do módulo Impressão manual |
 | Liberação comercial / produção | **Autorizada pelo proprietário em 03/12/2026** ("publicar"; executar o planejamento até a publicação completa). Impressão manual fica desligada até o teste físico |
 
@@ -82,7 +82,7 @@ Com os módulos desligados o restaurante funciona exatamente como o legado.
 - **Dados:** Cloudflare D1 (SQLite). Migrações aditivas em `database/migrations` (0001–0030).
 - **Tempo real:** Durable Object `RestaurantHub` com WebSocket Hibernation, outbox persistente e Cron de hora em hora.
 - **Frontend:** React + TypeScript + Vite (`apps/web/src/{cliente,restaurante,admin,shared}`), servido como assets do Worker.
-- **Visual:** tema Blue Gray com modo escuro e responsivo (aprovado). Marca TOORU bordô `#8B0F14` e creme `#F4EDE4`.
+- **Visual:** tema Blue Gray com modo escuro e responsivo em todas as telas (tokens em `apps/web/src/shared/blueGray.css`, atributo `data-ui="blue-gray"`; `/restaurante` e `/equipe` mantêm os arquivos aprovados). Bordô TOORU `#8B0F14` é a cor de ação; no NFC a cor de ação é a cor principal do restaurante e o tema segue o celular.
 - **CI/CD:** GitHub Actions (seção 7). Política Free-first: só planos gratuitos (`ops/free-first-policy.json`).
 
 ### Ambientes e recursos
@@ -223,7 +223,7 @@ Domínio definitivo escolhido pelo proprietário em 03/12/2026. É o endereço g
 3. Branches antigas: arquivadas em tags `archive/*` e apagadas em 03/12/2026 (resta apagar `integration/vertice-pos-homolog-backup-2026-12-02`, sem uso desde o PR #127).
 
 ### Claude consegue fazer (sem você)
-0. Publicar na homolog o PR #131 do `/equipe` (mesas e chamados, marcar como atendido, Blue Gray) depois da etiqueta `vertice-backup-homolog`, e levar à `main` só com o seu ok.
+0. Plano de UX de 05/12/2026: publicar UX1 (Blue Gray em tudo), UX2 (configuração guiada no Admin) e UX3 (guia da equipe no `/restaurante`) na homolog e levar à `main` depois da validação visual do proprietário.
 1. Preparar o plano de produção (Fase C abaixo) em documento, sem executar.
 2. Teste autenticado remoto de HTTP/WebSocket em homologação com dados fictícios, se houver credencial de teste dedicada.
 3. Paginação das listas grandes e fechamento imediato do WebSocket revogado (melhorias não bloqueantes).
@@ -246,7 +246,7 @@ autorização expressa do Kaue com SHA exato.
 - Nunca pedir senha, chave, PIN ou código MFA pelo chat; não substituir chaves sem diagnóstico.
 - Não enfraquecer autenticação, MFA ou permissões; sem reset arbitrário de MFA.
 - Não misturar Vértice e Revendas.
-- Preservar Blue Gray, modo escuro e responsividade; não redesenhar Admin ou NFC sem autorização.
+- Preservar Blue Gray, modo escuro e responsividade. Redesenho do Admin, logins e NFC autorizado em 05/12/2026 dentro do plano de UX; fora dele, pedir autorização.
 - Não simular resultados; atualizar este documento a cada avanço.
 - Kaue usa Windows/PowerShell: comandos com `npx.cmd`, rodados a partir de `cd $HOME`; gravar secrets por
   `$valor | npx.cmd wrangler secret put NOME --name orquestra-homolog` (colar no painel já gerou caractere inválido).
@@ -256,6 +256,7 @@ autorização expressa do Kaue com SHA exato.
 | Documento | Uso |
 |---|---|
 | Este arquivo | Estado, arquitetura, operação e próximos passos (vivo) |
+| [VERTICE_UX_REVISAO_E_PLANO_2026-12-05.md](VERTICE_UX_REVISAO_E_PLANO_2026-12-05.md) | Revisão de UX, jornadas e plano UX1–UX4 |
 | [PROMPT_RETOMADA_VERTICE.md](PROMPT_RETOMADA_VERTICE.md) | Texto curto para iniciar uma conversa nova |
 | [VERTICE_DOCUMENTO_MESTRE_APROVADO_2026-11-24.md](VERTICE_DOCUMENTO_MESTRE_APROVADO_2026-11-24.md) | Decisões de produto (congelado) |
 | [VERTICE_OPERACAO_INTEGRADA_REQUISITOS.md](VERTICE_OPERACAO_INTEGRADA_REQUISITOS.md) | Requisitos R1–R5 |

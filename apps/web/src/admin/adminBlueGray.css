@@ -1,0 +1,154 @@
+/* Vértice — Admin TOORU em Blue Gray (05/12/2026, autorizado pelo proprietário).
+   Sobrepõe o tema creme/bordô do Admin (style.css, adminSections.css, adminDark.css) somente quando
+   o container tem data-ui="blue-gray". Tokens em shared/blueGray.css; claro e escuro por data-ui-theme.
+   Bordô TOORU continua como cor de ação; superfícies, textos e bordas seguem o Blue Gray aprovado. */
+.admin-portal[data-ui="blue-gray"]{
+ --admin-burgundy:var(--brand);--admin-canvas:var(--ds-background);--admin-ink:var(--ds-title);
+ --admin-hairline:var(--ds-border);--admin-muted:var(--ds-secondary);
+ /* Variáveis do tema escuro antigo apontam para os tokens Blue Gray. */
+ --dark-surface:var(--ds-surface);--dark-raised:var(--ds-raised);--dark-control:var(--ds-surface);
+ --dark-ink:var(--ds-title);--dark-muted:var(--ds-secondary);--dark-subtle:var(--ds-secondary);
+ --dark-line:var(--ds-border);--dark-accent:var(--ds-focus);--dark-accent-soft:var(--ds-raised);
+ --dark-hover:var(--ds-raised);--dark-green:var(--ok);--dark-yellow:var(--warn);
+ background:var(--ds-background);color:var(--ds-text);grid-template-columns:260px minmax(0,1fr);
+}
+.admin-portal[data-ui="blue-gray"] *{font-family:var(--ds-font)}
+.admin-portal[data-ui="blue-gray"] :is(h1,h2,h3,h4){letter-spacing:normal!important;color:var(--ds-title)}
+.admin-portal[data-ui="blue-gray"] .eyebrow{color:var(--ds-secondary)!important;font-size:11px!important;letter-spacing:.04em!important;font-weight:600}
+.admin-portal[data-ui="blue-gray"] :is(.panel,.admin-kpi-card,.admin-catalog,.admin-home-registration,.admin-support-card,
+ .admin-system-card,.admin-restaurant-hero,.admin-restaurant-audit,.admin-tooru-contact-card,.admin-op-alert-panel,
+ .admin-capacity-panel,.admin-capacity-metric,.admin-setup-guide){
+ background:var(--ds-surface)!important;border:1px solid var(--ds-border)!important;border-radius:var(--ds-radius)!important;
+ box-shadow:var(--ds-shadow)!important;color:var(--ds-text);
+}
+.admin-portal[data-ui="blue-gray"] :is(.panel,.admin-catalog,.admin-home-registration,.admin-restaurant-hero) h2{font-size:18px;line-height:26px;font-weight:600}
+
+/* Barra lateral */
+.admin-portal[data-ui="blue-gray"] .admin-sidebar{background:var(--ds-surface);border-right:1px solid var(--ds-border);padding:0 12px 16px}
+.admin-portal[data-ui="blue-gray"] .admin-brand{min-height:72px;margin:0 0 16px;padding:16px 8px 12px;border-color:var(--ds-border)}
+.admin-portal[data-ui="blue-gray"] .admin-brand img{width:32px;height:32px;background:#fff;border-radius:6px;padding:2px}
+.admin-portal[data-ui="blue-gray"] .admin-brand-wordmark strong{font-size:16px;line-height:22px;font-weight:700;letter-spacing:.08em!important;color:var(--ds-title)}
+.admin-portal[data-ui="blue-gray"] .admin-brand-wordmark small{font-size:10px;letter-spacing:.06em;color:var(--ds-secondary);font-weight:600}
+.admin-portal[data-ui="blue-gray"] .admin-sidebar-caption{color:var(--ds-secondary);font-size:11px;letter-spacing:.04em;padding:0 8px;margin:4px 0 8px}
+.admin-portal[data-ui="blue-gray"] .admin-quick-nav{gap:4px;margin-bottom:12px}
+.admin-portal[data-ui="blue-gray"] .admin-quick-nav :is(button,a){min-height:44px;padding:10px 12px;border-radius:var(--ds-radius);color:var(--ds-text);font-size:14px;font-weight:600}
+.admin-portal[data-ui="blue-gray"] .admin-quick-nav :is(button:hover:not(.active),a:hover){background:var(--ds-raised);color:var(--ds-title)}
+.admin-portal[data-ui="blue-gray"] .admin-quick-nav button.active{background:var(--brand);color:var(--on-brand);box-shadow:none}
+.admin-portal[data-ui="blue-gray"] .admin-restaurants-disclosure{border:1px solid var(--ds-border);border-radius:var(--ds-radius);background:var(--ds-surface);color:var(--ds-text);box-shadow:none}
+.admin-portal[data-ui="blue-gray"] .admin-restaurants-disclosure:hover{background:var(--ds-raised);color:var(--ds-title)}
+.admin-portal[data-ui="blue-gray"] .admin-restaurants-disclosure small{background:var(--ds-raised);color:var(--ds-text)}
+.admin-portal[data-ui="blue-gray"] .admin-sidebar-content .restaurant-nav{color:var(--ds-text);border-radius:var(--ds-radius);font-weight:500}
+.admin-portal[data-ui="blue-gray"] .admin-sidebar-content .restaurant-nav:hover{background:var(--ds-raised);color:var(--ds-title)}
+.admin-portal[data-ui="blue-gray"] .admin-sidebar-content .restaurant-nav.active{background:var(--ds-raised);color:var(--ds-title);box-shadow:inset 3px 0 0 var(--brand)}
+.admin-portal[data-ui="blue-gray"] .admin-sidebar-footer{color:var(--ds-secondary);border-color:var(--ds-border)}
+.admin-portal[data-ui="blue-gray"] .admin-sidebar-footer strong{color:var(--ds-title);font-size:13px}
+.admin-portal[data-ui="blue-gray"] .admin-sidebar-footer span{color:var(--ds-secondary)}
+.admin-portal[data-ui="blue-gray"] .logout{color:var(--ds-text);background:var(--ds-surface);border:1px solid var(--ds-border);border-radius:var(--ds-radius);font-weight:600;font-size:14px}
+.admin-portal[data-ui="blue-gray"] .logout:hover{background:var(--ds-raised);color:var(--ds-title)}
+
+/* Topo */
+.admin-portal[data-ui="blue-gray"] .admin-main{background:var(--ds-background)}
+.admin-portal[data-ui="blue-gray"] .admin-topbar{min-height:72px;background:var(--ds-surface);border-bottom:1px solid var(--ds-border);padding:12px clamp(16px,3vw,32px)}
+.admin-portal[data-ui="blue-gray"] .admin-heading h1{font-size:20px;line-height:28px;font-weight:600}
+.admin-portal[data-ui="blue-gray"] .admin-heading p{color:var(--ds-secondary);font-size:13px}
+.admin-portal[data-ui="blue-gray"] .admin-theme-toggle{min-height:40px;border-radius:var(--ds-radius);background:var(--ds-surface);border:1px solid var(--ds-border);color:var(--ds-text);font-weight:600}
+.admin-portal[data-ui="blue-gray"] .admin-theme-toggle:hover{background:var(--ds-raised);color:var(--ds-title);border-color:var(--ds-border-strong)}
+.admin-portal[data-ui="blue-gray"] .admin-auth-chip{background:var(--ok-bg);border-color:transparent;color:var(--ok);font-weight:600}
+.admin-portal[data-ui="blue-gray"] .admin-avatar{background:var(--ds-raised);color:var(--ds-text);border-color:var(--ds-border)}
+.admin-portal[data-ui="blue-gray"] .admin-profile-name{color:var(--ds-title);font-weight:600}
+.admin-portal[data-ui="blue-gray"] .admin-content{padding:24px clamp(16px,3vw,32px) 48px}
+
+/* Indicadores, catálogo e tabelas */
+.admin-portal[data-ui="blue-gray"] .admin-overview-heading h2,.admin-portal[data-ui="blue-gray"] .admin-catalog-head h2{font-size:18px;line-height:26px;font-weight:600;color:var(--ds-title)}
+.admin-portal[data-ui="blue-gray"] :is(.admin-overview-subtitle,.admin-kpi-footnote,.admin-kpi-details p,.admin-catalog-head p:not(.eyebrow),
+ .admin-catalog-slug,.admin-catalog-empty,.admin-catalog-footer,.admin-catalog-activity-note,.admin-restaurant-summary,.admin-restaurant-tab-note,
+ .admin-support-note,.admin-support-disclaimer,.admin-system-footnote,.admin-capacity-explanation,.admin-capacity-footnote,.hint){color:var(--ds-secondary)}
+.admin-portal[data-ui="blue-gray"] .admin-kpi-card{min-height:104px;padding:16px;gap:12px}
+.admin-portal[data-ui="blue-gray"] .admin-kpi-icon{width:44px;height:44px;border-radius:var(--ds-radius);background:var(--ds-raised);color:var(--ds-title)}
+.admin-portal[data-ui="blue-gray"] .admin-kpi-details h3{color:var(--ds-secondary);font-weight:600}
+.admin-portal[data-ui="blue-gray"] .admin-kpi-details strong{font-weight:700;color:var(--ds-title);font-size:28px;letter-spacing:normal}
+.admin-portal[data-ui="blue-gray"] .admin-kpi-footnote strong{color:var(--ds-text)}
+.admin-portal[data-ui="blue-gray"] :is(.admin-kpi-refresh,.admin-catalog-reload,.admin-system-refresh,.admin-support-reload){
+ background:var(--ds-surface);border:1px solid var(--ds-border);color:var(--ds-text);border-radius:var(--ds-radius);font-weight:600}
+.admin-portal[data-ui="blue-gray"] :is(.admin-kpi-refresh,.admin-catalog-reload,.admin-system-refresh,.admin-support-reload):hover:not(:disabled){background:var(--ds-raised);color:var(--ds-title);border-color:var(--ds-border-strong)}
+.admin-portal[data-ui="blue-gray"] .admin-catalog-create{background:var(--brand);border-radius:var(--ds-radius);font-weight:600}
+.admin-portal[data-ui="blue-gray"] .admin-catalog-create:hover{background:var(--brand-hover)}
+.admin-portal[data-ui="blue-gray"] .admin-catalog-controls :is(input,select){border-color:var(--ds-border);font-size:14px}
+.admin-portal[data-ui="blue-gray"] .admin-catalog-input{color:var(--ds-secondary)}
+.admin-portal[data-ui="blue-gray"] .admin-catalog-table thead{background:var(--ds-background);color:var(--ds-secondary)}
+.admin-portal[data-ui="blue-gray"] .admin-catalog-table th{font-size:11px;font-weight:600;letter-spacing:.04em}
+.admin-portal[data-ui="blue-gray"] .admin-catalog-table :is(td,th){border-color:var(--ds-border)}
+.admin-portal[data-ui="blue-gray"] .admin-catalog-table tbody tr:hover{background:var(--ds-background)}
+.admin-portal[data-ui="blue-gray"] .admin-catalog-business strong{color:var(--ds-title)}
+.admin-portal[data-ui="blue-gray"] :is(.admin-catalog-business-icon,.admin-restaurant-symbol){background:var(--ds-raised);color:var(--ds-title);border-radius:var(--ds-radius)}
+.admin-portal[data-ui="blue-gray"] .admin-catalog-open{border:1px solid var(--ds-border);background:var(--ds-surface);color:var(--ds-text);border-radius:var(--ds-radius);font-weight:600}
+.admin-portal[data-ui="blue-gray"] .admin-catalog-open:hover{background:var(--ds-raised);color:var(--ds-title)}
+.admin-portal[data-ui="blue-gray"] :is(.admin-catalog-pill,.admin-system-pill){border-radius:999px;font-weight:600}
+.admin-portal[data-ui="blue-gray"] .admin-catalog-footer button{border-color:var(--ds-border);background:var(--ds-surface);color:var(--ds-text);border-radius:var(--ds-radius)}
+
+/* Restaurante selecionado: cabeçalho, abas, mesas/NFC, acessos */
+.admin-portal[data-ui="blue-gray"] .admin-restaurant-back{color:var(--ds-text);font-weight:600}
+.admin-portal[data-ui="blue-gray"] .admin-restaurant-back:hover{color:var(--ds-title)}
+.admin-portal[data-ui="blue-gray"] .admin-restaurant-identity h2{font-size:22px;line-height:30px;font-weight:700}
+.admin-portal[data-ui="blue-gray"] .admin-restaurant-summary{border-color:var(--ds-border)}
+.admin-portal[data-ui="blue-gray"] .admin-restaurant-summary strong{color:var(--ds-title)}
+.admin-portal[data-ui="blue-gray"] .admin-restaurant-tabs{border-color:var(--ds-border);gap:4px}
+.admin-portal[data-ui="blue-gray"] .admin-restaurant-tabs button{color:var(--ds-text);font-weight:600;border-radius:var(--ds-radius) var(--ds-radius) 0 0}
+.admin-portal[data-ui="blue-gray"] .admin-restaurant-tabs button:hover{background:var(--ds-raised);color:var(--ds-title)}
+.admin-portal[data-ui="blue-gray"] .admin-restaurant-tabs button.active{color:var(--ds-title);background:var(--ds-surface);border-color:var(--brand);box-shadow:inset 0 -2px 0 var(--brand)}
+.admin-portal[data-ui="blue-gray"] .admin-restaurant-tabs small{background:var(--ds-raised);color:var(--ds-text)}
+.admin-portal[data-ui="blue-gray"] .admin-table{border:1px solid var(--ds-border);border-radius:var(--ds-radius);background:var(--ds-surface)}
+.admin-portal[data-ui="blue-gray"] .admin-table-title strong{color:var(--ds-title)}
+.admin-portal[data-ui="blue-gray"] .tag-row{border-color:var(--ds-border);background:var(--ds-background);border-radius:var(--ds-radius);color:var(--ds-text)}
+.admin-portal[data-ui="blue-gray"] .tag-row small{color:var(--ds-secondary)}
+.admin-portal[data-ui="blue-gray"] .tag-actions button:not(.btn){border:1px solid var(--ds-border);background:var(--ds-surface);color:var(--ds-text);border-radius:var(--ds-radius)}
+.admin-portal[data-ui="blue-gray"] .tag-actions button:not(.btn):hover:not(:disabled){background:var(--ds-raised);color:var(--ds-title)}
+.admin-portal[data-ui="blue-gray"] .credential{background:var(--warn-bg);border:1px solid transparent;border-radius:var(--ds-radius);color:var(--warn)}
+.admin-portal[data-ui="blue-gray"] .credential :is(strong,small){color:var(--warn)}
+.admin-portal[data-ui="blue-gray"] .admin-danger-button{color:var(--err)!important;border-color:color-mix(in srgb,var(--err) 35%,var(--ds-border))!important}
+.admin-portal[data-ui="blue-gray"] .admin-danger-button:hover:not(:disabled){background:var(--err-bg)!important}
+.admin-portal[data-ui="blue-gray"] .admin-archive-danger-zone{background:var(--ds-surface)!important;border-color:color-mix(in srgb,var(--err) 30%,var(--ds-border))!important}
+.admin-portal[data-ui="blue-gray"] .setup-checklist>div span{background:var(--ds-background);border-color:var(--ds-border);color:var(--ds-text);border-radius:var(--ds-radius)}
+.admin-portal[data-ui="blue-gray"] .branding-grid textarea{border-color:var(--ds-border);background:var(--ds-surface);color:var(--ds-title);border-radius:var(--ds-radius)}
+.admin-portal[data-ui="blue-gray"] .brand-preview{border-color:var(--ds-border);border-radius:8px}
+.admin-portal[data-ui="blue-gray"] .branding-colors label input[type=color]{background:var(--ds-surface);border:1px solid var(--ds-border);border-radius:var(--ds-radius)}
+
+/* Auditoria, suporte, consumo e status */
+.admin-portal[data-ui="blue-gray"] :is(.admin-support-event-icon,.admin-system-row-icon){background:var(--ds-raised);color:var(--ds-title);border-radius:var(--ds-radius)}
+.admin-portal[data-ui="blue-gray"] :is(.admin-system-row,.admin-support-events li,.admin-restaurant-audit-row,.admin-op-alert-item){border-color:var(--ds-border)}
+.admin-portal[data-ui="blue-gray"] details>summary{color:var(--ds-title)}
+.admin-portal[data-ui="blue-gray"] table :is(th,td){border-color:var(--ds-border)}
+
+@media(max-width:1000px){.admin-portal[data-ui="blue-gray"]{grid-template-columns:228px minmax(0,1fr)}}
+@media(max-width:860px){
+ .admin-portal[data-ui="blue-gray"] .admin-sidebar{border-right:0;border-bottom:1px solid var(--ds-border);padding:0 16px 12px}
+ .admin-portal[data-ui="blue-gray"] .admin-brand{min-height:60px;padding:12px 0}
+ .admin-portal[data-ui="blue-gray"] .admin-quick-nav :is(button,a){min-height:44px}
+}
+
+/* Botões, avisos e detalhes: neutraliza as cores fixas dos temas antigos (claro e escuro). */
+.admin-portal[data-ui="blue-gray"] .btn:not(.secondary),.admin-portal[data-ui="blue-gray"][data-admin-theme="dark"] .btn:not(.secondary){background:var(--brand);border-color:var(--brand);color:var(--on-brand);box-shadow:none}
+.admin-portal[data-ui="blue-gray"] .btn:not(.secondary):hover:not(:disabled),.admin-portal[data-ui="blue-gray"][data-admin-theme="dark"] .btn:not(.secondary):hover:not(:disabled){background:var(--brand-hover);border-color:var(--brand-hover)}
+.admin-portal[data-ui="blue-gray"] .btn.secondary,.admin-portal[data-ui="blue-gray"][data-admin-theme="dark"] .btn.secondary{background:var(--ds-surface);border-color:var(--ds-border);color:var(--ds-text)}
+.admin-portal[data-ui="blue-gray"] .btn.secondary:hover:not(:disabled),.admin-portal[data-ui="blue-gray"][data-admin-theme="dark"] .btn.secondary:hover:not(:disabled){background:var(--ds-raised);color:var(--ds-title);border-color:var(--ds-border-strong)}
+.admin-portal[data-ui="blue-gray"] :is(.btn,.admin-restaurant-hero-action button){border-radius:var(--ds-radius)}
+.admin-portal[data-ui="blue-gray"][data-admin-theme="dark"] .admin-restaurants-disclosure.has-selection,.admin-portal[data-ui="blue-gray"] .admin-restaurants-disclosure.has-selection{border-color:var(--ds-border-strong);color:var(--ds-title);background:var(--ds-surface)}
+.admin-portal[data-ui="blue-gray"][data-admin-theme="dark"] .admin-restaurant-tabs button,.admin-portal[data-ui="blue-gray"] .admin-restaurant-tabs button{color:var(--ds-text);background:transparent}
+.admin-portal[data-ui="blue-gray"][data-admin-theme="dark"] .admin-restaurant-tabs button:hover:not(.active),.admin-portal[data-ui="blue-gray"] .admin-restaurant-tabs button:hover:not(.active){background:var(--ds-raised);color:var(--ds-title)}
+.admin-portal[data-ui="blue-gray"][data-admin-theme="dark"] .admin-restaurant-tabs button.active,.admin-portal[data-ui="blue-gray"] .admin-restaurant-tabs button.active{color:var(--ds-title);background:var(--ds-surface);box-shadow:inset 0 -2px 0 var(--brand)}
+.admin-portal[data-ui="blue-gray"][data-admin-theme="dark"] .admin-restaurant-tabs button small,.admin-portal[data-ui="blue-gray"] .admin-restaurant-tabs button small{background:var(--ds-raised);color:var(--ds-text)}
+.admin-portal[data-ui="blue-gray"][data-admin-theme="dark"] :is(.admin-table,.tag-row,.device-row){background:var(--ds-surface);border-color:var(--ds-border)}
+.admin-portal[data-ui="blue-gray"][data-admin-theme="dark"] .tag-row{background:var(--ds-background)}
+.admin-portal[data-ui="blue-gray"][data-admin-theme="dark"] :is(.admin-restaurant-pane .admin-table-title,.tag-value code,.credential code){color:var(--ds-title)}
+.admin-portal[data-ui="blue-gray"][data-admin-theme="dark"] .admin-catalog-table :is(th,td){border-color:var(--ds-border)}
+.admin-portal[data-ui="blue-gray"][data-admin-theme="dark"] .admin-support-session{background:var(--ds-raised);border-color:var(--ds-border)}
+.admin-portal[data-ui="blue-gray"][data-admin-theme="dark"] :is(.admin-support-links :is(a,button),.admin-op-notification-toggle,.admin-tooru-contact-toggle){background:var(--ds-surface);border-color:var(--ds-border);color:var(--ds-text)}
+.admin-portal[data-ui="blue-gray"][data-admin-theme="dark"] :is(.admin-support-links :is(a,button),.admin-op-notification-toggle):hover:not(:disabled){background:var(--ds-raised);color:var(--ds-title)}
+.admin-portal[data-ui="blue-gray"][data-admin-theme="dark"] .admin-op-alert-item{background:var(--ds-surface);border-color:var(--ds-border)}
+.admin-portal[data-ui="blue-gray"][data-admin-theme="dark"] .admin-capacity-metric{background:var(--ds-surface);border-color:var(--ds-border)}
+.admin-portal[data-ui="blue-gray"] .notice.warning,.admin-portal[data-ui="blue-gray"][data-admin-theme="dark"] .notice.warning{background:var(--warn-bg);color:var(--warn);border-color:transparent}
+.admin-portal[data-ui="blue-gray"] .notice.success,.admin-portal[data-ui="blue-gray"][data-admin-theme="dark"] .notice.success{background:var(--ok-bg);color:var(--ok);border-color:transparent}
+.admin-portal[data-ui="blue-gray"] .notice.error,.admin-portal[data-ui="blue-gray"][data-admin-theme="dark"] .notice.error{background:var(--err-bg);color:var(--err);border-color:transparent}
+.admin-portal[data-ui="blue-gray"] :is(.admin-restaurant-back,.admin-support-text-action){color:var(--ds-text)!important}
+.admin-portal[data-ui="blue-gray"] .brand-preview .client-action-copy strong{color:inherit}
+.admin-portal[data-ui="blue-gray"] .brand-preview .client-action:disabled{opacity:1}

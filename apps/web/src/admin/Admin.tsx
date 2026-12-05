@@ -12,6 +12,9 @@ import {AdminRestaurantAudit} from './AdminRestaurantAudit';
 import {AdminTooruContactEditor} from './AdminTooruContactEditor';
 import './adminDark.css';
 import './adminSections.css';
+import '../shared/blueGray.css';
+import './adminBlueGray.css';
+import '../cliente/clienteBlueGray.css';
 
 type AdminColorMode='light'|'dark';
 type AdminSection='home'|'analytics'|'settings';
@@ -291,8 +294,8 @@ export function Admin(){
   }catch(e){setError(humanError(e));}finally{setBusy(false);}
  }
  if(logged==='checking')return <div className="loading-app">Verificando acesso administrativo…</div>;
- if(logged!=='ready')return <div className="auth-screen"><div className="auth-card"><div className="brand"><img src="/tooru-mark.svg" alt=""/> TOORU</div><p className="eyebrow">ADMINISTRAÇÃO SEGURA</p><h1>{logged==='mfa'?'Verificação em duas etapas':'Acesso administrativo'}</h1><p>{logged==='mfa'?'Digite o código de seis dígitos do autenticador ou um código de recuperação não utilizado.':'Acesso exclusivo aos administradores autorizados da TOORU.'}</p>{logged==='password'?<form onSubmit={enterPassword}><label>E-mail<input type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} required/></label><label>Senha<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required/></label><button className="btn" disabled={busy}>Continuar</button></form>:<form onSubmit={enterMfa}><label>Autenticador ou recuperação<input autoComplete="one-time-code" maxLength={35} value={code} onChange={e=>setCode(e.target.value)} required/></label><button className="btn" disabled={busy}><ShieldCheck size={17}/> Verificar código</button><button type="button" className="text-button" onClick={()=>setLogged('password')}>Voltar ao login</button></form>}{error&&<div className="notice error">{error}</div>}</div></div>;
- return <div className="portal admin-portal" data-admin-theme={adminColorMode}><aside className="sidebar admin-sidebar">
+ if(logged!=='ready')return <div className="auth-screen" data-ui="blue-gray" data-ui-theme={adminColorMode}><div className="auth-card"><div className="brand"><img src="/tooru-mark.svg" alt=""/> TOORU</div><p className="eyebrow">ADMINISTRAÇÃO SEGURA</p><h1>{logged==='mfa'?'Verificação em duas etapas':'Acesso administrativo'}</h1><p>{logged==='mfa'?'Digite o código de seis dígitos do autenticador ou um código de recuperação não utilizado.':'Acesso exclusivo aos administradores autorizados da TOORU.'}</p>{logged==='password'?<form onSubmit={enterPassword}><label>E-mail<input type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} required/></label><label>Senha<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required/></label><button className="btn" disabled={busy}>Continuar</button></form>:<form onSubmit={enterMfa}><label>Autenticador ou recuperação<input autoComplete="one-time-code" maxLength={35} value={code} onChange={e=>setCode(e.target.value)} required/></label><button className="btn" disabled={busy}><ShieldCheck size={17}/> Verificar código</button><button type="button" className="text-button" onClick={()=>setLogged('password')}>Voltar ao login</button></form>}{error&&<div className="notice error">{error}</div>}</div></div>;
+ return <div className="portal admin-portal" data-admin-theme={adminColorMode} data-ui="blue-gray" data-ui-theme={adminColorMode}><aside className="sidebar admin-sidebar">
    <div className="brand admin-brand" aria-label="TOORU Soluções Empresariais">
     <img src="/tooru-mark.svg" alt=""/>
     <div className="admin-brand-wordmark"><strong>TOORU</strong><small>SOLUÇÕES EMPRESARIAIS</small></div>
@@ -447,7 +450,7 @@ export function Admin(){
      <button className="btn small" disabled={busy} onClick={()=>void saveRestaurant()}>Salvar personalização</button></section>
      <section className="panel"><div className="eyebrow"><Eye size={14} style={{verticalAlign:'middle'}}/> PRÉ-VISUALIZAÇÃO</div><h2>Como o cliente verá a mesa</h2>
       <p>Prévia das alterações ainda não salvas; botões ilustrativos, sem gerar chamados ou ocupar mesas.</p>
-      <div className="client-app client-experience brand-preview" style={previewTheme}>
+      <div className="client-app client-experience brand-preview" style={previewTheme} data-ui="blue-gray" data-ui-theme="light">
        <div className="client-experience-backdrop" aria-hidden="true" style={editCover?{backgroundImage:`url(${JSON.stringify(editCover)})`}:undefined}/>
        <div className="client-experience-overlay" aria-hidden="true"/>
        <div className="client-experience-surface">

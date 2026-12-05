@@ -18,6 +18,7 @@ import {compactWaitTimeLabel,isTableViewMode,resolveTableViewMode,type TableView
 import './restaurantDark.css';
 import './restaurantCustomerNames.css';
 import './restaurantBlueGray.css';
+import '../shared/blueGray.css';
 type RestaurantColorMode='light'|'dark';
 const RESTAURANT_COLOR_MODE_KEY='orquestra.restaurant.color-mode';
 /** Preferência local do dispositivo, distinta de identidade visual e configurações do restaurante. */
@@ -431,7 +432,7 @@ export function Restaurante(){
   finally{setTableViewSaving(false);}
  }
  if(auth===null)return <RestaurantLoading/>;
- if(!auth)return <div className="auth-screen"><div className="auth-card"><div className="brand"><img src="/tooru-mark.svg" alt=""/> TOORU</div><p className="eyebrow">PAINEL DO RESTAURANTE</p><h1>Bem-vindo de volta.</h1><p>Acesse o atendimento da sua equipe em tempo real.</p><form onSubmit={login}><label>Identificador do restaurante<input autoComplete="username" value={slug} onChange={e=>setSlug(e.target.value)} placeholder="ex.: restaurante-centro" required/></label><label>Senha<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required/></label><button className="btn" disabled={busy}>Entrar no painel</button></form>{error&&<div className="notice error">{error}</div>}</div></div>;
+ if(!auth)return <div className="auth-screen" data-ui="blue-gray" data-ui-theme={restaurantColorMode}><div className="auth-card"><div className="brand"><img src="/tooru-mark.svg" alt=""/> TOORU</div><p className="eyebrow">PAINEL DO RESTAURANTE</p><h1>Bem-vindo de volta.</h1><p>Acesse o atendimento da sua equipe em tempo real.</p><form onSubmit={login}><label>Identificador do restaurante<input autoComplete="username" value={slug} onChange={e=>setSlug(e.target.value)} placeholder="ex.: restaurante-centro" required/></label><label>Senha<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required/></label><button className="btn" disabled={busy}>Entrar no painel</button></form>{error&&<div className="notice error">{error}</div>}<div className="auth-footer"><a href="/equipe">Sou funcionário: entrar com meu PIN</a><a href="/privacidade" referrerPolicy="no-referrer">Privacidade</a></div></div></div>;
 
  const theme={'--restaurant-primary':data?.primaryColor||'#8B0F14','--restaurant-accent':data?.accentColor||'#F4EDE4'} as CSSProperties;
  const currentTable=data?.tables.find(t=>t.id===selectedTableId);

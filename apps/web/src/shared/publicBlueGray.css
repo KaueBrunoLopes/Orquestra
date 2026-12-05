@@ -1,0 +1,33 @@
+/* Vértice — página inicial e política de privacidade em Blue Gray (05/12/2026). Tema do aparelho. */
+.landing[data-ui="blue-gray"]{min-height:100vh;min-height:100svh;background:var(--ds-background);padding:0}
+.landing[data-ui="blue-gray"] .landing-header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px clamp(16px,5vw,48px);background:var(--ds-surface);border-bottom:1px solid var(--ds-border)}
+.landing[data-ui="blue-gray"] .landing-brand{display:inline-flex;align-items:center;gap:8px;color:var(--ds-title);font-weight:700;letter-spacing:.08em}
+.landing[data-ui="blue-gray"] .landing-brand img{width:28px;height:28px;background:#fff;border-radius:6px;padding:2px}
+.landing[data-ui="blue-gray"] .landing-product{color:var(--ds-secondary);font-size:13px}
+.landing[data-ui="blue-gray"] .landing-main{max-width:960px;margin:0 auto;padding:clamp(32px,10vh,96px) clamp(16px,5vw,48px) 48px}
+.landing[data-ui="blue-gray"] h1{font-size:clamp(28px,5vw,40px);line-height:1.2;font-weight:700;margin:8px 0 12px}
+.landing[data-ui="blue-gray"] .landing-lead{font-size:17px;line-height:26px;max-width:600px;margin:0 0 32px}
+.landing[data-ui="blue-gray"] .landing-entries{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px;margin:0 0 24px}
+.landing[data-ui="blue-gray"] .landing-entry{display:grid;gap:6px;padding:16px;min-height:120px;background:var(--ds-surface);border:1px solid var(--ds-border);border-radius:var(--ds-radius);box-shadow:var(--ds-shadow);color:var(--ds-text);border-top:3px solid var(--brand)}
+.landing[data-ui="blue-gray"] .landing-entry strong{font-size:16px;line-height:22px}
+.landing[data-ui="blue-gray"] .landing-entry span{color:var(--ds-secondary);font-size:13px;line-height:19px}
+.landing[data-ui="blue-gray"] .landing-entry:hover{background:var(--ds-raised);border-color:var(--ds-border-strong)}
+.landing[data-ui="blue-gray"] .landing-privacy a{color:var(--ds-text);font-weight:600}
+
+.privacy-shell[data-ui="blue-gray"]{padding-bottom:32px;background:var(--ds-background);color:var(--ds-text);font-family:var(--ds-font)}
+.privacy-shell[data-ui="blue-gray"] .privacy-header{background:var(--ds-surface);border-bottom:1px solid var(--ds-border);max-width:none;padding:12px clamp(16px,5vw,48px)}
+.privacy-shell[data-ui="blue-gray"] .privacy-brand{color:var(--ds-title);font-weight:700}
+.privacy-shell[data-ui="blue-gray"] .privacy-brand img{background:#fff;border-radius:6px;padding:2px}
+.privacy-shell[data-ui="blue-gray"] .privacy-brand small{color:var(--ds-secondary)}
+.privacy-shell[data-ui="blue-gray"] .privacy-back{color:var(--ds-text);font-weight:600}
+.privacy-shell[data-ui="blue-gray"] .privacy-content{background:var(--ds-surface);border:1px solid var(--ds-border);border-radius:8px;box-shadow:var(--ds-shadow);margin:24px auto 0}
+.privacy-shell[data-ui="blue-gray"] .privacy-kicker{color:var(--ds-secondary);font-weight:600;font-size:11px;letter-spacing:.04em}
+.privacy-shell[data-ui="blue-gray"] .privacy-content h1{font:700 clamp(26px,4vw,34px)/1.2 var(--ds-font);letter-spacing:normal;color:var(--ds-title)}
+.privacy-shell[data-ui="blue-gray"] .privacy-content h2{color:var(--ds-title);font-weight:600}
+.privacy-shell[data-ui="blue-gray"] :is(.privacy-lead,.privacy-content section p){color:var(--ds-text)}
+.privacy-shell[data-ui="blue-gray"] .privacy-draft{background:var(--warn-bg);color:var(--warn);border-left-color:var(--warn);border-radius:0 6px 6px 0}
+.privacy-shell[data-ui="blue-gray"] :is(.privacy-content section,.privacy-footer){border-color:var(--ds-border)}
+.privacy-shell[data-ui="blue-gray"] .privacy-footer{color:var(--ds-secondary)}
+.privacy-shell[data-ui="blue-gray"] .privacy-footer a{color:var(--ds-text);font-weight:600}
+.privacy-shell[data-ui="blue-gray"] a:focus-visible{outline:2px solid var(--ds-focus)}
+@media(max-width:850px){.privacy-shell[data-ui="blue-gray"] .privacy-content{margin:12px 12px 24px;border-radius:8px}}

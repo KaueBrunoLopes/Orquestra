@@ -6,9 +6,13 @@ import {Restaurante} from './restaurante/Restaurante';
 import {Admin} from './admin/Admin';
 import {PrivacyNotice} from './privacy/PrivacyNotice';
 import './style.css';
+import './shared/blueGray.css';
+import './shared/publicBlueGray.css';
+import {useSystemColorScheme} from './shared/useSystemColorScheme';
 
 function App(){
  const path=window.location.pathname;
+ const scheme=useSystemColorScheme();
  useEffect(()=>{
   document.title=path.startsWith('/admin')?'Orquestra | Administração TOORU'
    :path==='/equipe'?'Vértice | Equipe'
@@ -22,6 +26,20 @@ function App(){
  if(path.startsWith('/restaurante'))return <Restaurante/>;
  if(path.startsWith('/admin'))return <Admin/>;
  if(path==='/privacidade')return <PrivacyNotice/>;
- return <div className="landing"><header className="brand"><img src="/tooru-mark.svg" alt=""/> TOORU <span>RESTAURANTES</span></header><main className="hero"><span className="eyebrow">TOORU / SOLUÇÕES DIGITAIS</span><h1>Atender bem começa com um toque.</h1><p>Sistema de atendimento em mesas com NFC, pensado para simplificar a experiência de clientes e equipes.</p><div className="actions"><a className="btn" href="/restaurante">Painel do restaurante</a><a className="btn secondary" href="/admin">Administração TOORU</a></div><p className="hint">Clientes acessam aproximando o celular da tag NFC na mesa.</p><p className="landing-privacy"><a href="/privacidade" referrerPolicy="no-referrer">Privacidade</a></p></main></div>;
+ return <div className="landing" data-ui="blue-gray" data-ui-theme={scheme}>
+  <header className="landing-header"><span className="landing-brand"><img src="/tooru-mark.svg" alt=""/> TOORU</span><span className="landing-product">Atendimento digital para restaurantes</span></header>
+  <main className="landing-main">
+   <p className="eyebrow">TOORU / SOLUÇÕES DIGITAIS</p>
+   <h1>Atender bem começa com um toque.</h1>
+   <p className="landing-lead">Sistema de atendimento em mesas com NFC, pensado para simplificar a experiência de clientes e equipes.</p>
+   <nav className="landing-entries" aria-label="Escolha como entrar">
+    <a className="landing-entry" href="/restaurante"><strong>Painel do restaurante</strong><span>Mesas, chamados, cardápio, equipe e configurações. Entre com o identificador e a senha do restaurante.</span></a>
+    <a className="landing-entry" href="/equipe"><strong>Equipe</strong><span>Garçom, cozinha, caixa e gerência, cada um com o seu PIN em um aparelho autorizado.</span></a>
+    <a className="landing-entry" href="/admin"><strong>Administração TOORU</strong><span>Uso interno da TOORU: cadastro de restaurantes, mesas, placas NFC e recursos contratados.</span></a>
+   </nav>
+   <p className="hint">Clientes acessam aproximando o celular da tag NFC na mesa.</p>
+   <p className="landing-privacy"><a href="/privacidade" referrerPolicy="no-referrer">Privacidade</a></p>
+  </main>
+ </div>;
 }
 createRoot(document.getElementById('root')!).render(<App/>);
