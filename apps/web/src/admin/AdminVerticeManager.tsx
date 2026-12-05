@@ -26,7 +26,7 @@ export function AdminVerticeManager({restaurantId,active,onChanged}:{restaurantI
  function create(e:FormEvent){e.preventDefault();void run(async()=>{try{await send('team',{displayName:name.trim(),role:'MANAGER',pin});setNotice('Gerente criado. Entregue o PIN ao gerente e gere o código do aparelho abaixo.');setName('');}finally{setPin('');}await load();onChanged?.();});}
  const managers=data?.staff??[],activeManagers=managers.filter(m=>m.status==='ACTIVE');
  return <section className="panel admin-vertice-manager" aria-labelledby="admin-vertice-manager-title">
-  <p className="eyebrow">VÉRTICE · GERÊNCIA</p>
+  <p className="eyebrow">EQUIPE · GERÊNCIA</p>
   <h2 id="admin-vertice-manager-title">Gerente do restaurante</h2>
   <p>O gerente entra no <strong>/equipe</strong> com o próprio PIN, sem autenticador. Lá ele cadastra garçons, cozinha e caixa e autoriza os aparelhos da equipe.</p>
   {error&&<p className="notice error" role="alert">{error}</p>}

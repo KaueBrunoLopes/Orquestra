@@ -64,7 +64,7 @@ export function GoogleReviewEditor({onDirtyChange}:{onDirtyChange:(dirty:boolean
     <input inputMode="url" type="url" maxLength={500} placeholder="https://g.page/r/SEU-ID/review" value={draft.url}
       onChange={e=>setDraft(previous=>({...previous,url:e.target.value}))}/>
    </label>
-   <p className="restaurant-google-review-hint"><MessageSquareHeart size={17}/> Copie o link em seu Perfil da Empresa no Google: “Ler avaliações” → “Receber mais avaliações”. Não é necessário conectar sua conta Google ao ORQUESTRA.</p>
+   <p className="restaurant-google-review-hint"><MessageSquareHeart size={17}/> Copie o link em seu Perfil da Empresa no Google: “Ler avaliações” → “Receber mais avaliações”. Não é necessário conectar sua conta Google ao Orquestra Restaurante.</p>
    <p className="restaurant-google-review-hint"><ShieldCheck size={17}/> O convite não dá direito a novos pedidos, não registra notas ou opiniões e não influencia o encerramento da conta.</p>
    {draft.url&&safeGoogleReviewUrl(draft.url)&&<a href={draft.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className="restaurant-google-review-test"><ExternalLink size={15}/> Conferir link no Google</a>}
   </div>

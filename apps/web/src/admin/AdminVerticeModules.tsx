@@ -30,8 +30,8 @@ export function AdminVerticeModules({restaurantId,active,onSaved}:{restaurantId:
  }
  const chip=(ok:boolean,yes:string,no:string)=><span className={'setup-chip '+(ok?'is-ok':'is-pending')}>{ok?<CheckCircle2 size={14} aria-hidden="true"/>:<CircleAlert size={14} aria-hidden="true"/>}{ok?yes:no}</span>;
  return <section className="panel admin-modules" aria-label="Recursos contratados">
-  <p className="eyebrow">MÓDULOS VÉRTICE</p>
-  <h2>Recursos contratados — Vértice</h2>
+  <p className="eyebrow">MÓDULOS OPCIONAIS</p>
+  <h2>Recursos contratados</h2>
   <p>Ligue só o que o restaurante contratou. Tudo começa desligado e nada é cobrado automaticamente. Ao marcar um módulo, os que ele exige são marcados junto.</p>
   {error&&<p className="notice error" role="alert">{error}</p>}{notice&&<p className="notice success" role="status">{notice}</p>}
   {!data&&!error&&<p role="status">Carregando recursos…</p>}

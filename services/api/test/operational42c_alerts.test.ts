@@ -76,7 +76,7 @@ test('4.2-C: UI exige ação explícita e não habilita notificações por padr�
  assert.match(panel,/Notification\.requestPermission\(\)/);
  assert.match(panel,/onClick=\{\(\)=>void toggleNotifications\(\)\}/);
  assert.match(panel,/notifications==='enabled'/);
- assert.match(panel,/new Notification\('ORQUESTRA · '/);
+ assert.match(panel,/new Notification\('Orquestra Restaurante · '/);
  assert.match(panel,/notified\.current\.add\(id\)/);
  assert.match(panel,/for\(const id of notified\.current\)if\(!activeIds\.has\(id\)\)notified\.current\.delete\(id\)/);
  assert.match(panel,/document\.visibilityState==='hidden'/);

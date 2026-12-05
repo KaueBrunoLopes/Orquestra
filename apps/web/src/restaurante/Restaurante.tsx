@@ -440,7 +440,7 @@ export function Restaurante(){
  const occupiedCount=data?.tables.filter(t=>t.occupancy_id).length||0;
  const freeCount=data?.tables.filter(t=>t.status==='ACTIVE'&&!t.occupancy_id).length||0;
  const effectiveTableView=resolveTableViewMode(settings.tableViewMode,data?.tables.length||0);
- const navItems=[['dashboard','Mesas e chamados',LayoutGrid],...(verticeMenuEnabled?[['vertice-menu','Cardápio Vértice',BookOpen] as const]:[]),...(verticeStaffEnabled?[['vertice-staff','Equipe e aparelhos',UsersRound] as const]:[]),['customers','Clientes',UsersRound],['history','Histórico',Clock3],['guest-info','Informações aos clientes',Info],['quick-catalog','Solicitações rápidas',BellRing],['settings','Configurações',Settings2],['devices','Dispositivos',LockKeyhole]] as const;
+ const navItems=[['dashboard','Mesas e chamados',LayoutGrid],...(verticeMenuEnabled?[['vertice-menu','Cardápio digital',BookOpen] as const]:[]),...(verticeStaffEnabled?[['vertice-staff','Equipe e aparelhos',UsersRound] as const]:[]),['customers','Clientes',UsersRound],['history','Histórico',Clock3],['guest-info','Informações aos clientes',Info],['quick-catalog','Solicitações rápidas',BellRing],['settings','Configurações',Settings2],['devices','Dispositivos',LockKeyhole]] as const;
  const navigate=(key:typeof tab)=>{
      if(tab==='guest-info'&&guestContentDirty&&key!=='guest-info'&&!window.confirm('Você tem informações públicas não salvas. Descartar e sair desta seção?'))return;
      if(tab==='quick-catalog'&&quickCatalogDirty&&key!=='quick-catalog'&&!window.confirm('Você tem alterações não salvas no catálogo. Descartar e sair desta seção?'))return;
@@ -474,7 +474,7 @@ export function Restaurante(){
     {navItems.map(([key,label,Icon])=><button type="button" key={key} title={label} aria-label={label} aria-current={tab===key?'page':undefined} className={tab===key?'active':''} onClick={()=>navigate(key)}><Icon size={20}/><span className="restaurant-nav-label">{label}</span></button>)}
    </nav>
    <div className="restaurant-sidebar-bottom">
-    <span className="restaurant-sidebar-powered">ORQUESTRA <small>por TOORU</small></span>
+    <span className="restaurant-sidebar-powered">ORQUESTRA RESTAURANTE <small>por TOORU</small></span>
     <button type="button" className="logout restaurant-logout" aria-label="Sair" title="Sair" onClick={()=>void logout()}><LogOut size={19}/><span className="restaurant-nav-label">Sair</span></button>
    </div>
   </aside>
@@ -484,7 +484,7 @@ export function Restaurante(){
      <button type="button" className="restaurant-menu-trigger" onClick={()=>setSidebarCollapsed(v=>!v)} aria-controls="restaurant-navigation" aria-expanded={!sidebarCollapsed} aria-label={sidebarCollapsed?'Abrir menu':'Recolher menu'}>{sidebarCollapsed?<PanelLeftOpen size={21}/>:<PanelLeftClose size={21}/>}</button>
      <div className="restaurant-page-heading">
       <div className="restaurant-heading-inline">
-       <h1 className={tab==='dashboard'?'restaurant-central-title':undefined}>{tab==='dashboard'?'CENTRAL OPERACIONAL / '+(data?.restaurant||'Restaurante'):tab==='history'?'Histórico de atendimentos':tab==='settings'?'Configurações':tab==='guest-info'?'Informações do restaurante':tab==='quick-catalog'?'Solicitações rápidas':tab==='customers'?'Clientes':tab==='vertice-staff'?'Equipe e aparelhos':tab==='vertice-menu'?'Cardápio Vértice':'Dispositivos autorizados'}</h1>
+       <h1 className={tab==='dashboard'?'restaurant-central-title':undefined}>{tab==='dashboard'?'CENTRAL OPERACIONAL / '+(data?.restaurant||'Restaurante'):tab==='history'?'Histórico de atendimentos':tab==='settings'?'Configurações':tab==='guest-info'?'Informações do restaurante':tab==='quick-catalog'?'Solicitações rápidas':tab==='customers'?'Clientes':tab==='vertice-staff'?'Equipe e aparelhos':tab==='vertice-menu'?'Cardápio digital':'Dispositivos autorizados'}</h1>
        {tab!=='dashboard'&&<span className="restaurant-heading-context">CENTRAL OPERACIONAL <span aria-hidden="true">/</span> {data?.restaurant||'Restaurante'}</span>}
        <p>{tab==='dashboard'?'Acompanhe mesas e chamados em tempo real.':'Gerencie sua operação com segurança.'}</p>
       </div>

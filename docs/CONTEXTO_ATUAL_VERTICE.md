@@ -21,6 +21,7 @@
 | Regressão legada (7 testes) | Aprovada pelo proprietário em 02/12/2026 (NFC, chamar garçom, receber/atender, pedir conta, liberar mesa, sincronização entre navegadores, isolamento) |
 | Chaves da equipe no Worker homolog | `STAFF_PIN_PEPPER` e `STAFF_MFA_ENCRYPTION_KEY` cadastradas em 02/12/2026. Desde 05/12/2026 só o `STAFF_PIN_PEPPER` é exigido (gerente sem MFA); não remover a chave MFA enquanto existirem fatores antigos no banco |
 | **Gerente sem autenticador (05/12/2026)** | Decisão do proprietário: gerente sem MFA, criado pela TOORU no Admin (aba Acessos); o gerente cadastra a equipe no próprio `/equipe`; o `/equipe` mostra só o que está ligado e permitido. PR seguinte ao #134; ver seção 2.2 |
+| **Nome exibido (05/12/2026)** | Decisão do proprietário: **Orquestra Restaurante** em todas as telas (abas, rodapés, NFC, privacidade, `/equipe`, notificações), TOORU como marca da empresa. "Vértice" fica só como nome interno |
 | Piloto (etapas 5–14) | Coberto pela simulação automática `scripts/vertice_pilot_simulation_local.mjs` (227 verificações, no CI) |
 | Aceite visual Blue Gray | **Aprovado** pelo proprietário em 03/12/2026 (painel `/restaurante`, claro e escuro). `/equipe` em Blue Gray publicado na homolog em 05/12/2026 (PR #131, backup 47533206295, deploy 47533330894). 05/12/2026: revisão de UX ([VERTICE_UX_REVISAO_E_PLANO_2026-12-05.md](VERTICE_UX_REVISAO_E_PLANO_2026-12-05.md)) PR #133 (UX1) levou o Blue Gray ao Admin, logins, NFC, página inicial e privacidade, **publicado na homolog** em 05/12/2026 (backup 47541474496, deploy 47542147156); UX2/UX3 (configuração guiada no Admin, módulos em cartões, guia da gerência no `/restaurante`) no PR seguinte. Aceite visual pendente |
 | Painel `/equipe` após login | Corrigido no PR #131 (seção 2.1), **publicado na homolog** em 05/12/2026; aceite do proprietário pendente |
@@ -29,14 +30,14 @@
 
 ## 2. O que é o Vértice
 
-Plataforma SaaS modular da TOORU para restaurantes, construída sobre o atendimento NFC que já existia
+Plataforma SaaS modular da TOORU para restaurantes, exibida aos usuários como **Orquestra Restaurante** (decisão de 05/12/2026), construída sobre o atendimento NFC que já existia
 (projeto antigo "Orquestra"). Três interfaces no mesmo domínio (por causa dos cookies):
 
 | Interface | Caminho | Quem usa | Acesso |
 |---|---|---|---|
 | Cliente NFC | `/t/{publicTagId}` | Cliente na mesa | Placa NFC/QR, sem login |
 | Painel do restaurante | `/restaurante` | Restaurante | Login compartilhado (máx. 3 sessões, 24 h) |
-| Equipe individual | `/equipe` | Garçom, cozinha, caixa, gerente | Aparelho pareado + PIN; gerente com MFA |
+| Equipe individual | `/equipe` | Garçom, cozinha, caixa, gerente | Aparelho pareado + PIN (gerente sem MFA desde 05/12/2026) |
 | Administração TOORU | `/admin` | TOORU | Senha individual + TOTP |
 
 Endereços de homologação: <https://orquestra-homolog.kauenegeko.workers.dev/admin>,

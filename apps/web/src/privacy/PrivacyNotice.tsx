@@ -6,15 +6,15 @@ export function PrivacyNotice(){
  const scheme=useSystemColorScheme();
  return <div className="privacy-shell" data-ui="blue-gray" data-ui-theme={scheme}>
   <header className="privacy-header">
-   <a href="/" className="privacy-brand" aria-label="ORQUESTRA — voltar ao início">
-    <img src="/tooru-mark.svg" alt="" width={31} height={31}/> <span>ORQUESTRA <small>POR TOORU</small></span>
+   <a href="/" className="privacy-brand" aria-label="Orquestra Restaurante — voltar ao início">
+    <img src="/tooru-mark.svg" alt="" width={31} height={31}/> <span>ORQUESTRA RESTAURANTE <small>POR TOORU</small></span>
    </a>
    <a href="/" className="privacy-back"><ArrowLeft size={16} aria-hidden="true"/> Voltar</a>
   </header>
   <main className="privacy-content">
    <div className="privacy-kicker"><ShieldCheck size={17} aria-hidden="true"/> TRANSPARÊNCIA E PROTEÇÃO DE DADOS</div>
-   <h1>Privacidade no ORQUESTRA</h1>
-   <p className="privacy-lead">Informações sobre os registros técnicos necessários para atender solicitações feitas pelo celular nas mesas de restaurantes que usam o ORQUESTRA.</p>
+   <h1>Privacidade no Orquestra Restaurante</h1>
+   <p className="privacy-lead">Informações sobre os registros técnicos necessários para atender solicitações feitas pelo celular nas mesas de restaurantes que usam o Orquestra Restaurante.</p>
    <p className="privacy-draft">Aviso informativo da versão de homologação. Antes do lançamento comercial, os avisos definitivos e os canais dos responsáveis pelo tratamento serão publicados após revisão jurídica.</p>
    <section>
     <h2>O que é registrado</h2>
@@ -25,7 +25,7 @@ export function PrivacyNotice(){
    <section>
     <h2>Para que são usados</h2>
     <p>Esses registros são utilizados para encaminhar solicitações à equipe, impedir chamados duplicados, sincronizar os painéis, controlar sessões e demonstrar o histórico operacional autorizado de cada restaurante. As informações de um restaurante não devem aparecer em outro.</p>
-    <p>O convite opcional para avaliar o estabelecimento abre uma página externa do Google: o ORQUESTRA não solicita nem armazena sua nota ou o conteúdo da avaliação. Links externos podem ter práticas próprias de privacidade.</p>
+    <p>O convite opcional para avaliar o estabelecimento abre uma página externa do Google: o Orquestra Restaurante não solicita nem armazena sua nota ou o conteúdo da avaliação. Links externos podem ter práticas próprias de privacidade.</p>
    </section>
    <section>
     <h2>Conservação e descarte</h2>
@@ -41,7 +41,7 @@ export function PrivacyNotice(){
     <p>O restaurante dispõe, no painel autenticado, de ferramentas para corrigir e excluir um cadastro após verificar a solicitação. A exclusão da base ativa não altera o histórico operacional de chamados; cópias de segurança podem ter ciclos de retenção distintos, que serão formalizados antes da ativação comercial.</p>
    </section>
    <footer className="privacy-footer">
-    <a href="/" referrerPolicy="no-referrer">ORQUESTRA · TOORU</a>
+    <a href="/" referrerPolicy="no-referrer">Orquestra Restaurante · TOORU</a>
     <span>Informação técnica de homologação — revisão jurídica pendente.</span>
    </footer>
   </main>

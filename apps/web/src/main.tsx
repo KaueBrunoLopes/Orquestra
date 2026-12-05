@@ -14,12 +14,12 @@ function App(){
  const path=window.location.pathname;
  const scheme=useSystemColorScheme();
  useEffect(()=>{
-  document.title=path.startsWith('/admin')?'Orquestra | Administração TOORU'
-   :path==='/equipe'?'Vértice | Equipe'
-   :path.startsWith('/restaurante')?'Orquestra | Portal do Restaurante'
-   :path.startsWith('/t/')?'Orquestra | Atendimento'
-   :path==='/privacidade'?'Orquestra | Privacidade'
-   :'Orquestra | NFC para Restaurantes';
+  document.title=path.startsWith('/admin')?'Orquestra Restaurante | Administração TOORU'
+   :path==='/equipe'?'Orquestra Restaurante | Equipe'
+   :path.startsWith('/restaurante')?'Orquestra Restaurante | Painel do restaurante'
+   :path.startsWith('/t/')?'Orquestra Restaurante | Atendimento'
+   :path==='/privacidade'?'Orquestra Restaurante | Privacidade'
+   :'Orquestra Restaurante | Atendimento por NFC';
  },[path]);
  if(path.startsWith('/t/'))return <Cliente publicTagId={decodeURIComponent(path.slice(3).split('/')[0])}/>;
  if(path==='/equipe')return <VerticeStaffAccess/>;
@@ -27,7 +27,7 @@ function App(){
  if(path.startsWith('/admin'))return <Admin/>;
  if(path==='/privacidade')return <PrivacyNotice/>;
  return <div className="landing" data-ui="blue-gray" data-ui-theme={scheme}>
-  <header className="landing-header"><span className="landing-brand"><img src="/tooru-mark.svg" alt=""/> TOORU</span><span className="landing-product">Atendimento digital para restaurantes</span></header>
+  <header className="landing-header"><span className="landing-brand"><img src="/tooru-mark.svg" alt=""/> Orquestra Restaurante</span><span className="landing-product">Atendimento digital para restaurantes · uma solução TOORU</span></header>
   <main className="landing-main">
    <p className="eyebrow">TOORU / SOLUÇÕES DIGITAIS</p>
    <h1>Atender bem começa com um toque.</h1>

@@ -36,9 +36,9 @@ test('contador de espera usa horário do servidor e nunca fica negativo',()=>{
 
 test('títulos distintos nas rotas, sem alterar CSS/identidade visual',()=>{
  const main=readFileSync(new URL('../../../apps/web/src/main.tsx',import.meta.url),'utf8');
- assert.match(main,/Orquestra \| Administração TOORU/);
- assert.match(main,/Orquestra \| Portal do Restaurante/);
- assert.match(main,/Orquestra \| Atendimento/);
+ assert.match(main,/Orquestra Restaurante \| Administração TOORU/);
+ assert.match(main,/Orquestra Restaurante \| Painel do restaurante/);
+ assert.match(main,/Orquestra Restaurante \| Atendimento/);
 });
 
 test('recuperação NFC não conserva abertura eternamente em andamento',()=>{

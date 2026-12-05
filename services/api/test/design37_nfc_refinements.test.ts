@@ -55,7 +55,7 @@ test('A2: vidro com fallback CSS, logo TOORU à esquerda e redução de moviment
  assert.ok(css.includes('background:color-mix(in srgb,var(--restaurant-primary) 88%,transparent)'));
  assert.ok(css.includes('.client-experience .client-experience-footer{\n display:flex;align-items:center;justify-content:flex-start'));
  assert.ok(client.includes('<img src="/tooru-mark.svg" alt="" width={27} height={27}/>'));
- assert.ok(client.includes('Uma experiência, criada pela <strong>TOORU</strong>'));
+ assert.ok(client.includes('Orquestra Restaurante, uma experiência criada pela <strong>TOORU</strong>'));
  assert.ok(css.includes('client-skeleton-action'));
  assert.ok(css.includes('clientSkeletonShimmer'));
  assert.ok(css.includes('@media(prefers-reduced-motion:reduce)'));

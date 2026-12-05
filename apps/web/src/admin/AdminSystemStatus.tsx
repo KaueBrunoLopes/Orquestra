@@ -53,7 +53,7 @@ export function AdminSystemStatus(){
    const alert=alerts.find(a=>a.id===id);
    if(!alert)continue;
    try{
-    const notice=new Notification('ORQUESTRA · '+alert.title,{
+    const notice=new Notification('Orquestra Restaurante · '+alert.title,{
      body:alert.action,tag:'orquestra-ops-'+id
     });
     notice.onclick=()=>window.focus();

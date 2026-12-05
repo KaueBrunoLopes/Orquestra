@@ -101,9 +101,9 @@ export function VerticeMenuEditor(){
   }catch(e){fail(e);}finally{setBusy(false);}
  };
  if(loading)return <section className="vertice-menu-panel" role="status">Carregando cardápio…</section>;
- return <section className="vertice-menu-panel" aria-label="Cardápio nativo Vértice">
+ return <section className="vertice-menu-panel" aria-label="Cardápio digital">
   <header className="vertice-menu-header">
-   <div><span className="restaurant-eyebrow">VÉRTICE · CARDÁPIO</span><h2>Produtos e categorias</h2>
+   <div><span className="restaurant-eyebrow">CARDÁPIO DIGITAL</span><h2>Produtos e categorias</h2>
     <p>As alterações salvas aparecem imediatamente. Produtos esgotados permanecem visíveis, mas não podem receber novos pedidos.</p></div>
    <button type="button" className="btn secondary small" disabled={busy||savingProduct} onClick={()=>void load()}><RefreshCcw size={16}/> Recarregar</button>
   </header>

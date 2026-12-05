@@ -75,7 +75,7 @@ test('GET público NFC: contato global é opcional e sai apenas após validaçã
  assert.match(client,/className="client-tooru-contact"/);
  assert.match(client,/target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"/);
  assert.match(client,/Fale conosco/);
- assert.match(client,/Uma experiência, criada pela <strong>TOORU<\/strong>/);
+ assert.match(client,/Orquestra Restaurante, uma experiência criada pela <strong>TOORU<\/strong>/);
  assert.match(css,/\.client-experience \.client-tooru-contact\{/);
  assert.match(css,/\.client-experience \.client-tooru-contact:focus-visible/);
 });

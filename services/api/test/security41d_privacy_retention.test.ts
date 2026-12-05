@@ -59,7 +59,7 @@ test('4.1-D: aviso público, acessível, sem coleta de dados e link NFC sem Refe
  assert.match(main,/href="\/privacidade" referrerPolicy="no-referrer"/);
  assert.match(client,/href="\/privacidade" referrerPolicy="no-referrer"/);
  assert.match(client,/className="client-privacy-link"/);
- for(const text of ['Privacidade no ORQUESTRA','O que é registrado','Para que são usados',
+ for(const text of ['Privacidade no Orquestra Restaurante','O que é registrado','Para que são usados',
   'Conservação e descarte','Seus direitos e o canal de atendimento','revisão jurídica']){
   assert.ok(notice.includes(text),text);
  }

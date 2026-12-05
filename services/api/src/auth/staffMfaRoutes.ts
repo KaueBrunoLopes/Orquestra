@@ -48,7 +48,7 @@ export async function handleStaffMfa(req:Request,path:string,db:Database,env:Env
       OR vertice_staff_mfa.enrollment_expires_at<=?)`).bind(rid,sid,sealed,session,until,...sessionArgs,at)
   ]);
   if(!changed(result[0]))h.fail(409,'STAFF_MFA_ENROLLMENT_CONFLICT');
-  const label=encodeURIComponent('Vértice:'+p.displayName);
+  const label=encodeURIComponent('Orquestra Restaurante:'+p.displayName);
   return h.json({secret,otpauthUri:'otpauth://totp/'+label+'?secret='+secret+'&issuer=V%C3%A9rtice&algorithm=SHA1&digits=6&period=30',expiresAt:until},201);
  }
  if(action==='rotate-start'||action==='rotate-confirm'){
@@ -87,7 +87,7 @@ export async function handleStaffMfa(req:Request,path:string,db:Database,env:Env
      .bind('vsa_'+crypto.randomUUID(),rid,sid,session,at,rid,sid,id)
    ]);
    if(!changed(rs[0]))h.fail(409,'STAFF_MFA_ROTATION_CONFLICT');
-   const label=encodeURIComponent('Vértice:'+p.displayName);
+   const label=encodeURIComponent('Orquestra Restaurante:'+p.displayName);
    return h.json({rotationId:id,secret,otpauthUri:'otpauth://totp/'+label+'?secret='+secret+'&issuer=V%C3%A9rtice&algorithm=SHA1&digits=6&period=30',expiresAt:until},201);
   }
   if(!body||typeof body!=='object'||typeof body.rotationId!=='string'||!/^[a-f0-9-]{36}$/.test(body.rotationId)||Object.keys(body).some(k=>!['rotationId','code'].includes(k)))h.fail(422,'STAFF_MFA_INVALID');

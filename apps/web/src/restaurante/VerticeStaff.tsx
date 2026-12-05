@@ -131,7 +131,7 @@ export function VerticeStaffAccess(){
   {screen==='session'&&principal?<div className="staff-shell">
    <header className="staff-topbar">
     {brand}
-    <div className="staff-identity"><p className="eyebrow">VÉRTICE · EQUIPE</p><h1>Olá, {principal.displayName}</h1><p>{roles[principal.role]} · Sessão individual ativa</p></div>
+    <div className="staff-identity"><p className="eyebrow">ORQUESTRA RESTAURANTE · EQUIPE</p><h1>Olá, {principal.displayName}</h1><p>{roles[principal.role]} · Sessão individual ativa</p></div>
     <div className="staff-actions">{themeToggle}<button className="btn" disabled={busy} onClick={()=>void run(async()=>{if((orderPending||financePending||basicPending)&&!window.confirm('Há uma operação não confirmada. Consulte a equipe antes de repetir. Encerrar mesmo assim?'))return;await post(staffBase+'/logout',{},{'content-type':'application/json','X-CSRF-Token':principal.csrfToken});await resolve();})}>Encerrar turno</button></div>
    </header>
    <main className="staff-content">
@@ -151,7 +151,7 @@ export function VerticeStaffAccess(){
     {on('manualPrint')&&has('CONFIGURE_OPERATION')&&<StaffPrintSettings csrfToken={principal.csrfToken}/>}
     {nothingToShow&&<section className="panel staff-empty" role="status"><h2>Turno iniciado</h2><p>Nenhuma tarefa para o seu perfil no momento.</p></section>}
    </main>
-  </div>:<div className="staff-auth"><main className="staff-auth-card">{brand}<p className="eyebrow">VÉRTICE · EQUIPE</p>
+  </div>:<div className="staff-auth"><main className="staff-auth-card">{brand}<p className="eyebrow">ORQUESTRA RESTAURANTE · EQUIPE</p>
    {error&&<p className="notice error" role="alert">{error}</p>}
    {screen==='loading'&&<p role="status">Verificando acesso…</p>}
    {screen==='pair'&&<><h1>Autorizar aparelho</h1><p>Solicite um código temporário à gerência.</p><form onSubmit={e=>{e.preventDefault();void run(async()=>{try{await post('/vertice/devices/pair',{restaurantSlug:slug,code});setSlug('');}finally{setCode('');}await resolve();});}}><label>Identificador do restaurante<input required value={slug} onChange={e=>setSlug(e.target.value)} autoComplete="off"/></label><label>Código de pareamento<input required value={code} onChange={e=>setCode(e.target.value)} autoComplete="off"/></label><button className="btn" disabled={busy}>Autorizar aparelho</button></form></>}

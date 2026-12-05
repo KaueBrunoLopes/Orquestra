@@ -48,8 +48,8 @@ o tema do celular, com a **cor principal do restaurante** como cor dos botões d
 
 ### Coerência visual e de nome
 Antes: três estéticas (creme/bordô no Admin, logins, NFC e página inicial; Blue Gray no `/restaurante` e `/equipe`).
-Depois do UX1: uma só. O nome exibido ainda alterna entre **Orquestra** e **Vértice** (títulos das abas, rodapé do
-restaurante, política de privacidade): **decisão do proprietário** (seção 4).
+Depois do UX1: uma só. Nome exibido decidido pelo proprietário em 05/12/2026: **Orquestra Restaurante**, com a TOORU
+como marca da empresa (seção 4).
 
 ## 2. Princípios aplicados
 1. Uma tela sempre diz **o próximo passo** e por que algo está bloqueado.
@@ -71,8 +71,10 @@ Continua igual: piloto dos módulos em restaurante fictício (etapas do CONTEXTO
 até o teste físico, Access/WAF, WebSocket autenticado, carga e restauração remota ainda sem comprovação.
 
 ## 4. Decisões que dependem do proprietário
-1. **Nome exibido do produto**: manter "Orquestra" nas abas do navegador, no rodapé do `/restaurante` e na
-   política de privacidade, ou trocar tudo por "Vértice". (Hoje a política diz "Privacidade no ORQUESTRA".)
+1. **Nome exibido do produto**: decidido em 05/12/2026, **Orquestra Restaurante**. Aplicado em títulos das abas, página
+   inicial, rodapés do Admin, do `/restaurante` e do NFC ("Orquestra Restaurante, uma experiência criada pela TOORU"),
+   política de privacidade ("Privacidade no Orquestra Restaurante"), cabeçalhos do `/equipe` e notificações do Admin.
+   "Vértice" continua só como nome interno (código, documentos, Workers). A TOORU segue como marca da empresa.
 2. Aceite visual do novo Blue Gray no Admin, logins, NFC e página inicial antes da produção.
 
 ## 5. O que mudou em UX2 e UX3 (para conferência)

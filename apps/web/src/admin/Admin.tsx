@@ -330,7 +330,7 @@ export function Admin(){
       <Building2 size={17}/><span>{r.name}</span></button>)}
     </div>
    </div>
-   <div className="admin-sidebar-footer"><UtensilsCrossed size={23}/><strong>Plataforma de atendimento</strong><span>TOORU para restaurantes</span></div>
+   <div className="admin-sidebar-footer"><UtensilsCrossed size={23}/><strong>Orquestra Restaurante</strong><span>Plataforma TOORU</span></div>
    <button className="logout" onClick={()=>void logout()}><LogOut size={18}/> Sair</button>
   </aside>
   <main className="portal-main admin-main">
@@ -481,7 +481,7 @@ export function Admin(){
           <button type="button" className="service-tile client-action client-action-light" disabled><span className="client-action-icon"><Receipt size={24}/></span><span className="client-action-copy"><strong>Pedir a Conta</strong><small>Solicite o fechamento da sua conta.</small></span></button>
          </div>
         </main>
-        <footer className="client-footer client-experience-footer">Uma experiência simples, criada pela <strong>TOORU</strong>.</footer>
+        <footer className="client-footer client-experience-footer">Orquestra Restaurante, uma experiência criada pela <strong>TOORU</strong>.</footer>
        </div>
       </div></section>
     </div>

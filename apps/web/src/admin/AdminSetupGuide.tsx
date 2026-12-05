@@ -71,9 +71,9 @@ export function AdminSetupGuide(p:Props){
   </button>
   <div id="admin-setup-steps" hidden={!expanded}>
    <ol className="setup-steps">{base.map((s,i)=>row(s,i+1))}</ol>
-   {vertice.length>0&&!p.restaurantActive&&<p className="setup-group-title">Depois de ativar: módulos Vértice <small>(opcional, só os contratados)</small></p>}
+   {vertice.length>0&&!p.restaurantActive&&<p className="setup-group-title">Depois de ativar: módulos opcionais <small>(opcional, só os contratados)</small></p>}
    {vertice.length>0&&p.restaurantActive&&<>
-    <p className="setup-group-title">Módulos Vértice <small>(só os contratados, nesta ordem)</small></p>
+    <p className="setup-group-title">Módulos opcionais <small>(só os contratados, nesta ordem)</small></p>
     <ol className="setup-steps">{vertice.map((s,i)=>row(s,base.length+i+1))}</ol>
    </>}
   </div>
