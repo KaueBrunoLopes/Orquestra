@@ -21,8 +21,8 @@
 | Regressão legada (7 testes) | Aprovada pelo proprietário em 02/12/2026 (NFC, chamar garçom, receber/atender, pedir conta, liberar mesa, sincronização entre navegadores, isolamento) |
 | Chaves da equipe no Worker homolog | `STAFF_PIN_PEPPER` e `STAFF_MFA_ENCRYPTION_KEY` cadastradas em 02/12/2026. **Não girar a chave MFA** sem procedimento de recuperação |
 | Piloto (etapas 5–14) | Coberto pela simulação automática `scripts/vertice_pilot_simulation_local.mjs` (230 verificações, no CI) |
-| Aceite visual Blue Gray | **Aprovado** pelo proprietário em 03/12/2026 (painel `/restaurante`, claro e escuro). `/equipe` migrado para Blue Gray em 05/12/2026 (PR desta data, ainda não publicado; aceite visual pendente). Admin, login do `/restaurante` e NFC continuam no tema creme/bordô |
-| Painel `/equipe` após login | 05/12/2026: o proprietário viu só "Olá… Encerrar turno". Causa: todas as telas do garçom dependiam de Pedidos/KDS (desligados no restaurante de teste) e sumiam sem aviso, e não existia visão de mesas/chamados. Corrigido no PR de 05/12 (ver seção 2.1); publicação na homolog pendente |
+| Aceite visual Blue Gray | **Aprovado** pelo proprietário em 03/12/2026 (painel `/restaurante`, claro e escuro). `/equipe` migrado para Blue Gray em 05/12/2026 (PR #131, publicado na homolog pelo deploy [47533330894](https://github.com/KaueBrunoLopes/Orquestra/actions/runs/47533330894); aceite visual pendente). Admin, login do `/restaurante` e NFC continuam no tema creme/bordô |
+| Painel `/equipe` após login | 05/12/2026: o proprietário viu só "Olá… Encerrar turno". Causa: todas as telas do garçom dependiam de Pedidos/KDS (desligados no restaurante de teste) e sumiam sem aviso, e não existia visão de mesas/chamados. Corrigido no PR #131 (ver seção 2.1), publicado na homolog em 05/12/2026 (backup 47533206295, deploy 47533330894) |
 | Impressão física | **Pendente** (sem impressora). Bloqueia só a liberação comercial do módulo Impressão manual |
 | Liberação comercial / produção | **Autorizada pelo proprietário em 03/12/2026** ("publicar"; executar o planejamento até a publicação completa). Impressão manual fica desligada até o teste físico |
 
@@ -53,6 +53,13 @@ Endereços de homologação: <https://orquestra-homolog.kauenegeko.workers.dev/a
 | Impressão manual | `manualPrint` | Diálogo do navegador; fila, tentativa e reimpressão auditadas |
 
 Ativar Pedidos/Caixa exige não haver ocupação nem comanda aberta. Desligar Equipe revoga todas as sessões.
+
+**Ordem de ativação (sem ciclo):** (1) Admin liga Cardápio e Equipe (Equipe só exige as chaves do Worker);
+(2) no `/restaurante` (senha do restaurante) → Equipe e aparelhos: cadastrar gerente e demais funcionários e parear
+o aparelho; enquanto nenhum gerente tiver MFA ativo, o portal gerencia sozinho (bootstrap); (3) no `/equipe`, no mesmo
+navegador com o portal aberto, o gerente entra com PIN e cadastra o autenticador; (4) Admin passa a mostrar
+"Gerente MFA e aparelho: prontos" e libera Pedidos + KDS (sem ocupações abertas). Depois do primeiro MFA ativo, novos
+cadastros exigem o gerente logado e verificado no mesmo navegador.
 
 ### 2.1 O que o `/equipe` mostra depois do login (05/12/2026)
 
@@ -223,7 +230,7 @@ Domínio definitivo escolhido pelo proprietário em 03/12/2026. É o endereço g
 3. Branches antigas: arquivadas em tags `archive/*` e apagadas em 03/12/2026 (resta apagar `integration/vertice-pos-homolog-backup-2026-12-02`, sem uso desde o PR #127).
 
 ### Claude consegue fazer (sem você)
-0. Publicar na homolog o PR #131 do `/equipe` (mesas e chamados, marcar como atendido, Blue Gray) depois da etiqueta `vertice-backup-homolog`, e levar à `main` só com o seu ok.
+0. Levar à `main` o `/equipe` novo (PR #131, já na homolog) só com o seu ok, depois do seu aceite.
 1. Preparar o plano de produção (Fase C abaixo) em documento, sem executar.
 2. Teste autenticado remoto de HTTP/WebSocket em homologação com dados fictícios, se houver credencial de teste dedicada.
 3. Paginação das listas grandes e fechamento imediato do WebSocket revogado (melhorias não bloqueantes).
