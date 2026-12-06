@@ -22,3 +22,17 @@ test('Solicitação rápida em destaque vira botão próprio; só itens ligados 
  assert.deepEqual(publicQuickItems(items!),[{id:'qi_drink',label:'Pedir mais uma bebida',featured:true},{id:'qi_water',label:'Água'}]);
  assert.equal(normalizeQuickCatalog([{id:'qi_drink',label:'Bebida',enabled:true,featured:'sim'}]),null);
 });
+test('Destaque da casa: foto opcional por link HTTPS seguro',()=>{
+ const base=emptyGuestContent(),h={enabled:true,title:'Combo especial',subtitle:''};
+ const photo='https://imagens.example/combo.jpg';
+ const withPhoto=normalizeGuestContent({...base,highlight:{...h,photoUrl:` ${photo} `}});
+ assert.equal(withPhoto?.highlight?.photoUrl,photo);
+ assert.equal(publicGuestInfo(withPhoto!).highlight?.photoUrl,photo);
+ const empty=normalizeGuestContent({...base,highlight:{...h,photoUrl:''}});
+ assert.equal(empty?.highlight?.photoUrl,undefined,'campo vazio = sem foto');
+ assert.equal(publicGuestInfo(empty!).highlight?.photoUrl,undefined);
+ for(const bad of ['http://imagens.example/a.jpg','javascript:alert(1)','https://localhost/a.jpg','https://user:x@imagens.example/a.jpg','https://imagens.example/a b.jpg','https://imagens.example/'+'a'.repeat(500),42])
+  assert.equal(normalizeGuestContent({...base,highlight:{...h,photoUrl:bad}}),null,String(bad));
+ const off=normalizeGuestContent({...base,highlight:{...h,enabled:false,photoUrl:photo}});
+ assert.equal(publicGuestInfo(off!).highlight,undefined,'desligado não mostra a foto');
+});

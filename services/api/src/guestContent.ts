@@ -12,7 +12,7 @@ export interface GuestContent{
  notice:ToggleText;
  social:Record<SocialNetwork,SocialLink>;
  /** "Destaque da casa" no alto da lista de botões do NFC (pedido do proprietário, 06/12/2026). Opcional: conteúdo antigo continua válido. */
- highlight?:{enabled:boolean;title:string;subtitle:string};
+ highlight?:{enabled:boolean;title:string;subtitle:string;photoUrl?:string};
 }
 export interface PublicGuestInfo{
  wifi:{ssid:string;note:string}|null;
@@ -20,7 +20,7 @@ export interface PublicGuestInfo{
  accessibility:string|null;
  notice:string|null;
  social:Partial<Record<SocialNetwork,string>>;
- highlight?:{title:string;subtitle:string};
+ highlight?:{title:string;subtitle:string;photoUrl?:string};
 }
 export function emptyGuestContent():GuestContent{
  return {
@@ -83,8 +83,10 @@ export function normalizeGuestContent(input:unknown):GuestContent|null{
  if(input.highlight!==undefined){
   const h=input.highlight;if(!isRecord(h)||typeof h.enabled!=='boolean')return null;
   const title=cleanText(h.title,60),subtitle=cleanText(h.subtitle,120);
-  if(title===null||subtitle===null||/[<>]/.test(title+subtitle)||h.enabled&&title.length<2)return null;
-  result.highlight={enabled:h.enabled,title,subtitle};
+  /* Foto opcional por link HTTPS, igual à capa e às fotos do cardápio (pedido do proprietário, 06/12/2026). */
+  const photoUrl=h.photoUrl===undefined?'':cleanText(h.photoUrl,500);
+  if(title===null||subtitle===null||photoUrl===null||/[<>]/.test(title+subtitle)||h.enabled&&title.length<2||!safeSocialUrl(photoUrl,'website'))return null;
+  result.highlight={enabled:h.enabled,title,subtitle};if(photoUrl)result.highlight.photoUrl=photoUrl;
  }
  return result;
 }
@@ -105,6 +107,9 @@ export function publicGuestInfo(config:GuestContent):PublicGuestInfo{
   const link=config.social[network];
   if(link.enabled&&link.url&&safeSocialUrl(link.url,network))out.social[network]=link.url;
  }
- if(config.highlight?.enabled&&config.highlight.title)out.highlight={title:config.highlight.title,subtitle:config.highlight.subtitle};
+ if(config.highlight?.enabled&&config.highlight.title){
+  out.highlight={title:config.highlight.title,subtitle:config.highlight.subtitle};
+  if(config.highlight.photoUrl&&safeSocialUrl(config.highlight.photoUrl,'website'))out.highlight.photoUrl=config.highlight.photoUrl;
+ }
  return out;
 }

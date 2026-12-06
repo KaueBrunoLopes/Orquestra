@@ -55,6 +55,9 @@ segura, se o proprietário quiser depois: pedir o código do WhatsApp também pa
 Pedido do proprietário após o primeiro teste:
 - **Destaque da casa**: bloco com título (até 60) e subtítulo (até 120) acima dos botões do NFC, editado em
   /restaurante > Informações aos clientes. Guardado no mesmo JSON do conteúdo público (campo opcional `highlight`, sem migração).
+  Foto opcional (`highlight.photoUrl`): link HTTPS de uma imagem já publicada, como a capa e as fotos do cardápio
+  (o projeto não tem envio de arquivos; isso exigiria R2, que pede cartão). Validada como os links públicos (HTTPS, sem
+  usuário/senha, sem localhost, até 500 caracteres). No NFC aparece no alto do cartão, 16:9; se a imagem falhar, some.
 - **Botão próprio**: em Solicitações rápidas, cada item pode aparecer direto na lista do NFC (`featured`). Há o modelo
   "Pedir mais uma bebida". O pedido segue a mesma regra das solicitações rápidas (sem venda, prioridade Conta → Garçom → Rápidos).
 - **Clube**: cartão normal no fim da lista de botões.

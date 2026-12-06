@@ -8,7 +8,7 @@ export type PublicGuestInfo={
  accessibility:string|null;
  notice:string|null;
  social:Partial<Record<SocialNetwork,string>>;
- highlight?:{title:string;subtitle:string};
+ highlight?:{title:string;subtitle:string;photoUrl?:string};
 };
 export function hasGuestInfo(info:PublicGuestInfo|null|undefined):boolean{
  if(!info)return false;

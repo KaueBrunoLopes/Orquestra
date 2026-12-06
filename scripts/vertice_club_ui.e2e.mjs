@@ -9,6 +9,9 @@ const csrf='c'.repeat(64);
 const later=(days)=>new Date(Date.now()+days*86400000).toISOString();
 const rules={programName:'Clube Sabor Fictício',earnMode:'BOTH',pointsPerReal:1,visitPoints:10,validityMonths:12,rulesNote:''};
 const rewards=[{id:'vcr_sobremesa01',name:'Sobremesa grátis',description:'Uma sobremesa do dia',pointsCost:100},{id:'vcr_prato000001',name:'Prato executivo',description:'',pointsCost:400}];
+// Foto fictícia do "Destaque da casa", servida pelo próprio teste (nenhuma requisição externa).
+const PHOTO='https://imagens.example/destaque-combo.svg';
+const PHOTO_SVG='<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4a259"/><stop offset="1" stop-color="#bc4b51"/></linearGradient></defs><rect width="1200" height="675" fill="url(#g)"/><circle cx="600" cy="360" r="190" fill="#fde4c3"/><circle cx="600" cy="360" r="130" fill="#e07a5f"/><text x="600" y="610" font-family="sans-serif" font-size="44" fill="#fff" text-anchor="middle">Foto fictícia</text></svg>';
 const browser=await chromium.launch({headless:true});
 const noOverflow=async(page,label)=>assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,'sem rolagem horizontal: '+label);
 try{
@@ -113,7 +116,7 @@ try{
    const req=route.request(),p=new URL(req.url()).pathname,m=req.method();
    const json=(status,data)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
    if(p==='/api/v1/public/tags/tag_demo')return json(200,{restaurant:'Restaurante Fictício',logoUrl:null,coverUrl:null,menuUrl:null,table:'07',primaryColor:'#0f4c81',accentColor:'#e6f0ff',welcomeMessage:'Bem-vindo',welcomeSubtitle:'',buttonOrder:['MENU','WAITER','QUICK','BILL'],clubName:'Clube Sabor Fictício',
-    guestInfo:{wifi:null,hours:null,accessibility:null,notice:null,social:{},highlight:{title:'Experimente nosso combo especial',subtitle:'Burger + fritas + bebida'}},
+    guestInfo:{wifi:null,hours:null,accessibility:null,notice:null,social:{},highlight:{title:'Experimente nosso combo especial',subtitle:'Burger + fritas + bebida',photoUrl:PHOTO}},
     quickItems:[{id:'qi_drink',label:'Pedir mais uma bebida',featured:true},{id:'qi_water',label:'Água'}]});
    if(p.endsWith('/quick-requests')&&m==='GET')return json(200,{requests:[],pendingItems:sent.filter(b=>b.itemId).map(b=>b.itemId)});
    if(p.endsWith('/quick-requests')&&m==='POST'){const b=req.postDataJSON();sent.push(b);return json(201,{ok:true});}
@@ -127,11 +130,19 @@ try{
    if(p.endsWith('/club/join')){const b=req.postDataJSON();assert.equal(b.acceptTerms,true);return json(201,{member:true,balance:0,expiringSoon:{points:0,date:null},redeemedToday:false,history:[]});}
    return json(404,{error:{code:'NOT_AVAILABLE'}});
   });
+  await page.route('https://imagens.example/**',route=>route.fulfill({status:200,contentType:'image/svg+xml',body:PHOTO_SVG}));
   await page.goto('http://127.0.0.1:4173/t/tag_demo');
   // Destaque da casa acima dos botões; bebida como botão próprio; Clube como cartão da lista (pedido de 06/12/2026).
   const highlight=page.locator('.client-highlight');
   await highlight.getByRole('heading',{name:'Experimente nosso combo especial'}).waitFor();
   assert.match(await highlight.innerText(),/DESTAQUE DA CASA[\s\S]*Burger \+ fritas \+ bebida/);
+  // Foto do destaque (link HTTPS), no alto do cartão e carregada.
+  const photo=highlight.locator('img.client-highlight-photo');
+  await photo.waitFor();
+  await page.waitForFunction(()=>{const i=document.querySelector('.client-highlight-photo');return i&&i.complete&&i.naturalWidth>0;});
+  assert.equal(await photo.getAttribute('src'),PHOTO);
+  const pb=await photo.boundingBox(),kb=await highlight.locator('.client-highlight-kicker').boundingBox();
+  assert.ok(pb.y+pb.height<=kb.y&&pb.width>200,'foto acima do texto, na largura do cartão');
   const tiles=await page.locator('.client-experience-actions > .client-action').allInnerTexts();
   assert.deepEqual(tiles.map(t=>t.split('\n')[0]),['Chamar Garçom','Pedir mais uma bebida','Solicitações rápidas','Pedir a Conta','Clube Sabor Fictício']);
   const box=await highlight.boundingBox(),first=await page.locator('.client-experience-actions > .client-action').first().boundingBox();
@@ -199,6 +210,7 @@ try{
    return json(404,{error:{code:'NOT_AVAILABLE'}});
   });
   await page.routeWebSocket('**/api/v1/restaurant/stream',socket=>socket.onMessage(message=>{if(message==='ping')socket.send('pong');}));
+  await page.route('https://imagens.example/**',route=>route.fulfill({status:200,contentType:'image/svg+xml',body:PHOTO_SVG}));
   await page.goto('http://127.0.0.1:4173/restaurante');
   await page.getByRole('button',{name:'Clube de Benefícios'}).click();
   await page.getByRole('heading',{name:'Clube de Benefícios',level:2}).waitFor();
@@ -227,10 +239,12 @@ try{
   await page.getByLabel('Mostrar o destaque').check();
   await page.getByLabel('Título',{exact:true}).fill('Experimente nosso combo especial');
   await page.getByLabel('Subtítulo (opcional)').fill('Burger + fritas + bebida');
+  await page.getByLabel('Link da foto (opcional)').fill(PHOTO);
+  await page.getByRole('img',{name:'Prévia da foto do destaque'}).waitFor();
   if(shots)await page.screenshot({path:`${shots}/restaurante-destaque-1440.png`});
   await page.getByRole('button',{name:'Salvar informações'}).click();
   await page.waitForFunction(()=>document.body.innerText.includes('Informações salvas'));
-  assert.deepEqual(puts.at(-1).content.highlight,{enabled:true,title:'Experimente nosso combo especial',subtitle:'Burger + fritas + bebida'});
+  assert.deepEqual(puts.at(-1).content.highlight,{enabled:true,title:'Experimente nosso combo especial',subtitle:'Burger + fritas + bebida',photoUrl:PHOTO});
   await page.getByRole('button',{name:'Solicitações rápidas'}).click();
   await page.getByRole('button',{name:/Adicionar modelo “Pedir mais uma bebida”/}).click();
   await page.getByRole('button',{name:'Salvar catálogo'}).click();

@@ -337,6 +337,7 @@ async function load(){
      billThankYouOpen?<BillThankYou restaurantName={restaurantName} reviewUrl={reviewUrl} completed={false} onReturn={()=>{billThanksDismissed.current=true;setBillThankYouOpen(false);}}/>:
      <>
       {restaurant.guestInfo?.highlight&&<section className="client-highlight" aria-labelledby="client-highlight-title">
+       {restaurant.guestInfo.highlight.photoUrl&&<HighlightPhoto key={restaurant.guestInfo.highlight.photoUrl} src={restaurant.guestInfo.highlight.photoUrl}/>}
        <span className="client-highlight-kicker">DESTAQUE DA CASA</span>
        <h2 id="client-highlight-title">{restaurant.guestInfo.highlight.title}</h2>
        {restaurant.guestInfo.highlight.subtitle&&<p>{restaurant.guestInfo.highlight.subtitle}</p>}
@@ -433,4 +434,11 @@ async function load(){
    </footer>
   </div>
  </div>;
+}
+
+/** Foto do "Destaque da casa": link HTTPS; se não carregar, some sem deixar espaço vazio. */
+function HighlightPhoto({src}:{src:string}){
+ const [failed,setFailed]=useState(false);
+ if(failed)return null;
+ return <img className="client-highlight-photo" src={src} alt="" loading="eager" decoding="async" referrerPolicy="no-referrer" onError={()=>setFailed(true)}/>;
 }

@@ -11,7 +11,7 @@ export type GuestContent={
  accessibility:TextField;
  notice:TextField;
  social:Record<SocialKey,SocialField>;
- highlight:{enabled:boolean;title:string;subtitle:string};
+ highlight:{enabled:boolean;title:string;subtitle:string;photoUrl?:string};
 };
 type GuestContentResponse={content:GuestContent;version:number};
 const socials=[
@@ -105,6 +105,9 @@ export function GuestContentEditor({onDirtyChange}:{onDirtyChange:(dirty:boolean
     <label className="toggle"><input type="checkbox" checked={draft.highlight.enabled} onChange={e=>setHighlight({enabled:e.target.checked})}/> Mostrar o destaque</label>
     <label>Título<input maxLength={60} value={draft.highlight.title} placeholder="Ex.: Experimente nosso combo especial" onChange={e=>setHighlight({title:e.target.value})}/></label>
     <label>Subtítulo (opcional)<input maxLength={120} value={draft.highlight.subtitle} placeholder="Ex.: Burger + fritas + bebida" onChange={e=>setHighlight({subtitle:e.target.value})}/></label>
+    <label>Link da foto (opcional)<input type="url" inputMode="url" maxLength={500} value={draft.highlight.photoUrl??''} placeholder="https://..." onChange={e=>setHighlight({photoUrl:e.target.value})}/></label>
+    <p className="hint">Cole o link de uma foto que já está na internet (começa com https://), como nas fotos do cardápio. Para tirar a foto, deixe o campo vazio.</p>
+    {/^https:\/\/\S+$/.test(draft.highlight.photoUrl??'')&&<img className="restaurant-guest-highlight-preview" src={draft.highlight.photoUrl} alt="Prévia da foto do destaque" referrerPolicy="no-referrer"/>}
    </section>
    <section className="restaurant-guest-card">
     <div className="restaurant-guest-card-title"><Wifi size={20}/><h3>Wi-Fi de visitantes</h3></div>

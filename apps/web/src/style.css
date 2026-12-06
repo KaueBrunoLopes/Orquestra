@@ -1134,6 +1134,7 @@
  font:inherit;font-size:12px;line-height:1.55;
 }
 .restaurant-portal .restaurant-guest-card textarea:focus-visible{outline:3px solid rgba(139,15,20,.24);border-color:var(--restaurant-primary)}
+.restaurant-portal .restaurant-guest-highlight-preview{display:block;width:100%;max-width:360px;aspect-ratio:16/9;object-fit:cover;border-radius:8px;border:1px solid var(--ds-border,#dadee6)}
 .restaurant-portal .restaurant-guest-card label{font-size:11px;line-height:1.45}
 .restaurant-portal .restaurant-guest-card .toggle{display:flex;flex-direction:row;align-items:center;gap:9px;font-weight:800;color:#55434b;margin:0 0 17px}
 .restaurant-portal .restaurant-guest-card .toggle input{width:17px;height:17px;accent-color:var(--restaurant-primary)}
