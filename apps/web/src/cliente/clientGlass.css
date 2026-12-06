@@ -62,10 +62,10 @@
 }
 /* Morphing: os cantos se transformam e o vidro "respira" ao passar e ao tocar. */
 .client-app.client-experience[data-ui="blue-gray"] .client-action:hover:not(:disabled){
- border-radius:28px 16px 28px 16px;transform:translateY(-2px) scale(1.01);border-color:rgba(255,255,255,.7);
+ border-radius:26px 18px 26px 18px;transform:translateY(-2px) scale(1.01);border-color:rgba(255,255,255,.7);
 }
 .client-app.client-experience[data-ui="blue-gray"] .client-action:active:not(:disabled){
- border-radius:32px;transform:scale(.965);transition-duration:.18s,.18s,.2s,.2s,.2s;
+ border-radius:26px;transform:scale(.965);transition-duration:.18s,.18s,.2s,.2s,.2s;
 }
 .client-app.client-experience[data-ui="blue-gray"] .client-action:focus-visible{outline:2px solid #fff;outline-offset:3px}
 .client-app.client-experience[data-ui="blue-gray"] .client-action:disabled{opacity:.62}
@@ -115,8 +115,8 @@
  -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);
  transition:border-radius .5s var(--glass-ease),transform .4s var(--glass-ease);
 }
-.client-app.client-experience[data-ui="blue-gray"] .client-bottom-row .client-guest-launch:hover{background:radial-gradient(120% 90% at 12% -10%,rgba(255,255,255,.55) 0%,rgba(255,255,255,.12) 38%,rgba(255,255,255,0) 60%),color-mix(in srgb,var(--glass-tint) 52%,transparent);color:var(--glass-ink);border-radius:26px 16px 26px 16px;transform:translateY(-2px)}
-.client-app.client-experience[data-ui="blue-gray"] .client-bottom-row .client-guest-launch:active{border-radius:30px;transform:scale(.965)}
+.client-app.client-experience[data-ui="blue-gray"] .client-bottom-row .client-guest-launch:hover{color:var(--glass-ink);border-radius:26px 18px 26px 18px;transform:translateY(-2px)}
+.client-app.client-experience[data-ui="blue-gray"] .client-bottom-row .client-guest-launch:active{border-radius:26px;transform:scale(.965)}
 .client-app.client-experience[data-ui="blue-gray"] .client-bottom-row .client-guest-launch:focus-visible{outline:2px solid #fff;outline-offset:3px}
 .client-app.client-experience[data-ui="blue-gray"] .client-bottom-icon{
  display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:42% 58% 55% 45% / 48% 42% 58% 52%;
@@ -142,6 +142,55 @@
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
  .client-app.client-experience[data-ui="blue-gray"] :is(.client-action-light,.menu-link.client-action-light,.client-highlight){background:color-mix(in srgb,var(--glass-tint) 92%,#000)}
 }
+/* Revisão 3 (06/12/2026, "menos transparência nos botões e mais design, mais 3D, mais elegante"): botões quase
+   sólidos na cor do restaurante, com relevo de verdade. Luz suave em cima, cor mais funda embaixo, chanfro claro no
+   topo e escuro na base, sombras em camadas que dão altura e um leve brilho. Ao tocar, o botão afunda. */
+.client-app.client-experience[data-ui="blue-gray"]{
+ --solid-blur:blur(18px) saturate(160%);
+ --solid-bevel:inset 0 1px 0 rgba(255,255,255,.7),inset 0 -2px 0 rgba(0,0,0,.14),inset 0 0 0 1px rgba(255,255,255,.14);
+ --solid-lift:0 1px 1px rgba(0,0,0,.14),0 3px 6px rgba(0,0,0,.14),0 10px 20px rgba(0,0,0,.18),0 22px 40px rgba(0,0,0,.16);
+ --solid-press:inset 0 2px 6px rgba(0,0,0,.22),inset 0 -1px 0 rgba(255,255,255,.25),0 1px 2px rgba(0,0,0,.18);
+}
+.client-app.client-experience[data-ui="blue-gray"] :is(.client-action,.service-tile.client-action,.menu-link.client-action),
+.client-app.client-experience[data-ui="blue-gray"] .client-bottom-row .client-guest-launch,
+.client-app.client-experience[data-ui="blue-gray"] .client-highlight{
+ --face:var(--glass-tint);
+ background:
+  linear-gradient(180deg,rgba(255,255,255,.28) 0%,rgba(255,255,255,.06) 46%,rgba(0,0,0,0) 54%,rgba(0,0,0,.1) 100%),
+  linear-gradient(180deg,color-mix(in srgb,var(--face) 88%,#fff) 0%,color-mix(in srgb,var(--face) 92%,#000) 100%);
+ border:1px solid color-mix(in srgb,var(--face) 70%,#000);border-top-color:color-mix(in srgb,var(--face) 55%,#fff);
+ box-shadow:var(--solid-bevel),var(--solid-lift);
+ -webkit-backdrop-filter:var(--solid-blur);backdrop-filter:var(--solid-blur);
+}
+.client-app.client-experience[data-ui="blue-gray"] :is(.client-action-primary,.service-tile.client-action-primary){
+ --face:var(--glass-primary-tint);
+ /* Mesma cor do fundo da página: borda clara para o botão se destacar. */
+ border-color:color-mix(in srgb,var(--face) 62%,#fff);border-bottom-color:color-mix(in srgb,var(--face) 60%,#000);
+ box-shadow:var(--solid-bevel),0 1px 1px rgba(0,0,0,.16),0 4px 8px rgba(0,0,0,.16),0 12px 24px color-mix(in srgb,var(--face) 45%,rgba(0,0,0,.25)),0 24px 44px color-mix(in srgb,var(--face) 30%,rgba(0,0,0,.2));
+}
+.client-app.client-experience[data-ui="blue-gray"] .client-highlight{border-left-color:color-mix(in srgb,var(--face) 70%,#000)}
+/* Brilho elegante: um reflexo suave e estreito no topo, em vez do clarão de vidro. */
+.client-app.client-experience[data-ui="blue-gray"] .client-action::before{
+ inset:1px 10px auto;height:46%;border-radius:20px 20px 60% 60% / 20px 20px 22px 22px;
+ background:linear-gradient(180deg,rgba(255,255,255,.34),rgba(255,255,255,0));
+}
+/* Movimento físico: sobe um pouco ao passar, afunda ao tocar. */
+.client-app.client-experience[data-ui="blue-gray"] :is(.client-action,.client-bottom-row .client-guest-launch):hover:not(:disabled){
+ transform:translateY(-2px);border-color:color-mix(in srgb,var(--face) 60%,#000);
+ box-shadow:var(--solid-bevel),0 2px 2px rgba(0,0,0,.14),0 6px 10px rgba(0,0,0,.16),0 16px 28px rgba(0,0,0,.2),0 28px 48px rgba(0,0,0,.16);
+}
+.client-app.client-experience[data-ui="blue-gray"] :is(.client-action,.client-bottom-row .client-guest-launch):active:not(:disabled){
+ transform:translateY(2px) scale(.985);box-shadow:var(--solid-press);transition-duration:.12s;
+}
+/* Ícone em relevo: uma moeda clara, com luz em cima e sombra própria. */
+.client-app.client-experience[data-ui="blue-gray"] .client-action-icon::before,
+.client-app.client-experience[data-ui="blue-gray"] .client-bottom-icon{
+ background:radial-gradient(circle at 32% 26%,rgba(255,255,255,.95) 0%,rgba(255,255,255,.55) 38%,rgba(255,255,255,.22) 100%);
+ border:1px solid rgba(255,255,255,.75);
+ box-shadow:inset 0 -2px 4px rgba(0,0,0,.14),inset 0 1px 0 rgba(255,255,255,.9),0 3px 8px rgba(0,0,0,.2);
+}
+.client-app.client-experience[data-ui="blue-gray"] .client-action-icon svg,
+.client-app.client-experience[data-ui="blue-gray"] .client-bottom-icon svg{filter:drop-shadow(0 1px 0 rgba(255,255,255,.35))}
 @keyframes client-glass-sheen{
  0%{transform:translateX(-120%) skewX(-18deg);opacity:0}
  20%{opacity:1}
@@ -160,4 +209,5 @@
  .client-app.client-experience[data-ui="blue-gray"] .client-action-icon::before,
  .client-app.client-experience[data-ui="blue-gray"] .client-bottom-icon{animation:none}
  .client-app.client-experience[data-ui="blue-gray"] .client-bottom-row .client-guest-launch{transition:none;transform:none}
+ .client-app.client-experience[data-ui="blue-gray"] :is(.client-action,.client-bottom-row .client-guest-launch):is(:hover,:active):not(:disabled){transform:none;border-radius:var(--glass-radius)}
 }
