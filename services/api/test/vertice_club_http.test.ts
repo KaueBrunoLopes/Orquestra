@@ -272,3 +272,85 @@ test('Clube: busca por nome ou parte do número e mensagens pelo WhatsApp do res
  assert.equal(count("SELECT count(*) AS n FROM audit_logs WHERE action='VERTICE_CLUB_MESSAGE_LINK' AND restaurant_id='rst_b'"),3);
  assert.equal(count("SELECT count(*) AS n FROM audit_logs WHERE action='VERTICE_CLUB_MESSAGE_LINK' AND (instr(COALESCE(metadata,''),'1234')>0 OR instr(target_id,'1234')>0)"),0);
 });
+
+test('Clube no painel do restaurante: lançar, trocar e desfazer só com o PIN individual de quem atende',async()=>{
+ const {createStaffPinHash}=await load('verticeStaffSeats.ts');
+ const pepper=env.STAFF_PIN_PEPPER;
+ const setPin=async(id:string,pin:string)=>db.prepare('UPDATE vertice_staff_members SET pin_hash=?,failed_pin_attempts=0,locked_until=NULL WHERE id=?')
+  .run(await createStaffPinHash(pin,pepper,new Uint8Array(16).fill(id.length)),id);
+ // IDs no formato real (vst_ + UUID): o login recusa outros formatos antes de olhar o banco.
+ const W='vst_b0000000-0000-4000-8000-000000000001',M='vst_b0000000-0000-4000-8000-000000000002',K='vst_b0000000-0000-4000-8000-000000000003',A='vst_a0000000-0000-4000-8000-000000000004';
+ for(const [id,rid,role] of [[W,'rst_b','WAITER'],[M,'rst_b','MANAGER'],[K,'rst_b','KITCHEN'],[A,'rst_a','WAITER']])
+  db.prepare("INSERT INTO vertice_staff_members(id,restaurant_id,display_name,role,pin_hash,pin_salt,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)").run(id,rid,'Pessoa '+role,role,'x'.repeat(64),'y'.repeat(24),at,at);
+ await setPin(W,'482913');await setPin(M,'715264');await setPin(K,'305918');await setPin(A,'482913');
+ const D=R+'/desk';
+ const carla=(await call(R+'/members?q=carla',portal('b'))).data.members[0].id as string;
+ // Lista quem pode atender (cozinha fora) sem expor nada do PIN.
+ let r=await call(D,portal('b'));assert.equal(r.status,200);
+ const listed=r.data.staff.map((s:any)=>s.id);
+ assert.ok(listed.includes(W)&&listed.includes(M)&&!listed.includes(K)&&!listed.includes(A));
+ assert.ok(!JSON.stringify(r.data).includes('pbkdf2'));
+ const login=(staffId:string,pin:string,csrf:string|null=clubCsrf('b'),t='b')=>call(D+'/login',portal(t),{staffId,pin},csrf);
+ assert.equal((await login(W,'482913',null)).status,403,'sem CSRF');
+ assert.equal((await login(K,'305918')).status,401,'cozinha não opera o Clube');
+ assert.equal((await login(A,'482913')).status,401,'funcionário de outro restaurante');
+ r=await login(W,'000111');assert.equal(r.status,401);
+ assert.equal(count("SELECT failed_pin_attempts AS n FROM vertice_staff_members WHERE id=?",W),1,'erro conta no mesmo bloqueio do /equipe');
+ r=await login(W,'482913');assert.equal(r.status,201,JSON.stringify(r.data));
+ assert.equal(r.data.operator.canReverse,false);
+ assert.equal(count("SELECT failed_pin_attempts AS n FROM vertice_staff_members WHERE id=?",W),0);
+ const waiter=r.data.operator.pass as string;
+ const manager=(await login(M,'715264')).data.operator.pass as string;
+ const desk=async(path:string,pass:string|null,body?:unknown,csrf:string|null=clubCsrf('b'),t='b')=>{
+  const headers:Record<string,string>={cookie:portal(t)};if(pass)headers['x-club-operator']=pass;
+  if(body!==undefined){headers.origin=origin;headers['content-type']='application/json';if(csrf)headers['x-csrf-token']=csrf;}
+  const res=await worker.fetch(new Request(origin+D+path,{method:body===undefined?'GET':'POST',headers,body:body===undefined?undefined:JSON.stringify(body)}),env,ctx);
+  return {status:res.status,data:await res.json() as any};
+ };
+ // Sem passe, passe adulterado ou de outro restaurante/sessão: pede o PIN de novo.
+ assert.equal((await desk('/info',null)).data.error.code,'CLUB_DESK_PIN_REQUIRED');
+ assert.equal((await desk('/info',waiter.slice(0,-2)+'xx')).status,401);
+ assert.equal((await desk('/info',waiter,undefined,null,'a')).status,401,'passe do restaurante B não vale no A');
+ db.prepare('INSERT INTO auth_sessions(id,restaurant_id,account_id,token_digest,created_at,expires_at,last_seen_at) VALUES(?,?,?,?,?,?,?)').run('rs_b2','rst_b','acc_b',sha('portal-token-b2'),at,later,at);
+ r=await worker.fetch(new Request(origin+D+'/info',{headers:{cookie:'tooru_rest=portal-token-b2','x-club-operator':waiter}}),env,ctx);
+ assert.equal(r.status,401,'passe preso à sessão do painel que digitou o PIN');
+ r=await desk('/info',waiter);assert.equal(r.status,200);assert.equal(r.data.canReverse,false);assert.equal(r.data.rewards[0].name,'Café grátis');
+ // Lança pontos: CSRF obrigatório e o lançamento fica no nome de quem digitou o PIN.
+ assert.equal((await desk('/earn',waiter,{memberId:carla,basis:'AMOUNT',amountCents:3000,operationId:op()},null)).status,403);
+ r=await desk('/lookup',waiter,{phone:'(21) 97777-1234'});assert.equal(r.status,200);assert.equal(r.data.member.id,carla);
+ const before=r.data.member.balance as number;
+ r=await desk('/earn',waiter,{memberId:carla,basis:'AMOUNT',amountCents:3000,operationId:op()});assert.equal(r.status,201,JSON.stringify(r.data));
+ assert.equal(r.data.member.balance,before+30);
+ const entry=db.prepare("SELECT id,actor_type,actor_ref FROM vertice_club_ledger WHERE restaurant_id='rst_b' AND member_id=? AND kind='EARN' ORDER BY seq DESC LIMIT 1").get(carla) as any;
+ assert.deepEqual([entry.actor_type,entry.actor_ref],['STAFF',W]);
+ // Resgate pelo código do WhatsApp, como no /equipe.
+ const reward=(await desk('/info',waiter)).data.rewards[0].id;
+ r=await desk('/redeem-code',waiter,{memberId:carla,rewardId:reward});assert.equal(r.status,200,JSON.stringify(r.data));
+ r=await desk('/redeem',waiter,{memberId:carla,rewardId:reward,code:codeFrom(r.data.whatsappUrl),operationId:op()});assert.equal(r.status,201,JSON.stringify(r.data));
+ assert.equal(r.data.member.balance,before+30-100);
+ // Desfazer: atendente não, gerente sim (com motivo).
+ assert.equal((await desk('/reverse',waiter,{entryId:entry.id,reason:'Valor digitado errado',operationId:op()})).status,403);
+ r=await desk('/reverse',manager,{entryId:entry.id,reason:'Valor digitado errado',operationId:op()});assert.equal(r.status,201,JSON.stringify(r.data));
+ assert.equal(r.data.member.balance,before-100);
+ // Passe vencido com assinatura válida é recusado.
+ const b64=(v:Buffer|string)=>Buffer.from(v).toString('base64url');
+ const {createHmac}=await import('node:crypto');
+ const pinHash=(db.prepare("SELECT pin_hash FROM vertice_staff_members WHERE id=?").get(W) as any).pin_hash;
+ const body=b64(JSON.stringify({r:'rst_b',a:'rs_b',s:W,e:Date.now()-1000,p:sha('club-desk-pin:'+pinHash)}));
+ const expired='v1.'+body+'.'+b64(createHmac('sha256','club-desk:v1:'+pepper).update('v1.'+body).digest());
+ assert.equal((await desk('/info',expired)).status,401);
+ // Trocar o PIN ou desativar a pessoa derruba o passe na hora.
+ await setPin(W,'482914');
+ assert.equal((await desk('/info',waiter)).status,401,'PIN trocado');
+ db.prepare("UPDATE vertice_staff_members SET status='DISABLED' WHERE id=?").run(M);
+ assert.equal((await desk('/info',manager)).status,401,'pessoa desativada');
+ db.prepare("UPDATE vertice_staff_members SET status='ACTIVE' WHERE id=?").run(M);
+ // Erros seguidos bloqueiam o PIN (o mesmo bloqueio do /equipe).
+ for(let i=0;i<5;i++)assert.equal((await login(M,'999000')).status,401);
+ assert.equal((await login(M,'715264')).status,423);
+ assert.equal(count("SELECT count(*) AS n FROM vertice_staff_audit WHERE restaurant_id='rst_b' AND action='CLUB_DESK_PIN_FAILED'"),6);
+ // Sem a Equipe ligada, o balcão não abre.
+ db.prepare('UPDATE vertice_restaurant_modules SET staff_enabled=0 WHERE restaurant_id=?').run('rst_b');
+ assert.equal((await call(D,portal('b'))).data.error.code,'VERTICE_CLUB_DESK_UNAVAILABLE');
+ db.prepare('UPDATE vertice_restaurant_modules SET staff_enabled=1 WHERE restaurant_id=?').run('rst_b');
+});

@@ -10,6 +10,8 @@ import type {Database,Env,Prepared} from '../platform';
 import {csrfAllowed,sessionCsrfToken} from '../auth/requestSecurity';
 import {customerCollectionReady,customerKeyAvailable,normalizeCustomerIdentity,normalizeCustomerPhone,phoneLookup,protectIdentity,unprotectCustomerName,unprotectIdentity} from '../customerIdentity';
 import {verticeStaffAuth,type StaffHelpers,type StaffPrincipal} from '../verticeStaffRoutes';
+import {verifyStaffPin,validStaffPin} from '../verticeStaffSeats';
+import {PIN_LOCK_MS,PIN_MAX_FAILURES,isPinLocked,isStaffId,staffPepperReady} from '../verticeStaffAuth';
 import {
  CLUB_CODE_MAX_ATTEMPTS,CLUB_CODE_TTL_MS,CLUB_MAX_AMOUNT_CENTS,DEFAULT_CLUB_SETTINGS,addMonths,availableNow,createRedeemCode,
  expiringSoon,localDay,maskPhone,nextExpiry,normalizeClubSettings,normalizeOperationId,normalizeReason,normalizeRedeemCode,
@@ -247,9 +249,16 @@ async function staffRoute(req:Request,sub:string,m:string,db:Database,env:Env,h:
  if(!ctx.moduleOn)return unavailable(h);
  if(!ctx.settings.active)return h.fail(404,'VERTICE_CLUB_PAUSED','O Clube está pausado. O restaurante pode reativá-lo em Clube de Benefícios.');
  if(!(OPERATOR_ROLES as readonly string[]).includes(p.role))return h.fail(403,'STAFF_PERMISSION_DENIED','Seu perfil não opera o Clube.');
- const canReverse=p.role==='MANAGER';
- const nowIso=h.now(),today=localDay(nowIso,ctx.timezone);
- const actor={type:'STAFF' as const,ref:p.staffId,name:p.displayName};
+ const nowIso=h.now();
+ return clubOperations(req,sub,m,db,env,h,ctx,nowIso,{staffId:p.staffId,name:p.displayName,role:p.role,throttleKey:p.sessionId,guard:roles=>staffGuard(p,nowIso,roles)});
+}
+/** Quem opera o Clube: funcionário com PIN individual, seja pela sessão do /equipe, seja pelo PIN digitado no painel do restaurante.
+ * `guard` revalida no próprio lote de gravação que essa pessoa continua ativa e autorizada. */
+type ClubOperator={staffId:string;name:string;role:string;throttleKey:string;guard:(roles:readonly string[])=>{sql:string;args:unknown[]}};
+async function clubOperations(req:Request,sub:string,m:string,db:Database,env:Env,h:ClubHelpers,ctx:ClubContext,nowIso:string,who:ClubOperator):Promise<Response>{
+ const canReverse=who.role==='MANAGER';
+ const today=localDay(nowIso,ctx.timezone);
+ const actor={type:'STAFF' as const,ref:who.staffId,name:who.name};
  if(sub===''){
   if(m!=='GET')return h.fail(405,'METHOD_NOT_ALLOWED');
   return h.json({...publicInfo(ctx,await activeRewards(db,h,ctx.restaurantId)),canReverse,joinAvailable:customerCollectionReady(env)});
@@ -264,11 +273,11 @@ async function staffRoute(req:Request,sub:string,m:string,db:Database,env:Env,h:
  const body=await h.readBody(req);
  const staffMessage=sub.match(/^\/members\/(vcm_[A-Za-z0-9_-]{8,80})\/message$/);
  if(staffMessage){
-  await h.throttle(db,'club-message',p.sessionId,30,60_000);
-  return h.json(await memberMessage(db,h,env,ctx,staffMessage[1],body.kind,nowIso,{type:'STAFF',ref:p.staffId}));
+  await h.throttle(db,'club-message',who.throttleKey,30,60_000);
+  return h.json(await memberMessage(db,h,env,ctx,staffMessage[1],body.kind,nowIso,{type:'STAFF',ref:who.staffId}));
  }
  if(sub==='/lookup'){
-  await h.throttle(db,'club-staff-lookup',p.sessionId,60,60_000);
+  await h.throttle(db,'club-staff-lookup',who.throttleKey,60,60_000);
   const found=await findByPhone(db,h,env,ctx.restaurantId,body.phone);
   if(!found.memberId)return h.json({member:null,phoneMasked:maskPhone(found.phone)});
   return h.json({member:await staffMemberView(db,h,env,ctx,found.memberId,nowIso)});
@@ -277,9 +286,9 @@ async function staffRoute(req:Request,sub:string,m:string,db:Database,env:Env,h:
   if(body.consent!==true)return h.fail(422,'CLUB_TERMS_REQUIRED','Confirme que o cliente aceitou o regulamento.');
   const identity=normalizeCustomerIdentity({name:body.name,phone:body.phone});
   if(!identity)return h.fail(422,'CLUB_IDENTITY_INVALID','Confira o nome e o WhatsApp com DDD.');
-  await h.throttle(db,'club-staff-join',p.sessionId,30,60_000);
+  await h.throttle(db,'club-staff-join',who.throttleKey,30,60_000);
   const key=requireCollection(env,h);
-  const created=await createMember(db,h,key,ctx,identity.name,identity.phone,'STAFF',nowIso,staffGuard(p,nowIso,OPERATOR_ROLES));
+  const created=await createMember(db,h,key,ctx,identity.name,identity.phone,'STAFF',nowIso,who.guard(OPERATOR_ROLES));
   return h.json({created:created.created,member:await staffMemberView(db,h,env,ctx,created.id,nowIso)},created.created?201:200);
  }
  if(sub==='/earn'){
@@ -306,7 +315,7 @@ async function staffRoute(req:Request,sub:string,m:string,db:Database,env:Env,h:
   if(reference&&await h.one(db,"SELECT 1 FROM vertice_club_ledger WHERE restaurant_id=? AND kind='EARN' AND reference=?",ctx.restaurantId,reference))
    h.fail(409,'CLUB_REFERENCE_USED','Esta comanda já recebeu pontos.');
   const result=await commit(db,h,{rid:ctx.restaurantId,member,state,nowIso,operationId,
-   op:{kind:'EARN',points,expiresAt:addMonths(nowIso,s.validityMonths)},fields,actor,guard:staffGuard(p,nowIso,OPERATOR_ROLES)});
+   op:{kind:'EARN',points,expiresAt:addMonths(nowIso,s.validityMonths)},fields,actor,guard:who.guard(OPERATOR_ROLES)});
   return h.json({replayed:!!result.replayed,points,member:await staffMemberView(db,h,env,ctx,member.id,nowIso)},result.replayed?200:201);
  }
  if(sub==='/redeem-code'){
@@ -318,8 +327,8 @@ async function staffRoute(req:Request,sub:string,m:string,db:Database,env:Env,h:
   const key=requireKey(env,h);
   const code=createRedeemCode(),expiresAt=new Date(Date.parse(nowIso)+CLUB_CODE_TTL_MS).toISOString();
   const updated=await db.prepare(`UPDATE vertice_club_members SET redeem_code_digest=?,redeem_code_reward_id=?,redeem_code_expires_at=?,redeem_code_attempts=0
-   WHERE restaurant_id=? AND id=? AND status='ACTIVE' AND (${staffGuard(p,nowIso,OPERATOR_ROLES).sql})`)
-   .bind(await h.digest('club-code:v1:'+member.id+':'+code),reward.id,expiresAt,ctx.restaurantId,member.id,...staffGuard(p,nowIso,OPERATOR_ROLES).args).run();
+   WHERE restaurant_id=? AND id=? AND status='ACTIVE' AND (${who.guard(OPERATOR_ROLES).sql})`)
+   .bind(await h.digest('club-code:v1:'+member.id+':'+code),reward.id,expiresAt,ctx.restaurantId,member.id,...who.guard(OPERATOR_ROLES).args).run();
   if(!changed(updated))return h.fail(409,'CLUB_CONFLICT','O Clube foi pausado ou sua sessão mudou.');
   const {phone}=await unprotectIdentity(key,ctx.restaurantId,member as any);
   // O código não volta em campo próprio: só dentro do link do WhatsApp do restaurante para o número do cliente.
@@ -346,7 +355,7 @@ async function staffRoute(req:Request,sub:string,m:string,db:Database,env:Env,h:
   if(todayFlags(entries,today).redeemedToday)return h.fail(409,'CLUB_DAILY_LIMIT','Este cliente já resgatou uma recompensa hoje.');
   const result=await commit(db,h,{rid:ctx.restaurantId,member,state,nowIso,operationId,
    op:{kind:'REDEEM',points:Number(reward.points_cost)},
-   fields:{reward_id:reward.id,reward_name:reward.name,local_day:today,rules_version:ctx.rulesVersion},actor,guard:staffGuard(p,nowIso,OPERATOR_ROLES),
+   fields:{reward_id:reward.id,reward_name:reward.name,local_day:today,rules_version:ctx.rulesVersion},actor,guard:who.guard(OPERATOR_ROLES),
    // O código só vale uma vez: confere no lote e é apagado junto do débito.
    memberWhere:{sql:'redeem_code_digest=? AND redeem_code_reward_id=? AND redeem_code_expires_at>?',args:[expected,reward.id,nowIso]},
    memberSet:{sql:'redeem_code_digest=NULL,redeem_code_reward_id=NULL,redeem_code_expires_at=NULL,redeem_code_attempts=0',args:[]}});
@@ -368,7 +377,7 @@ async function staffRoute(req:Request,sub:string,m:string,db:Database,env:Env,h:
   const op=original.kind==='EARN'?{kind:'REVERSAL' as const,points:Number(original.points),reversesEarn:{id:original.id}}
    :{kind:'REVERSAL' as const,points:Number(original.points),expiresAt:addMonths(nowIso,ctx.settings.validityMonths)};
   const result=await commit(db,h,{rid:ctx.restaurantId,member,state,nowIso,operationId,op,
-   fields:{reversal_of:original.id,reason,local_day:today},actor,guard:staffGuard(p,nowIso,['MANAGER'])});
+   fields:{reversal_of:original.id,reason,local_day:today},actor,guard:who.guard(['MANAGER'])});
   return h.json({replayed:!!result.replayed,member:await staffMemberView(db,h,env,ctx,member.id,nowIso)},result.replayed?200:201);
  }
  return h.fail(404,'ROUTE_NOT_FOUND');
@@ -405,6 +414,110 @@ async function staffMemberView(db:Database,h:ClubHelpers,env:Env,ctx:ClubContext
  return {id:member.id,name,phoneMasked,...memberSummary(member,state,entries,nowIso,ctx.timezone)};
 }
 
+// ---------- Balcão do Clube no painel do restaurante (cartão do Kaue, 06/12/2026) ----------
+// O painel do restaurante é um login compartilhado: lançar, trocar e desfazer continuam exigindo o PIN individual
+// do funcionário (regra D3). O PIN vira um passe curto, assinado e guardado só na memória da tela; cada operação
+// revalida no banco que a pessoa segue ativa, com o mesmo PIN e o mesmo papel, e que a sessão do restaurante vale.
+const DESK_TTL_MS=15*60_000;
+const DESK_HEADER='x-club-operator';
+const b64u=(v:Uint8Array)=>btoa(String.fromCharCode(...v)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const fromB64u=(v:string)=>Uint8Array.from(atob(v.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-v.length%4)%4)),c=>c.charCodeAt(0));
+/** Hash bem formado que nunca confere (mesmo custo do caminho válido para IDs inexistentes). */
+const DESK_DUMMY_PIN_HASH='pbkdf2-sha256:100000:'+b64u(new Uint8Array(16))+':'+b64u(new Uint8Array(32));
+async function deskKey(pepper:string){
+ return crypto.subtle.importKey('raw',new TextEncoder().encode('club-desk:v1:'+pepper),{name:'HMAC',hash:'SHA-256'},false,['sign','verify']);
+}
+type DeskPass={r:string;a:string;s:string;e:number;p:string};
+async function signDeskPass(pepper:string,pass:DeskPass){
+ const body=b64u(new TextEncoder().encode(JSON.stringify(pass)));
+ const sig=new Uint8Array(await crypto.subtle.sign('HMAC',await deskKey(pepper),new TextEncoder().encode('v1.'+body)));
+ return 'v1.'+body+'.'+b64u(sig);
+}
+async function readDeskPass(pepper:string,raw:string|null):Promise<DeskPass|null>{
+ if(!raw||raw.length>600)return null;
+ const parts=raw.split('.');
+ if(parts.length!==3||parts[0]!=='v1'||!/^[A-Za-z0-9_-]+$/.test(parts[1])||!/^[A-Za-z0-9_-]{40,50}$/.test(parts[2]))return null;
+ try{
+  const ok=await crypto.subtle.verify('HMAC',await deskKey(pepper),fromB64u(parts[2]),new TextEncoder().encode('v1.'+parts[1]));
+  if(!ok)return null;
+  const pass=JSON.parse(new TextDecoder().decode(fromB64u(parts[1])));
+  return pass&&typeof pass.r==='string'&&typeof pass.a==='string'&&isStaffId(pass.s)&&Number.isSafeInteger(pass.e)&&typeof pass.p==='string'?pass:null;
+ }catch{return null;}
+}
+function deskGuard(auth:Row,staff:Row,nowIso:string,roles:readonly string[]){
+ return {sql:`EXISTS(SELECT 1 FROM auth_sessions a JOIN restaurants r ON r.id=a.restaurant_id
+  JOIN vertice_restaurant_modules v ON v.restaurant_id=r.id JOIN vertice_club_settings c ON c.restaurant_id=r.id
+  JOIN vertice_staff_members m ON m.restaurant_id=r.id
+  WHERE a.id=? AND a.restaurant_id=? AND a.revoked_at IS NULL AND a.expires_at>? AND r.status='ACTIVE'
+  AND v.staff_enabled=1 AND v.loyalty_enabled=1 AND c.active=1
+  AND m.id=? AND m.status='ACTIVE' AND m.pin_hash=? AND m.role IN (${roles.map(r=>"'"+r+"'").join(',')}))`,
+  args:[auth.id,auth.restaurant_id,nowIso,staff.id,staff.pin_hash]};
+}
+function deskAudit(db:Database,rid:string,authId:string,action:string,staffId:string,at:string,predicate='1=1',params:unknown[]=[]){
+ return db.prepare(`INSERT INTO vertice_staff_audit(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at)
+  SELECT ?,?,'RESTAURANT',?,?,'STAFF',?,? WHERE (${predicate})`).bind('vsa_'+crypto.randomUUID(),rid,authId,action,staffId,at,...params);
+}
+async function deskRoute(req:Request,sub:string,m:string,db:Database,env:Env,h:ClubHelpers,auth:Row,ctx:ClubContext,nowIso:string):Promise<Response>{
+ const rid=auth.restaurant_id as string;
+ if(!ctx.moduleOn)return h.fail(404,'VERTICE_CLUB_DESK_UNAVAILABLE','Para lançar pontos no painel, ligue a Equipe e cadastre funcionários com PIN.');
+ if(!ctx.settings.active)return h.fail(404,'VERTICE_CLUB_PAUSED','O Clube está pausado. Reative em Regras do Clube.');
+ if(!staffPepperReady(env.STAFF_PIN_PEPPER))return h.fail(503,'STAFF_AUTH_NOT_CONFIGURED','O acesso da equipe ainda não está configurado no servidor.');
+ const pepper=env.STAFF_PIN_PEPPER;
+ if(sub==='/desk'){
+  if(m!=='GET')return h.fail(405,'METHOD_NOT_ALLOWED');
+  const staff=await h.all(db,`SELECT id,display_name AS name,role FROM vertice_staff_members WHERE restaurant_id=? AND status='ACTIVE'
+   AND role IN ('WAITER','CASHIER','MANAGER') ORDER BY display_name,id LIMIT 200`,rid);
+  return h.json({staff,ttlMinutes:DESK_TTL_MS/60_000});
+ }
+ if(sub==='/desk/login'){
+  if(m!=='POST')return h.fail(405,'METHOD_NOT_ALLOWED');
+  const ip=req.headers.get('cf-connecting-ip')||'unknown';
+  await h.throttle(db,'club-desk-login',auth.id+':'+ip,20,15*60_000);
+  const body=await h.readBody(req);
+  const pin=typeof body.pin==='string'?body.pin:'';
+  const staffId=isStaffId(body.staffId)?body.staffId:null;
+  const staff=staffId?await h.one(db,`SELECT id,display_name,role,pin_hash,locked_until FROM vertice_staff_members
+   WHERE id=? AND restaurant_id=? AND status='ACTIVE' AND role IN ('WAITER','CASHIER','MANAGER')`,staffId,rid):null;
+  if(!staff){
+   await verifyStaffPin(validStaffPin(pin)?pin:'135790',pepper,DESK_DUMMY_PIN_HASH);
+   return h.fail(401,'INVALID_CREDENTIALS','Funcionário ou PIN incorreto.');
+  }
+  if(isPinLocked(staff.locked_until,nowIso))return h.fail(423,'STAFF_PIN_LOCKED','PIN bloqueado por 15 minutos depois de muitas tentativas.');
+  if(!(await verifyStaffPin(pin,pepper,staff.pin_hash))){
+   const lockUntil=new Date(Date.parse(nowIso)+PIN_LOCK_MS).toISOString();
+   // Mesmo contador do login do /equipe: errar aqui também bloqueia o PIN da pessoa.
+   await db.batch([
+    db.prepare(`UPDATE vertice_staff_members SET
+      locked_until=CASE WHEN failed_pin_attempts+1>=? THEN ? ELSE locked_until END,
+      failed_pin_attempts=CASE WHEN failed_pin_attempts+1>=? THEN 0 ELSE failed_pin_attempts+1 END
+     WHERE id=? AND restaurant_id=? AND (locked_until IS NULL OR locked_until<=?)`)
+     .bind(PIN_MAX_FAILURES,lockUntil,PIN_MAX_FAILURES,staff.id,rid,nowIso),
+    deskAudit(db,rid,auth.id,'CLUB_DESK_PIN_FAILED',staff.id,nowIso),
+    deskAudit(db,rid,auth.id,'STAFF_PIN_LOCKED',staff.id,nowIso,
+     'EXISTS(SELECT 1 FROM vertice_staff_members WHERE id=? AND restaurant_id=? AND locked_until=?)',[staff.id,rid,lockUntil])
+   ]);
+   return h.fail(401,'INVALID_CREDENTIALS','Funcionário ou PIN incorreto.');
+  }
+  const expiresAt=Date.parse(nowIso)+DESK_TTL_MS;
+  await db.batch([
+   db.prepare(`UPDATE vertice_staff_members SET failed_pin_attempts=0 WHERE id=? AND restaurant_id=? AND pin_hash=?`).bind(staff.id,rid,staff.pin_hash),
+   deskAudit(db,rid,auth.id,'CLUB_DESK_LOGIN',staff.id,nowIso)
+  ]);
+  const pass=await signDeskPass(pepper,{r:rid,a:auth.id,s:staff.id,e:expiresAt,p:await h.digest('club-desk-pin:'+staff.pin_hash)});
+  return h.json({operator:{pass,staffId:staff.id,name:staff.display_name,role:staff.role,canReverse:staff.role==='MANAGER',
+   expiresAt:new Date(expiresAt).toISOString()}},201);
+ }
+ // Demais rotas: o passe precisa ser deste restaurante, desta sessão do painel e do PIN atual da pessoa.
+ const pass=await readDeskPass(pepper,req.headers.get(DESK_HEADER));
+ if(!pass||pass.r!==rid||pass.a!==auth.id||pass.e<=Date.parse(nowIso))return h.fail(401,'CLUB_DESK_PIN_REQUIRED','Digite o PIN do funcionário para continuar.');
+ const staff=await h.one(db,`SELECT id,display_name,role,pin_hash FROM vertice_staff_members WHERE id=? AND restaurant_id=? AND status='ACTIVE'
+  AND role IN ('WAITER','CASHIER','MANAGER')`,pass.s,rid);
+ if(!staff||await h.digest('club-desk-pin:'+staff.pin_hash)!==pass.p)return h.fail(401,'CLUB_DESK_PIN_REQUIRED','Digite o PIN do funcionário para continuar.');
+ // /desk/info = regras e recompensas para quem está atendendo (equivale ao GET do /equipe).
+ return clubOperations(req,sub==='/desk/info'?'':sub.slice('/desk'.length),m,db,env,h,ctx,nowIso,{staffId:staff.id,name:staff.display_name,role:staff.role,
+  throttleKey:auth.id+':'+staff.id,guard:roles=>deskGuard(auth,staff,nowIso,roles)});
+}
+
 // ---------- Restaurante (/restaurante) ----------
 async function restaurantRoute(req:Request,url:URL,sub:string,m:string,db:Database,env:Env,h:ClubHelpers):Promise<Response>{
  const auth=await h.restaurantAuth(req,db),rid=auth.restaurant_id as string;
@@ -414,6 +527,7 @@ async function restaurantRoute(req:Request,url:URL,sub:string,m:string,db:Databa
  const token=h.cookies(req).tooru_rest;
  if(!await csrfAllowed(req,'restaurant-club',token,h.digest))return h.fail(403,'CSRF_FAILED');
  const nowIso=h.now();
+ if(sub==='/desk'||sub.startsWith('/desk/'))return deskRoute(req,sub,m,db,env,h,auth,ctx,nowIso);
  if(sub===''){
   if(m!=='GET')return h.fail(405,'METHOD_NOT_ALLOWED');
   const [rewards,stats]=await Promise.all([

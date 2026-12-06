@@ -76,6 +76,10 @@ run("INSERT INTO vertice_club_ledger(id,restaurant_id,member_id,seq,kind,points,
 run('INSERT INTO vertice_staff_devices(id,restaurant_id,device_token_digest,label,authorized_at) VALUES(?,?,?,?,?)','vsd_demo',RID,sha('device-token-demo'),'Balcão',iso(800));
 run("INSERT INTO vertice_staff_members(id,restaurant_id,display_name,role,pin_hash,pin_salt,created_at,updated_at) VALUES('vst_m',?,'Gerente Exemplo','MANAGER',?,?,?,?)",RID,'x'.repeat(64),'y'.repeat(24),iso(800),iso(800));
 run('INSERT INTO vertice_staff_sessions(id,restaurant_id,staff_id,device_id,token_digest,created_at,expires_at) VALUES(?,?,?,?,?,?,?)','vss_m',RID,'vst_m','vsd_demo',sha('staff-token-demo'),iso(5),later);
+// Atendente com PIN de verdade para o "Atender cliente" do painel (ID no formato real vst_ + UUID).
+const {createStaffPinHash}=await load('verticeStaffSeats.ts');
+run("INSERT INTO vertice_staff_members(id,restaurant_id,display_name,role,pin_hash,pin_salt,created_at,updated_at) VALUES(?,?,'Bruna Atendente','WAITER',?,?,?,?)",
+ 'vst_d0000000-0000-4000-8000-000000000001',RID,await createStaffPinHash('482913',env.STAFF_PIN_PEPPER,new Uint8Array(16).fill(7)),'y'.repeat(24),iso(800),iso(800));
 
 // ---------- API local ----------
 const server=createServer(async(req,res)=>{
@@ -212,9 +216,26 @@ try{
   const wa=page.getByRole('link',{name:/Abrir WhatsApp para ••••7777/});await wa.waitFor();
   const href=await wa.getAttribute('href');
   if(!href?.startsWith('https://wa.me/5511988887777?text='))problems.push(`link do WhatsApp inesperado em Clube ${tag}: ${href}`);
-  if(!/Olá, Ana! Você tem 80 pontos no Clube Cantina/.test(await page.locator('.club-message-text').innerText()))problems.push('prévia da mensagem do Clube errada em '+tag);
+  if(!/Olá, Ana! Você tem \d+ pontos no Clube Cantina/.test(await page.locator('.club-message-text').innerText()))problems.push('prévia da mensagem do Clube errada em '+tag);
   await page.waitForTimeout(250);await noOverflow(page,'Clube ficha '+tag);
   if(shots)await page.screenshot({path:`${shots}/clube-ficha-${tag}.png`,fullPage:true});
+  // Atender cliente no próprio painel: PIN individual, consulta pelo WhatsApp e lançamento pelo valor.
+  await page.getByRole('button',{name:'Atender cliente',exact:true}).click();
+  await page.getByLabel('Quem está atendendo').selectOption({label:'Bruna Atendente · Garçom'});
+  await page.getByLabel('PIN',{exact:true}).fill('482913');
+  await page.getByRole('button',{name:'Entrar com PIN'}).click();
+  await page.getByText('Atendendo como').waitFor();
+  const desk=page.locator('.club-desk');
+  await desk.getByLabel('WhatsApp do cliente').fill('(11) 98888-7777');
+  await desk.getByRole('button',{name:'Consultar'}).click();
+  await desk.getByText('WhatsApp ••••7777').waitFor();
+  await desk.getByLabel('Valor da compra (R$)').fill('25,90');
+  await desk.getByRole('button',{name:'Lançar pelo valor'}).click();
+  await desk.getByText(/25 pontos lançados para Ana/).waitFor();
+  await page.waitForTimeout(250);await noOverflow(page,'Clube atender '+tag);
+  if(shots)await page.screenshot({path:`${shots}/clube-atender-${tag}.png`,fullPage:true});
+  await desk.getByRole('button',{name:'Encerrar atendimento'}).click();
+  await desk.getByLabel('Quem está atendendo').waitFor();
   await context.close();
  }
  // ---------- /equipe ----------

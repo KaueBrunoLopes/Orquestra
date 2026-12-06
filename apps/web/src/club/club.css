@@ -115,3 +115,17 @@ label.club-toggle input{width:18px;height:18px;flex:none}
  .club-member-search .btn{width:100%}
 }
 .club-file-title{margin:0;font-size:14px;color:var(--ds-title)}
+/* Atender cliente no painel do restaurante (balcão com PIN individual) */
+.club-desk-cta{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border:1px solid var(--ds-border);border-left:4px solid var(--ds-primary,#455a64);border-radius:var(--ds-radius,6px);background:var(--ds-surface);box-shadow:var(--ds-shadow)}
+.club-desk-cta>div{display:grid;gap:4px;min-width:0;flex:1 1 260px}
+.club-desk-cta strong{display:flex;align-items:center;gap:8px;color:var(--ds-title);font-size:16px}
+.club-desk-cta span{font-size:13px;color:var(--ds-text)}
+.club-desk{display:grid;gap:12px}
+.club-desk-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.club-desk-head h3{display:flex;align-items:center;gap:8px;margin:0}
+.club-desk-login{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));align-items:end}
+.club-desk-operator{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:var(--ds-radius,6px);background:var(--ds-background);border:1px solid var(--ds-border);font-size:14px;color:var(--ds-text)}
+.club-desk-operator strong{color:var(--ds-title)}
+.club-staff.is-embedded{gap:12px}
+.club-staff.is-embedded .club-counter-rules{font-size:13px}
+.club-desk .club-staff :is(label){display:grid;gap:6px;font-size:12px;font-weight:600;color:var(--ds-text)}

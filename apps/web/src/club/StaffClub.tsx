@@ -19,7 +19,15 @@ function message(e:unknown){
 }
 const newOp=()=>crypto.randomUUID();
 
+/** Onde o atendimento acontece: /equipe (sessão do funcionário) ou o balcão do painel do restaurante (passe do PIN). */
+export type ClubCounterApi={base:string;infoPath:string;headers?:Record<string,string>;onAuthLost?:()=>void};
+const STAFF_API:ClubCounterApi={base:'/vertice/staff/club',infoPath:'/vertice/staff/club'};
+
 export function StaffClub({csrfToken}:{csrfToken:string}){
+ return <ClubCounter csrfToken={csrfToken} endpoint={STAFF_API}/>;
+}
+
+export function ClubCounter({csrfToken,endpoint,embedded}:{csrfToken:string;endpoint:ClubCounterApi;embedded?:boolean}){
  const [info,setInfo]=useState<Info|null>(null),[paused,setPaused]=useState(false);
  const [phone,setPhone]=useState(''),[member,setMember]=useState<Member|null>(null),[notFound,setNotFound]=useState<string|null>(null);
  const [newName,setNewName]=useState(''),[consent,setConsent]=useState(false);
@@ -31,19 +39,22 @@ export function StaffClub({csrfToken}:{csrfToken:string}){
  const ops=useRef<Record<string,string>>({});
  const opFor=(k:string)=>ops.current[k]??=newOp();
 
+ const authLost=(e:unknown)=>e instanceof ApiError&&e.code==='CLUB_DESK_PIN_REQUIRED'&&!!endpoint.onAuthLost;
  useEffect(()=>{
-  api<Info>('/vertice/staff/club').then(setInfo).catch(e=>{
-   if(e instanceof ApiError&&e.code==='VERTICE_CLUB_PAUSED')setPaused(true);
+  api<Info>(endpoint.infoPath,{headers:endpoint.headers}).then(setInfo).catch(e=>{
+   if(authLost(e))endpoint.onAuthLost!();
+   else if(e instanceof ApiError&&e.code==='VERTICE_CLUB_PAUSED')setPaused(true);
    else if(!(e instanceof ApiError&&[403,404].includes(e.status)))setError(message(e));
   });
- },[]);
- const post=<T,>(path:string,body:unknown)=>api<T>('/vertice/staff/club'+path,{method:'POST',headers:{'X-CSRF-Token':csrfToken},body:JSON.stringify(body)});
+ },[endpoint]);
+ const post=<T,>(path:string,body:unknown)=>api<T>(endpoint.base+path,{method:'POST',headers:{...endpoint.headers,'X-CSRF-Token':csrfToken},body:JSON.stringify(body)});
  async function run(fn:()=>Promise<void>,opKey?:string){
   if(busy)return;setBusy(true);setError('');setNotice('');
   try{await fn();if(opKey)delete ops.current[opKey];}
   catch(e){
    // Erro definitivo (não de rede): a próxima tentativa é outra operação.
    if(opKey&&!(e instanceof ApiError&&e.status===0))delete ops.current[opKey];
+   if(authLost(e)){endpoint.onAuthLost!();return;}
    setError(message(e));
   }finally{setBusy(false);}
  }
@@ -79,7 +90,7 @@ export function StaffClub({csrfToken}:{csrfToken:string}){
    setNotice(`Resgate confirmado${r.rewardName?': '+r.rewardName:''}. Saldo de ${r.member.name}: ${pointsLabel(r.member.balance)}.`);
   },key);
  };
- async function loadHistory(id:string){const r=await api<{history:Entry[]}>(`/vertice/staff/club/members/${id}/history`);setHistory(r.history);}
+ async function loadHistory(id:string){const r=await api<{history:Entry[]}>(`${endpoint.base}/members/${id}/history`,{headers:endpoint.headers});setHistory(r.history);}
  const reverse=(e:FormEvent)=>{e.preventDefault();if(!member||!reversing)return;
   const key='reverse:'+reversing.id;
   void run(async()=>{
@@ -92,10 +103,10 @@ export function StaffClub({csrfToken}:{csrfToken:string}){
  if(!info)return error?<section className="club-staff"><h2>Clube de Benefícios</h2><p className="notice error" role="alert">{error}</p></section>:null;
  const reward=info.rewards.find(r=>r.id===(sent?.rewardId||rewardId));
  const canAmount=info.earnMode!=='VISIT',canVisit=info.earnMode!=='AMOUNT';
- return <section className="club-staff" aria-labelledby="club-staff-title">
-  <header className="staff-section-header">
+ return <section className={'club-staff'+(embedded?' is-embedded':'')} aria-labelledby={embedded?undefined:'club-staff-title'} aria-label={embedded?'Atendimento do Clube':undefined}>
+  {embedded?<p className="hint club-counter-rules">{info.programName}: {earnSummary(info)}. Uma recompensa por cliente por dia.</p>:<header className="staff-section-header">
    <div><h2 id="club-staff-title"><Gift size={18}/> {info.programName}</h2><p>{earnSummary(info)}. Uma recompensa por cliente por dia.</p></div>
-  </header>
+  </header>}
   {error&&<p className="notice error" role="alert">{error}</p>}
   {notice&&<p className="notice success" role="status">{notice}</p>}
   <form className="club-search" onSubmit={lookup}>
@@ -117,7 +128,7 @@ export function StaffClub({csrfToken}:{csrfToken:string}){
     <button type="button" className="btn secondary small" aria-label="Fechar cliente" onClick={()=>{resetMember();setPhone('');}}><X size={15}/></button>
    </div>
    {member.expiringSoon.points>0&&member.expiringSoon.date&&<p className="notice warning">{pointsLabel(member.expiringSoon.points)} vencem em {dateLabel(member.expiringSoon.date)}.</p>}
-   <ClubMessages key={member.id} path={`/vertice/staff/club/members/${member.id}/message`} csrfToken={csrfToken} disabled={busy}/>
+   <ClubMessages key={member.id} path={`${endpoint.base}/members/${member.id}/message`} csrfToken={csrfToken} headers={endpoint.headers} onAuthLost={endpoint.onAuthLost} disabled={busy}/>
 
    <h3>Lançar pontos</h3>
    {canAmount&&<form className="club-form club-row" onSubmit={earn('AMOUNT')}>

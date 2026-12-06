@@ -40,7 +40,11 @@ export const clubErrorText:Record<string,string>={
  CLUB_SEARCH_INVALID:'Digite pelo menos 2 letras do nome ou 3 números do WhatsApp.',
  CLUB_MESSAGE_INVALID:'Escolha uma das mensagens do Clube.',
  CLUB_NOTHING_EXPIRING:'Este cliente não tem pontos vencendo nos próximos 30 dias.',
- CLUB_NO_REWARD_READY:'O saldo deste cliente ainda não alcança nenhuma recompensa ativa.'
+ CLUB_NO_REWARD_READY:'O saldo deste cliente ainda não alcança nenhuma recompensa ativa.',
+ CLUB_DESK_PIN_REQUIRED:'Digite o PIN de quem está atendendo para continuar.',
+ VERTICE_CLUB_DESK_UNAVAILABLE:'Para lançar pontos aqui, a TOORU precisa ligar o módulo Equipe e a gerência cadastrar os funcionários com PIN.',
+ INVALID_CREDENTIALS:'Funcionário ou PIN incorreto.',
+ STAFF_PIN_LOCKED:'PIN bloqueado por 15 minutos depois de muitas tentativas erradas.'
 };
 
 /** +5511999990000 vira (11) 99999-0000 para o campo; outros países ficam como vieram. */

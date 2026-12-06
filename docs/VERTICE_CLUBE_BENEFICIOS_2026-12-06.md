@@ -50,6 +50,24 @@ segura, se o proprietário quiser depois: pedir o código do WhatsApp também pa
   sem dados pessoais (`VERTICE_CLUB_MESSAGE_LINK`). Rotas `POST .../members/{id}/message` com `{kind}` em
   `/api/v1/restaurant/club` e `/api/v1/vertice/staff/club`. Sem migração.
 
+## Atender cliente no painel do restaurante (06/12/2026, cartão do proprietário)
+
+- Na aba Clube de Benefícios do `/restaurante`, o botão **Atender cliente** abre o mesmo atendimento do `/equipe`:
+  consultar pelo WhatsApp, cadastrar, lançar pontos (valor ou visita), trocar recompensa com o código do WhatsApp,
+  mensagens e, para a gerência, desfazer com motivo.
+- O painel do restaurante é um login compartilhado, então a regra D3 continua valendo: quem atende escolhe o próprio
+  nome e digita o **PIN individual**. Cozinha não aparece. Errar o PIN conta no mesmo bloqueio do `/equipe`
+  (5 erros, 15 minutos) e fica registrado em `vertice_staff_audit` (`CLUB_DESK_PIN_FAILED`, `CLUB_DESK_LOGIN`).
+- O PIN vira um **passe de 15 minutos** assinado no servidor (HMAC com chave derivada de `STAFF_PIN_PEPPER`), devolvido
+  à tela e guardado só na memória dela (header `X-Club-Operator`; some ao recarregar, ao fechar ou em "Encerrar
+  atendimento"). O passe só vale para o mesmo restaurante e a mesma sessão do painel. Cada operação confere de novo no
+  banco, no mesmo lote da gravação: pessoa ativa, mesmo PIN (trocar o PIN derruba o passe), papel permitido, sessão do
+  painel válida, módulos Equipe e Clube ligados e Clube ativo. Os lançamentos ficam no nome de quem digitou o PIN.
+- Rotas: `GET /api/v1/restaurant/club/desk` (quem pode atender), `POST .../desk/login` `{staffId,pin}` e as operações
+  em `.../desk/{info,lookup,members,earn,redeem-code,redeem,reverse,members/{id}/history,members/{id}/message}`,
+  todas com CSRF do painel. Sem migração. "Creditar" foi tratado como lançar pontos; bônus manual sem compra ou
+  visita exigiria migração (o livro só aceita `AMOUNT` ou `VISIT`).
+
 ## Garantias técnicas
 
 - Livro de pontos só acrescenta linhas (gatilhos impedem UPDATE/DELETE); saldo do cliente sempre igual a uma linha do livro (gatilho).
