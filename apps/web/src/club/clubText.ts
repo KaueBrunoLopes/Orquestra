@@ -38,3 +38,9 @@ export const clubErrorText:Record<string,string>={
  CUSTOMER_DATA_KEY_UNAVAILABLE:'A chave de proteção de dados dos clientes não está configurada no servidor.',
  RATE_LIMITED:'Muitas consultas seguidas. Aguarde um minuto e tente de novo.'
 };
+
+/** +5511999990000 vira (11) 99999-0000 para o campo; outros países ficam como vieram. */
+export function phoneForInput(stored:string){
+ const m=/^\+55(\d{2})(\d{4,5})(\d{4})$/.exec(stored);
+ return m?`(${m[1]}) ${m[2]}-${m[3]}`:stored;
+}

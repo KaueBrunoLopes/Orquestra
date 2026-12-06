@@ -178,6 +178,15 @@ async function createMember(db:Database,h:ClubHelpers,key:string,ctx:ClubContext
  if(!row)return h.fail(409,'CLUB_CONFLICT','O Clube foi pausado. Tente novamente mais tarde.');
  return {id:row.id as string,created:changed(result)};
 }
+async function identifiedPrefill(db:Database,h:ClubHelpers,env:Env,rid:string,clientId:string):Promise<{name:string;phone:string}|null>{
+ if(!customerCollectionReady(env))return null;
+ const row=await h.one(db,`SELECT c.name_cipher,c.phone_cipher FROM customer_identifications ci
+  JOIN restaurant_customers c ON c.restaurant_id=ci.restaurant_id AND c.id=ci.customer_id
+  WHERE ci.restaurant_id=? AND ci.client_session_id=? AND ci.status='IDENTIFIED'`,rid,clientId);
+ if(!row)return null;
+ try{return await unprotectIdentity(env.CUSTOMER_DATA_KEY!,rid,{name_cipher:String(row.name_cipher),phone_cipher:String(row.phone_cipher)});}
+ catch{return null;}
+}
 function publicInfo(ctx:ClubContext,rewards:Row[]){
  const s=ctx.settings;
  return {programName:s.programName,earnMode:s.earnMode,pointsPerReal:s.pointsPerReal,visitPoints:s.visitPoints,
@@ -200,7 +209,10 @@ async function publicRoute(req:Request,db:Database,env:Env,h:ClubHelpers,tag:str
  if(!ctx.moduleOn||!ctx.settings.active)return unavailable(h);
  if(sub===''){
   if(req.method!=='GET')return h.fail(405,'METHOD_NOT_ALLOWED');
-  return h.json({...publicInfo(ctx,await activeRewards(db,h,ctx.restaurantId)),joinAvailable:customerCollectionReady(env)});
+  // Pedido do Kaue (06/12): quem já se identificou ao abrir o NFC neste celular vê o Clube com nome e WhatsApp preenchidos.
+  // Só para a mesma sessão que digitou os dados; entrar continua exigindo o aceite do regulamento e o toque em Entrar.
+  return h.json({...publicInfo(ctx,await activeRewards(db,h,ctx.restaurantId)),joinAvailable:customerCollectionReady(env),
+   prefill:await identifiedPrefill(db,h,env,ctx.restaurantId,client.id)});
  }
  if(req.method!=='POST')return h.fail(405,'METHOD_NOT_ALLOWED');
  // Consulta por número sem senha (decisão do proprietário): limite curto por sessão e por rede contra varredura.

@@ -210,3 +210,26 @@ test('Clube: fluxo completo, segurança, concorrência, regras, pausa, venciment
  assert.equal((await call(P('a')+'/balance',guest('a'),{phone:'11977776666'})).data.member,true);
  (env as any).CUSTOMER_IDENTITY_LEGAL_APPROVED='true';
 });
+
+test('Clube: quem se identificou no NFC abre o Clube com nome e WhatsApp preenchidos, só no próprio celular',async()=>{
+ const {protectIdentity}=await load('customerIdentity.ts');
+ db.prepare('UPDATE vertice_restaurant_modules SET loyalty_enabled=1,staff_enabled=1 WHERE restaurant_id=?').run('rst_b');
+ db.prepare("INSERT INTO vertice_club_settings(restaurant_id,active,program_name,updated_at) VALUES('rst_b',1,'Clube B',?) ON CONFLICT(restaurant_id) DO UPDATE SET active=1").run(at);
+ assert.equal((await call(P('b'),guest('b'))).data.prefill,null,'sem identificação, nada preenchido');
+ const prot=await protectIdentity(env.CUSTOMER_DATA_KEY,'rst_b',{name:'Bruno Ficticio',phone:'+5511955554444'});
+ db.prepare('INSERT INTO restaurant_customers(id,restaurant_id,name_cipher,phone_cipher,phone_lookup_digest,first_seen_at,last_seen_at,visit_count) VALUES(?,?,?,?,?,?,?,1)')
+  .run('cus_b1','rst_b',prot.nameCipher,prot.phoneCipher,prot.phoneLookupDigest,at,at);
+ db.prepare("INSERT INTO customer_identifications(restaurant_id,client_session_id,table_session_id,customer_id,status,created_at) VALUES('rst_b','guest_b','occ_b','cus_b1','IDENTIFIED',?)").run(at);
+ const p=await call(P('b'),guest('b'));
+ assert.equal(p.status,200);assert.deepEqual(p.data.prefill,{name:'Bruno Ficticio',phone:'+5511955554444'});
+ // Outro celular na mesma mesa não recebe os dados de quem se identificou.
+ db.prepare('INSERT INTO client_sessions(id,restaurant_id,table_session_id,token_digest,access_epoch,created_at,nfc_tag_id,tag_access_epoch) VALUES(?,?,?,?,1,?,?,1)').run('guest_b2','rst_b','occ_b',sha('guest-token-b2'),at,'tag_b');
+ assert.equal((await call(P('b'),'tooru_client=guest-token-b2')).data.prefill,null);
+ // Sem a liberação jurídica do cadastro, não devolve nada.
+ (env as any).CUSTOMER_IDENTITY_LEGAL_APPROVED=undefined;
+ assert.equal((await call(P('b'),guest('b'))).data.prefill,null);
+ (env as any).CUSTOMER_IDENTITY_LEGAL_APPROVED='true';
+ // Preencher não é entrar: continua sem cadastro até o cliente aceitar o regulamento.
+ assert.equal(count("SELECT COUNT(*) n FROM vertice_club_members WHERE restaurant_id='rst_b' AND joined_via='CUSTOMER' AND joined_at>=?",at),0);
+ assert.equal((await call(P('b')+'/join',guest('b'),{name:'Bruno Ficticio',phone:'(11) 95555-4444',acceptTerms:false})).status,422);
+});

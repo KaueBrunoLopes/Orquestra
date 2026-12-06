@@ -194,6 +194,39 @@ try{
   await context.close();
  }
 
+ // ---------- NFC: cliente já identificado (pedido do Kaue, 06/12/2026) ----------
+ {
+  const context=await browser.newContext({viewport:{width:390,height:844}}),page=await context.newPage(),sent=[];
+  await page.route(/^https?:\/\/(?!127\.0\.0\.1)/,route=>route.abort());
+  await page.route('**/api/v1/**',async route=>{
+   const req=route.request(),p=new URL(req.url()).pathname,m=req.method();
+   const json=(status,data)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
+   if(p==='/api/v1/public/tags/tag_demo')return json(200,{restaurant:'Restaurante Fictício',logoUrl:null,coverUrl:null,menuUrl:null,table:'07',primaryColor:'#0f4c81',accentColor:'#e6f0ff',welcomeMessage:'Bem-vindo',welcomeSubtitle:'',buttonOrder:['MENU','WAITER','QUICK','BILL'],clubName:'Clube Sabor Fictício',
+    guestInfo:{wifi:null,hours:null,accessibility:null,notice:null,social:{}},quickItems:[]});
+   if(p.endsWith('/quick-requests'))return json(200,{requests:[],pendingItems:[]});
+   if(p.endsWith('/open'))return json(200,{ok:true});
+   if(p.endsWith('/requests'))return json(200,{requests:[],tablePending:{WAITER:false,BILL:false}});
+   if(p.endsWith('/club')&&m==='GET')return json(200,{...rules,rulesVersion:1,rewards,joinAvailable:true,prefill:{name:'Carla Exemplo',phone:'+5511900001111'}});
+   if(p.endsWith('/club/balance')){sent.push(['balance',req.postDataJSON()]);return json(200,{member:false,joinAvailable:true});}
+   if(p.endsWith('/club/join')){sent.push(['join',req.postDataJSON()]);return json(201,{member:true,balance:0,expiringSoon:{points:0,date:null},redeemedToday:false,history:[]});}
+   return json(404,{error:{code:'NOT_AVAILABLE'}});
+  });
+  await page.goto('http://127.0.0.1:4173/t/tag_demo');
+  await page.getByRole('button',{name:/Clube Sabor Fictício/}).click();
+  const sheet=page.getByRole('dialog',{name:'Clube Sabor Fictício'});
+  // Abre já consultado: WhatsApp e nome preenchidos, mas entrar ainda pede o aceite e o toque.
+  await sheet.getByText('Esse número ainda não está no Clube').waitFor();
+  assert.equal(await sheet.getByLabel('Seu WhatsApp').inputValue(),'(11) 90000-1111');
+  assert.equal(await sheet.getByLabel('Seu nome').inputValue(),'Carla Exemplo');
+  assert.deepEqual(sent,[['balance',{phone:'(11) 90000-1111'}]],'só consultou, não cadastrou');
+  assert.ok(await sheet.getByRole('button',{name:'Entrar no Clube'}).isDisabled(),'sem aceite, não entra');
+  if(shots){await page.waitForTimeout(600);await page.screenshot({path:`${shots}/nfc-clube-preenchido-390.png`});}
+  await sheet.locator('.club-sheet-check input').check();
+  await sheet.getByRole('button',{name:'Entrar no Clube'}).click();
+  await sheet.locator('.club-sheet-balance').getByText('0 pontos').waitFor();
+  assert.deepEqual(sent[1],['join',{name:'Carla Exemplo',phone:'(11) 90000-1111',acceptTerms:true}]);
+  await context.close();
+ }
  // ---------- /restaurante ----------
  {
   const context=await browser.newContext({viewport:{width:1440,height:1000}}),page=await context.newPage(),puts=[];

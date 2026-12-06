@@ -1,12 +1,12 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {Gift,Search,UserPlus,X} from 'lucide-react';
 import {api,post,ApiError,humanError} from '../shared/api';
-import {clubErrorText,clubRulesText,dateLabel,earnSummary,phoneDigitsOk,pointsLabel,type ClubReward,type ClubRules} from './clubText';
+import {clubErrorText,clubRulesText,dateLabel,earnSummary,phoneDigitsOk,phoneForInput,pointsLabel,type ClubReward,type ClubRules} from './clubText';
 import './club.css';
 
 /** Clube no NFC: o cliente digita o WhatsApp e vê os pontos daquele número (decisão de 06/12/2026).
  * Sem nome nem valores em reais na resposta; o número digitado não fica guardado no aparelho. */
-type Info=ClubRules&{rewards:ClubReward[];joinAvailable:boolean};
+type Info=ClubRules&{rewards:ClubReward[];joinAvailable:boolean;prefill?:{name:string;phone:string}|null};
 type Balance={member:true;balance:number;expiringSoon:{points:number;date:string|null};redeemedToday:boolean;
  history:{kind:string;label:string;delta:number;occurredAt:string;rewardName:string|null;expiresAt:string|null}[]};
 
@@ -35,16 +35,24 @@ export function ClubSheet({tagId,online,onClose}:{tagId:string;online:boolean;on
   document.addEventListener('keydown',onKey);
   return()=>{document.removeEventListener('keydown',onKey);previous?.focus();};
  },[onClose]);
- useEffect(()=>{api<Info>(base).then(setInfo).catch(e=>setError(message(e)));},[base]);
+ useEffect(()=>{api<Info>(base).then(r=>{
+  setInfo(r);
+  // Identificado no NFC: nome e WhatsApp já vêm preenchidos e o saldo é consultado uma vez; entrar ainda pede o aceite e o toque.
+  if(r.prefill){const p=r.prefill,shown=phoneForInput(p.phone);setName(p.name);setPhone(shown);void lookup(shown,true);}
+ }).catch(e=>setError(message(e)));},[base]);
  async function run(fn:()=>Promise<void>){
   if(busy||!online)return;setBusy(true);setError('');
   try{await fn();}catch(e){setError(message(e));}finally{setBusy(false);}
  }
- const check=(e:FormEvent)=>{e.preventDefault();void run(async()=>{
-  setResult(null);setNotMember(false);
-  const r=await post<Balance|{member:false;joinAvailable:boolean}>(base+'/balance',{phone});
-  if(r.member)setResult(r);else{setNotMember(true);setInfo(i=>i?{...i,joinAvailable:r.joinAvailable}:i);}
- });};
+ async function lookup(value:string,auto=false){
+  if(auto){if(!online)return;setBusy(true);setError('');}
+  try{
+   setResult(null);setNotMember(false);
+   const r=await post<Balance|{member:false;joinAvailable:boolean}>(base+'/balance',{phone:value});
+   if(r.member)setResult(r);else{setNotMember(true);setInfo(i=>i?{...i,joinAvailable:r.joinAvailable}:i);}
+  }catch(e){if(!auto)throw e;setError(message(e));}finally{if(auto)setBusy(false);}
+ }
+ const check=(e:FormEvent)=>{e.preventDefault();void run(()=>lookup(phone));};
  const join=(e:FormEvent)=>{e.preventDefault();void run(async()=>{
   const r=await post<Balance>(base+'/join',{name,phone,acceptTerms:accept});
   setNotMember(false);setResult(r);
