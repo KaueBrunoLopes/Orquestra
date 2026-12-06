@@ -8,6 +8,7 @@ import {ADMIN_CATALOG_COUNT_SQL,ADMIN_CATALOG_ROWS_SQL,adminCatalogFilters,admin
 import {validOperatorPassword} from './operatorPassword';
 import {emptyGuestContent,normalizeGuestContent,parseGuestContent,publicGuestInfo} from './guestContent';
 import {normalizeSatisfaction,summarizeSatisfaction} from './satisfaction';
+import {WAITLIST_ACTIONS,WAITLIST_KEEP_DAYS,WAITLIST_MAX_ACTIVE,normalizeWaitlistJoin,waitlistWhatsapp,type WaitlistAction} from './waitlist';
 import {activeCampaigns,interestLabel,isCampaignActive,normalizeCampaigns,parseCampaigns} from './campaigns';
 import {DEFAULT_QUICK_ITEMS,callRouting,normalizeQuickCatalog,parseQuickCatalog,publicQuickItems,quickRequestTarget,sortedOperationalRequests} from './quickCatalog';
 import {DEFAULT_NFC_BUTTON_ORDER,normalizeNfcButtonOrder,parseNfcButtonOrder} from './nfcButtonOrder';
@@ -416,6 +417,48 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
   const already=await one(db,'SELECT 1 AS ok FROM satisfaction_responses WHERE client_session_id=? AND restaurant_id=?',client.id,client.restaurant_id);
   if(already)return json({saved:true,replayed:true});
   fail(409,'SATISFACTION_NOT_AVAILABLE');
+ }
+
+ // E7 (06/12/2026): fila de espera pública por link/QR próprio. Sem login: o celular guarda um cookie da própria entrada.
+ const queueMatch=p.match(/^\/api\/v1\/public\/queue\/(wl_[A-Za-z0-9_-]{20,60})(\/leave)?$/);
+ if(queueMatch){
+  const place=await one(db,`SELECT ws.restaurant_id,ws.enabled,r.name,r.logo_url,r.primary_color,r.accent_color FROM restaurant_waitlist_settings ws
+    JOIN restaurants r ON r.id=ws.restaurant_id WHERE ws.public_id=? AND r.status='ACTIVE'`,queueMatch[1]);
+  if(!place)fail(404,'QUEUE_NOT_FOUND');
+  const since=new Date(Date.parse(now())-WAITLIST_KEEP_DAYS*86400000).toISOString();
+  const token=cookies(req).tooru_fila;
+  const mine=async()=>token?await one(db,`SELECT e.id,e.name,e.party_size,e.status,e.called_at,
+     (SELECT COUNT(*) FROM waitlist_entries o WHERE o.restaurant_id=e.restaurant_id AND o.status='WAITING' AND (o.created_at<e.created_at OR (o.created_at=e.created_at AND o.id<e.id))) AS ahead
+    FROM waitlist_entries e WHERE e.token_digest=? AND e.restaurant_id=? AND e.created_at>=?`,await digest(token),place.restaurant_id,since):null;
+  const view=(entry:Record<string,unknown>|null)=>entry?{status:entry.status,name:entry.name,partySize:Number(entry.party_size),
+   position:entry.status==='WAITING'?Number(entry.ahead)+1:null,calledAt:entry.called_at??null}:null;
+  if(m==='GET'&&!queueMatch[2]){
+   const waiting=await one(db,`SELECT COUNT(*) AS n FROM waitlist_entries WHERE restaurant_id=? AND status='WAITING'`,place.restaurant_id);
+   return json({restaurant:place.name,logoUrl:place.logo_url??null,primaryColor:place.primary_color??null,accentColor:place.accent_color??null,
+    enabled:place.enabled===1,waiting:Number(waiting?.n??0),mine:view(await mine())});
+  }
+  if(m==='POST'&&queueMatch[2]){
+   const entry=await mine();
+   if(entry&&(entry.status==='WAITING'||entry.status==='CALLED'))
+    await exec(db,`UPDATE waitlist_entries SET status='LEFT',finished_at=? WHERE id=? AND restaurant_id=? AND status IN ('WAITING','CALLED')`,now(),entry.id,place.restaurant_id);
+   return withCookie(json({left:true}),noCookie(env,'tooru_fila'));
+  }
+  if(m==='POST'){
+   if(place.enabled!==1)fail(409,'QUEUE_CLOSED');
+   const body=await readBody(req),join=normalizeWaitlistJoin(body);
+   if(!join)fail(422,'INVALID_WAITLIST_ENTRY');
+   const current=await mine();
+   if(current&&(current.status==='WAITING'||current.status==='CALLED'))return json({mine:view(current),replayed:true});
+   await throttlePublic(env,db,'tag-open',`${ip}:queue:${queueMatch[1]}`,6,10*60_000);
+   const fresh=randomToken(),at=now(),id=randomId('wle_');
+   const result=await exec(db,`INSERT INTO waitlist_entries(id,restaurant_id,token_digest,name,party_size,phone,status,created_at)
+     SELECT ?,?,?,?,?,?,'WAITING',? WHERE EXISTS(SELECT 1 FROM restaurant_waitlist_settings WHERE restaurant_id=? AND enabled=1)
+      AND (SELECT COUNT(*) FROM waitlist_entries WHERE restaurant_id=? AND status IN ('WAITING','CALLED'))<?`,
+    id,place.restaurant_id,await digest(fresh),join.name,join.partySize,join.phone,at,place.restaurant_id,place.restaurant_id,WAITLIST_MAX_ACTIVE);
+   if(changes(result)!==1)fail(409,'QUEUE_FULL');
+   const ahead=await one(db,`SELECT COUNT(*) AS n FROM waitlist_entries WHERE restaurant_id=? AND status='WAITING' AND (created_at<? OR (created_at=? AND id<?))`,place.restaurant_id,at,at,id);
+   return withCookie(json({mine:{status:'WAITING',name:join.name,partySize:join.partySize,position:Number(ahead?.n??0)+1,calledAt:null}},201),cookie(env,'tooru_fila',fresh,WAITLIST_KEEP_DAYS*86400));
+  }
  }
  // Chamados rápidos: somente itens habilitados no catálogo do mesmo restaurante;
  // deduplicação por item/ocupação, participantes por celular e idempotência por POST.
@@ -896,6 +939,37 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
   await exec(db,'INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at,metadata) VALUES(?,?,?,?,?,?,?,?,?)',
    randomId('aud_'),auth.restaurant_id,'RESTAURANT',auth.id,'SATISFACTION_UPDATED','RESTAURANT',auth.restaurant_id,at,JSON.stringify({enabled:body.enabled}));
   return json({enabled:body.enabled});
+ }
+ // E7 (06/12/2026): fila de espera no painel: liga/desliga, link próprio e ações Chamar / Sentou / Remover.
+ if(m==='GET'&&p==='/api/v1/restaurant/waitlist'){
+  const auth=await restaurantAuth(req,db);
+  await exec(db,'DELETE FROM waitlist_entries WHERE restaurant_id=? AND created_at<?',auth.restaurant_id,new Date(Date.parse(now())-WAITLIST_KEEP_DAYS*86400000).toISOString());
+  const waitSettings=await one(db,'SELECT enabled,public_id FROM restaurant_waitlist_settings WHERE restaurant_id=?',auth.restaurant_id);
+  const rows=await all(db,`SELECT id,name,party_size,phone,status,created_at,called_at FROM waitlist_entries WHERE restaurant_id=? AND status IN ('WAITING','CALLED') ORDER BY created_at,id LIMIT ?`,auth.restaurant_id,WAITLIST_MAX_ACTIVE);
+  const seated=await one(db,`SELECT COUNT(*) AS n FROM waitlist_entries WHERE restaurant_id=? AND status='SEATED'`,auth.restaurant_id);
+  return json({enabled:waitSettings?.enabled===1,publicId:waitSettings?.public_id??null,seatedRecently:Number(seated?.n??0),
+   entries:rows.map(r=>({id:r.id,name:r.name,partySize:Number(r.party_size),status:r.status,createdAt:r.created_at,calledAt:r.called_at??null,
+    whatsappUrl:waitlistWhatsapp(r.phone??null,auth.name)}))});
+ }
+ if(m==='PUT'&&p==='/api/v1/restaurant/waitlist'){
+  const auth=await restaurantAuth(req,db),body=await readBody(req);
+  if(typeof body.enabled!=='boolean')fail(422,'INVALID_WAITLIST_SETTINGS');
+  const at=now();
+  await exec(db,`INSERT INTO restaurant_waitlist_settings(restaurant_id,enabled,public_id,updated_at) VALUES(?,?,?,?)
+   ON CONFLICT(restaurant_id) DO UPDATE SET enabled=excluded.enabled,updated_at=excluded.updated_at`,auth.restaurant_id,body.enabled?1:0,randomId('wl_'),at);
+  await exec(db,'INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at,metadata) VALUES(?,?,?,?,?,?,?,?,?)',
+   randomId('aud_'),auth.restaurant_id,'RESTAURANT',auth.id,'WAITLIST_UPDATED','RESTAURANT',auth.restaurant_id,at,JSON.stringify({enabled:body.enabled}));
+  const waitSettings=await one(db,'SELECT enabled,public_id FROM restaurant_waitlist_settings WHERE restaurant_id=?',auth.restaurant_id);
+  return json({enabled:waitSettings?.enabled===1,publicId:waitSettings?.public_id});
+ }
+ const waitAction=p.match(/^\/api\/v1\/restaurant\/waitlist\/(wle_[A-Za-z0-9_-]{6,80})\/(call|seat|remove)$/);
+ if(m==='POST'&&waitAction){
+  const auth=await restaurantAuth(req,db);await readBody(req);
+  const action=WAITLIST_ACTIONS[waitAction[2] as WaitlistAction],at=now();
+  const result=await exec(db,`UPDATE waitlist_entries SET status=?,called_at=CASE WHEN ?='CALLED' THEN ? ELSE called_at END,finished_at=CASE WHEN ?='CALLED' THEN NULL ELSE ? END
+    WHERE id=? AND restaurant_id=? AND status IN (${action.from.map(()=>'?').join(',')})`,action.to,action.to,at,action.to,at,waitAction[1],auth.restaurant_id,...action.from);
+  if(changes(result)!==1)fail(409,'WAITLIST_STATE_CONFLICT');
+  return json({id:waitAction[1],status:action.to});
  }
  // 3.8-C: operadores editam apenas seu próprio link de avaliação Google.
  if(m==='GET'&&p==='/api/v1/restaurant/google-review'){
@@ -1421,6 +1495,8 @@ async function purge(env:Env){
  await exec(db,'DELETE FROM audit_logs WHERE occurred_at<?',auditCutoff);
  await exec(db,'DELETE FROM security_rate_limits WHERE window_start<?',new Date(today()-2*86400000).toISOString());
  await exec(db,'DELETE FROM idempotency_records WHERE expires_at<?',now());
+ // E7: fila de espera guarda nome e telefone por no máximo 2 dias.
+ await exec(db,'DELETE FROM waitlist_entries WHERE rowid IN(SELECT rowid FROM waitlist_entries WHERE created_at<? LIMIT 500)',new Date(today()-WAITLIST_KEEP_DAYS*86400000).toISOString());
  await exec(db,'DELETE FROM event_outbox WHERE delivered_at IS NOT NULL AND delivered_at<?',new Date(today()-2*86400000).toISOString());
  // 3.9: vinculo da visita expira antes do expurgo das sessoes; cadastro segue separado.
  await exec(db,`DELETE FROM customer_identifications WHERE rowid IN(

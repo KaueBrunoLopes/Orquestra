@@ -5,6 +5,7 @@ import {VerticeStaffAccess} from './restaurante/VerticeStaff';
 import {Restaurante} from './restaurante/Restaurante';
 import {Admin} from './admin/Admin';
 import {PrivacyNotice} from './privacy/PrivacyNotice';
+import {Fila} from './fila/Fila';
 import './style.css';
 import './shared/blueGray.css';
 import './shared/publicBlueGray.css';
@@ -18,10 +19,12 @@ function App(){
    :path==='/equipe'?'Orquestra Restaurante | Equipe'
    :path.startsWith('/restaurante')?'Orquestra Restaurante | Painel do restaurante'
    :path.startsWith('/t/')?'Orquestra Restaurante | Atendimento'
+   :path.startsWith('/fila/')?'Orquestra Restaurante | Fila de espera'
    :path==='/privacidade'?'Orquestra Restaurante | Privacidade'
    :'Orquestra Restaurante | Atendimento por NFC';
  },[path]);
  if(path.startsWith('/t/'))return <Cliente publicTagId={decodeURIComponent(path.slice(3).split('/')[0])}/>;
+ if(path.startsWith('/fila/'))return <Fila publicId={decodeURIComponent(path.slice(6).split('/')[0])}/>;
  if(path==='/equipe')return <VerticeStaffAccess/>;
  if(path.startsWith('/restaurante'))return <Restaurante/>;
  if(path.startsWith('/admin'))return <Admin/>;

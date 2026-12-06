@@ -1,0 +1,37 @@
+/* Fila de espera (E7): página pública, uma coluna, cor principal do restaurante, alvos de toque de 44 px+. */
+.fila-page{min-height:100dvh;display:flex;flex-direction:column;align-items:center;gap:16px;padding:28px 16px calc(24px + env(safe-area-inset-bottom,0px));
+ background:var(--brand,#0f4c81);color:#fff;font-family:var(--ds-font,system-ui,sans-serif);box-sizing:border-box}
+.fila-header{display:grid;justify-items:center;gap:8px;text-align:center}
+.fila-logo{max-width:180px;max-height:72px;object-fit:contain}
+.fila-name{margin:0;font-size:24px;text-shadow:0 1px 3px rgba(0,0,0,.35)}
+.fila-kicker{font-size:12px;font-weight:700;letter-spacing:.12em;opacity:.9}
+.fila-card{width:100%;max-width:420px;box-sizing:border-box;display:grid;gap:10px;justify-items:center;text-align:center;padding:24px 20px;border-radius:16px;
+ background:#fff;color:#2b3445;box-shadow:0 10px 30px rgba(0,0,0,.22)}
+.fila-card h2{margin:0;font-size:22px;color:#1b2433}
+.fila-card p{margin:0;color:#4b5567}
+.fila-label{font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#5b6578}
+.fila-position{font-size:72px;line-height:1;color:var(--brand,#0f4c81)}
+.fila-meta,.fila-hint{display:inline-flex;align-items:center;gap:6px}
+.fila-hint{font-size:13px}
+.fila-icon{display:grid;place-items:center;width:60px;height:60px;border-radius:50%;background:color-mix(in srgb,var(--brand,#0f4c81) 14%,#fff);color:var(--brand,#0f4c81)}
+.fila-called{animation:fila-pulse 1.6s ease-in-out infinite}
+@keyframes fila-pulse{0%,100%{box-shadow:0 10px 30px rgba(0,0,0,.22)}50%{box-shadow:0 0 0 8px rgba(255,255,255,.35),0 10px 30px rgba(0,0,0,.22)}}
+.fila-form{justify-items:stretch;text-align:left}
+.fila-form h2,.fila-form>p{text-align:center}
+.fila-form label{display:grid;gap:6px;font-size:14px;font-weight:600;color:#1b2433}
+.fila-form input{min-height:46px;padding:10px 12px;border:1px solid #cfd5df;border-radius:10px;font:inherit;font-size:16px;font-weight:400;color:#1b2433;background:#fff}
+.fila-form input:focus-visible,.fila-stepper button:focus-visible,.fila-primary:focus-visible,.fila-leave:focus-visible{outline:3px solid var(--brand,#0f4c81);outline-offset:2px}
+.fila-form small{font-weight:400;color:#5b6578}
+.fila-stepper{display:inline-flex;align-items:center;gap:14px}
+.fila-stepper button{width:46px;height:46px;border-radius:50%;border:1px solid #cfd5df;background:#f4f6f9;color:#1b2433;font-size:22px;line-height:1;cursor:pointer}
+.fila-stepper button:disabled{opacity:.4;cursor:default}
+.fila-stepper output{min-width:32px;text-align:center;font-size:22px;font-weight:700}
+.fila-primary{min-height:50px;border:0;border-radius:12px;background:var(--brand,#0f4c81);color:#fff;font:inherit;font-size:17px;font-weight:700;cursor:pointer}
+.fila-primary:disabled{opacity:.6}
+.fila-note{padding:10px 12px;border-radius:10px;background:#f4f6f9;text-align:center}
+.fila-privacy{text-align:center}
+.fila-privacy a{color:inherit}
+.fila-leave{min-height:46px;padding:0 22px;border:1px solid rgba(255,255,255,.7);border-radius:12px;background:transparent;color:#fff;font:inherit;font-weight:600;cursor:pointer}
+.fila-error{margin:0;max-width:420px;padding:10px 14px;border-radius:10px;background:#fff;color:#b42318;font-weight:600;text-align:center}
+.fila-footer{margin-top:auto;font-size:12px;opacity:.8}
+@media(prefers-reduced-motion:reduce){.fila-called{animation:none}}
