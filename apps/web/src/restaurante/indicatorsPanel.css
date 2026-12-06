@@ -1,0 +1,47 @@
+/* Indicadores (E8): cartões Blue Gray, uma única série (azul de foco), barras sem estilo inline (tamanho via JS). */
+.restaurant-indicators{display:grid;gap:16px;--ind-bar:#2563eb;--ind-track:var(--ds-raised,#eef0f4)}
+:is([data-ui-theme="dark"],[data-restaurant-theme="dark"]) .restaurant-indicators{--ind-bar:#93c5fd}
+.restaurant-indicators-filters{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.restaurant-indicators-filters button{min-height:40px;padding:0 16px;border-radius:999px;border:1px solid var(--ds-border,#dadee6);background:var(--ds-surface,#fff);color:var(--ds-text,#475166);font-weight:600;cursor:pointer}
+.restaurant-indicators-filters button.active{background:var(--ds-title,#1f2633);border-color:var(--ds-title,#1f2633);color:var(--ds-surface,#fff)}
+.restaurant-indicators-filters button:focus-visible,.restaurant-indicators-bar:focus-visible{outline:2px solid var(--ds-focus,#2563eb);outline-offset:2px}
+.restaurant-indicators-period{margin-left:auto;color:var(--ds-secondary,#606b80);font-size:13px}
+.restaurant-indicators-tiles{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.restaurant-indicators-tile,.restaurant-indicators-card{padding:16px;border-radius:12px;background:var(--ds-surface,#fff);border:1px solid var(--ds-border,#dadee6);box-shadow:var(--ds-shadow,none);color:var(--ds-text,#475166)}
+.restaurant-indicators-tile{display:flex;gap:12px;align-items:flex-start}
+.restaurant-indicators-tile-icon{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:10px;background:var(--ds-raised,#eef0f4);color:var(--ds-title,#1f2633)}
+.restaurant-indicators-tile div{display:grid;gap:2px;min-width:0}
+.restaurant-indicators-tile strong{font-size:26px;line-height:32px;color:var(--ds-title,#1f2633);font-variant-numeric:tabular-nums}
+.restaurant-indicators-tile span{font-weight:600;color:var(--ds-text,#475166)}
+.restaurant-indicators-tile small{font-size:12px;color:var(--ds-secondary,#606b80)}
+.restaurant-indicators-card{display:grid;gap:10px;align-content:start}
+.restaurant-indicators-card h2{display:flex;align-items:center;gap:8px;margin:0;font-size:16px;color:var(--ds-title,#1f2633)}
+.restaurant-indicators-card p{margin:0}
+.restaurant-indicators-card-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px}
+.restaurant-indicators-card-head span{font-size:13px;color:var(--ds-secondary,#606b80);font-variant-numeric:tabular-nums}
+.restaurant-indicators-grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.restaurant-indicators-big{font-size:30px;line-height:36px;color:var(--ds-title,#1f2633)}
+/* Barras por hora: marca fina, ponta arredondada de 4px no topo, 2px de respiro entre barras, alvo de toque maior que a barra. */
+.restaurant-indicators-bars{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));align-items:end;height:140px;border-bottom:1px solid var(--ds-border,#dadee6)}
+.restaurant-indicators-bar{display:flex;align-items:flex-end;justify-content:center;height:100%;padding:0 1px;border:0;background:transparent;cursor:default}
+.restaurant-indicators-bar>span{display:block;width:100%;max-width:18px;height:0;border-radius:4px 4px 0 0;background:var(--ind-bar);transition:height .25s ease}
+.restaurant-indicators-bar.is-active>span{filter:brightness(1.15)}
+.restaurant-indicators-bar.is-active{background:color-mix(in srgb,var(--ind-bar) 10%,transparent)}
+.restaurant-indicators-axis{display:grid;grid-template-columns:repeat(8,1fr);font-size:11px;color:var(--ds-secondary,#606b80);font-variant-numeric:tabular-nums}
+.restaurant-indicators-table summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--ds-text,#475166)}
+.restaurant-indicators-table table{margin-top:8px;border-collapse:collapse;width:100%;max-width:280px;font-size:13px}
+.restaurant-indicators-table :is(th,td){padding:4px 8px;border-bottom:1px solid var(--ds-border,#dadee6);text-align:left}
+.restaurant-indicators-table td:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.restaurant-indicators-rank{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.restaurant-indicators-rank li{display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:center}
+.restaurant-indicators-rank-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ds-text,#475166)}
+.restaurant-indicators-rank strong{font-variant-numeric:tabular-nums;color:var(--ds-title,#1f2633)}
+.restaurant-indicators-rank-bar{grid-column:1/-1;height:6px;border-radius:999px;background:var(--ind-track);overflow:hidden}
+.restaurant-indicators-rank-bar>span{display:block;height:100%;width:0;border-radius:inherit;background:var(--ind-bar)}
+.restaurant-indicators-facts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0}
+.restaurant-indicators-facts div{padding:8px 10px;border-radius:8px;background:var(--ds-background,#f7f8fa)}
+.restaurant-indicators-facts dt{font-size:12px;color:var(--ds-secondary,#606b80)}
+.restaurant-indicators-facts dd{margin:2px 0 0;font-size:20px;font-weight:700;color:var(--ds-title,#1f2633);font-variant-numeric:tabular-nums}
+.restaurant-indicators-note{margin:0;font-size:12px;color:var(--ds-secondary,#606b80)}
+@media (max-width:520px){.restaurant-indicators-period{margin-left:0;width:100%}.restaurant-indicators-bars{height:110px}}
+@media (prefers-reduced-motion:reduce){.restaurant-indicators-bar>span{transition:none}}

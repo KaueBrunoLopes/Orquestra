@@ -47,3 +47,4 @@ jobs:
           node scripts/vertice_satisfaction_ui.e2e.mjs
           node scripts/vertice_waitlist_ui.e2e.mjs
           node scripts/vertice_quick_subgroups_ui.e2e.mjs
+          node scripts/vertice_indicators_ui.e2e.mjs

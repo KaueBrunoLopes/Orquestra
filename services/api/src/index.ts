@@ -8,6 +8,7 @@ import {ADMIN_CATALOG_COUNT_SQL,ADMIN_CATALOG_ROWS_SQL,adminCatalogFilters,admin
 import {validOperatorPassword} from './operatorPassword';
 import {emptyGuestContent,normalizeGuestContent,parseGuestContent,publicGuestInfo} from './guestContent';
 import {normalizeSatisfaction,summarizeSatisfaction} from './satisfaction';
+import {INDICATOR_QUICK_MINUTES,INDICATOR_WAITLIST_HOURS,indicatorSince,localHourHistogram,parseIndicatorPeriod,percent,rankedLabels,roundMinutes} from './indicators';
 import {WAITLIST_ACTIONS,WAITLIST_KEEP_DAYS,WAITLIST_MAX_ACTIVE,normalizeWaitlistJoin,waitlistWhatsapp,type WaitlistAction} from './waitlist';
 import {activeCampaigns,interestLabel,isCampaignActive,normalizeCampaigns,parseCampaigns} from './campaigns';
 import {DEFAULT_QUICK_ITEMS,callRouting,normalizeQuickCatalog,parseQuickCatalog,publicQuickItems,quickRequestTarget,sortedOperationalRequests} from './quickCatalog';
@@ -905,7 +906,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
   const auth=await restaurantAuth(req,db);
   const row=await one(db,'SELECT content_json,version FROM restaurant_campaigns WHERE restaurant_id=?',auth.restaurant_id);
   const counts=await all(db,`SELECT substr(item_id,4) AS id,COUNT(*) AS n FROM quick_requests
-    WHERE restaurant_id=? AND retention_month=? AND item_id LIKE 'cp\_%' ESCAPE '\' GROUP BY item_id`,auth.restaurant_id,monthKey(new Date(now()),auth.timezone));
+    WHERE restaurant_id=? AND retention_month=? AND substr(item_id,1,3)='cp_' GROUP BY item_id`,auth.restaurant_id,monthKey(new Date(now()),auth.timezone));
   return json({campaigns:parseCampaigns(row?.content_json),version:Number(row?.version??0),interestThisMonth:Object.fromEntries(counts.map(c=>[String(c.id),Number(c.n)]))});
  }
  if(m==='PUT'&&p==='/api/v1/restaurant/campaigns'){
@@ -924,6 +925,64 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    randomId('aud_'),auth.restaurant_id,'RESTAURANT',auth.id,'CAMPAIGNS_UPDATED','RESTAURANT',auth.restaurant_id,at,
    JSON.stringify({version:updated?.version,total:campaigns.length,enabled:campaigns.filter(c=>c.enabled).length}));
   return json({saved:true,version:Number(updated?.version),campaigns});
+ }
+ // E8 (06/12/2026): indicadores. Só leitura e só contagens (nenhum nome, telefone ou mesa). Cada bloco só aparece com o módulo de origem ativo.
+ if(m==='GET'&&p==='/api/v1/restaurant/indicators'){
+  const auth=await restaurantAuth(req,db),period=parseIndicatorPeriod(url.searchParams.get('days'));
+  if(period===null)fail(422,'INVALID_INDICATOR_PERIOD');
+  const at=now(),since=indicatorSince(at,period),fromMonth=monthKey(new Date(since),auth.timezone);
+  const sources=await one(db,`SELECT COALESCE(vm.menu_enabled,0) AS menu_on,
+    CASE WHEN COALESCE(vm.loyalty_enabled,0)=1 AND COALESCE(vm.staff_enabled,0)=1 THEN 1 ELSE 0 END AS club_on,
+    COALESCE(ss.enabled,0) AS survey_on,COALESCE(ws.enabled,0) AS queue_on,rc.content_json AS campaigns_json
+   FROM restaurants r LEFT JOIN vertice_restaurant_modules vm ON vm.restaurant_id=r.id
+   LEFT JOIN restaurant_satisfaction_settings ss ON ss.restaurant_id=r.id
+   LEFT JOIN restaurant_waitlist_settings ws ON ws.restaurant_id=r.id
+   LEFT JOIN restaurant_campaigns rc ON rc.restaurant_id=r.id WHERE r.id=?`,auth.restaurant_id);
+  const callRows=`SELECT type AS kind,status,created_at,completed_at FROM service_requests WHERE restaurant_id=? AND retention_month>=? AND created_at>=?
+   UNION ALL SELECT 'QUICK',status,created_at,completed_at FROM quick_requests WHERE restaurant_id=? AND retention_month>=? AND created_at>=?`;
+  const callArgs=[auth.restaurant_id,fromMonth,since,auth.restaurant_id,fromMonth,since];
+  const callTotals=await one(db,`SELECT COUNT(*) AS total,COALESCE(SUM(kind='WAITER'),0) AS waiter,COALESCE(SUM(kind='BILL'),0) AS bill,COALESCE(SUM(kind='QUICK'),0) AS quick,
+    COALESCE(SUM(status='ATTENDED' AND completed_at IS NOT NULL),0) AS attended,
+    AVG(CASE WHEN status='ATTENDED' AND completed_at IS NOT NULL THEN (julianday(completed_at)-julianday(created_at))*1440 END) AS avg_minutes,
+    COALESCE(SUM(status='ATTENDED' AND completed_at IS NOT NULL AND (julianday(completed_at)-julianday(created_at))*1440<=?),0) AS on_time
+   FROM (${callRows})`,INDICATOR_QUICK_MINUTES,...callArgs);
+  const hourRows=await all(db,`SELECT substr(created_at,1,13) AS hour,COUNT(*) AS n FROM (${callRows}) GROUP BY hour LIMIT 800`,...callArgs);
+  const labelRows=await all(db,`SELECT CASE WHEN substr(item_id,1,3)='mp_' THEN 'MENU' WHEN substr(item_id,1,3)='cp_' THEN 'CAMPAIGN' ELSE 'QUICK' END AS source,
+    item_label AS label,COUNT(*) AS n FROM quick_requests WHERE restaurant_id=? AND retention_month>=? AND created_at>=?
+   GROUP BY source,item_label ORDER BY n DESC LIMIT 300`,auth.restaurant_id,fromMonth,since);
+  const occupancy=await one(db,`SELECT COUNT(*) AS total,AVG(CASE WHEN closed_at IS NOT NULL THEN (julianday(closed_at)-julianday(opened_at))*1440 END) AS avg_minutes
+   FROM table_sessions WHERE restaurant_id=? AND opened_at>=?`,auth.restaurant_id,since);
+  const bySource=(source:string)=>rankedLabels(labelRows.filter(r=>r.source===source));
+  const campaignsOn=parseCampaigns(sources?.campaigns_json).length>0;
+  let survey=null,queue=null,club=null;
+  if(sources?.survey_on===1){
+   const s=summarizeSatisfaction(await all(db,'SELECT rating,tags_json FROM satisfaction_responses WHERE restaurant_id=? AND created_at>=? LIMIT 5000',auth.restaurant_id,since));
+   survey={count:s.count,average:s.average,distribution:s.distribution};
+  }
+  if(sources?.queue_on===1){
+   const hours=Math.min(INDICATOR_WAITLIST_HOURS,period*24),queueSince=new Date(Date.parse(at)-hours*3600000).toISOString();
+   const q=await one(db,`SELECT COUNT(*) AS joined,COALESCE(SUM(status='SEATED'),0) AS seated,COALESCE(SUM(status IN ('LEFT','REMOVED')),0) AS gave_up,
+     AVG(CASE WHEN called_at IS NOT NULL THEN (julianday(called_at)-julianday(created_at))*1440 END) AS avg_wait
+    FROM waitlist_entries WHERE restaurant_id=? AND created_at>=?`,auth.restaurant_id,queueSince);
+   queue={hours,joined:Number(q?.joined??0),seated:Number(q?.seated??0),gaveUp:Number(q?.gave_up??0),averageWaitMinutes:roundMinutes(q?.avg_wait)};
+  }
+  if(sources?.club_on===1){
+   const c=await one(db,`SELECT (SELECT COUNT(*) FROM vertice_club_members WHERE restaurant_id=? AND status='ACTIVE') AS members,
+     (SELECT COUNT(*) FROM vertice_club_members WHERE restaurant_id=? AND status='ACTIVE' AND joined_at>=?) AS new_members,
+     (SELECT COALESCE(SUM(l.points),0) FROM vertice_club_ledger l WHERE l.restaurant_id=? AND l.kind='EARN' AND l.occurred_at>=?
+       AND NOT EXISTS(SELECT 1 FROM vertice_club_ledger x WHERE x.restaurant_id=l.restaurant_id AND x.reversal_of=l.id)) AS earned,
+     (SELECT COUNT(*) FROM vertice_club_ledger l WHERE l.restaurant_id=? AND l.kind='REDEEM' AND l.occurred_at>=?
+       AND NOT EXISTS(SELECT 1 FROM vertice_club_ledger x WHERE x.restaurant_id=l.restaurant_id AND x.reversal_of=l.id)) AS redemptions`,
+    auth.restaurant_id,auth.restaurant_id,since,auth.restaurant_id,since,auth.restaurant_id,since);
+   club={members:Number(c?.members??0),newMembers:Number(c?.new_members??0),pointsEarned:Number(c?.earned??0),redemptions:Number(c?.redemptions??0)};
+  }
+  return json({period,since,onTimeMinutes:INDICATOR_QUICK_MINUTES,
+   calls:{total:Number(callTotals?.total??0),waiter:Number(callTotals?.waiter??0),bill:Number(callTotals?.bill??0),quick:Number(callTotals?.quick??0),
+    attended:Number(callTotals?.attended??0),averageMinutes:roundMinutes(callTotals?.avg_minutes),onTimePercent:percent(callTotals?.on_time,callTotals?.attended),
+    byHour:localHourHistogram(hourRows,auth.timezone),topQuick:bySource('QUICK')},
+   tables:{occupancies:Number(occupancy?.total??0),averageMinutes:roundMinutes(occupancy?.avg_minutes)},
+   menuInterest:sources?.menu_on===1?bySource('MENU'):null,campaigns:campaignsOn?bySource('CAMPAIGN'):null,
+   satisfaction:survey,waitlist:queue,club});
  }
  // E7 (06/12/2026): pesquisa de satisfação no painel: liga/desliga e resumo dos últimos 30 dias.
  if(m==='GET'&&p==='/api/v1/restaurant/satisfaction'){
