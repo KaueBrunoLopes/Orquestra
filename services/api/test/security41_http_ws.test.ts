@@ -85,6 +85,8 @@ class FixtureDb implements Database {
     table_session_id:'occ_'+t,type:'QUICK',itemId:'qi_water',itemLabel:'Água',
     created_at:'2026-11-21T15:02:00.000Z',table_id:'tbl_'+t,table_label:'Mesa 01'}]:[];
   }
+  // Chamados inteligentes (E5): catálogo do próprio restaurante (vazio = padrão Salão, 5 minutos).
+  if(sql.includes('SELECT content_json FROM restaurant_quick_catalog WHERE restaurant_id=?'))return [];
   if(sql.includes('SELECT last_version FROM restaurant_event_counters')){
    return [{last_version:1}];
   }

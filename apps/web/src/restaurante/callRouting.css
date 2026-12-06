@@ -1,0 +1,28 @@
+/* Chamados inteligentes (E5, 06/12/2026): setor, prazo, urgente e atrasado na fila do /equipe e do painel. */
+.staff-kpis:has(.staff-kpi.late){grid-template-columns:repeat(4,minmax(0,1fr))}
+.staff-kpi.late{border-left:3px solid var(--err,#b42318);background:var(--err-bg,#fef3f2)}
+.staff-kpi.late strong{color:var(--err,#b42318)}
+.staff-sector-filter{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.staff-sector-chip{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 12px;border:1px solid var(--ds-border,#dadee6);border-radius:999px;
+ background:var(--ds-surface,#fff);color:var(--ds-title,#1f2633);font:600 13px/1 var(--ds-font,inherit);cursor:pointer}
+.staff-sector-chip span{min-width:20px;padding:2px 6px;border-radius:999px;background:var(--ds-background,#f2f4f7);font-size:11px;text-align:center}
+.staff-sector-chip.is-active{background:var(--ds-primary,#455a64);border-color:var(--ds-primary,#455a64);color:#fff}
+.staff-sector-chip.is-active span{background:rgba(255,255,255,.22);color:#fff}
+.staff-sector-chip:focus-visible{outline:2px solid var(--ds-primary,#455a64);outline-offset:2px}
+.staff-call-tags,.restaurant-call-tags{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+:is(.staff-call-tags,.restaurant-call-tags)>span{display:inline-flex;align-items:center;min-height:22px;padding:0 8px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:.01em}
+:is(.staff-call-sector,.restaurant-call-sector){background:var(--ds-background,#eef1f4);color:var(--ds-title,#1f2633)}
+.staff-call-sla{background:transparent;color:var(--ds-secondary,#606b80);border:1px solid var(--ds-border,#dadee6)}
+:is(.staff-call-urgent,.restaurant-call-urgent){background:#fff4e5;color:#9a4b00}
+:is(.staff-call-late,.restaurant-call-late){background:var(--err,#b42318);color:#fff}
+.staff-call.is-urgent{border-left-color:#f79009}
+.staff-call.is-late{border-left-color:var(--err,#b42318);box-shadow:0 0 0 1px color-mix(in srgb,var(--err,#b42318) 35%,transparent)}
+.restaurant-call-item.is-late{box-shadow:inset 3px 0 0 var(--err,#b42318)}
+/* Editor de solicitações rápidas: setor, prazo e urgente na linha do item. */
+.restaurant-quick-routing{grid-column:1 / -1;display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 14px}
+.restaurant-quick-routing>label:not(.restaurant-quick-enable){display:grid;gap:6px;margin:0;font-size:11px;font-weight:750}
+.restaurant-quick-routing select,.restaurant-quick-routing input[type=number]{min-height:43px;padding:8px 10px;font-size:16px;border:1px solid var(--ds-border,#e2d8db);border-radius:10px;background:var(--ds-surface,#fff);color:inherit}
+.restaurant-quick-routing input[type=number]{width:96px}
+@media (prefers-reduced-motion:reduce){.staff-sector-chip{transition:none}}
+.restaurant-portal .restaurant-quick-routing .restaurant-quick-enable{display:flex;flex-direction:row;align-items:center;gap:8px;min-height:43px;margin:0}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-quick-routing :is(select,input[type=number]){background:#1b2230;color:#e8ecf2;border-color:#3a4456}

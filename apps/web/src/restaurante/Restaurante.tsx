@@ -20,6 +20,8 @@ import './restaurantDark.css';
 import './restaurantCustomerNames.css';
 import './restaurantBlueGray.css';
 import '../shared/blueGray.css';
+import {SECTOR_LABEL,isLate,lateMinutes,routingOf,sortCalls} from '../shared/calls';
+import './callRouting.css';
 type RestaurantColorMode='light'|'dark';
 const RESTAURANT_COLOR_MODE_KEY='orquestra.restaurant.color-mode';
 /** Preferência local do dispositivo, distinta de identidade visual e configurações do restaurante. */
@@ -585,24 +587,25 @@ export function Restaurante(){
      </section>
      <aside className="restaurant-calls-glass" aria-labelledby="restaurant-calls-title">
       <div className="restaurant-section-header calls-title">
-       <div><div className="restaurant-eyebrow">ATENDIMENTO AO VIVO</div><h2 id="restaurant-calls-title">Chamados <span className="restaurant-call-count">{data.pendingRequests.length}</span></h2><p>Pedidos de conta têm prioridade.</p></div>
+       <div><div className="restaurant-eyebrow">ATENDIMENTO AO VIVO</div><h2 id="restaurant-calls-title">Chamados <span className="restaurant-call-count">{data.pendingRequests.length}</span></h2><p>Atrasados e urgentes primeiro, depois conta, garçom e pedidos rápidos.</p></div>
        <button type="button" className="restaurant-sound" onClick={()=>void activateSound(true)} aria-label={audioUnlocked?'Testar som':'Ativar som neste dispositivo'} title={audioUnlocked?'Testar som':'Ativar som'}>
         {audioUnlocked?<Volume2 size={19}/>:<VolumeX size={19}/>}<span>{audioUnlocked?'Testar som':'Ativar som'}</span>
        </button>
       </div>
       {settings.soundEnabled&&!audioUnlocked&&<p className="restaurant-sound-hint" role="status">Som não liberado neste dispositivo. Toque em “Ativar som” para receber alertas.</p>}
       <div className="restaurant-call-list" aria-live="polite">
-       {data.pendingRequests.length?data.pendingRequests.map(r=><article key={r.id} className={'restaurant-call-item '+(r.type==='BILL'?'bill':r.type==='QUICK'?'quick':'waiter')}>
+       {data.pendingRequests.length?sortCalls(data.pendingRequests,clockMs+serverOffsetMs.current).map(r=>{const route=routingOf(r),overdue=isLate(r,clockMs+serverOffsetMs.current);return <article key={r.id} className={'restaurant-call-item '+(r.type==='BILL'?'bill':r.type==='QUICK'?'quick':'waiter')+(overdue?' is-late':'')}>
         <div className="restaurant-call-head">
          <span className="restaurant-call-type">{r.type==='BILL'?<ReceiptText size={16}/>:<BellRing size={16}/>} {r.type==='BILL'?'Pediram a conta':r.type==='QUICK'?'Solicitação rápida':'Chamaram o garçom'}</span>
          <span className="restaurant-call-duration">{waitTimeLabel(r.created_at,clockMs+serverOffsetMs.current)}</span>
         </div>
         <strong>Mesa {r.table_label}</strong>
         {r.type==='QUICK'&&<strong className="restaurant-quick-call-label">{r.itemLabel}</strong>}
+        <span className="restaurant-call-tags"><span className="restaurant-call-sector">{SECTOR_LABEL[route.sector]}</span>{route.urgent&&<span className="restaurant-call-urgent">Urgente</span>}{overdue&&<span className="restaurant-call-late">Atrasado{lateMinutes(r,clockMs+serverOffsetMs.current)>0?` ${lateMinutes(r,clockMs+serverOffsetMs.current)} min`:''}</span>}</span>
         {operationalCustomerLabel(r.customerNames)&&<p className="restaurant-call-customer">Cliente: <strong>{operationalCustomerLabel(r.customerNames)}</strong></p>}
         <p>Solicitado em {localized(r.created_at)}</p>
         <button type="button" className="restaurant-attend" disabled={busy} onClick={()=>void complete(r.id)}><Check size={16}/> Atender chamado</button>
-       </article>):<div className="restaurant-call-empty"><Check size={26}/><strong>Tudo em ordem</strong><p>Não há chamados pendentes. Novas solicitações aparecem automaticamente aqui.</p></div>}
+       </article>;}):<div className="restaurant-call-empty"><Check size={26}/><strong>Tudo em ordem</strong><p>Não há chamados pendentes. Novas solicitações aparecem automaticamente aqui.</p></div>}
       </div>
      </aside>
     </div>

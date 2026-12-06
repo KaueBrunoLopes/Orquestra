@@ -1,14 +1,23 @@
 import {useEffect,useState,type FormEvent} from 'react';
 import {ArrowDown,ArrowUp,Check,Plus,RefreshCcw,Trash2} from 'lucide-react';
 import {api,ApiError,humanError} from '../shared/api';
+import {CALL_SECTORS,DEFAULT_SLA,SECTOR_LABEL,type CallSector} from '../shared/calls';
+import './callRouting.css';
 
-export type QuickItem={id:string;label:string;enabled:boolean;featured?:boolean;options?:string[]};
+export type QuickItem={id:string;label:string;enabled:boolean;featured?:boolean;options?:string[];sector?:CallSector;slaMinutes?:number;urgent?:boolean};
 const DRINK='Pedir mais uma bebida';
 /** Exemplo de opções do modelo de bebida; o restaurante troca à vontade (pedido de 06/12/2026). */
 const DRINK_OPTIONS=['Repetir a mesma bebida','Refrigerante','Cerveja','Água','Suco'];
 const OPTION_LIMIT=10;
 /** Linhas vazias só existem enquanto a pessoa digita; não vão para o servidor. */
-const cleanItems=(list:QuickItem[])=>list.map(({options,...item})=>{const o=(options||[]).map(v=>v.trim()).filter(Boolean);return o.length?{...item,options:o}:item;});
+/** Valores padrão (Salão, 5 minutos, não urgente) não vão para o servidor, que guarda só o que muda. */
+const cleanItems=(list:QuickItem[])=>list.map(({options,sector,slaMinutes,urgent,...item})=>{
+ const o=(options||[]).map(v=>v.trim()).filter(Boolean),next:QuickItem=o.length?{...item,options:o}:{...item};
+ if(sector&&sector!=='SALAO')next.sector=sector;
+ if(slaMinutes&&slaMinutes!==DEFAULT_SLA)next.slaMinutes=slaMinutes;
+ if(urgent)next.urgent=true;
+ return next;
+});
 type QuickCatalogResponse={items:QuickItem[];version:number};
 const LIMIT=12;
 export function QuickCatalogEditor({onDirtyChange}:{onDirtyChange:(dirty:boolean)=>void}){
@@ -59,7 +68,7 @@ export function QuickCatalogEditor({onDirtyChange}:{onDirtyChange:(dirty:boolean
    setMessage('Catálogo salvo. Os itens habilitados já podem aparecer na tela NFC.');
   }catch(e){
    if(e instanceof ApiError&&e.code==='QUICK_CATALOG_CONFLICT')setError('Outro dispositivo atualizou o catálogo. Recarregue para conferir antes de salvar.');
-   else if(e instanceof ApiError&&e.code==='INVALID_QUICK_CATALOG')setError('Revise os nomes: 2 a 42 caracteres, sem duplicatas e no máximo 12 itens. Opções: até 10 por botão, de 2 a 30 caracteres, sem repetir.');
+   else if(e instanceof ApiError&&e.code==='INVALID_QUICK_CATALOG')setError('Revise os nomes: 2 a 42 caracteres, sem duplicatas e no máximo 12 itens. Opções: até 10 por botão, de 2 a 30 caracteres, sem repetir. Prazo: de 1 a 60 minutos.');
    else setError(humanError(e));
   }finally{setSaving(false);}
  };
@@ -73,7 +82,7 @@ export function QuickCatalogEditor({onDirtyChange}:{onDirtyChange:(dirty:boolean
   {error&&<div className="notice error" role="alert">{error}</div>}
   {message&&<div className="notice success" role="status"><Check size={16}/>{message}</div>}
   <div className="restaurant-quick-content">
-   <div className="restaurant-quick-hint"><span>Até {LIMIT} opções · {items.filter(i=>i.enabled).length} habilitada(s)</span><span>Prioridade na fila: Conta → Garçom → Rápidos</span></div>
+   <div className="restaurant-quick-hint"><span>Até {LIMIT} opções · {items.filter(i=>i.enabled).length} habilitada(s)</span><span>Na fila: atrasados e urgentes primeiro, depois conta, garçom e rápidos</span></div>
    <div className="restaurant-quick-list">
     {items.map((item,index)=><div className="restaurant-quick-editor-row" key={item.id}>
      <label className="restaurant-quick-enable"><input type="checkbox" checked={item.enabled} onChange={e=>change(item.id,{enabled:e.target.checked})}/><span>Ativo</span></label>
@@ -84,6 +93,13 @@ export function QuickCatalogEditor({onDirtyChange}:{onDirtyChange:(dirty:boolean
       <button type="button" disabled={index===items.length-1} onClick={()=>move(index,1)} aria-label={'Mover '+item.label+' para baixo'} title="Mover abaixo"><ArrowDown size={17}/></button>
       <button type="button" onClick={()=>setItems(p=>p.filter(x=>x.id!==item.id))} aria-label={'Remover '+item.label} title="Remover"><Trash2 size={17}/></button>
      </div>
+     <div className="restaurant-quick-routing">
+      <label>Setor que atende<select value={item.sector??'SALAO'} onChange={e=>change(item.id,{sector:e.target.value as CallSector})}>
+       {CALL_SECTORS.map(v=><option key={v} value={v}>{SECTOR_LABEL[v]}</option>)}</select></label>
+      <label>Prazo (minutos)<input type="number" inputMode="numeric" min={1} max={60} value={item.slaMinutes??DEFAULT_SLA}
+       onChange={e=>{const n=Math.round(Number(e.target.value));change(item.id,{slaMinutes:Number.isFinite(n)?Math.min(60,Math.max(1,n)):DEFAULT_SLA});}}/></label>
+      <label className="restaurant-quick-enable"><input type="checkbox" checked={!!item.urgent} onChange={e=>change(item.id,{urgent:e.target.checked||undefined})}/><span>Urgente</span></label>
+     </div>
      {item.featured&&<label className="restaurant-quick-options">Opções que o cliente escolhe (uma por linha, até {OPTION_LIMIT}; deixe vazio para pedir sem opções)
       <textarea rows={Math.min(Math.max((item.options?.length||0)+1,3),OPTION_LIMIT+1)} value={(item.options||[]).join('\n')} placeholder={'Ex.:\nCerveja\nRefrigerante\nÁgua'}
        onChange={e=>change(item.id,{options:e.target.value.split('\n').slice(0,OPTION_LIMIT)})}/></label>}
@@ -93,6 +109,7 @@ export function QuickCatalogEditor({onDirtyChange}:{onDirtyChange:(dirty:boolean
    {!items.some(i=>i.label.trim().toLocaleLowerCase('pt-BR')===DRINK.toLocaleLowerCase('pt-BR'))&&<button type="button" className="restaurant-quick-add" disabled={items.length>=LIMIT}
     onClick={()=>setItems(p=>[...p,{id:'qi_'+crypto.randomUUID().replace(/-/g,''),label:DRINK,enabled:true,featured:true,options:[...DRINK_OPTIONS]}])}><Plus size={17}/> Adicionar modelo “{DRINK}”</button>}
    <p className="restaurant-quick-warning">“Botão próprio” mostra o item direto na lista da página do cliente. Com opções, o cliente toca no botão, escolhe uma opção (por exemplo, Cerveja) e a equipe recebe o chamado com a opção escolhida. É um chamado, não um pedido com valor.</p>
+   <p className="restaurant-quick-warning">Setor e prazo organizam a fila da equipe: cada garçom pode ver só o seu setor no /equipe, e o chamado fica marcado como atrasado quando passa do prazo. Urgente sobe para o topo.</p>
    <p className="restaurant-quick-warning">Desativar um item impede novos pedidos. Chamados já abertos continuam na fila até serem atendidos ou a mesa ser encerrada.</p>
   </div>
   <div className="restaurant-guest-form-footer">

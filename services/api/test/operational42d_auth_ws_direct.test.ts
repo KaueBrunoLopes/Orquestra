@@ -40,6 +40,11 @@ class AuthDb implements Database {
     if(q.includes('FROM admin_sessions s JOIN admin_accounts a')){
      return ((db.admin?.token_digest===args[0]?db.admin:null) as T|null);
     }
+    // Chamados inteligentes (E5): o painel lê o catálogo do próprio restaurante para setor e prazo.
+    if(q.startsWith('SELECT content_json FROM restaurant_quick_catalog WHERE restaurant_id=?')){
+     db.queryTenants.push({sql:'quick-catalog',tenant:String(args[0])});
+     return null;
+    }
     if(q.startsWith('SELECT last_version FROM restaurant_event_counters')){
      db.queryTenants.push({sql:'version',tenant:String(args[0])});
      return ({last_version:String(args[0])==='rst_a'?4:8} as T);
@@ -132,9 +137,10 @@ test('4.2-D HTTP autenticado: A/B mesmo tenant veem mesma fila; C/D só enxergam
  }
  assert.deepEqual(snapshots[0].pendingRequests,snapshots[1].pendingRequests);
  assert.deepEqual(snapshots[2].pendingRequests,snapshots[3].pendingRequests);
- assert.equal(x.db.queryTenants.length,20);
+ // 6 consultas por painel (5 de antes + catálogo de setores/prazos do E5), todas do tenant da sessão.
+ assert.equal(x.db.queryTenants.length,24);
  for(let i=0;i<4;i++)
-  assert.equal(x.db.queryTenants.slice(i*5,(i+1)*5).every(o=>o.tenant===x.creds[i].tenant),true);
+  assert.equal(x.db.queryTenants.slice(i*6,(i+1)*6).every(o=>o.tenant===x.creds[i].tenant),true);
 });
 test('4.2-D WebSocket autenticado: Worker encaminha sessionId e restaurantId ao Hub correto',async()=>{
  const x=await setup();

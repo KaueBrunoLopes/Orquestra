@@ -7,7 +7,7 @@ import {ADMIN_TENANT_LINKS_SQL,tenantLinkStatus,type TenantLinkStatus} from './a
 import {ADMIN_CATALOG_COUNT_SQL,ADMIN_CATALOG_ROWS_SQL,adminCatalogFilters,adminCatalogTotal} from './adminCatalog';
 import {validOperatorPassword} from './operatorPassword';
 import {emptyGuestContent,normalizeGuestContent,parseGuestContent,publicGuestInfo} from './guestContent';
-import {DEFAULT_QUICK_ITEMS,normalizeQuickCatalog,parseQuickCatalog,publicQuickItems,quickRequestTarget,sortedOperationalRequests} from './quickCatalog';
+import {DEFAULT_QUICK_ITEMS,callRouting,normalizeQuickCatalog,parseQuickCatalog,publicQuickItems,quickRequestTarget,sortedOperationalRequests} from './quickCatalog';
 import {DEFAULT_NFC_BUTTON_ORDER,normalizeNfcButtonOrder,parseNfcButtonOrder} from './nfcButtonOrder';
 import {eligibleAfterBillClose,normalizeGoogleReviewSettings,parseGoogleReviewSettings} from './googleReview';
 import {normalizeTooruContactSettings,parseTooruContactSettings,publicTooruContactUrl} from './tooruContact';
@@ -418,7 +418,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    fail(410,'REQUEST_EXPIRED');
   }
   const catalogRow=await one(db,'SELECT content_json FROM restaurant_quick_catalog WHERE restaurant_id=?',client.restaurant_id);
-  const item=parseQuickCatalog(catalogRow?.content_json).find(i=>i.id===itemId&&i.enabled);
+  const quickCatalog=parseQuickCatalog(catalogRow?.content_json),item=quickCatalog.find(i=>i.id===itemId&&i.enabled);
   if(!item)fail(409,'QUICK_ITEM_UNAVAILABLE');
   const target=quickRequestTarget(item,body.option);
   if(!target)fail(409,'QUICK_OPTION_UNAVAILABLE');
@@ -458,7 +458,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    db.prepare(`INSERT INTO quick_request_events(id,restaurant_id,request_id,action,occurred_at,actor_type,actor_ref)
     SELECT ?,restaurant_id,id,'CREATED',?,'CLIENT',? FROM quick_requests WHERE id=?`)
       .bind(randomId('qev_'),at,client.id,id),
-   ...newEvent(db,client.restaurant_id,'request.created',{requestId:id,type:'QUICK',itemId:target.itemId,itemLabel:target.label,tableId:client.table_id,tableLabel:client.table_label,createdAt:at},at,
+   ...newEvent(db,client.restaurant_id,'request.created',{requestId:id,type:'QUICK',itemId:target.itemId,itemLabel:target.label,tableId:client.table_id,tableLabel:client.table_label,createdAt:at,...callRouting(quickCatalog,'QUICK',target.itemId)},at,
     'EXISTS(SELECT 1 FROM quick_requests WHERE id=? AND restaurant_id=?)',[id,client.restaurant_id])
   ]);
   const record=await one(db,'SELECT * FROM idempotency_records WHERE scope=? AND key_digest=?',scope,keyDigest);
@@ -589,8 +589,9 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    const tablesWithCustomers=withMenuActivity.map(t=>({
     ...t,customerNames:t.occupancy_id?names.byVisit.get(t.occupancy_id)??[]:[]
    }));
+   const catalogRow=await one(db,'SELECT content_json FROM restaurant_quick_catalog WHERE restaurant_id=?',auth.restaurant_id),catalog=parseQuickCatalog(catalogRow?.content_json);
    const orderedRequests=sortedOperationalRequests([...requests,...quickPending]).slice(0,250)
-    .map(r=>({...r,customerNames:names.byRequest.get(r.id)??[]}));
+    .map(r=>({...r,...callRouting(catalog,String(r.type),r.itemId),customerNames:names.byRequest.get(r.id)??[]}));
   const version=await one(db,'SELECT last_version FROM restaurant_event_counters WHERE restaurant_id=?',auth.restaurant_id);
   return json({restaurant:auth.name,logoUrl:auth.logo_url,primaryColor:auth.primary_color,accentColor:auth.accent_color,tables:tablesWithCustomers,pendingRequests:orderedRequests,serverTime:now(),snapshotVersion:version?.last_version??0,expiresAt:auth.expires_at});
  }

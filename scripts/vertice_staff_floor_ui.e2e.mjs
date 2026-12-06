@@ -19,7 +19,7 @@ const floor={serverTime:new Date().toISOString(),
  requests:[
   {id:'req_b',type:'BILL',itemLabel:null,createdAt:iso(3),tableId:'tbl_2',tableLabel:'02'},
   {id:'req_w',type:'WAITER',itemLabel:null,createdAt:iso(7),tableId:'tbl_1',tableLabel:'01'},
-  {id:'qreq_1',type:'QUICK',itemLabel:'Água',createdAt:iso(1),tableId:'tbl_3',tableLabel:'03'}
+  {id:'qreq_1',type:'QUICK',itemLabel:'Água',createdAt:iso(1),tableId:'tbl_3',tableLabel:'03',sector:'BAR',slaMinutes:3,urgent:true}
  ]};
 const browser=await chromium.launch({headless:true});
 try{
@@ -46,12 +46,23 @@ try{
   await page.goto('http://127.0.0.1:4173/equipe');
   await page.getByRole('heading',{name:'Olá, Garçom Fictício'}).waitFor();
   await page.getByRole('heading',{name:'Mesas e chamados'}).waitFor();
-  // Antes: tela vazia. Agora: chamados por prioridade e mesas com estado.
+  // Chamados inteligentes (E5): atrasado primeiro (garçom há 7 min, prazo 5), depois urgente, depois conta.
   const calls=await page.locator('.staff-call').allInnerTexts();
   assert.equal(calls.length,3);
-  assert.match(calls[0],/Pediu a conta[\s\S]*Mesa 02/);
-  assert.match(calls[1],/Chamou o garçom[\s\S]*Mesa 01/);
-  assert.match(calls[2],/Pedido rápido: Água[\s\S]*Mesa 03/);
+  assert.match(calls[0],/Chamou o garçom[\s\S]*Mesa 01[\s\S]*Salão[\s\S]*Atrasado 2 min/);
+  assert.match(calls[1],/Pedido rápido: Água[\s\S]*Mesa 03[\s\S]*Bar[\s\S]*Urgente[\s\S]*Prazo 3 min/);
+  assert.match(calls[2],/Pediu a conta[\s\S]*Mesa 02[\s\S]*Caixa/);
+  assert.equal(await page.locator('.staff-kpi.late strong').innerText(),'1');
+  // Filtro por setor: só o Bar, guardado no aparelho; "Todos" volta à fila inteira.
+  await page.getByRole('button',{name:'Bar 1'}).click();
+  await page.waitForFunction(()=>document.querySelectorAll('.staff-call').length===1);
+  assert.match(await page.locator('.staff-call').innerText(),/Pedido rápido: Água/);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('orquestra.equipe.setor')),'BAR');
+  await page.getByRole('button',{name:'Cozinha 0'}).click();
+  await page.getByText('Nenhum chamado para Cozinha.').waitFor();
+  await page.getByRole('button',{name:'Todos 3'}).click();
+  await page.waitForFunction(()=>document.querySelectorAll('.staff-call').length===3);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('orquestra.equipe.setor')),null);
   assert.equal(await page.locator('.staff-table').count(),6);
   assert.equal(await page.locator('.staff-table.blocked').getByText('Bloqueada').count(),1);
   assert.equal(await page.locator('.staff-kpi.free strong').innerText(),'1');
