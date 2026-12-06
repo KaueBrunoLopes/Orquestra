@@ -1,44 +1,59 @@
-/* Botões premium em vidro (pedido do proprietário, 06/12/2026: "efeito de glass, morphing e efeito vidro").
-   Vidro fosco translúcido sobre o fundo nas cores do restaurante (ou sobre a capa), reflexo no topo, brilho que
-   atravessa o botão ao tocar e cantos que se transformam (morphing). O botão principal é vidro tingido com a cor do
-   restaurante. Mesmo DOM, mesma ordem e mesmas regras de atendimento: só aparência. Sem animação para quem a desliga. */
+/* Botões em vidro no estilo Apple (pedido do proprietário, 06/12/2026: "efeito de glass, morphing e efeito vidro";
+   revisão no mesmo dia: "mesmo alterando ainda se mantém um cinza", "quero uma estética mais apple").
+   - Cor de verdade: o vidro é tingido pela "Cor de apoio" do restaurante (botões da lista e Destaque da casa) e pela
+     "Cor principal" (botão Chamar Garçom). Nada de base cinza: muda a cor no Admin, muda o botão.
+   - Vidro líquido: translúcido, desfoque forte com saturação do fundo, reflexo especular no canto superior, borda clara
+     com brilho e sombra suave em camadas para profundidade.
+   - Texto e ícones escolhem sozinhos preto ou branco conforme a cor (oklch); sem suporte, branco com sombra.
+   - Morphing: cantos que se transformam ao passar o dedo e ao tocar; ícone numa gota de vidro que muda de forma.
+   Mesmo DOM, mesma ordem e mesmas regras de atendimento: só aparência. Sem animação para quem a desliga. */
 .client-app.client-experience[data-ui="blue-gray"]{
- /* Vidro levemente fumê: o branco translúcido dá o brilho e a base escura mantém o texto branco legível em cores claras. */
- --glass-bg:linear-gradient(135deg,rgba(255,255,255,.22) 0%,rgba(255,255,255,.08) 55%,rgba(255,255,255,.04) 100%),rgba(12,16,28,.2);
- --glass-border:rgba(255,255,255,.34);
- --glass-shadow:0 10px 30px rgba(6,10,20,.28),inset 0 1px 0 rgba(255,255,255,.42),inset 0 -1px 0 rgba(255,255,255,.08);
- --glass-blur:blur(18px) saturate(175%);
- --glass-radius:16px;
+ --glass-tint:var(--restaurant-accent,#f4ede4);
+ --glass-primary-tint:var(--brand);
+ --glass-blur:blur(26px) saturate(200%) brightness(1.06);
+ --glass-radius:22px;
  --glass-ease:cubic-bezier(.34,1.56,.64,1);
+ --glass-rim:inset 0 1px 1px rgba(255,255,255,.85),inset 0 -1px 1px rgba(255,255,255,.22),inset 0 0 0 .5px rgba(255,255,255,.35);
+ --glass-depth:0 1px 2px rgba(0,0,0,.08),0 6px 16px rgba(0,0,0,.14),0 18px 40px rgba(0,0,0,.16);
+ /* Texto automático: preto em cores claras, branco em cores escuras. */
+ --glass-ink:#fff;--glass-ink-soft:rgba(255,255,255,.86);--glass-ink-shadow:0 1px 3px rgba(0,0,0,.3);
+ --glass-primary-ink:#fff;--glass-primary-ink-soft:rgba(255,255,255,.86);
 }
-.client-app.client-experience[data-ui="blue-gray"] :is(.client-action,.service-tile.client-action,.menu-link.client-action){
- position:relative;isolation:isolate;overflow:hidden;
- border-radius:var(--glass-radius);border:1px solid var(--glass-border);
- background:var(--glass-bg);color:#fff;box-shadow:var(--glass-shadow);
- -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);
- transition:border-radius .45s var(--glass-ease),transform .35s var(--glass-ease),box-shadow .3s ease,background-color .3s ease,border-color .3s ease;
-}
-/* Botão principal: vidro tingido com a cor do restaurante e um leve brilho. */
-.client-app.client-experience[data-ui="blue-gray"] :is(.client-action-primary,.service-tile.client-action-primary){
- --glass-primary:color-mix(in srgb,var(--brand) 80%,#000);
- background:linear-gradient(135deg,rgba(255,255,255,.26) 0%,rgba(255,255,255,0) 60%),var(--glass-primary);
- border-color:rgba(255,255,255,.62);
- box-shadow:0 12px 34px color-mix(in srgb,var(--brand) 45%,rgba(0,0,0,.35)),inset 0 1px 0 rgba(255,255,255,.5),inset 0 -1px 0 rgba(255,255,255,.1);
-}
-/* Cor do botão principal com luminosidade controlada: destaca em cores escuras e não clareia demais em cores claras. */
 @supports (color:oklch(from red l c h)){
- .client-app.client-experience[data-ui="blue-gray"] :is(.client-action-primary,.service-tile.client-action-primary){
-  --glass-primary:oklch(from var(--brand) clamp(.5,calc(l + .08),.58) c h / .92);
+ .client-app.client-experience[data-ui="blue-gray"]{
+  --glass-ink:oklch(from var(--glass-tint) clamp(0,(.68 - l)*1000,1) 0 0);
+  --glass-ink-soft:oklch(from var(--glass-tint) clamp(0,(.68 - l)*1000,1) 0 0 / .72);
+  --glass-primary-ink:oklch(from var(--glass-primary-tint) clamp(0,(.68 - l)*1000,1) 0 0);
+  --glass-primary-ink-soft:oklch(from var(--glass-primary-tint) clamp(0,(.68 - l)*1000,1) 0 0 / .8);
+  --glass-ink-shadow:none;
  }
 }
-/* Reflexo fixo no topo (vidro) e brilho que atravessa ao passar o dedo/mouse. */
+.client-app.client-experience[data-ui="blue-gray"] :is(.client-action,.service-tile.client-action,.menu-link.client-action){
+ position:relative;isolation:isolate;overflow:hidden;min-height:78px;
+ border-radius:var(--glass-radius);border:1px solid rgba(255,255,255,.5);
+ background:
+  linear-gradient(180deg,rgba(255,255,255,.34) 0%,rgba(255,255,255,.08) 42%,rgba(255,255,255,0) 62%),
+  color-mix(in srgb,var(--glass-tint) 62%,transparent);
+ color:var(--glass-ink);box-shadow:var(--glass-rim),var(--glass-depth);
+ -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);
+ transition:border-radius .5s var(--glass-ease),transform .4s var(--glass-ease),box-shadow .3s ease,background-color .3s ease,border-color .3s ease;
+}
+/* Botão principal: vidro na cor principal, um pouco mais denso, com brilho da própria cor. */
+.client-app.client-experience[data-ui="blue-gray"] :is(.client-action-primary,.service-tile.client-action-primary){
+ background:
+  linear-gradient(180deg,rgba(255,255,255,.36) 0%,rgba(255,255,255,.08) 42%,rgba(255,255,255,0) 62%),
+  color-mix(in srgb,var(--glass-primary-tint) 80%,transparent);
+ border-color:rgba(255,255,255,.6);color:var(--glass-primary-ink);
+ box-shadow:var(--glass-rim),0 1px 2px rgba(0,0,0,.1),0 8px 20px color-mix(in srgb,var(--glass-primary-tint) 40%,rgba(0,0,0,.2)),0 20px 44px color-mix(in srgb,var(--glass-primary-tint) 30%,rgba(0,0,0,.18));
+}
+/* Reflexo especular no canto superior (luz batendo no vidro) e brilho que atravessa ao tocar. */
 .client-app.client-experience[data-ui="blue-gray"] .client-action::before{
- content:"";position:absolute;inset:0 0 auto;height:55%;z-index:-1;pointer-events:none;border-radius:inherit;
- background:linear-gradient(180deg,rgba(255,255,255,.2),rgba(255,255,255,0));
+ content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;border-radius:inherit;
+ background:radial-gradient(120% 90% at 12% -10%,rgba(255,255,255,.55) 0%,rgba(255,255,255,.12) 38%,rgba(255,255,255,0) 60%);
 }
 .client-app.client-experience[data-ui="blue-gray"] .client-action::after{
  content:"";position:absolute;top:-50%;bottom:-50%;left:-60%;width:45%;z-index:-1;pointer-events:none;
- background:linear-gradient(100deg,rgba(255,255,255,0),rgba(255,255,255,.32),rgba(255,255,255,0));
+ background:linear-gradient(100deg,rgba(255,255,255,0),rgba(255,255,255,.45),rgba(255,255,255,0));
  transform:translateX(-120%) skewX(-18deg);opacity:0;
 }
 .client-app.client-experience[data-ui="blue-gray"] .client-action:is(:hover,:focus-visible,:active):not(:disabled)::after{
@@ -46,46 +61,50 @@
 }
 /* Morphing: os cantos se transformam e o vidro "respira" ao passar e ao tocar. */
 .client-app.client-experience[data-ui="blue-gray"] .client-action:hover:not(:disabled){
- border-radius:22px 12px 22px 12px;transform:translateY(-2px);border-color:rgba(255,255,255,.5);
- box-shadow:0 16px 38px rgba(6,10,20,.34),inset 0 1px 0 rgba(255,255,255,.55),inset 0 -1px 0 rgba(255,255,255,.1);
+ border-radius:28px 16px 28px 16px;transform:translateY(-2px) scale(1.01);border-color:rgba(255,255,255,.7);
 }
 .client-app.client-experience[data-ui="blue-gray"] .client-action:active:not(:disabled){
- border-radius:26px;transform:scale(.97);transition-duration:.18s,.18s,.2s,.2s,.2s;
+ border-radius:32px;transform:scale(.965);transition-duration:.18s,.18s,.2s,.2s,.2s;
 }
 .client-app.client-experience[data-ui="blue-gray"] .client-action:focus-visible{outline:2px solid #fff;outline-offset:3px}
-.client-app.client-experience[data-ui="blue-gray"] .client-action:disabled{opacity:.62;box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}
-/* Textos e ícones claros sobre o vidro; sombra leve garante leitura em cores claras do restaurante. */
-.client-app.client-experience[data-ui="blue-gray"] .client-action-copy strong{color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.3)}
-.client-app.client-experience[data-ui="blue-gray"] .client-action-copy small{color:rgba(255,255,255,.86);text-shadow:0 1px 3px rgba(0,0,0,.28)}
-.client-app.client-experience[data-ui="blue-gray"] .client-action-chevron{color:rgba(255,255,255,.9);transition:transform .35s var(--glass-ease)}
+.client-app.client-experience[data-ui="blue-gray"] .client-action:disabled{opacity:.62}
+/* Textos e ícones na cor que dá leitura sobre o vidro. */
+.client-app.client-experience[data-ui="blue-gray"] .client-action-copy strong{color:var(--glass-ink);text-shadow:var(--glass-ink-shadow)}
+.client-app.client-experience[data-ui="blue-gray"] .client-action-copy small{color:var(--glass-ink-soft);text-shadow:var(--glass-ink-shadow)}
+.client-app.client-experience[data-ui="blue-gray"] .client-action-chevron{color:var(--glass-ink-soft);transition:transform .35s var(--glass-ease)}
+.client-app.client-experience[data-ui="blue-gray"] .client-action-primary .client-action-copy strong{color:var(--glass-primary-ink)}
+.client-app.client-experience[data-ui="blue-gray"] .client-action-primary :is(.client-action-copy small,.client-action-chevron){color:var(--glass-primary-ink-soft)}
 .client-app.client-experience[data-ui="blue-gray"] .client-action:hover:not(:disabled) .client-action-chevron{transform:translateX(3px)}
-/* Ícone em uma "gota" de vidro que muda de forma devagar (morphing). */
+/* Ícone numa gota de vidro que muda de forma devagar (morphing). */
 .client-app.client-experience[data-ui="blue-gray"] .client-action-icon{
- position:relative;width:46px;height:46px;flex:none;color:#fff;background:none;border:0;box-shadow:none;border-radius:14px;isolation:isolate;
+ position:relative;width:46px;height:46px;flex:none;color:var(--glass-ink);background:none;border:0;box-shadow:none;border-radius:14px;isolation:isolate;
 }
+.client-app.client-experience[data-ui="blue-gray"] .client-action-primary .client-action-icon{color:var(--glass-primary-ink);background:none;border:0}
 .client-app.client-experience[data-ui="blue-gray"] .client-action-icon::before{
  content:"";position:absolute;inset:0;z-index:-1;
- background:linear-gradient(145deg,rgba(255,255,255,.34),rgba(255,255,255,.1));
- border:1px solid rgba(255,255,255,.38);box-shadow:inset 0 1px 0 rgba(255,255,255,.5);
+ background:linear-gradient(145deg,rgba(255,255,255,.6),rgba(255,255,255,.16));
+ border:1px solid rgba(255,255,255,.6);box-shadow:inset 0 1px 1px rgba(255,255,255,.9),0 2px 6px rgba(0,0,0,.1);
  border-radius:42% 58% 55% 45% / 48% 42% 58% 52%;animation:client-glass-morph 9s ease-in-out infinite;
 }
 .client-app.client-experience[data-ui="blue-gray"] .client-action:nth-child(2n) .client-action-icon::before{animation-delay:-3s}
 .client-app.client-experience[data-ui="blue-gray"] .client-action:nth-child(3n) .client-action-icon::before{animation-delay:-6s}
-.client-app.client-experience[data-ui="blue-gray"] .client-action-primary .client-action-icon{background:none;border:0}
-.client-app.client-experience[data-ui="blue-gray"] .client-action-primary .client-action-icon::before{background:linear-gradient(145deg,rgba(255,255,255,.42),rgba(255,255,255,.14))}
-/* Destaque da casa no mesmo vidro. */
+.client-app.client-experience[data-ui="blue-gray"] .client-action-primary .client-action-icon::before{background:linear-gradient(145deg,rgba(255,255,255,.5),rgba(255,255,255,.12))}
+/* Destaque da casa no mesmo vidro, tingido pela cor de apoio. */
 .client-app.client-experience[data-ui="blue-gray"] .client-highlight{
- border-radius:var(--glass-radius);border:1px solid var(--glass-border);border-left:1px solid var(--glass-border);
- background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,0) 55%),var(--glass-bg);box-shadow:var(--glass-shadow);
+ border-radius:var(--glass-radius);border:1px solid rgba(255,255,255,.5);border-left:1px solid rgba(255,255,255,.5);
+ background:
+  radial-gradient(120% 90% at 12% -10%,rgba(255,255,255,.5) 0%,rgba(255,255,255,.1) 38%,rgba(255,255,255,0) 60%),
+  color-mix(in srgb,var(--glass-tint) 62%,transparent);
+ box-shadow:var(--glass-rim),var(--glass-depth);
  -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);
 }
-.client-app.client-experience[data-ui="blue-gray"] .client-highlight-photo{border-radius:15px 15px 0 0;background:rgba(255,255,255,.12)}
-.client-app.client-experience[data-ui="blue-gray"] .client-highlight-kicker{color:rgba(255,255,255,.82)}
-.client-app.client-experience[data-ui="blue-gray"] .client-highlight h2{color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.32)}
-.client-app.client-experience[data-ui="blue-gray"] .client-highlight p{color:rgba(255,255,255,.9);text-shadow:0 1px 3px rgba(0,0,0,.28)}
-/* Sem suporte a vidro fosco: vidro mais opaco para manter a leitura. */
+.client-app.client-experience[data-ui="blue-gray"] .client-highlight-photo{border-radius:21px 21px 0 0;background:rgba(255,255,255,.12)}
+.client-app.client-experience[data-ui="blue-gray"] .client-highlight-kicker{color:var(--glass-ink-soft);text-shadow:var(--glass-ink-shadow)}
+.client-app.client-experience[data-ui="blue-gray"] .client-highlight h2{color:var(--glass-ink);text-shadow:var(--glass-ink-shadow)}
+.client-app.client-experience[data-ui="blue-gray"] .client-highlight p{color:var(--glass-ink-soft);text-shadow:var(--glass-ink-shadow)}
+/* Sem suporte a vidro fosco: cor mais sólida para manter a leitura. */
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
- .client-app.client-experience[data-ui="blue-gray"] :is(.client-action-light,.menu-link.client-action-light,.client-highlight){background:rgba(18,24,38,.55)}
+ .client-app.client-experience[data-ui="blue-gray"] :is(.client-action-light,.menu-link.client-action-light,.client-highlight){background:color-mix(in srgb,var(--glass-tint) 92%,#000)}
 }
 @keyframes client-glass-sheen{
  0%{transform:translateX(-120%) skewX(-18deg);opacity:0}
