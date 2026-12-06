@@ -66,8 +66,9 @@ label.club-toggle input{width:18px;height:18px;flex:none}
 .club-sheet-inline{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
 .club-sheet-primary{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:48px;padding:0 16px;border:0;border-radius:8px;background:var(--brand,#8b0f14);color:var(--on-brand,#fff);font:inherit;font-weight:600;cursor:pointer}
 .club-sheet-primary:disabled{opacity:.55;cursor:default}
-.club-sheet-check{display:flex!important;align-items:center;gap:8px;font-weight:500!important;min-height:44px}
+.club-sheet-check{display:flex!important;flex-direction:row!important;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:4px 8px;text-align:left;font-weight:500!important;min-height:44px}
 .club-sheet-check input{width:20px;height:20px;flex:none}
+.club-sheet-check .club-sheet-link{min-height:0;padding:0}
 .club-sheet-link{background:none;border:0;padding:0;font:inherit;color:var(--ds-title,#32232b);text-decoration:underline;cursor:pointer}
 .club-sheet-balance{display:grid;gap:4px;padding:16px;border-radius:10px;background:var(--brand-tint,#f3e4e4);text-align:center}
 .club-sheet-balance>span{font-size:12px;font-weight:600;color:var(--brand-ink,#8b0f14);text-transform:uppercase;letter-spacing:.06em}
