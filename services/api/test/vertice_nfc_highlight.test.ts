@@ -48,3 +48,14 @@ test('Botão próprio: opções validadas e só públicas no botão próprio',as
  assert.deepEqual(quickRequestTarget(ok![1],undefined),{itemId:'qi_water',label:'Água',option:null},'opções fora do botão próprio são ignoradas');
  assert.equal(quickRequestTarget(ok![1],'Com gás'),null);
 });
+test('Wi-Fi: senha opcional da rede de visitantes, pública só quando o Wi-Fi está ligado',()=>{
+ const base=emptyGuestContent();
+ const on=normalizeGuestContent({...base,wifi:{enabled:true,ssid:'Visitantes',note:'',password:' bemvindo2026 '}});
+ assert.deepEqual(on?.wifi,{enabled:true,ssid:'Visitantes',note:'',password:'bemvindo2026'});
+ assert.deepEqual(publicGuestInfo(on!).wifi,{ssid:'Visitantes',note:'',password:'bemvindo2026'});
+ const none=normalizeGuestContent({...base,wifi:{enabled:true,ssid:'Visitantes',note:'',password:''}});
+ assert.deepEqual(publicGuestInfo(none!).wifi,{ssid:'Visitantes',note:''},'sem senha, campo ausente');
+ const off=normalizeGuestContent({...base,wifi:{enabled:false,ssid:'Visitantes',note:'',password:'segredo123'}});
+ assert.equal(publicGuestInfo(off!).wifi,null,'desligado não publica a senha');
+ for(const bad of ['x'.repeat(64),42,'a\u0007b'])assert.equal(normalizeGuestContent({...base,wifi:{enabled:true,ssid:'Visitantes',note:'',password:bad}}),null,String(bad));
+});

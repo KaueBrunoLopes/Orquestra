@@ -3,7 +3,7 @@ import {Accessibility,Clock3,ExternalLink,Facebook,Globe2,Info,Instagram,Message
 
 type SocialNetwork='instagram'|'facebook'|'tiktok'|'whatsapp'|'website';
 export type PublicGuestInfo={
- wifi:{ssid:string;note:string}|null;
+ wifi:{ssid:string;note:string;password?:string}|null;
  hours:string|null;
  accessibility:string|null;
  notice:string|null;
@@ -22,7 +22,8 @@ const socialItems=[
  ['whatsapp','WhatsApp',MessageCircle],
  ['website','Site oficial',Globe2]
 ] as const;
-export function GuestInfoSheet({info,onClose}:{info:PublicGuestInfo;onClose:()=>void}){
+/** `hideWifi`: o Wi-Fi tem botão próprio no fim da página (06/12/2026). */
+export function GuestInfoSheet({info,onClose,hideWifi=false}:{info:PublicGuestInfo;onClose:()=>void;hideWifi?:boolean}){
  const dialog=useRef<HTMLElement>(null),closeRef=useRef<HTMLButtonElement>(null);
  useEffect(()=>{
   const previous=document.activeElement instanceof HTMLElement?document.activeElement:null;
@@ -45,7 +46,7 @@ export function GuestInfoSheet({info,onClose}:{info:PublicGuestInfo;onClose:()=>
     <button type="button" ref={closeRef} className="client-guest-close" onClick={onClose} aria-label="Fechar informações"><X size={21}/></button>
    </div>
    <div className="client-guest-body">
-    {info.wifi&&<section className="client-guest-section">
+    {info.wifi&&!hideWifi&&<section className="client-guest-section">
      <div className="client-guest-section-heading"><Wifi size={19}/><h3>Wi-Fi de visitantes</h3></div>
      {info.wifi.ssid&&<p><strong>Rede:</strong> {info.wifi.ssid}</p>}
      {info.wifi.note&&<p>{info.wifi.note}</p>}

@@ -6,7 +6,8 @@ type SocialLink={enabled:boolean;url:string};
 export type SocialNetwork='instagram'|'facebook'|'tiktok'|'whatsapp'|'website';
 export const SOCIAL_NETWORKS=['instagram','facebook','tiktok','whatsapp','website'] as const;
 export interface GuestContent{
- wifi:{enabled:boolean;ssid:string;note:string};
+ /** `password`: só da rede de visitantes, mostrada para o cliente copiar (pedido do proprietário, 06/12/2026). */
+ wifi:{enabled:boolean;ssid:string;note:string;password?:string};
  hours:ToggleText;
  accessibility:ToggleText;
  notice:ToggleText;
@@ -15,7 +16,7 @@ export interface GuestContent{
  highlight?:{enabled:boolean;title:string;subtitle:string;photoUrl?:string};
 }
 export interface PublicGuestInfo{
- wifi:{ssid:string;note:string}|null;
+ wifi:{ssid:string;note:string;password?:string}|null;
  hours:string|null;
  accessibility:string|null;
  notice:string|null;
@@ -64,9 +65,9 @@ export function normalizeGuestContent(input:unknown):GuestContent|null{
  if(!isRecord(input)||!isRecord(input.wifi)||!isRecord(input.social))return null;
  const w=input.wifi;
  if(typeof w.enabled!=='boolean')return null;
- const ssid=cleanText(w.ssid,64),note=cleanText(w.note,220);
- if(ssid===null||note===null||w.enabled&&!ssid&&!note)return null;
- const result=emptyGuestContent();result.wifi={enabled:w.enabled,ssid,note};
+ const ssid=cleanText(w.ssid,64),note=cleanText(w.note,220),password=w.password===undefined?'':cleanText(w.password,63);
+ if(ssid===null||note===null||password===null||w.enabled&&!ssid&&!note)return null;
+ const result=emptyGuestContent();result.wifi={enabled:w.enabled,ssid,note};if(password)result.wifi.password=password;
  for(const key of ['hours','accessibility','notice'] as const){
   const entry=input[key];if(!isRecord(entry)||typeof entry.enabled!=='boolean')return null;
   const max=key==='notice'?400:350;
@@ -97,7 +98,7 @@ export function parseGuestContent(raw:unknown):GuestContent{
 }
 export function publicGuestInfo(config:GuestContent):PublicGuestInfo{
  const out:PublicGuestInfo={
-  wifi:config.wifi.enabled&&(config.wifi.ssid||config.wifi.note)?{ssid:config.wifi.ssid,note:config.wifi.note}:null,
+  wifi:config.wifi.enabled&&(config.wifi.ssid||config.wifi.note)?{ssid:config.wifi.ssid,note:config.wifi.note,...(config.wifi.password?{password:config.wifi.password}:{})}:null,
   hours:config.hours.enabled&&config.hours.text?config.hours.text:null,
   accessibility:config.accessibility.enabled&&config.accessibility.text?config.accessibility.text:null,
   notice:config.notice.enabled&&config.notice.text?config.notice.text:null,

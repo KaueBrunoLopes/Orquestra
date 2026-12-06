@@ -6,7 +6,7 @@ type TextField={enabled:boolean;text:string};
 type SocialField={enabled:boolean;url:string};
 type SocialKey='instagram'|'facebook'|'tiktok'|'whatsapp'|'website';
 export type GuestContent={
- wifi:{enabled:boolean;ssid:string;note:string};
+ wifi:{enabled:boolean;ssid:string;note:string;password?:string};
  hours:TextField;
  accessibility:TextField;
  notice:TextField;
@@ -61,7 +61,7 @@ export function GuestContentEditor({onDirtyChange}:{onDirtyChange:(dirty:boolean
  },[]);
  const setHighlight=(fields:Partial<GuestContent['highlight']>)=>setDraft(p=>({...p,highlight:{...p.highlight,...fields}}));
  const toggleWifi=(enabled:boolean)=>setDraft(p=>({...p,wifi:{...p.wifi,enabled}}));
- const setWifi=(key:'ssid'|'note',value:string)=>setDraft(p=>({...p,wifi:{...p.wifi,[key]:value}}));
+ const setWifi=(key:'ssid'|'note'|'password',value:string)=>setDraft(p=>({...p,wifi:{...p.wifi,[key]:value}}));
  const toggleText=(key:'hours'|'accessibility'|'notice',enabled:boolean)=>setDraft(p=>({...p,[key]:{...p[key],enabled}}));
  const setText=(key:'hours'|'accessibility'|'notice',text:string)=>setDraft(p=>({...p,[key]:{...p[key],text}}));
  const toggleSocial=(key:SocialKey,enabled:boolean)=>setDraft(p=>({...p,social:{...p.social,[key]:{...p.social[key],enabled}}}));
@@ -113,6 +113,8 @@ export function GuestContentEditor({onDirtyChange}:{onDirtyChange:(dirty:boolean
     <div className="restaurant-guest-card-title"><Wifi size={20}/><h3>Wi-Fi de visitantes</h3></div>
     <label className="toggle"><input type="checkbox" checked={draft.wifi.enabled} onChange={e=>toggleWifi(e.target.checked)}/> Mostrar informações de Wi-Fi</label>
     <label>Nome da rede (SSID)<input maxLength={64} value={draft.wifi.ssid} placeholder="Ex.: Restaurante_Visitantes" onChange={e=>setWifi('ssid',e.target.value)}/></label>
+    <label>Senha da rede de visitantes (opcional)<input maxLength={63} autoComplete="off" value={draft.wifi.password??''} placeholder="Ex.: bemvindo2026" onChange={e=>setWifi('password',e.target.value)}/></label>
+    <p className="hint">O cliente vê a senha no botão Wi-Fi e copia com um toque. Use só a senha da rede de visitantes.</p>
     <label>Instruções ao visitante<textarea rows={2} maxLength={220} value={draft.wifi.note} placeholder="Ex.: Solicite a senha de convidados à equipe" onChange={e=>setWifi('note',e.target.value)}/></label>
    </section>
    {([
