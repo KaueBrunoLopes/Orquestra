@@ -60,4 +60,10 @@ Pedido do proprietário após o primeiro teste:
   usuário/senha, sem localhost, até 500 caracteres). No NFC aparece no alto do cartão, 16:9; se a imagem falhar, some.
 - **Botão próprio**: em Solicitações rápidas, cada item pode aparecer direto na lista do NFC (`featured`). Há o modelo
   "Pedir mais uma bebida". O pedido segue a mesma regra das solicitações rápidas (sem venda, prioridade Conta → Garçom → Rápidos).
+- **Opções do botão próprio** (pedido do proprietário: "só como botão não resolve"): o restaurante escreve até 10 opções
+  (uma por linha, 2 a 30 caracteres; o modelo de bebida já vem com Repetir a mesma bebida, Refrigerante, Cerveja, Água e Suco).
+  No NFC, tocar no botão abre a lista; o cliente toca numa opção e a equipe recebe "Pedir mais uma bebida: Cerveja"
+  (ou só a opção, se passar de 42 caracteres). Cada opção é um chamado à parte (id `<item>.o<n>`); a mesma opção pendente na
+  mesa junta as pessoas, como os demais rápidos. Sem quantidade e sem valor: é chamado, não pedido. Sem migração (campo
+  opcional `options` no catálogo, só público no botão próprio).
 - **Clube**: cartão normal no fim da lista de botões.

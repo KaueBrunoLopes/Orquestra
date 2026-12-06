@@ -4,7 +4,7 @@ import {api,post,humanError,makeIdempotency,ApiError} from '../shared/api';
 import {serviceStatusMessage,type ServiceType} from './waiterFeedback';
 import {ClubSheet} from '../club/ClubSheet';
 import {GuestInfoSheet,hasGuestInfo,type PublicGuestInfo} from './GuestInfoSheet';
-import {QuickRequestSheet,type QuickPublicItem,type QuickOwnRequest} from './QuickRequestSheet';
+import {QuickRequestSheet,quickOptionId,type QuickPublicItem,type QuickOwnRequest} from './QuickRequestSheet';
 import {VerticePublicMenu} from './VerticePublicMenu';
 import {BillThankYou} from './BillThankYou';
 import {CustomerIdentificationSheet} from './CustomerIdentificationSheet';
@@ -57,6 +57,7 @@ export function Cliente({publicTagId}:{publicTagId:string}){
  const closeClub=useCallback(()=>setClubOpen(false),[]);
  const closeGuestInfo=useCallback(()=>setGuestOpen(false),[]);
  const closeQuickRequests=useCallback(()=>setQuickOpen(false),[]);
+ const [optionsFor,setOptionsFor]=useState<string|null>(null),closeQuickOptions=useCallback(()=>setOptionsFor(null),[]);
  const closeNativeMenu=useCallback(()=>setNativeMenuOpen(false),[]);
  const quickCatalogRef=useRef<QuickPublicItem[]>([]),quickLoadVersion=useRef(0);
  const [quickRequests,setQuickRequests]=useState<QuickOwnRequest[]>([]);
@@ -277,11 +278,13 @@ async function load(){
     setFeedback(previous=>({...previous,[type]:serviceStatusMessage(type,true,!result.sharedOperationalRequest)}));
   }catch(e){setError(humanError(e));}finally{setBusy(null);}
  }
- async function requestQuick(itemId:string){
-  if(!ready||!online||busy||!quickStatusKnown||quickPending.includes(itemId)||!quickCatalogRef.current.some(i=>i.id===itemId))return;
-  setBusy(itemId);setError('');
+ async function requestQuick(itemId:string,option?:string){
+  const item=quickCatalogRef.current.find(i=>i.id===itemId),index=option===undefined?-1:item?.options?.indexOf(option)??-1;
+  const key=option===undefined?itemId:quickOptionId(itemId,index);
+  if(!ready||!online||busy||!quickStatusKnown||quickPending.includes(key)||!item||option!==undefined&&index<0)return;
+  setBusy(key);setError('');
   try{
-   await post(`/public/tags/${encodeURIComponent(publicTagId)}/quick-requests`,{itemId},{'Idempotency-Key':makeIdempotency()});
+   await post(`/public/tags/${encodeURIComponent(publicTagId)}/quick-requests`,option===undefined?{itemId}:{itemId,option},{'Idempotency-Key':makeIdempotency()});
    await loadQuick();
   }catch(e){setError(humanError(e));}finally{setBusy(null);}
  }
@@ -376,7 +379,14 @@ async function load(){
          <ChevronRight size={21} className="client-action-chevron" aria-hidden="true"/>
         </button>;
         if(action==='QUICK'&&restaurant.quickItems?.some(i=>i.featured))return <Fragment key={action}>
-         {restaurant.quickItems.filter(i=>i.featured).map(item=><button type="button" key={item.id} className="service-tile client-action client-action-light client-action-featured"
+         {restaurant.quickItems.filter(i=>i.featured).map(item=>item.options?.length
+          ?<button type="button" key={item.id} className="service-tile client-action client-action-light client-action-featured"
+           disabled={!ready} onClick={()=>setOptionsFor(item.id)} aria-haspopup="dialog" aria-expanded={optionsFor===item.id}>
+           <span className="client-action-icon"><CupSoda size={28} aria-hidden="true"/></span>
+           <span className="client-action-copy"><strong>{item.label}</strong><small>{item.options.some((_,i)=>quickPending.includes(quickOptionId(item.id,i)))?'Solicitação enviada. Toque para ver as opções.':'Escolha a opção e a equipe traz para você.'}</small></span>
+           <ChevronRight size={21} className="client-action-chevron" aria-hidden="true"/>
+          </button>
+          :<button type="button" key={item.id} className="service-tile client-action client-action-light client-action-featured"
           disabled={!ready||!online||!!busy||!quickStatusKnown||quickPending.includes(item.id)} onClick={()=>void requestQuick(item.id)}>
           <span className="client-action-icon"><CupSoda size={28} aria-hidden="true"/></span>
           <span className="client-action-copy"><strong>{item.label}</strong><small>{busy===item.id?'Enviando solicitação…':quickPending.includes(item.id)?'Solicitação enviada':!quickStatusKnown?'Consultando solicitações…':'Toque e a equipe traz para você.'}</small></span>
@@ -419,9 +429,15 @@ async function load(){
    </main>
    {identityOpen&&!closed&&!unavailable&&<CustomerIdentificationSheet restaurant={restaurantName} online={online} busy={identityBusy} error={identityError} onIdentify={submitIdentification} onSkip={skipIdentification}/>}
    {guestOpen&&restaurant.guestInfo&&hasGuestInfo(restaurant.guestInfo)&&!closed&&!unavailable&&<GuestInfoSheet info={restaurant.guestInfo} onClose={closeGuestInfo}/>}
-   {quickOpen&&restaurant.quickItems?.length&&ready&&!closed&&!unavailable&&<QuickRequestSheet items={restaurant.quickItems}
+   {quickOpen&&restaurant.quickItems?.length&&ready&&!closed&&!unavailable&&<QuickRequestSheet items={restaurant.quickItems.filter(i=>!(i.featured&&i.options?.length))}
     pendingItems={quickPending} requests={quickRequests} ready={quickStatusKnown} online={online} busy={busy}
-    onRequest={requestQuick} onClose={closeQuickRequests}/>}
+    onRequest={id=>void requestQuick(id)} onClose={closeQuickRequests}/>}
+   {(()=>{const item=optionsFor&&ready&&!closed&&!unavailable?restaurant.quickItems?.find(i=>i.id===optionsFor&&i.featured&&i.options?.length):undefined;
+    if(!item?.options)return null;const opts=item.options;
+    return <QuickRequestSheet title={item.label} kicker="ESCOLHA UMA OPÇÃO" intro="Toque na opção. A equipe recebe o pedido e traz até a sua mesa."
+     items={opts.map((label,i)=>({id:quickOptionId(item.id,i),label}))} pendingItems={quickPending} requests={quickRequests}
+     ready={quickStatusKnown} online={online} busy={busy} onClose={closeQuickOptions}
+     onRequest={id=>{const i=opts.findIndex((_,n)=>quickOptionId(item.id,n)===id);if(i>=0)void requestQuick(item.id,opts[i]);}}/>;})()}
     {clubOpen&&restaurant.clubName&&ready&&!closed&&!unavailable&&<ClubSheet tagId={publicTagId} online={online} onClose={closeClub}/>}
     {nativeMenuOpen&&restaurant.nativeMenuEnabled&&ready&&!closed&&!unavailable&&<VerticePublicMenu tagId={publicTagId} onClose={closeNativeMenu} online={online}/>}
    <footer className="client-footer client-experience-footer">

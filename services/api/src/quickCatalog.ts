@@ -1,14 +1,31 @@
 /** Catálogo de serviços leves — nenhuma venda, pedido de cozinha ou campo livre público. */
 /** `featured`: também aparece como botão próprio na lista do NFC (ex.: "Pedir mais uma bebida", 06/12/2026). */
-export type QuickItem={id:string;label:string;enabled:boolean;featured?:boolean};
+/** `options`: só para botão próprio; o cliente escolhe uma (ex.: Cerveja, Refrigerante), pedido do proprietário 06/12/2026. */
+export type QuickItem={id:string;label:string;enabled:boolean;featured?:boolean;options?:string[]};
 export type QuickCatalog=QuickItem[];
 export const QUICK_CATALOG_LIMIT=12;
+export const QUICK_OPTION_LIMIT=10;
+const QUICK_JSON_LIMIT=6000;
+const cleanLabel=(v:string)=>v.trim().replace(/\s+/g,' ');
+const labelKey=(v:string)=>v.normalize('NFC').toLocaleLowerCase('pt-BR');
+function normalizeOptions(raw:unknown):string[]|null{
+ if(raw===undefined)return [];
+ if(!Array.isArray(raw)||raw.length>QUICK_OPTION_LIMIT)return null;
+ const seen=new Set<string>(),out:string[]=[];
+ for(const value of raw){
+  if(typeof value!=='string')return null;
+  const label=cleanLabel(value);
+  if(label.length<2||label.length>30||/[\u0000-\u001f\u007f<>]/.test(label)||seen.has(labelKey(label)))return null;
+  seen.add(labelKey(label));out.push(label);
+ }
+ return out;
+}
 export const DEFAULT_QUICK_ITEMS:QuickCatalog=[
  {id:'qi_water',label:'Água',enabled:false},
  {id:'qi_napkins',label:'Guardanapos',enabled:false},
  {id:'qi_cutlery',label:'Talheres',enabled:false},
  {id:'qi_ice',label:'Gelo',enabled:false},
- {id:'qi_drink',label:'Pedir mais uma bebida',enabled:false}
+ {id:'qi_drink',label:'Pedir mais uma bebida',enabled:false,options:['Repetir a mesma bebida','Refrigerante','Cerveja','Água','Suco']}
 ];
 
 export function normalizeQuickCatalog(input:unknown):QuickCatalog|null{
@@ -18,22 +35,34 @@ export function normalizeQuickCatalog(input:unknown):QuickCatalog|null{
   if(!raw||typeof raw!=='object'||Array.isArray(raw))return null;
   const item=raw as Record<string,unknown>;
   if(typeof item.id!=='string'||!/^qi_[A-Za-z0-9_-]{3,64}$/.test(item.id)||typeof item.label!=='string'||typeof item.enabled!=='boolean'||item.featured!==undefined&&typeof item.featured!=='boolean')return null;
-  const label=item.label.trim().replace(/\s+/g,' ');
+  const label=cleanLabel(item.label);
   if(label.length<2||label.length>42||/[\u0000-\u001f\u007f<>]/.test(label))return null;
-  const normalizedLabel=label.normalize('NFC').toLocaleLowerCase('pt-BR');
-  if(ids.has(item.id)||labels.has(normalizedLabel))return null;
+  const normalizedLabel=labelKey(label),options=normalizeOptions(item.options);
+  if(!options||ids.has(item.id)||labels.has(normalizedLabel))return null;
   ids.add(item.id);labels.add(normalizedLabel);
-  out.push(item.featured?{id:item.id,label,enabled:item.enabled,featured:true}:{id:item.id,label,enabled:item.enabled});
+  const next:QuickItem=item.featured?{id:item.id,label,enabled:item.enabled,featured:true}:{id:item.id,label,enabled:item.enabled};
+  if(options.length)next.options=options;
+  out.push(next);
  }
- return out;
+ return JSON.stringify(out).length<=QUICK_JSON_LIMIT?out:null;
 }
 export function parseQuickCatalog(raw:unknown):QuickCatalog{
  if(typeof raw!=='string'||raw.length>6000)return DEFAULT_QUICK_ITEMS.map(i=>({...i}));
  try{return normalizeQuickCatalog(JSON.parse(raw))??DEFAULT_QUICK_ITEMS.map(i=>({...i}));}
  catch{return DEFAULT_QUICK_ITEMS.map(i=>({...i}));}
 }
-export function publicQuickItems(catalog:QuickCatalog):Pick<QuickItem,'id'|'label'|'featured'>[]{
- return catalog.filter(i=>i.enabled).map(({id,label,featured})=>featured?{id,label,featured:true}:{id,label});
+export function publicQuickItems(catalog:QuickCatalog):Pick<QuickItem,'id'|'label'|'featured'|'options'>[]{
+ return catalog.filter(i=>i.enabled).map(({id,label,featured,options})=>featured?(options?.length?{id,label,featured:true,options}:{id,label,featured:true}):{id,label});
+}
+/** Botão próprio com opções exige uma opção; a opção vira um chamado à parte (id `<item>.o<n>`), com o nome da opção para a equipe. */
+export function quickRequestTarget(item:QuickItem,option:unknown):{itemId:string;label:string;option:string|null}|null{
+ const options=item.featured&&item.options?.length?item.options:null;
+ if(!options)return option===undefined?{itemId:item.id,label:item.label,option:null}:null;
+ if(typeof option!=='string')return null;
+ const index=options.findIndex(o=>labelKey(o)===labelKey(cleanLabel(option)));
+ if(index<0)return null;
+ const chosen=options[index],full=`${item.label}: ${chosen}`;
+ return {itemId:`${item.id}.o${index+1}`,label:full.length<=42?full:chosen,option:chosen};
 }
 /** BILL > WAITER > QUICK; estável por timestamp para a fila e exportações. */
 export function quickPriority(type:string):number{return type==='BILL'?0:type==='WAITER'?1:type==='QUICK'?2:3;}

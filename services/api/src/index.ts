@@ -7,7 +7,7 @@ import {ADMIN_TENANT_LINKS_SQL,tenantLinkStatus,type TenantLinkStatus} from './a
 import {ADMIN_CATALOG_COUNT_SQL,ADMIN_CATALOG_ROWS_SQL,adminCatalogFilters,adminCatalogTotal} from './adminCatalog';
 import {validOperatorPassword} from './operatorPassword';
 import {emptyGuestContent,normalizeGuestContent,parseGuestContent,publicGuestInfo} from './guestContent';
-import {DEFAULT_QUICK_ITEMS,normalizeQuickCatalog,parseQuickCatalog,publicQuickItems,sortedOperationalRequests} from './quickCatalog';
+import {DEFAULT_QUICK_ITEMS,normalizeQuickCatalog,parseQuickCatalog,publicQuickItems,quickRequestTarget,sortedOperationalRequests} from './quickCatalog';
 import {DEFAULT_NFC_BUTTON_ORDER,normalizeNfcButtonOrder,parseNfcButtonOrder} from './nfcButtonOrder';
 import {eligibleAfterBillClose,normalizeGoogleReviewSettings,parseGoogleReviewSettings} from './googleReview';
 import {normalizeTooruContactSettings,parseTooruContactSettings,publicTooruContactUrl} from './tooruContact';
@@ -405,7 +405,8 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
   if(typeof itemId!=='string'||!/^qi_[A-Za-z0-9_-]{3,64}$/.test(itemId))fail(422,'INVALID_QUICK_ITEM');
   await throttlePublic(env,db,'client-requests',client.id,12,60_000);
   const key=req.headers.get('idempotency-key');if(!key||key.length<12||key.length>128)fail(400,'IDEMPOTENCY_KEY_REQUIRED');
-  const keyDigest=await digest(key),bodyDigest=await digest(JSON.stringify({itemId})),scope=`client:${client.id}:quick`;
+  if(body.option!==undefined&&(typeof body.option!=='string'||body.option.length>60))fail(422,'INVALID_QUICK_OPTION');
+  const keyDigest=await digest(key),bodyDigest=await digest(JSON.stringify(body.option===undefined?{itemId}:{itemId,option:body.option})),scope=`client:${client.id}:quick`;
   const existing=await one(db,'SELECT * FROM idempotency_records WHERE scope=? AND key_digest=?',scope,keyDigest);
   if(existing){
    if(existing.body_digest!==bodyDigest)fail(409,'IDEMPOTENCY_CONFLICT');
@@ -416,6 +417,8 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
   const catalogRow=await one(db,'SELECT content_json FROM restaurant_quick_catalog WHERE restaurant_id=?',client.restaurant_id);
   const item=parseQuickCatalog(catalogRow?.content_json).find(i=>i.id===itemId&&i.enabled);
   if(!item)fail(409,'QUICK_ITEM_UNAVAILABLE');
+  const target=quickRequestTarget(item,body.option);
+  if(!target)fail(409,'QUICK_OPTION_UNAVAILABLE');
   const at=now(),id=randomId('qreq_');
   const results=await db.batch([
    db.prepare(`INSERT OR IGNORE INTO quick_requests(id,restaurant_id,table_session_id,item_id,item_label,status,retention_month,created_at)
@@ -429,8 +432,9 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
       AND (cs.nfc_tag_id IS NULL OR (n.status='ACTIVE' AND n.retired_at IS NULL AND n.access_epoch=cs.tag_access_epoch))
       AND EXISTS(SELECT 1 FROM restaurant_quick_catalog qc,json_each(qc.content_json) j
        WHERE qc.restaurant_id=cs.restaurant_id AND json_extract(j.value,'$.id')=?
-         AND json_extract(j.value,'$.label')=? AND json_extract(j.value,'$.enabled')=1)`)
-      .bind(id,itemId,item.label,monthKey(new Date(at),client.timezone),at,client.id,itemId,item.label),
+         AND json_extract(j.value,'$.label')=? AND json_extract(j.value,'$.enabled')=1
+         AND (? IS NULL OR EXISTS(SELECT 1 FROM json_each(j.value,'$.options') o WHERE o.value=?)))`)
+      .bind(id,target.itemId,target.label,monthKey(new Date(at),client.timezone),at,client.id,itemId,item.label,target.option,target.option),
    db.prepare(`INSERT OR IGNORE INTO quick_request_participants(restaurant_id,request_id,client_session_id,joined_at)
     SELECT q.restaurant_id,q.id,cs.id,? FROM quick_requests q
     JOIN client_sessions cs ON cs.table_session_id=q.table_session_id AND cs.restaurant_id=q.restaurant_id
@@ -441,17 +445,17 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
       AND cs.revoked_at IS NULL AND ts.closed_at IS NULL AND t.status='ACTIVE' AND rr.status='ACTIVE'
       AND cs.access_epoch=t.access_epoch
       AND (cs.nfc_tag_id IS NULL OR EXISTS(SELECT 1 FROM nfc_tags n WHERE n.id=cs.nfc_tag_id AND n.restaurant_id=cs.restaurant_id AND n.table_id=t.id AND n.status='ACTIVE' AND n.retired_at IS NULL AND n.access_epoch=cs.tag_access_epoch)) LIMIT 1`)
-      .bind(at,client.restaurant_id,client.table_session_id,itemId,client.id),
+      .bind(at,client.restaurant_id,client.table_session_id,target.itemId,client.id),
    db.prepare(`INSERT OR IGNORE INTO idempotency_records(scope,key_digest,body_digest,request_id,created_at,expires_at)
     SELECT ?,?,?,q.id,?,? FROM quick_requests q JOIN quick_request_participants qp
     ON qp.request_id=q.id AND qp.restaurant_id=q.restaurant_id
     WHERE q.restaurant_id=? AND q.table_session_id=? AND q.item_id=? AND q.status='PENDING'
      AND qp.client_session_id=? LIMIT 1`)
-      .bind(scope,keyDigest,bodyDigest,at,new Date(today()+35*86400000).toISOString(),client.restaurant_id,client.table_session_id,itemId,client.id),
+      .bind(scope,keyDigest,bodyDigest,at,new Date(today()+35*86400000).toISOString(),client.restaurant_id,client.table_session_id,target.itemId,client.id),
    db.prepare(`INSERT INTO quick_request_events(id,restaurant_id,request_id,action,occurred_at,actor_type,actor_ref)
     SELECT ?,restaurant_id,id,'CREATED',?,'CLIENT',? FROM quick_requests WHERE id=?`)
       .bind(randomId('qev_'),at,client.id,id),
-   ...newEvent(db,client.restaurant_id,'request.created',{requestId:id,type:'QUICK',itemId,itemLabel:item.label,tableId:client.table_id,tableLabel:client.table_label,createdAt:at},at,
+   ...newEvent(db,client.restaurant_id,'request.created',{requestId:id,type:'QUICK',itemId:target.itemId,itemLabel:target.label,tableId:client.table_id,tableLabel:client.table_label,createdAt:at},at,
     'EXISTS(SELECT 1 FROM quick_requests WHERE id=? AND restaurant_id=?)',[id,client.restaurant_id])
   ]);
   const record=await one(db,'SELECT * FROM idempotency_records WHERE scope=? AND key_digest=?',scope,keyDigest);

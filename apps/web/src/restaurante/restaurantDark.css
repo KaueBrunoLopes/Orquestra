@@ -236,6 +236,7 @@
  background:#433040;color:#f8c7d8;
 }
 .restaurant-portal[data-restaurant-theme="dark"] .restaurant-quick-name input{background:var(--rest-dark-control);}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-quick-options textarea{background:var(--rest-dark-control);}
 .restaurant-portal[data-restaurant-theme="dark"] .restaurant-guest-card .toggle{
  color:var(--rest-dark-text);
 }

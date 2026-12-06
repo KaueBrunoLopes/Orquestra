@@ -1,12 +1,15 @@
 import {useEffect,useRef} from 'react';
 import {Check,ChevronRight,Clock3,GlassWater,Info,X} from 'lucide-react';
 
-export type QuickPublicItem={id:string;label:string;featured?:boolean};
+export type QuickPublicItem={id:string;label:string;featured?:boolean;options?:string[]};
+/** Chamado de uma opção do botão próprio: mesmo id que o servidor grava (`<item>.o<n>`). */
+export const quickOptionId=(itemId:string,index:number)=>`${itemId}.o${index+1}`;
 export type QuickOwnRequest={id:string;itemId:string;label:string;status:'PENDING'|'ATTENDED'|'CLOSED';created_at:string};
-export function QuickRequestSheet({items,pendingItems,requests,ready,online,busy,onRequest,onClose}:{
+export function QuickRequestSheet({items,pendingItems,requests,ready,online,busy,onRequest,onClose,title='Solicitações rápidas',kicker='PEÇA SEM PRECISAR CHAMAR',intro='Escolha um item. A equipe receberá seu pedido e poderá atendê-lo diretamente.'}:{
  items:QuickPublicItem[];pendingItems:string[];requests:QuickOwnRequest[];
  ready:boolean;online:boolean;busy:string|null;
  onRequest:(itemId:string)=>void;onClose:()=>void;
+ title?:string;kicker?:string;intro?:string;
 }){
  const dialog=useRef<HTMLElement>(null),closeRef=useRef<HTMLButtonElement>(null);
  useEffect(()=>{
@@ -26,11 +29,11 @@ export function QuickRequestSheet({items,pendingItems,requests,ready,online,busy
  return <div className="client-guest-overlay client-quick-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}>
   <section ref={dialog} role="dialog" aria-modal="true" aria-labelledby="client-quick-title" className="client-guest-sheet client-quick-sheet">
    <div className="client-guest-titlebar">
-    <div><span className="client-guest-kicker">PEÇA SEM PRECISAR CHAMAR</span><h2 id="client-quick-title">Solicitações rápidas</h2></div>
-    <button type="button" className="client-guest-close" onClick={onClose} ref={closeRef} aria-label="Fechar solicitações rápidas"><X size={21}/></button>
+    <div><span className="client-guest-kicker">{kicker}</span><h2 id="client-quick-title">{title}</h2></div>
+    <button type="button" className="client-guest-close" onClick={onClose} ref={closeRef} aria-label={'Fechar '+title.toLocaleLowerCase('pt-BR')}><X size={21}/></button>
    </div>
    <div className="client-guest-body">
-    <p className="client-quick-intro"><Info size={15}/> Escolha um item. A equipe receberá seu pedido e poderá atendê-lo diretamente.</p>
+    <p className="client-quick-intro"><Info size={15}/> {intro}</p>
     <div className="client-quick-items">
      {items.map(item=>{
       const pending=pendingItems.includes(item.id),ownPending=requests.some(r=>r.itemId===item.id&&r.status==='PENDING');

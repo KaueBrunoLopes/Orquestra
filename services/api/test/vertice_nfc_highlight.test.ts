@@ -36,3 +36,15 @@ test('Destaque da casa: foto opcional por link HTTPS seguro',()=>{
  const off=normalizeGuestContent({...base,highlight:{...h,enabled:false,photoUrl:photo}});
  assert.equal(publicGuestInfo(off!).highlight,undefined,'desligado não mostra a foto');
 });
+test('Botão próprio: opções validadas e só públicas no botão próprio',async()=>{
+ const {quickRequestTarget}=await import('../src/quickCatalog.ts');
+ const ok=normalizeQuickCatalog([{id:'qi_drink',label:'Pedir mais uma bebida',enabled:true,featured:true,options:[' Cerveja ','Refrigerante']},{id:'qi_water',label:'Água',enabled:true,options:['Com gás']},{id:'qi_ice',label:'Gelo',enabled:true,featured:true,options:[]}]);
+ assert.deepEqual(ok,[{id:'qi_drink',label:'Pedir mais uma bebida',enabled:true,featured:true,options:['Cerveja','Refrigerante']},{id:'qi_water',label:'Água',enabled:true,options:['Com gás']},{id:'qi_ice',label:'Gelo',enabled:true,featured:true}]);
+ assert.deepEqual(publicQuickItems(ok!),[{id:'qi_drink',label:'Pedir mais uma bebida',featured:true,options:['Cerveja','Refrigerante']},{id:'qi_water',label:'Água'},{id:'qi_ice',label:'Gelo',featured:true}]);
+ for(const options of [['Cerveja','cerveja'],['x'],['y'.repeat(31)],['<b>'],Array.from({length:11},(_,i)=>'Opção '+i),'Cerveja',[1]])
+  assert.equal(normalizeQuickCatalog([{id:'qi_drink',label:'Bebida',enabled:true,featured:true,options}]),null,JSON.stringify(options));
+ assert.deepEqual(quickRequestTarget(ok![0],'refrigerante'),{itemId:'qi_drink.o2',label:'Pedir mais uma bebida: Refrigerante',option:'Refrigerante'});
+ assert.equal(quickRequestTarget(ok![0],undefined),null,'botão com opções exige escolha');
+ assert.deepEqual(quickRequestTarget(ok![1],undefined),{itemId:'qi_water',label:'Água',option:null},'opções fora do botão próprio são ignoradas');
+ assert.equal(quickRequestTarget(ok![1],'Com gás'),null);
+});

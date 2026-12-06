@@ -11,6 +11,7 @@ const rules={programName:'Clube Sabor Fictício',earnMode:'BOTH',pointsPerReal:1
 const rewards=[{id:'vcr_sobremesa01',name:'Sobremesa grátis',description:'Uma sobremesa do dia',pointsCost:100},{id:'vcr_prato000001',name:'Prato executivo',description:'',pointsCost:400}];
 // Foto fictícia do "Destaque da casa", servida pelo próprio teste (nenhuma requisição externa).
 const PHOTO='https://imagens.example/destaque-combo.svg';
+const DRINK_OPTS=['Repetir a mesma bebida','Cerveja','Refrigerante','Água'];
 const PHOTO_SVG='<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4a259"/><stop offset="1" stop-color="#bc4b51"/></linearGradient></defs><rect width="1200" height="675" fill="url(#g)"/><circle cx="600" cy="360" r="190" fill="#fde4c3"/><circle cx="600" cy="360" r="130" fill="#e07a5f"/><text x="600" y="610" font-family="sans-serif" font-size="44" fill="#fff" text-anchor="middle">Foto fictícia</text></svg>';
 const browser=await chromium.launch({headless:true});
 const noOverflow=async(page,label)=>assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,'sem rolagem horizontal: '+label);
@@ -117,8 +118,8 @@ try{
    const json=(status,data)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
    if(p==='/api/v1/public/tags/tag_demo')return json(200,{restaurant:'Restaurante Fictício',logoUrl:null,coverUrl:null,menuUrl:null,table:'07',primaryColor:'#0f4c81',accentColor:'#e6f0ff',welcomeMessage:'Bem-vindo',welcomeSubtitle:'',buttonOrder:['MENU','WAITER','QUICK','BILL'],clubName:'Clube Sabor Fictício',
     guestInfo:{wifi:null,hours:null,accessibility:null,notice:null,social:{},highlight:{title:'Experimente nosso combo especial',subtitle:'Burger + fritas + bebida',photoUrl:PHOTO}},
-    quickItems:[{id:'qi_drink',label:'Pedir mais uma bebida',featured:true},{id:'qi_water',label:'Água'}]});
-   if(p.endsWith('/quick-requests')&&m==='GET')return json(200,{requests:[],pendingItems:sent.filter(b=>b.itemId).map(b=>b.itemId)});
+    quickItems:[{id:'qi_drink',label:'Pedir mais uma bebida',featured:true,options:DRINK_OPTS},{id:'qi_water',label:'Água'}]});
+   if(p.endsWith('/quick-requests')&&m==='GET')return json(200,{requests:[],pendingItems:sent.filter(b=>b.itemId).map(b=>b.option?`${b.itemId}.o${DRINK_OPTS.indexOf(b.option)+1}`:b.itemId)});
    if(p.endsWith('/quick-requests')&&m==='POST'){const b=req.postDataJSON();sent.push(b);return json(201,{ok:true});}
    if(p.endsWith('/open'))return json(200,{ok:true});
    if(p.endsWith('/requests'))return json(200,{requests:[],tablePending:{WAITER:false,BILL:false}});
@@ -149,9 +150,19 @@ try{
   assert.ok(box.y+box.height<=first.y,'destaque acima dos botões');
   if(shots){await page.waitForTimeout(900);}
   if(shots)await page.screenshot({path:`${shots}/nfc-destaque-${scheme}-${width}.png`,fullPage:true});
+  // Ao tocar, abre as opções; a escolhida vai para a equipe (pedido de 06/12/2026).
   await page.getByRole('button',{name:/Pedir mais uma bebida/}).click();
+  const drinkSheet=page.getByRole('dialog',{name:'Pedir mais uma bebida'});
+  await drinkSheet.getByText('ESCOLHA UMA OPÇÃO').waitFor();
+  assert.deepEqual((await drinkSheet.locator('.client-quick-item strong').allInnerTexts()),DRINK_OPTS);
+  if(shots)await page.screenshot({path:`${shots}/nfc-bebida-opcoes-${scheme}-${width}.png`});
+  await drinkSheet.getByRole('button',{name:/^Cerveja/}).click();
+  await drinkSheet.getByRole('button',{name:/^Cerveja.*já solicitado/}).waitFor();
+  assert.deepEqual(sent.filter(b=>b.itemId),[{itemId:'qi_drink',option:'Cerveja'}]);
+  assert.equal(await drinkSheet.getByRole('button',{name:/^Refrigerante.*solicitar/}).isEnabled(),true,'outras opções continuam livres');
+  if(shots)await page.screenshot({path:`${shots}/nfc-bebida-enviada-${scheme}-${width}.png`});
+  await drinkSheet.getByRole('button',{name:'Fechar pedir mais uma bebida'}).click();
   await page.getByRole('button',{name:/Pedir mais uma bebida.*Solicitação enviada/}).waitFor();
-  assert.deepEqual(sent.filter(b=>b.itemId),[{itemId:'qi_drink'}]);
   await page.getByRole('button',{name:/Clube Sabor Fictício/}).click();
   const sheet=page.getByRole('dialog',{name:'Clube Sabor Fictício'});
   await sheet.getByText('Ganhe 1 ponto a cada R$ 1,00 gasto ou 10 pontos por visita').waitFor();
@@ -247,10 +258,15 @@ try{
   assert.deepEqual(puts.at(-1).content.highlight,{enabled:true,title:'Experimente nosso combo especial',subtitle:'Burger + fritas + bebida',photoUrl:PHOTO});
   await page.getByRole('button',{name:'Solicitações rápidas'}).click();
   await page.getByRole('button',{name:/Adicionar modelo “Pedir mais uma bebida”/}).click();
+  const optionsBox=page.getByLabel(/Opções que o cliente escolhe/);
+  assert.equal(await optionsBox.inputValue(),'Repetir a mesma bebida\nRefrigerante\nCerveja\nÁgua\nSuco');
+  await optionsBox.fill('Cerveja\nRefrigerante\n\n Água \n');
+  if(shots)await page.screenshot({path:`${shots}/restaurante-bebida-opcoes-1440.png`});
   await page.getByRole('button',{name:'Salvar catálogo'}).click();
   await page.waitForFunction(()=>document.body.innerText.includes('Catálogo salvo'));
   const drink=puts.at(-1).items.find(i=>i.label==='Pedir mais uma bebida');
   assert.equal(drink.enabled,true);assert.equal(drink.featured,true);
+  assert.deepEqual(drink.options,['Cerveja','Refrigerante','Água'],'linhas vazias e espaços saem');
   if(shots)await page.screenshot({path:`${shots}/restaurante-bebida-1440.png`});
   await context.close();
  }
