@@ -111,7 +111,21 @@
 .client-app[data-ui="blue-gray"] .client-farewell-review-cta{background:var(--brand);color:var(--on-brand);border-radius:6px}
 .client-app[data-ui="blue-gray"] .client-farewell-back{background:var(--ds-surface);border:1px solid var(--ds-border);color:var(--ds-text);border-radius:6px}
 .client-app[data-ui="blue-gray"] :is(.client-farewell-decor,.client-farewell-spark){display:none}
+/* Capa inteira (pedido do proprietário, 06/12/2026): com capa cadastrada, a foto ocupa a tela toda, fixa ao rolar,
+   sem degradê. Um véu leve e uniforme garante a leitura; textos que ficam sobre a foto ganham fundo próprio. */
+.client-app[data-cover="full"][data-ui="blue-gray"] .client-experience-backdrop{position:fixed;inset:0;height:auto}
+.client-app[data-cover="full"][data-ui="blue-gray"] .client-experience-overlay{position:fixed;inset:0;height:auto;background:rgba(15,20,30,.22)}
+.client-app[data-cover="full"][data-ui="blue-gray"][data-ui-theme="dark"] .client-experience-overlay{background:rgba(5,8,12,.42)}
+.client-app[data-cover="full"][data-ui="blue-gray"] .client-experience-caption{
+ background:color-mix(in srgb,var(--ds-surface) 92%,transparent);color:var(--ds-secondary);border-radius:999px;padding:3px 10px}
+.client-app[data-cover="full"][data-ui="blue-gray"] .client-experience-intro{
+ background:color-mix(in srgb,var(--ds-surface) 94%,transparent);border:1px solid var(--ds-border);border-radius:8px;
+ box-shadow:var(--ds-shadow);padding:14px 16px}
+.client-app[data-cover="full"][data-ui="blue-gray"] .client-experience-intro .client-table-chip{background:var(--brand-tint);border-color:transparent}
+.client-app[data-cover="full"][data-ui="blue-gray"] .client-experience-footer{
+ background:color-mix(in srgb,var(--ds-surface) 94%,transparent);border:1px solid var(--ds-border);border-radius:8px;padding:10px 12px}
 /* Prévia no Admin: mesmo visual em tamanho reduzido. */
 .client-app.brand-preview[data-ui="blue-gray"]{border:1px solid var(--ds-border);border-radius:8px;min-height:0}
 .client-app.brand-preview[data-ui="blue-gray"] .client-experience-backdrop,.client-app.brand-preview[data-ui="blue-gray"] .client-experience-overlay{height:150px}
+.client-app.brand-preview[data-cover="full"][data-ui="blue-gray"] :is(.client-experience-backdrop,.client-experience-overlay){position:absolute;inset:0;height:auto;border-radius:8px}
 @media(max-width:350px){.client-app[data-ui="blue-gray"] .client-action-copy strong{font-size:15px}}

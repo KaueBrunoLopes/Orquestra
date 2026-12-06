@@ -459,7 +459,7 @@ export function Admin(){
      <button className="btn small" disabled={busy} onClick={()=>void saveRestaurant()}>Salvar personalização</button></section>
      <section className="panel"><div className="eyebrow"><Eye size={14} style={{verticalAlign:'middle'}}/> PRÉ-VISUALIZAÇÃO</div><h2>Como o cliente verá a mesa</h2>
       <p>Prévia das alterações ainda não salvas; botões ilustrativos, sem gerar chamados ou ocupar mesas.</p>
-      <div className="client-app client-experience brand-preview" style={previewTheme} data-ui="blue-gray" data-ui-theme="light">
+      <div className="client-app client-experience brand-preview" style={previewTheme} data-ui="blue-gray" data-ui-theme="light" data-cover={editCover?'full':undefined}>
        <div className="client-experience-backdrop" aria-hidden="true" style={editCover?{backgroundImage:`url(${JSON.stringify(editCover)})`}:undefined}/>
        <div className="client-experience-overlay" aria-hidden="true"/>
        <div className="client-experience-surface">

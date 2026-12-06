@@ -309,7 +309,7 @@ async function load(){
    <button type="button" onClick={()=>window.location.reload()}><RefreshCw size={17}/> Tentar novamente</button>
   </main>
  </div>;
- return <div className="client-app client-experience" style={theme} data-ui="blue-gray" data-ui-theme={colorScheme}>
+ return <div className="client-app client-experience" style={theme} data-ui="blue-gray" data-ui-theme={colorScheme} data-cover={restaurant?.coverUrl?'full':undefined}>
   <div className="client-experience-backdrop" aria-hidden="true"
    style={restaurant?.coverUrl?{backgroundImage:`url(${JSON.stringify(restaurant.coverUrl)})`}:undefined}/>
   <div className="client-experience-overlay" aria-hidden="true"/>

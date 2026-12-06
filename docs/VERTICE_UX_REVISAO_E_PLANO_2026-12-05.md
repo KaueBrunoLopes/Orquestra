@@ -109,3 +109,9 @@ de equipe ficava vazia sem o gerente conectado no mesmo navegador. Decisões del
 
 O guia de 4 passos da gerência no `/restaurante` e o aviso de cardápio travado (UX3) foram removidos por perderem o
 sentido. Detalhes técnicos e garantias mantidas: `CONTEXTO_ATUAL_VERTICE.md`, seção 2.2.
+
+## 7. Capa inteira no NFC (06/12/2026)
+O proprietário perguntou por que a capa não aparecia inteira e tinha um degradê em cima. Causa: no UX1 a capa virou uma
+faixa de 150–220 px no topo que se dissolvia no fundo da página. Correção: com capa cadastrada, a foto volta a ocupar a
+tela toda (fixa ao rolar, recorte `cover`), com um véu leve e uniforme para leitura, sem degradê; boas-vindas, legenda e
+rodapé ganham fundo próprio. Sem capa, continua a faixa suave da cor principal. A prévia do Admin segue o mesmo visual.
