@@ -21,9 +21,9 @@ type MyRequest={id:string;type:ServiceType;status:'PENDING'|'ATTENDED'|'CLOSED'}
 type TablePending=Record<ServiceType,boolean>;
 
 /** Marca do restaurante: o logo já pode incorporar o nome na própria arte. */
-function ClientIdentity({name,logoUrl,brandRef}:{name:string;logoUrl:string|null;brandRef?:(node:HTMLDivElement|null)=>void}){
+function ClientIdentity({name,logoUrl}:{name:string;logoUrl:string|null}){
  const [failed,setFailed]=useState(false);
- return <div className="client-experience-brand" aria-label={name} ref={brandRef}>
+ return <div className="client-experience-brand" aria-label={name}>
   {logoUrl&&!failed
    ?<img src={logoUrl} alt={name} loading="eager" decoding="async" referrerPolicy="no-referrer"
       onError={()=>setFailed(true)}/>
@@ -34,8 +34,9 @@ export function Cliente({publicTagId}:{publicTagId:string}){
  // Pedido do proprietário (06/12/2026): a página do cliente segue sempre as cores do restaurante,
  // sem acompanhar o modo claro/escuro do celular.
  const colorScheme='light';
- // O nó do logo vem por ref de função: a tela de carregamento não tem logo, e o logo é recriado se a URL mudar.
- const [brandNode,setBrandNode]=useState<HTMLDivElement|null>(null);
+ // Observa o cabeçalho inteiro (logo + "Atendimento digital"): o logo pequeno só aparece quando nada do cabeçalho
+ // está mais na tela, para não sobrepor a legenda. Ref de função porque a tela de carregamento não tem cabeçalho.
+ const [brandNode,setBrandNode]=useState<HTMLElement|null>(null);
  const brandFloating=useBrandOffscreen(brandNode);
  const started=useRef(false);const opening=useRef(false);
  const blockedRef=useRef(false),closedRef=useRef(false),metadataSync=useRef(false);
@@ -327,8 +328,8 @@ async function load(){
   <div className="client-experience-overlay" aria-hidden="true"/>
   <FloatingBrand key={`flutuante-${restaurant?.logoUrl??'sem-logo'}`} name={restaurantName} logoUrl={restaurant?.logoUrl??null} visible={brandFloating}/>
   <div className="client-experience-surface">
-   <header className="client-experience-header">
-    <ClientIdentity key={restaurant?.logoUrl??'sem-logo'} name={restaurantName} logoUrl={restaurant?.logoUrl??null} brandRef={setBrandNode}/>
+   <header className="client-experience-header" ref={setBrandNode}>
+    <ClientIdentity key={restaurant?.logoUrl??'sem-logo'} name={restaurantName} logoUrl={restaurant?.logoUrl??null}/>
     <span className="client-experience-caption">ATENDIMENTO DIGITAL</span>
    </header>
    <main className="client-experience-main" id="client-main">
