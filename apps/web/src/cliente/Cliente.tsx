@@ -1,9 +1,12 @@
 import {Fragment,useCallback,useEffect,useRef,useState,type CSSProperties} from 'react';
-import {BellRing,ChevronRight,Receipt,BookOpen,ClipboardList,ExternalLink,WifiOff,RefreshCw,Info,Gift,CupSoda} from 'lucide-react';
+import {BellRing,ChevronRight,Receipt,BookOpen,ClipboardList,ExternalLink,WifiOff,RefreshCw,Info,Gift,CupSoda,Wifi} from 'lucide-react';
 import {api,post,humanError,makeIdempotency,ApiError} from '../shared/api';
 import {serviceStatusMessage,type ServiceType} from './waiterFeedback';
 import {ClubSheet} from '../club/ClubSheet';
 import {GuestInfoSheet,hasGuestInfo,type PublicGuestInfo} from './GuestInfoSheet';
+import {WifiSheet} from './WifiSheet';
+/** Informações além do Wi-Fi (o Wi-Fi tem botão próprio). */
+const hasOtherGuestInfo=(info:PublicGuestInfo|null|undefined)=>!!info&&hasGuestInfo({...info,wifi:null});
 import {QuickRequestSheet,quickOptionId,type QuickPublicItem,type QuickOwnRequest} from './QuickRequestSheet';
 import {VerticePublicMenu} from './VerticePublicMenu';
 import {BillThankYou} from './BillThankYou';
@@ -68,6 +71,7 @@ export function Cliente({publicTagId}:{publicTagId:string}){
  const [clubOpen,setClubOpen]=useState(false);
  const closeClub=useCallback(()=>closeSheetSmoothly(()=>setClubOpen(false)),[]);
  const closeGuestInfo=useCallback(()=>closeSheetSmoothly(()=>setGuestOpen(false)),[]);
+ const [wifiOpen,setWifiOpen]=useState(false),closeWifi=useCallback(()=>closeSheetSmoothly(()=>setWifiOpen(false)),[]);
  const closeQuickRequests=useCallback(()=>closeSheetSmoothly(()=>setQuickOpen(false)),[]);
  const [optionsFor,setOptionsFor]=useState<string|null>(null),closeQuickOptions=useCallback(()=>closeSheetSmoothly(()=>setOptionsFor(null)),[]);
  const closeNativeMenu=useCallback(()=>closeSheetSmoothly(()=>setNativeMenuOpen(false)),[]);
@@ -430,10 +434,19 @@ async function load(){
         <ChevronRight size={21} className="client-action-chevron" aria-hidden="true"/>
        </button>}
       </div>
-      {ready&&hasGuestInfo(restaurant.guestInfo)&&<button type="button" className="client-guest-launch" onClick={()=>setGuestOpen(true)}
-       aria-haspopup="dialog" aria-expanded={guestOpen}>
-       <Info size={18} aria-hidden="true"/> Informações e redes sociais <ChevronRight size={17} aria-hidden="true"/>
-      </button>}
+      {/* Fim da página: Wi-Fi e Informações lado a lado (pedido do proprietário, 06/12/2026). */}
+      {ready&&(restaurant.guestInfo?.wifi||hasOtherGuestInfo(restaurant.guestInfo))&&<div className={'client-bottom-row'+(restaurant.guestInfo?.wifi&&hasOtherGuestInfo(restaurant.guestInfo)?'':' is-single')}>
+       {restaurant.guestInfo?.wifi&&<button type="button" className="client-guest-launch client-wifi-launch" onClick={()=>setWifiOpen(true)}
+        aria-haspopup="dialog" aria-expanded={wifiOpen}>
+        <span className="client-bottom-icon"><Wifi size={22} aria-hidden="true"/></span>
+        <span className="client-bottom-copy"><strong>Wi-Fi</strong><small>{restaurant.guestInfo.wifi.password?'Copie a senha e conecte':'Veja como conectar'}</small></span>
+       </button>}
+       {hasOtherGuestInfo(restaurant.guestInfo)&&<button type="button" className="client-guest-launch" onClick={()=>setGuestOpen(true)}
+        aria-haspopup="dialog" aria-expanded={guestOpen}>
+        <span className="client-bottom-icon"><Info size={22} aria-hidden="true"/></span>
+        <span className="client-bottom-copy"><strong>Informações</strong><small>e redes sociais</small></span>
+       </button>}
+      </div>}
       {ready&&requests.some(r=>r.type==='BILL'&&r.status==='PENDING')&&<button type="button" className="client-farewell-reopen" onClick={()=>{billThanksDismissed.current=false;setBillThankYouOpen(true);}}>Rever agradecimento e avaliação</button>}
       {ready&&statusKnown&&(['WAITER','BILL'] as const).filter(type=>tablePending[type]).map(type=>
        <div className="notice success client-experience-notice" role="status" key={type}>
@@ -443,7 +456,8 @@ async function load(){
 
    </main>
    {identityOpen&&!closed&&!unavailable&&<CustomerIdentificationSheet restaurant={restaurantName} online={online} busy={identityBusy} error={identityError} onIdentify={submitIdentification} onSkip={skipIdentification}/>}
-   {guestOpen&&restaurant.guestInfo&&hasGuestInfo(restaurant.guestInfo)&&!closed&&!unavailable&&<GuestInfoSheet info={restaurant.guestInfo} onClose={closeGuestInfo}/>}
+   {guestOpen&&restaurant.guestInfo&&hasGuestInfo(restaurant.guestInfo)&&!closed&&!unavailable&&<GuestInfoSheet info={restaurant.guestInfo} onClose={closeGuestInfo} hideWifi/>}
+   {wifiOpen&&restaurant.guestInfo?.wifi&&!closed&&!unavailable&&<WifiSheet wifi={restaurant.guestInfo.wifi} onClose={closeWifi}/>}
    {quickOpen&&restaurant.quickItems?.length&&ready&&!closed&&!unavailable&&<QuickRequestSheet items={restaurant.quickItems.filter(i=>!(i.featured&&i.options?.length))}
     pendingItems={quickPending} requests={quickRequests} ready={quickStatusKnown} online={online} busy={busy}
     onRequest={id=>void requestQuick(id)} onClose={closeQuickRequests}/>}

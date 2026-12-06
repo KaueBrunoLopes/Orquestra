@@ -10,7 +10,8 @@
 .client-app.client-experience[data-ui="blue-gray"]{
  --glass-tint:var(--restaurant-accent,#f4ede4);
  --glass-primary-tint:var(--brand);
- --glass-blur:blur(26px) saturate(200%) brightness(1.06);
+ /* Revisão ("translúcido, com o fundo bem borrado"): desfoque forte e pouca cor por cima, o fundo aparece borrado. */
+ --glass-blur:blur(40px) saturate(210%) brightness(1.08);
  --glass-radius:22px;
  --glass-ease:cubic-bezier(.34,1.56,.64,1);
  --glass-rim:inset 0 1px 1px rgba(255,255,255,.85),inset 0 -1px 1px rgba(255,255,255,.22),inset 0 0 0 .5px rgba(255,255,255,.35);
@@ -33,7 +34,7 @@
  border-radius:var(--glass-radius);border:1px solid rgba(255,255,255,.5);
  background:
   linear-gradient(180deg,rgba(255,255,255,.34) 0%,rgba(255,255,255,.08) 42%,rgba(255,255,255,0) 62%),
-  color-mix(in srgb,var(--glass-tint) 62%,transparent);
+  color-mix(in srgb,var(--glass-tint) 46%,transparent);
  color:var(--glass-ink);box-shadow:var(--glass-rim),var(--glass-depth);
  -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);
  transition:border-radius .5s var(--glass-ease),transform .4s var(--glass-ease),box-shadow .3s ease,background-color .3s ease,border-color .3s ease;
@@ -42,7 +43,7 @@
 .client-app.client-experience[data-ui="blue-gray"] :is(.client-action-primary,.service-tile.client-action-primary){
  background:
   linear-gradient(180deg,rgba(255,255,255,.36) 0%,rgba(255,255,255,.08) 42%,rgba(255,255,255,0) 62%),
-  color-mix(in srgb,var(--glass-primary-tint) 80%,transparent);
+  color-mix(in srgb,var(--glass-primary-tint) 66%,transparent);
  border-color:rgba(255,255,255,.6);color:var(--glass-primary-ink);
  box-shadow:var(--glass-rim),0 1px 2px rgba(0,0,0,.1),0 8px 20px color-mix(in srgb,var(--glass-primary-tint) 40%,rgba(0,0,0,.2)),0 20px 44px color-mix(in srgb,var(--glass-primary-tint) 30%,rgba(0,0,0,.18));
 }
@@ -94,7 +95,7 @@
  border-radius:var(--glass-radius);border:1px solid rgba(255,255,255,.5);border-left:1px solid rgba(255,255,255,.5);
  background:
   radial-gradient(120% 90% at 12% -10%,rgba(255,255,255,.5) 0%,rgba(255,255,255,.1) 38%,rgba(255,255,255,0) 60%),
-  color-mix(in srgb,var(--glass-tint) 62%,transparent);
+  color-mix(in srgb,var(--glass-tint) 46%,transparent);
  box-shadow:var(--glass-rim),var(--glass-depth);
  -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);
 }
@@ -102,6 +103,41 @@
 .client-app.client-experience[data-ui="blue-gray"] .client-highlight-kicker{color:var(--glass-ink-soft);text-shadow:var(--glass-ink-shadow)}
 .client-app.client-experience[data-ui="blue-gray"] .client-highlight h2{color:var(--glass-ink);text-shadow:var(--glass-ink-shadow)}
 .client-app.client-experience[data-ui="blue-gray"] .client-highlight p{color:var(--glass-ink-soft);text-shadow:var(--glass-ink-shadow)}
+/* Fim da página: Wi-Fi e Informações, dois botões de vidro lado a lado (um só ocupa a linha inteira). */
+.client-app.client-experience[data-ui="blue-gray"] .client-bottom-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+.client-app.client-experience[data-ui="blue-gray"] .client-bottom-row.is-single{grid-template-columns:1fr}
+.client-app.client-experience[data-ui="blue-gray"] .client-bottom-row .client-guest-launch{
+ display:flex;align-items:center;justify-content:flex-start;align-self:stretch;gap:10px;width:100%;max-width:none;min-height:68px;margin:0;padding:12px 14px;text-align:left;font-weight:600;
+ position:relative;isolation:isolate;overflow:hidden;cursor:pointer;
+ border-radius:var(--glass-radius);border:1px solid rgba(255,255,255,.5);color:var(--glass-ink);
+ background:radial-gradient(120% 90% at 12% -10%,rgba(255,255,255,.5) 0%,rgba(255,255,255,.1) 38%,rgba(255,255,255,0) 60%),color-mix(in srgb,var(--glass-tint) 46%,transparent);
+ box-shadow:var(--glass-rim),var(--glass-depth);
+ -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);
+ transition:border-radius .5s var(--glass-ease),transform .4s var(--glass-ease);
+}
+.client-app.client-experience[data-ui="blue-gray"] .client-bottom-row .client-guest-launch:hover{background:radial-gradient(120% 90% at 12% -10%,rgba(255,255,255,.55) 0%,rgba(255,255,255,.12) 38%,rgba(255,255,255,0) 60%),color-mix(in srgb,var(--glass-tint) 52%,transparent);color:var(--glass-ink);border-radius:26px 16px 26px 16px;transform:translateY(-2px)}
+.client-app.client-experience[data-ui="blue-gray"] .client-bottom-row .client-guest-launch:active{border-radius:30px;transform:scale(.965)}
+.client-app.client-experience[data-ui="blue-gray"] .client-bottom-row .client-guest-launch:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.client-app.client-experience[data-ui="blue-gray"] .client-bottom-icon{
+ display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:42% 58% 55% 45% / 48% 42% 58% 52%;
+ background:linear-gradient(145deg,rgba(255,255,255,.6),rgba(255,255,255,.16));border:1px solid rgba(255,255,255,.6);
+ box-shadow:inset 0 1px 1px rgba(255,255,255,.9);animation:client-glass-morph 9s ease-in-out infinite;
+}
+.client-app.client-experience[data-ui="blue-gray"] .client-bottom-copy{display:flex;flex:1;flex-direction:column;align-items:flex-start;text-align:left;min-width:0;gap:2px}
+.client-app.client-experience[data-ui="blue-gray"] .client-bottom-copy strong{font:600 15px/20px var(--ds-font);color:var(--glass-ink);text-shadow:var(--glass-ink-shadow)}
+.client-app.client-experience[data-ui="blue-gray"] .client-bottom-copy small{font-size:12px;line-height:16px;color:var(--glass-ink-soft);text-shadow:var(--glass-ink-shadow)}
+/* Painel do Wi-Fi. */
+.client-app .client-wifi-field{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 12px;padding:14px 0;border-bottom:1px solid var(--ds-border,#dadee6)}
+.client-app .client-wifi-field>span{grid-column:1;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--ds-secondary,#606b80)}
+.client-app .client-wifi-field>strong{grid-column:1;font-size:18px;line-height:24px;color:var(--ds-title,#1f2633);overflow-wrap:anywhere}
+.client-app .client-wifi-password{font-family:ui-monospace,SFMono-Regular,Menlo,monospace!important;letter-spacing:.02em}
+.client-app .client-wifi-copy{grid-column:2;grid-row:1 / span 2;display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border-radius:999px;
+ border:1px solid var(--ds-border,#dadee6);background:var(--ds-surface,#fff);color:var(--ds-title,#1f2633);font-weight:600;font-size:14px;cursor:pointer}
+.client-app .client-wifi-copy.is-main{background:var(--brand,#8b0f14);border-color:var(--brand,#8b0f14);color:#fff}
+.client-app .client-wifi-note{margin:12px 0 0}
+.client-app .client-wifi-steps{margin:14px 0 4px;padding-left:20px;display:grid;gap:6px;color:var(--ds-text,#475166)}
+.client-app .client-wifi-sheet .client-guest-footnote{display:flex;align-items:center;gap:6px}
+@media(max-width:340px){.client-app.client-experience[data-ui="blue-gray"] .client-bottom-row{grid-template-columns:1fr}}
 /* Sem suporte a vidro fosco: cor mais sólida para manter a leitura. */
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
  .client-app.client-experience[data-ui="blue-gray"] :is(.client-action-light,.menu-link.client-action-light,.client-highlight){background:color-mix(in srgb,var(--glass-tint) 92%,#000)}
@@ -121,5 +157,7 @@
  .client-app.client-experience[data-ui="blue-gray"] .client-action:hover:not(:disabled){transform:none}
  .client-app.client-experience[data-ui="blue-gray"] .client-action:active:not(:disabled){transform:none}
  .client-app.client-experience[data-ui="blue-gray"] .client-action::after,
- .client-app.client-experience[data-ui="blue-gray"] .client-action-icon::before{animation:none}
+ .client-app.client-experience[data-ui="blue-gray"] .client-action-icon::before,
+ .client-app.client-experience[data-ui="blue-gray"] .client-bottom-icon{animation:none}
+ .client-app.client-experience[data-ui="blue-gray"] .client-bottom-row .client-guest-launch{transition:none;transform:none}
 }
