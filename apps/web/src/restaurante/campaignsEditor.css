@@ -1,0 +1,21 @@
+/* Campanhas (E6, 06/12/2026). */
+.restaurant-campaigns{display:grid;gap:16px}
+.restaurant-campaigns-empty{display:flex;align-items:center;gap:12px;padding:16px;border:1px dashed var(--ds-border,#dadee6);border-radius:12px;color:var(--ds-secondary,#606b80)}
+.restaurant-campaigns-empty p{margin:0}
+.restaurant-campaign-list{display:grid;gap:14px}
+.restaurant-campaign{display:grid;gap:12px;margin:0;padding:16px;border:1px solid var(--ds-border,#dadee6);border-radius:14px;background:var(--ds-surface,#fff);min-width:0}
+.restaurant-campaign legend{padding:0 6px;font-weight:700}
+.restaurant-campaign>label:not(.restaurant-quick-enable){display:grid;gap:6px;font-size:12px;font-weight:700}
+.restaurant-campaign :is(input:not([type=checkbox]),textarea){width:100%;min-width:0;min-height:44px;padding:10px 12px;font:inherit;font-size:16px;font-weight:400;border:1px solid var(--ds-border,#dadee6);border-radius:10px;background:var(--ds-surface,#fff);color:inherit;resize:vertical}
+.restaurant-campaign-top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
+.restaurant-campaign-top .restaurant-quick-enable,.restaurant-campaign>.restaurant-quick-enable{display:flex;flex-direction:row;align-items:center;gap:8px;margin:0}
+.restaurant-campaign-count{flex:1;font-size:12px;color:var(--ds-secondary,#606b80)}
+.restaurant-campaign-remove{display:grid;place-items:center;width:42px;height:42px;border:1px solid var(--ds-border,#dadee6);border-radius:10px;background:none;color:inherit;cursor:pointer}
+.restaurant-campaign-days{display:flex;flex-wrap:wrap;gap:6px}
+.restaurant-campaign-days button{min-width:52px;min-height:42px;padding:0 10px;border:1px solid var(--ds-border,#dadee6);border-radius:999px;background:var(--ds-surface,#fff);color:inherit;font-weight:600;cursor:pointer}
+.restaurant-campaign-days button.is-on{background:var(--ds-primary,#455a64);border-color:var(--ds-primary,#455a64);color:#fff}
+.restaurant-campaign-hours{display:flex;flex-wrap:wrap;gap:12px}
+.restaurant-campaign-hours label{display:grid;gap:6px;font-size:12px;font-weight:700}
+.restaurant-campaign-hours input{width:140px}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-campaign{background:#161c27;border-color:#2e3748}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-campaign :is(input:not([type=checkbox]),textarea),.restaurant-portal[data-restaurant-theme="dark"] .restaurant-campaign-days button:not(.is-on){background:#1b2230;border-color:#3a4456;color:#e8ecf2}

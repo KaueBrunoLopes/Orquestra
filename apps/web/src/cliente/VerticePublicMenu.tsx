@@ -10,7 +10,9 @@ type Product={id:string;categoryId:string;name:string;description:string;priceCe
 type MenuResponse={categories:Category[];products:Product[]};
 const money=(cents:number)=>Number(cents/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 /** Cardápio consultivo por padrão; pedidos apenas após autorização/contexto do servidor. */
-export function VerticePublicMenu({tagId,onClose,online}:{tagId:string;onClose:()=>void;online:boolean}){
+/** E6 (06/12/2026): sem pedidos pelo celular, cada produto disponível tem "Tenho interesse", que avisa a equipe (chamado `mp_<produto>`). */
+type Interest={pendingItems:string[];busy:string|null;disabled:boolean;onRequest:(itemId:string)=>void};
+export function VerticePublicMenu({tagId,onClose,online,interest}:{tagId:string;onClose:()=>void;online:boolean;interest?:Interest}){
  const [menu,setMenu]=useState<MenuResponse|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(true);
  const [orderPending,setOrderPending]=useState(false),[ordersEnabled,setOrdersEnabled]=useState(false);
  const pendingRef=useRef(false);pendingRef.current=orderPending;
@@ -58,6 +60,10 @@ export function VerticePublicMenu({tagId,onClose,online}:{tagId:string;onClose:(
          <div><h4>{p.name}</h4>{p.description&&<p>{p.description}</p>}
           <strong>{money(p.priceCents)}</strong>
           {p.availability==='SOLD_OUT'&&<span className="vertice-public-sold-out">Esgotado</span>}
+          {interest&&!ordersEnabled&&p.availability==='AVAILABLE'&&(()=>{const id='mp_'+p.id,sent=interest.pendingItems.includes(id);
+           return <button type="button" className="vertice-public-interest" disabled={!online||interest.disabled||!!interest.busy||sent}
+            aria-label={(sent?'Equipe avisada sobre ':'Tenho interesse em ')+p.name} onClick={()=>interest.onRequest(id)}>
+            {interest.busy===id?'Avisando…':sent?'Equipe avisada':'Tenho interesse'}</button>;})()}
          </div>
         </article>)}
        </div>
@@ -66,7 +72,7 @@ export function VerticePublicMenu({tagId,onClose,online}:{tagId:string;onClose:(
     }
     {menu&&<OrderComposer endpoint={'/public/tags/'+encodeURIComponent(tagId)+'/vertice/orders'} products={menu.products} online={online} onRefresh={refresh} onPendingChange={setOrderPending} onEnabledChange={setOrdersEnabled}/>}
    </div>
-   <footer className="vertice-public-footer">{ordersEnabled?'Os pedidos são vinculados à mesa.':'Cardápio informativo. Para solicitar atendimento, utilize a opção Chamar Garçom.'}</footer>
+   <footer className="vertice-public-footer">{ordersEnabled?'Os pedidos são vinculados à mesa.':interest?'Toque em “Tenho interesse” e a equipe vem até a mesa. Não é um pedido com valor.':'Cardápio informativo. Para solicitar atendimento, utilize a opção Chamar Garçom.'}</footer>
   </section>
  </div>;
 }

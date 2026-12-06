@@ -20,11 +20,12 @@ import './clientHighlight.css';
 import './clientGlass.css';
 import './clientMotion.css';
 import {closeSheetSmoothly} from './sheetMotion';
+import {ClientCampaigns,type PublicCampaign} from './ClientCampaigns';
 import {DEFAULT_NFC_BUTTON_ORDER,normalizeNfcButtonOrder,type NfcButtonId} from '../../../../services/api/src/nfcButtonOrder';
 import {safeGoogleReviewUrl} from '../../../../services/api/src/googleReview';
 import {safeTooruContactUrl} from '../../../../services/api/src/tooruContact';
 
-type PublicInfo={restaurant:string;logoUrl:string|null;coverUrl:string|null;menuUrl:string|null;table:string;primaryColor:string;accentColor:string;welcomeMessage:string;welcomeSubtitle:string;guestInfo?:PublicGuestInfo;quickItems?:QuickPublicItem[];buttonOrder?:NfcButtonId[];tooruContactUrl?:string|null;identificationEnabled?:boolean;nativeMenuEnabled?:boolean;clubName?:string|null;theme?:ClientTheme|null};
+type PublicInfo={restaurant:string;logoUrl:string|null;coverUrl:string|null;menuUrl:string|null;table:string;primaryColor:string;accentColor:string;welcomeMessage:string;welcomeSubtitle:string;guestInfo?:PublicGuestInfo;quickItems?:QuickPublicItem[];buttonOrder?:NfcButtonId[];tooruContactUrl?:string|null;identificationEnabled?:boolean;nativeMenuEnabled?:boolean;clubName?:string|null;theme?:ClientTheme|null;campaigns?:PublicCampaign[]};
 type MyRequest={id:string;type:ServiceType;status:'PENDING'|'ATTENDED'|'CLOSED'};
 type TablePending=Record<ServiceType,boolean>;
 
@@ -77,6 +78,8 @@ export function Cliente({publicTagId}:{publicTagId:string}){
  const [optionsFor,setOptionsFor]=useState<string|null>(null),closeQuickOptions=useCallback(()=>closeSheetSmoothly(()=>setOptionsFor(null)),[]);
  const closeNativeMenu=useCallback(()=>closeSheetSmoothly(()=>setNativeMenuOpen(false)),[]);
  const quickCatalogRef=useRef<QuickPublicItem[]>([]),quickLoadVersion=useRef(0);
+ /** E6: interesse em produto do cardápio ou campanha também usa a fila de pedidos rápidos. */
+ const interestRef=useRef(false);
  const [quickRequests,setQuickRequests]=useState<QuickOwnRequest[]>([]);
  const [quickPending,setQuickPending]=useState<string[]>([]);
  const [quickStatusKnown,setQuickStatusKnown]=useState(false);
@@ -114,7 +117,7 @@ export function Cliente({publicTagId}:{publicTagId:string}){
   }finally{setIdentityBusy(false);}
  }
  async function loadQuick(){
-  if(!quickCatalogRef.current.length){setQuickStatusKnown(true);setQuickPending([]);setQuickRequests([]);return;}
+  if(!quickCatalogRef.current.length&&!interestRef.current){setQuickStatusKnown(true);setQuickPending([]);setQuickRequests([]);return;}
   const version=++quickLoadVersion.current,generation=sessionGeneration.current;
   try{
    const result=await api<{requests:QuickOwnRequest[];pendingItems:string[]}>(`/public/tags/${encodeURIComponent(publicTagId)}/quick-requests`);
@@ -208,7 +211,7 @@ async function load(){
       // Previews usam apenas GET; o POST ocorre automaticamente na página visível.
       const info=await api<PublicInfo>(`/public/tags/${encodeURIComponent(publicTagId)}`);
       if(!mounted)return;
-      quickCatalogRef.current=info.quickItems||[];
+      quickCatalogRef.current=info.quickItems||[];interestRef.current=!!info.nativeMenuEnabled||!!info.campaigns?.some(c=>c.interest);
       identityEnabledRef.current=!!info.identificationEnabled;
       setRestaurant(info);metadataReady=true;await openWhenVisible();
     }catch(e){
@@ -229,7 +232,7 @@ async function load(){
    try{
     const info=await api<PublicInfo>(`/public/tags/${encodeURIComponent(publicTagId)}`);
     if(!active)return;
-    quickCatalogRef.current=info.quickItems||[];
+    quickCatalogRef.current=info.quickItems||[];interestRef.current=!!info.nativeMenuEnabled||!!info.campaigns?.some(c=>c.interest);
     identityEnabledRef.current=!!info.identificationEnabled;
     if(!identityEnabledRef.current)setIdentityOpen(false);
     setRestaurant(info);
@@ -305,6 +308,15 @@ async function load(){
    await loadQuick();
   }catch(e){setError(humanError(e));}finally{setBusy(null);}
  }
+ /** "Quero aproveitar" (campanha) e "Tenho interesse" (cardápio): chamado para a equipe, sem preço nem pedido. */
+ async function requestInterest(itemId:string){
+  if(!ready||!online||busy||!quickStatusKnown||quickPending.includes(itemId))return;
+  setBusy(itemId);setError('');
+  try{
+   await post(`/public/tags/${encodeURIComponent(publicTagId)}/quick-requests`,{itemId},{'Idempotency-Key':makeIdempotency()});
+   await loadQuick();
+  }catch(e){setError(humanError(e));}finally{setBusy(null);}
+ }
  const hasPending=(type:ServiceType)=>requests.some(r=>r.type===type&&r.status==='PENDING');
  // Renderizar na ordem real do DOM preserva navegação por teclado e leitor de tela.
  const buttonOrder=normalizeNfcButtonOrder(restaurant?.buttonOrder)??[...DEFAULT_NFC_BUTTON_ORDER];
@@ -359,6 +371,8 @@ async function load(){
      closed?<BillThankYou restaurantName={restaurantName} reviewUrl={reviewUrl} completed/>:
      billThankYouOpen?<BillThankYou restaurantName={restaurantName} reviewUrl={reviewUrl} completed={false} onReturn={()=>{billThanksDismissed.current=true;setBillThankYouOpen(false);}}/>:
      <>
+      {!!restaurant.campaigns?.length&&<ClientCampaigns campaigns={restaurant.campaigns} pendingItems={quickPending} busy={busy}
+        disabled={!ready||!online||!quickStatusKnown} onInterest={id=>void requestInterest(id)}/>}
       {restaurant.guestInfo?.highlight&&<section className="client-highlight" aria-labelledby="client-highlight-title">
        {restaurant.guestInfo.highlight.photoUrl&&<HighlightPhoto key={restaurant.guestInfo.highlight.photoUrl} src={restaurant.guestInfo.highlight.photoUrl}/>}
        <span className="client-highlight-kicker">DESTAQUE DA CASA</span>
@@ -469,7 +483,8 @@ async function load(){
      ready={quickStatusKnown} online={online} busy={busy} onClose={closeQuickOptions}
      onRequest={id=>{const i=opts.findIndex((_,n)=>quickOptionId(item.id,n)===id);if(i>=0)void requestQuick(item.id,opts[i]);}}/>;})()}
     {clubOpen&&restaurant.clubName&&ready&&!closed&&!unavailable&&<ClubSheet tagId={publicTagId} online={online} onClose={closeClub}/>}
-    {nativeMenuOpen&&restaurant.nativeMenuEnabled&&ready&&!closed&&!unavailable&&<VerticePublicMenu tagId={publicTagId} onClose={closeNativeMenu} online={online}/>}
+    {nativeMenuOpen&&restaurant.nativeMenuEnabled&&ready&&!closed&&!unavailable&&<VerticePublicMenu tagId={publicTagId} onClose={closeNativeMenu} online={online}
+     interest={{pendingItems:quickPending,busy,disabled:!ready||!quickStatusKnown,onRequest:id=>void requestInterest(id)}}/>}
    <footer className="client-footer client-experience-footer">
     <div className="client-footer-brand"><img src="/tooru-mark.svg" alt="" width={27} height={27}/><span>Orquestra Restaurante, uma experiência criada pela <strong>TOORU</strong></span></div>
     {restaurant.tooruContactUrl&&safeTooruContactUrl(restaurant.tooruContactUrl)&&<a className="client-tooru-contact" href={restaurant.tooruContactUrl}

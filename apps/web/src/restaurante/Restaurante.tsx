@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useRef,useState,type CSSProperties} from 'react';
-import {Bell,Check,Clock3,LogOut,RefreshCcw,Settings2,Volume2,VolumeX,Wifi,WifiOff,Download,LockKeyhole,Monitor,DoorOpen,PanelLeftClose,PanelLeftOpen,LayoutGrid,BellRing,UsersRound,Gift,Armchair,ReceiptText,BookOpen,X,ChevronRight,Info,CheckCircle2,Sun,Moon} from 'lucide-react';
+import {Bell,Check,Clock3,LogOut,RefreshCcw,Settings2,Volume2,VolumeX,Wifi,WifiOff,Download,LockKeyhole,Monitor,DoorOpen,PanelLeftClose,PanelLeftOpen,LayoutGrid,BellRing,UsersRound,Gift,Megaphone,Armchair,ReceiptText,BookOpen,X,ChevronRight,Info,CheckCircle2,Sun,Moon} from 'lucide-react';
 import {api,post,patch,humanError,localized,ApiError} from '../shared/api';
 import {applyRestaurantEvent,hasNewPendingRequests,parseStreamEvent,shouldRefreshSnapshot,type Dashboard,type Table} from './live';
 import {RestaurantNotificationSound} from './sound';
@@ -9,6 +9,7 @@ import {operationalCustomerLabel} from './customerNames';
 import {menuViewActive} from './menuActivity';
 import {GuestContentEditor} from './GuestContentEditor';
 import {QuickCatalogEditor} from './QuickCatalogEditor';
+import {CampaignsEditor} from './CampaignsEditor';
 import {NfcButtonOrderEditor} from './NfcButtonOrderEditor';
 import {GoogleReviewEditor} from './GoogleReviewEditor';
 import {RestaurantCustomers} from './RestaurantCustomers';
@@ -72,7 +73,7 @@ export function Restaurante(){
   return()=>window.removeEventListener('storage',sync);
  },[]);
  const [data,setData]=useState<Dashboard|null>(null),[settings,setSettings]=useState<Settings>({soundEnabled:true,soundId:'soft',sounds:['soft','classic','discreet'],tableViewMode:'AUTO'});
- const [tab,setTab]=useState<'dashboard'|'history'|'settings'|'devices'|'guest-info'|'quick-catalog'|'customers'|'vertice-menu'|'vertice-staff'|'club'>('dashboard'),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ const [tab,setTab]=useState<'dashboard'|'history'|'settings'|'devices'|'guest-info'|'quick-catalog'|'customers'|'vertice-menu'|'vertice-staff'|'club'|'campaigns'>('dashboard'),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  // Avisos temporários ficam fora do fluxo de layout.
  const [actionNotice,setActionNotice]=useState<{message:string}|null>(null);
  useEffect(()=>{
@@ -92,6 +93,7 @@ export function Restaurante(){
  const [tableViewSaving,setTableViewSaving]=useState(false);
  const [guestContentDirty,setGuestContentDirty]=useState(false);
  const [quickCatalogDirty,setQuickCatalogDirty]=useState(false);
+ const [campaignsDirty,setCampaignsDirty]=useState(false);
  const [nfcOrderDirty,setNfcOrderDirty]=useState(false);
   const [googleReviewDirty,setGoogleReviewDirty]=useState(false);
  const [sidebarCollapsed,setSidebarCollapsed]=useState(()=>window.matchMedia('(max-width: 899px)').matches);
@@ -444,10 +446,11 @@ export function Restaurante(){
  const occupiedCount=data?.tables.filter(t=>t.occupancy_id).length||0;
  const freeCount=data?.tables.filter(t=>t.status==='ACTIVE'&&!t.occupancy_id).length||0;
  const effectiveTableView=resolveTableViewMode(settings.tableViewMode,data?.tables.length||0);
- const navItems=[['dashboard','Mesas e chamados',LayoutGrid],...(verticeMenuEnabled?[['vertice-menu','Cardápio digital',BookOpen] as const]:[]),...(verticeStaffEnabled?[['vertice-staff','Equipe e aparelhos',UsersRound] as const]:[]),...(clubEnabled?[['club','Clube de Benefícios',Gift] as const]:[]),['customers','Clientes',UsersRound],['history','Histórico',Clock3],['guest-info','Informações aos clientes',Info],['quick-catalog','Solicitações rápidas',BellRing],['settings','Configurações',Settings2],['devices','Dispositivos',LockKeyhole]] as const;
+ const navItems=[['dashboard','Mesas e chamados',LayoutGrid],...(verticeMenuEnabled?[['vertice-menu','Cardápio digital',BookOpen] as const]:[]),...(verticeStaffEnabled?[['vertice-staff','Equipe e aparelhos',UsersRound] as const]:[]),...(clubEnabled?[['club','Clube de Benefícios',Gift] as const]:[]),['customers','Clientes',UsersRound],['history','Histórico',Clock3],['guest-info','Informações aos clientes',Info],['quick-catalog','Solicitações rápidas',BellRing],['campaigns','Campanhas',Megaphone],['settings','Configurações',Settings2],['devices','Dispositivos',LockKeyhole]] as const;
  const navigate=(key:typeof tab)=>{
      if(tab==='guest-info'&&guestContentDirty&&key!=='guest-info'&&!window.confirm('Você tem informações públicas não salvas. Descartar e sair desta seção?'))return;
      if(tab==='quick-catalog'&&quickCatalogDirty&&key!=='quick-catalog'&&!window.confirm('Você tem alterações não salvas no catálogo. Descartar e sair desta seção?'))return;
+     if(tab==='campaigns'&&campaignsDirty&&key!=='campaigns'&&!window.confirm('Você tem campanhas não salvas. Descartar e sair desta seção?'))return;
      if(tab==='settings'&&(nfcOrderDirty||googleReviewDirty)&&key!=='settings'&&!window.confirm('Você tem alterações de configuração não salvas. Descartar e sair desta seção?'))return;
      if(key!=='settings')clearPasswordFields();
      setTab(key);setSelectedTableId(null);
@@ -488,7 +491,7 @@ export function Restaurante(){
      <button type="button" className="restaurant-menu-trigger" onClick={()=>setSidebarCollapsed(v=>!v)} aria-controls="restaurant-navigation" aria-expanded={!sidebarCollapsed} aria-label={sidebarCollapsed?'Abrir menu':'Recolher menu'}>{sidebarCollapsed?<PanelLeftOpen size={21}/>:<PanelLeftClose size={21}/>}</button>
      <div className="restaurant-page-heading">
       <div className="restaurant-heading-inline">
-       <h1 className={tab==='dashboard'?'restaurant-central-title':undefined}>{tab==='dashboard'?'CENTRAL OPERACIONAL / '+(data?.restaurant||'Restaurante'):tab==='history'?'Histórico de atendimentos':tab==='settings'?'Configurações':tab==='guest-info'?'Informações do restaurante':tab==='quick-catalog'?'Solicitações rápidas':tab==='customers'?'Clientes':tab==='vertice-staff'?'Equipe e aparelhos':tab==='vertice-menu'?'Cardápio digital':tab==='club'?'Clube de Benefícios':'Dispositivos autorizados'}</h1>
+       <h1 className={tab==='dashboard'?'restaurant-central-title':undefined}>{tab==='dashboard'?'CENTRAL OPERACIONAL / '+(data?.restaurant||'Restaurante'):tab==='history'?'Histórico de atendimentos':tab==='settings'?'Configurações':tab==='guest-info'?'Informações do restaurante':tab==='quick-catalog'?'Solicitações rápidas':tab==='campaigns'?'Campanhas':tab==='customers'?'Clientes':tab==='vertice-staff'?'Equipe e aparelhos':tab==='vertice-menu'?'Cardápio digital':tab==='club'?'Clube de Benefícios':'Dispositivos autorizados'}</h1>
        {tab!=='dashboard'&&<span className="restaurant-heading-context">CENTRAL OPERACIONAL <span aria-hidden="true">/</span> {data?.restaurant||'Restaurante'}</span>}
        <p>{tab==='dashboard'?'Acompanhe mesas e chamados em tempo real.':'Gerencie sua operação com segurança.'}</p>
       </div>
@@ -612,6 +615,7 @@ export function Restaurante(){
    </>)}
   {tab==='guest-info'&&<GuestContentEditor onDirtyChange={setGuestContentDirty}/>}
   {tab==='quick-catalog'&&<QuickCatalogEditor onDirtyChange={setQuickCatalogDirty}/>}
+  {tab==='campaigns'&&<CampaignsEditor onDirtyChange={setCampaignsDirty}/>}
    {tab==='vertice-menu'&&verticeMenuEnabled&&<VerticeMenuEditor/>}
    {tab==='vertice-staff'&&verticeStaffEnabled&&<VerticeStaffEditor/>}
    {tab==='club'&&clubEnabled&&<RestaurantClub/>}

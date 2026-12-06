@@ -19,3 +19,7 @@
 .vertice-public-footer{padding:13px 24px;background:#eae1d8;border-top:1px solid #d8cec5;font-size:.79rem;color:#514b48}
 .vertice-public-empty{display:grid;place-items:center;text-align:center;gap:10px;padding:30px}
 @media(max-width:560px){.vertice-public-overlay{padding:0;place-items:end stretch}.vertice-public-dialog{max-height:96dvh;width:100%;border-radius:20px 20px 0 0}.vertice-public-products{grid-template-columns:1fr}.vertice-public-header,.vertice-public-body{padding-left:18px;padding-right:18px}}
+/* E6 (06/12/2026): "Tenho interesse" no cardápio informativo. */
+.vertice-public-interest{display:inline-flex;align-items:center;margin-top:8px;min-height:40px;padding:0 14px;border:1px solid var(--restaurant-primary,#8b0f14);border-radius:999px;
+ background:transparent;color:var(--restaurant-primary,#8b0f14);font:600 14px/1 inherit;cursor:pointer}
+.vertice-public-interest:disabled{opacity:.65;cursor:default}

@@ -7,6 +7,7 @@ import {ADMIN_TENANT_LINKS_SQL,tenantLinkStatus,type TenantLinkStatus} from './a
 import {ADMIN_CATALOG_COUNT_SQL,ADMIN_CATALOG_ROWS_SQL,adminCatalogFilters,adminCatalogTotal} from './adminCatalog';
 import {validOperatorPassword} from './operatorPassword';
 import {emptyGuestContent,normalizeGuestContent,parseGuestContent,publicGuestInfo} from './guestContent';
+import {activeCampaigns,interestLabel,isCampaignActive,normalizeCampaigns,parseCampaigns} from './campaigns';
 import {DEFAULT_QUICK_ITEMS,callRouting,normalizeQuickCatalog,parseQuickCatalog,publicQuickItems,quickRequestTarget,sortedOperationalRequests} from './quickCatalog';
 import {DEFAULT_NFC_BUTTON_ORDER,normalizeNfcButtonOrder,parseNfcButtonOrder} from './nfcButtonOrder';
 import {eligibleAfterBillClose,normalizeGoogleReviewSettings,parseGoogleReviewSettings} from './googleReview';
@@ -206,10 +207,11 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
 
  let matched=p.match(/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})$/);
  if(m==='GET'&&matched){
-  const tag=await one(db,`SELECT n.public_tag_id,n.status AS tag_status,n.retired_at AS tag_retired_at,t.id AS table_id,t.label,t.status AS table_status,r.name,r.logo_url,r.cover_url,r.menu_url,r.primary_color,r.accent_color,r.welcome_message,r.welcome_subtitle,r.status AS restaurant_status,gc.content_json AS guest_content_json,ct.theme_json AS client_theme_json,qc.content_json AS quick_catalog_json,bo.order_json AS nfc_button_order_json,tc.enabled AS tooru_contact_enabled,tc.url AS tooru_contact_url,ci.enabled AS identification_enabled,COALESCE(vm.menu_enabled,0) AS native_menu_enabled,
+  const tag=await one(db,`SELECT n.public_tag_id,n.status AS tag_status,n.retired_at AS tag_retired_at,t.id AS table_id,t.label,t.status AS table_status,r.name,r.logo_url,r.cover_url,r.menu_url,r.primary_color,r.accent_color,r.welcome_message,r.welcome_subtitle,r.status AS restaurant_status,r.timezone,rc.content_json AS campaigns_json,gc.content_json AS guest_content_json,ct.theme_json AS client_theme_json,qc.content_json AS quick_catalog_json,bo.order_json AS nfc_button_order_json,tc.enabled AS tooru_contact_enabled,tc.url AS tooru_contact_url,ci.enabled AS identification_enabled,COALESCE(vm.menu_enabled,0) AS native_menu_enabled,
    CASE WHEN COALESCE(vm.loyalty_enabled,0)=1 AND COALESCE(vm.staff_enabled,0)=1 AND COALESCE(cs.active,1)=1 THEN COALESCE(cs.program_name,'Clube de Benefícios') END AS club_name
    FROM nfc_tags n JOIN tables t ON t.id=n.table_id AND t.restaurant_id=n.restaurant_id JOIN restaurants r ON r.id=n.restaurant_id
    LEFT JOIN restaurant_guest_content gc ON gc.restaurant_id=n.restaurant_id
+   LEFT JOIN restaurant_campaigns rc ON rc.restaurant_id=n.restaurant_id
    LEFT JOIN restaurant_client_theme ct ON ct.restaurant_id=n.restaurant_id
    LEFT JOIN restaurant_quick_catalog qc ON qc.restaurant_id=n.restaurant_id
    LEFT JOIN restaurant_nfc_button_order bo ON bo.restaurant_id=n.restaurant_id
@@ -220,7 +222,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    WHERE n.public_tag_id=?`,matched[1]);
   if(!tag)fail(404,'TAG_INVALID');
   if(tag.tag_status!=='ACTIVE'||tag.tag_retired_at||tag.table_status!=='ACTIVE'||tag.restaurant_status!=='ACTIVE')fail(403,'TABLE_BLOCKED');
-  return json({restaurant:tag.name,logoUrl:tag.logo_url,coverUrl:tag.cover_url,menuUrl:tag.menu_url,primaryColor:tag.primary_color,accentColor:tag.accent_color,welcomeMessage:tag.welcome_message,welcomeSubtitle:tag.welcome_subtitle,table:tag.label,guestInfo:publicGuestInfo(parseGuestContent(tag.guest_content_json)),quickItems:publicQuickItems(parseQuickCatalog(tag.quick_catalog_json)),buttonOrder:parseNfcButtonOrder(tag.nfc_button_order_json),tooruContactUrl:publicTooruContactUrl(tag.tooru_contact_enabled,tag.tooru_contact_url),identificationEnabled:!!tag.identification_enabled&&customerCollectionReady(env),nativeMenuEnabled:tag.native_menu_enabled===1,clubName:tag.club_name??null,theme:parseClientTheme(tag.client_theme_json)});
+  return json({restaurant:tag.name,logoUrl:tag.logo_url,coverUrl:tag.cover_url,menuUrl:tag.menu_url,primaryColor:tag.primary_color,accentColor:tag.accent_color,welcomeMessage:tag.welcome_message,welcomeSubtitle:tag.welcome_subtitle,table:tag.label,guestInfo:publicGuestInfo(parseGuestContent(tag.guest_content_json)),quickItems:publicQuickItems(parseQuickCatalog(tag.quick_catalog_json)),buttonOrder:parseNfcButtonOrder(tag.nfc_button_order_json),tooruContactUrl:publicTooruContactUrl(tag.tooru_contact_enabled,tag.tooru_contact_url),identificationEnabled:!!tag.identification_enabled&&customerCollectionReady(env),nativeMenuEnabled:tag.native_menu_enabled===1,clubName:tag.club_name??null,theme:parseClientTheme(tag.client_theme_json),campaigns:activeCampaigns(parseCampaigns(tag.campaigns_json),new Date(now()),String(tag.timezone||'America/Sao_Paulo'),String(tag.label))});
  }
  // 3.8-C: somente a sessão REVOGADA por conta concluída pode ler o convite.
  // Não reabre mesa, não reautoriza POST e não altera cookie ou sessão.
@@ -405,10 +407,13 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
  if(m==='POST'&&scopedQuick){
   const client=await clientAuth(req,db,scopedQuick[1]),body=await readBody(req);
   const itemId=body.itemId;
-  if(typeof itemId!=='string'||!/^qi_[A-Za-z0-9_-]{3,64}$/.test(itemId))fail(422,'INVALID_QUICK_ITEM');
+  // E6 (06/12/2026): além dos itens do catálogo (qi_), "Tenho interesse" num produto do cardápio (mp_<produto>)
+  // e "Quero aproveitar" numa campanha ativa (cp_<campanha>) viram chamados para a equipe, com a mesma deduplicação.
+  const kind=typeof itemId!=='string'?null:/^qi_[A-Za-z0-9_-]{3,64}$/.test(itemId)?'QUICK':/^mp_vmp_[a-f0-9-]{16,64}$/.test(itemId)?'MENU':/^cp_cmp_[A-Za-z0-9_-]{6,40}$/.test(itemId)?'CAMPAIGN':null;
+  if(!kind||typeof itemId!=='string')fail(422,'INVALID_QUICK_ITEM');
   await throttlePublic(env,db,'client-requests',client.id,12,60_000);
   const key=req.headers.get('idempotency-key');if(!key||key.length<12||key.length>128)fail(400,'IDEMPOTENCY_KEY_REQUIRED');
-  if(body.option!==undefined&&(typeof body.option!=='string'||body.option.length>60))fail(422,'INVALID_QUICK_OPTION');
+  if(body.option!==undefined&&(kind!=='QUICK'||typeof body.option!=='string'||body.option.length>60))fail(422,'INVALID_QUICK_OPTION');
   const keyDigest=await digest(key),bodyDigest=await digest(JSON.stringify(body.option===undefined?{itemId}:{itemId,option:body.option})),scope=`client:${client.id}:quick`;
   const existing=await one(db,'SELECT * FROM idempotency_records WHERE scope=? AND key_digest=?',scope,keyDigest);
   if(existing){
@@ -418,10 +423,34 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    fail(410,'REQUEST_EXPIRED');
   }
   const catalogRow=await one(db,'SELECT content_json FROM restaurant_quick_catalog WHERE restaurant_id=?',client.restaurant_id);
-  const quickCatalog=parseQuickCatalog(catalogRow?.content_json),item=quickCatalog.find(i=>i.id===itemId&&i.enabled);
-  if(!item)fail(409,'QUICK_ITEM_UNAVAILABLE');
-  const target=quickRequestTarget(item,body.option);
-  if(!target)fail(409,'QUICK_OPTION_UNAVAILABLE');
+  const quickCatalog=parseQuickCatalog(catalogRow?.content_json);
+  let target:{itemId:string;label:string;option:string|null}|null=null,guardSql='',guardArgs:unknown[]=[];
+  if(kind==='QUICK'){
+   const item=quickCatalog.find(i=>i.id===itemId&&i.enabled);
+   if(!item)fail(409,'QUICK_ITEM_UNAVAILABLE');
+   target=quickRequestTarget(item,body.option);
+   if(!target)fail(409,'QUICK_OPTION_UNAVAILABLE');
+   guardSql=`EXISTS(SELECT 1 FROM restaurant_quick_catalog qc,json_each(qc.content_json) j
+       WHERE qc.restaurant_id=cs.restaurant_id AND json_extract(j.value,'$.id')=?
+         AND json_extract(j.value,'$.label')=? AND json_extract(j.value,'$.enabled')=1
+         AND (? IS NULL OR EXISTS(SELECT 1 FROM json_each(j.value,'$.options') o WHERE o.value=?)))`;
+   guardArgs=[itemId,item.label,target.option,target.option];
+  }else if(kind==='MENU'){
+   const productSql=`FROM vertice_menu_products p JOIN vertice_menu_categories c ON c.id=p.category_id AND c.restaurant_id=p.restaurant_id
+     JOIN vertice_restaurant_modules v ON v.restaurant_id=p.restaurant_id
+     WHERE p.id=? AND p.availability='AVAILABLE' AND c.visible=1 AND v.menu_enabled=1`;
+   const product=await one(db,`SELECT p.name ${productSql} AND p.restaurant_id=?`,itemId.slice(3),client.restaurant_id);
+   if(!product)fail(409,'QUICK_ITEM_UNAVAILABLE');
+   target={itemId,label:interestLabel('Interesse',String(product.name)),option:null};
+   guardSql=`EXISTS(SELECT 1 ${productSql} AND p.restaurant_id=cs.restaurant_id)`;guardArgs=[itemId.slice(3)];
+  }else{
+   const row=await one(db,'SELECT content_json FROM restaurant_campaigns WHERE restaurant_id=?',client.restaurant_id);
+   const campaign=parseCampaigns(row?.content_json).find(c=>c.id===itemId.slice(3));
+   if(!campaign||!campaign.interest||!isCampaignActive(campaign,new Date(now()),String(client.timezone||'America/Sao_Paulo'),String(client.table_label)))fail(409,'QUICK_ITEM_UNAVAILABLE');
+   target={itemId,label:interestLabel('Campanha',campaign.title),option:null};
+   guardSql='EXISTS(SELECT 1 FROM restaurant_campaigns rc WHERE rc.restaurant_id=cs.restaurant_id)';
+  }
+  if(!target)fail(409,'QUICK_ITEM_UNAVAILABLE');
   const at=now(),id=randomId('qreq_');
   const results=await db.batch([
    db.prepare(`INSERT OR IGNORE INTO quick_requests(id,restaurant_id,table_session_id,item_id,item_label,status,retention_month,created_at)
@@ -433,11 +462,8 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
     WHERE cs.id=? AND cs.revoked_at IS NULL AND cs.access_epoch=t.access_epoch AND ts.closed_at IS NULL
       AND t.status='ACTIVE' AND rr.status='ACTIVE'
       AND (cs.nfc_tag_id IS NULL OR (n.status='ACTIVE' AND n.retired_at IS NULL AND n.access_epoch=cs.tag_access_epoch))
-      AND EXISTS(SELECT 1 FROM restaurant_quick_catalog qc,json_each(qc.content_json) j
-       WHERE qc.restaurant_id=cs.restaurant_id AND json_extract(j.value,'$.id')=?
-         AND json_extract(j.value,'$.label')=? AND json_extract(j.value,'$.enabled')=1
-         AND (? IS NULL OR EXISTS(SELECT 1 FROM json_each(j.value,'$.options') o WHERE o.value=?)))`)
-      .bind(id,target.itemId,target.label,monthKey(new Date(at),client.timezone),at,client.id,itemId,item.label,target.option,target.option),
+      AND ${guardSql}`)
+      .bind(id,target.itemId,target.label,monthKey(new Date(at),client.timezone),at,client.id,...guardArgs),
    db.prepare(`INSERT OR IGNORE INTO quick_request_participants(restaurant_id,request_id,client_session_id,joined_at)
     SELECT q.restaurant_id,q.id,cs.id,? FROM quick_requests q
     JOIN client_sessions cs ON cs.table_session_id=q.table_session_id AND cs.restaurant_id=q.restaurant_id
@@ -802,6 +828,31 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    randomId('aud_'),auth.restaurant_id,'RESTAURANT',auth.id,'GUEST_CONTENT_UPDATED','RESTAURANT',auth.restaurant_id,now(),
    JSON.stringify({version:updated?.version,enabledFields:[...['wifi','hours','accessibility','notice'].filter(k=>content[k as 'wifi'|'hours'|'accessibility'|'notice'].enabled),...Object.keys(content.social).filter(k=>content.social[k as keyof typeof content.social].enabled)]}));
   return json({saved:true,version:Number(updated?.version),content});
+ }
+ // E6 (06/12/2026): campanhas da página do cliente. Contagem de "Quero aproveitar" do mês vem dos chamados já gravados.
+ if(m==='GET'&&p==='/api/v1/restaurant/campaigns'){
+  const auth=await restaurantAuth(req,db);
+  const row=await one(db,'SELECT content_json,version FROM restaurant_campaigns WHERE restaurant_id=?',auth.restaurant_id);
+  const counts=await all(db,`SELECT substr(item_id,4) AS id,COUNT(*) AS n FROM quick_requests
+    WHERE restaurant_id=? AND retention_month=? AND item_id LIKE 'cp\_%' ESCAPE '\' GROUP BY item_id`,auth.restaurant_id,monthKey(new Date(now()),auth.timezone));
+  return json({campaigns:parseCampaigns(row?.content_json),version:Number(row?.version??0),interestThisMonth:Object.fromEntries(counts.map(c=>[String(c.id),Number(c.n)]))});
+ }
+ if(m==='PUT'&&p==='/api/v1/restaurant/campaigns'){
+  const auth=await restaurantAuth(req,db),body=await readBody(req);
+  const campaigns=normalizeCampaigns(body.campaigns),version=body.version;
+  if(!campaigns||typeof version!=='number'||!Number.isSafeInteger(version)||version<0)fail(422,'INVALID_CAMPAIGNS');
+  const stored=await one(db,'SELECT version FROM restaurant_campaigns WHERE restaurant_id=?',auth.restaurant_id);
+  if((stored?Number(stored.version):0)!==version)fail(409,'CAMPAIGNS_CONFLICT');
+  const at=now(),result=await exec(db,`INSERT INTO restaurant_campaigns(restaurant_id,content_json,version,updated_at)
+   VALUES(?,?,1,?) ON CONFLICT(restaurant_id) DO UPDATE
+   SET content_json=excluded.content_json,version=restaurant_campaigns.version+1,updated_at=excluded.updated_at
+   WHERE restaurant_campaigns.version=?`,auth.restaurant_id,JSON.stringify(campaigns),at,version);
+  if(changes(result)!==1)fail(409,'CAMPAIGNS_CONFLICT');
+  const updated=await one(db,'SELECT version FROM restaurant_campaigns WHERE restaurant_id=?',auth.restaurant_id);
+  await exec(db,'INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at,metadata) VALUES(?,?,?,?,?,?,?,?,?)',
+   randomId('aud_'),auth.restaurant_id,'RESTAURANT',auth.id,'CAMPAIGNS_UPDATED','RESTAURANT',auth.restaurant_id,at,
+   JSON.stringify({version:updated?.version,total:campaigns.length,enabled:campaigns.filter(c=>c.enabled).length}));
+  return json({saved:true,version:Number(updated?.version),campaigns});
  }
  // 3.8-C: operadores editam apenas seu próprio link de avaliação Google.
  if(m==='GET'&&p==='/api/v1/restaurant/google-review'){
