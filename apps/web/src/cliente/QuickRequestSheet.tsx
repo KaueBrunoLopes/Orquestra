@@ -1,7 +1,7 @@
 import {useEffect,useRef} from 'react';
 import {Check,ChevronRight,Clock3,GlassWater,Info,X} from 'lucide-react';
 
-export type QuickPublicItem={id:string;label:string};
+export type QuickPublicItem={id:string;label:string;featured?:boolean};
 export type QuickOwnRequest={id:string;itemId:string;label:string;status:'PENDING'|'ATTENDED'|'CLOSED';created_at:string};
 export function QuickRequestSheet({items,pendingItems,requests,ready,online,busy,onRequest,onClose}:{
  items:QuickPublicItem[];pendingItems:string[];requests:QuickOwnRequest[];

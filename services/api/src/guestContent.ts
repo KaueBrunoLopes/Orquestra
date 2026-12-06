@@ -11,6 +11,8 @@ export interface GuestContent{
  accessibility:ToggleText;
  notice:ToggleText;
  social:Record<SocialNetwork,SocialLink>;
+ /** "Destaque da casa" no alto da lista de botões do NFC (pedido do proprietário, 06/12/2026). Opcional: conteúdo antigo continua válido. */
+ highlight?:{enabled:boolean;title:string;subtitle:string};
 }
 export interface PublicGuestInfo{
  wifi:{ssid:string;note:string}|null;
@@ -18,6 +20,7 @@ export interface PublicGuestInfo{
  accessibility:string|null;
  notice:string|null;
  social:Partial<Record<SocialNetwork,string>>;
+ highlight?:{title:string;subtitle:string};
 }
 export function emptyGuestContent():GuestContent{
  return {
@@ -77,6 +80,12 @@ export function normalizeGuestContent(input:unknown):GuestContent|null{
   if(url===null||!safeSocialUrl(url,network)||entry.enabled&&!url)return null;
   result.social[network]={enabled:entry.enabled,url};
  }
+ if(input.highlight!==undefined){
+  const h=input.highlight;if(!isRecord(h)||typeof h.enabled!=='boolean')return null;
+  const title=cleanText(h.title,60),subtitle=cleanText(h.subtitle,120);
+  if(title===null||subtitle===null||/[<>]/.test(title+subtitle)||h.enabled&&title.length<2)return null;
+  result.highlight={enabled:h.enabled,title,subtitle};
+ }
  return result;
 }
 export function parseGuestContent(raw:unknown):GuestContent{
@@ -96,5 +105,6 @@ export function publicGuestInfo(config:GuestContent):PublicGuestInfo{
   const link=config.social[network];
   if(link.enabled&&link.url&&safeSocialUrl(link.url,network))out.social[network]=link.url;
  }
+ if(config.highlight?.enabled&&config.highlight.title)out.highlight={title:config.highlight.title,subtitle:config.highlight.subtitle};
  return out;
 }

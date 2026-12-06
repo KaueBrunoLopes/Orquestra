@@ -2,7 +2,8 @@ import {useEffect,useState,type FormEvent} from 'react';
 import {ArrowDown,ArrowUp,Check,Plus,RefreshCcw,Trash2} from 'lucide-react';
 import {api,ApiError,humanError} from '../shared/api';
 
-export type QuickItem={id:string;label:string;enabled:boolean};
+export type QuickItem={id:string;label:string;enabled:boolean;featured?:boolean};
+const DRINK='Pedir mais uma bebida';
 type QuickCatalogResponse={items:QuickItem[];version:number};
 const LIMIT=12;
 export function QuickCatalogEditor({onDirtyChange}:{onDirtyChange:(dirty:boolean)=>void}){
@@ -71,6 +72,7 @@ export function QuickCatalogEditor({onDirtyChange}:{onDirtyChange:(dirty:boolean
    <div className="restaurant-quick-list">
     {items.map((item,index)=><div className="restaurant-quick-editor-row" key={item.id}>
      <label className="restaurant-quick-enable"><input type="checkbox" checked={item.enabled} onChange={e=>change(item.id,{enabled:e.target.checked})}/><span>Ativo</span></label>
+     <label className="restaurant-quick-enable restaurant-quick-featured" title="Mostra também como botão próprio na lista da página do cliente"><input type="checkbox" checked={!!item.featured} onChange={e=>change(item.id,{featured:e.target.checked||undefined})}/><span>Botão próprio</span></label>
      <label className="restaurant-quick-name">Descrição do item<input maxLength={42} value={item.label} onChange={e=>change(item.id,{label:e.target.value})} placeholder="Ex.: Água sem gelo"/></label>
      <div className="restaurant-quick-item-actions">
       <button type="button" disabled={index===0} onClick={()=>move(index,-1)} aria-label={'Mover '+item.label+' para cima'} title="Mover acima"><ArrowUp size={17}/></button>
@@ -80,6 +82,9 @@ export function QuickCatalogEditor({onDirtyChange}:{onDirtyChange:(dirty:boolean
     </div>)}
    </div>
    <button type="button" className="restaurant-quick-add" disabled={items.length>=LIMIT} onClick={add}><Plus size={17}/> Adicionar opção</button>
+   {!items.some(i=>i.label.trim().toLocaleLowerCase('pt-BR')===DRINK.toLocaleLowerCase('pt-BR'))&&<button type="button" className="restaurant-quick-add" disabled={items.length>=LIMIT}
+    onClick={()=>setItems(p=>[...p,{id:'qi_'+crypto.randomUUID().replace(/-/g,''),label:DRINK,enabled:true,featured:true}])}><Plus size={17}/> Adicionar modelo “{DRINK}”</button>}
+   <p className="restaurant-quick-warning">“Botão próprio” mostra o item direto na lista da página do cliente, além da janela de solicitações rápidas.</p>
    <p className="restaurant-quick-warning">Desativar um item impede novos pedidos. Chamados já abertos continuam na fila até serem atendidos ou a mesa ser encerrada.</p>
   </div>
   <div className="restaurant-guest-form-footer">

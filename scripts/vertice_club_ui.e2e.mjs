@@ -112,7 +112,11 @@ try{
   await page.route('**/api/v1/**',async route=>{
    const req=route.request(),p=new URL(req.url()).pathname,m=req.method();
    const json=(status,data)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
-   if(p==='/api/v1/public/tags/tag_demo')return json(200,{restaurant:'Restaurante Fictício',logoUrl:null,coverUrl:null,menuUrl:null,table:'07',primaryColor:'#0f4c81',accentColor:'#e6f0ff',welcomeMessage:'Bem-vindo',welcomeSubtitle:'',buttonOrder:['WAITER','BILL'],clubName:'Clube Sabor Fictício'});
+   if(p==='/api/v1/public/tags/tag_demo')return json(200,{restaurant:'Restaurante Fictício',logoUrl:null,coverUrl:null,menuUrl:null,table:'07',primaryColor:'#0f4c81',accentColor:'#e6f0ff',welcomeMessage:'Bem-vindo',welcomeSubtitle:'',buttonOrder:['MENU','WAITER','QUICK','BILL'],clubName:'Clube Sabor Fictício',
+    guestInfo:{wifi:null,hours:null,accessibility:null,notice:null,social:{},highlight:{title:'Experimente nosso combo especial',subtitle:'Burger + fritas + bebida'}},
+    quickItems:[{id:'qi_drink',label:'Pedir mais uma bebida',featured:true},{id:'qi_water',label:'Água'}]});
+   if(p.endsWith('/quick-requests')&&m==='GET')return json(200,{requests:[],pendingItems:sent.filter(b=>b.itemId).map(b=>b.itemId)});
+   if(p.endsWith('/quick-requests')&&m==='POST'){const b=req.postDataJSON();sent.push(b);return json(201,{ok:true});}
    if(p.endsWith('/open'))return json(200,{ok:true});
    if(p.endsWith('/requests'))return json(200,{requests:[],tablePending:{WAITER:false,BILL:false}});
    if(p.endsWith('/club')&&m==='GET')return json(200,{...rules,rulesVersion:1,rewards,joinAvailable:true});
@@ -124,7 +128,20 @@ try{
    return json(404,{error:{code:'NOT_AVAILABLE'}});
   });
   await page.goto('http://127.0.0.1:4173/t/tag_demo');
-  await page.getByRole('button',{name:/Clube Sabor Fictício: ver meus pontos/}).click();
+  // Destaque da casa acima dos botões; bebida como botão próprio; Clube como cartão da lista (pedido de 06/12/2026).
+  const highlight=page.locator('.client-highlight');
+  await highlight.getByRole('heading',{name:'Experimente nosso combo especial'}).waitFor();
+  assert.match(await highlight.innerText(),/DESTAQUE DA CASA[\s\S]*Burger \+ fritas \+ bebida/);
+  const tiles=await page.locator('.client-experience-actions > .client-action').allInnerTexts();
+  assert.deepEqual(tiles.map(t=>t.split('\n')[0]),['Chamar Garçom','Pedir mais uma bebida','Solicitações rápidas','Pedir a Conta','Clube Sabor Fictício']);
+  const box=await highlight.boundingBox(),first=await page.locator('.client-experience-actions > .client-action').first().boundingBox();
+  assert.ok(box.y+box.height<=first.y,'destaque acima dos botões');
+  if(shots){await page.waitForTimeout(900);}
+  if(shots)await page.screenshot({path:`${shots}/nfc-destaque-${scheme}-${width}.png`,fullPage:true});
+  await page.getByRole('button',{name:/Pedir mais uma bebida/}).click();
+  await page.getByRole('button',{name:/Pedir mais uma bebida.*Solicitação enviada/}).waitFor();
+  assert.deepEqual(sent.filter(b=>b.itemId),[{itemId:'qi_drink'}]);
+  await page.getByRole('button',{name:/Clube Sabor Fictício/}).click();
   const sheet=page.getByRole('dialog',{name:'Clube Sabor Fictício'});
   await sheet.getByText('Ganhe 1 ponto a cada R$ 1,00 gasto ou 10 pontos por visita').waitFor();
   await sheet.getByLabel('Seu WhatsApp').fill('11 90000-4321');
@@ -151,7 +168,7 @@ try{
   if(shots)await page.screenshot({path:`${shots}/nfc-clube-cadastro-${scheme}-${width}.png`,fullPage:true});
   await page.keyboard.press('Escape');
   await sheet.waitFor({state:'detached'});
-  assert.equal(sent.length,2);
+  assert.equal(sent.filter(b=>b.phone).length,2);
   await context.close();
  }
 
@@ -173,6 +190,12 @@ try{
    if(p.endsWith('/restaurant/club/rewards')&&m==='POST'){const b=req.postDataJSON();rewardList=[...rewardList,{id:'vcr_cafe0000001',...b,revision:1}];return json(201,{id:'vcr_cafe0000001'});}
    if(p.endsWith('/restaurant/club/members/vcm_anateste01'))return json(200,{history:[]});
    if(p.endsWith('/restaurant/history'))return json(200,{requests:[]});
+   const emptyContent={wifi:{enabled:false,ssid:'',note:''},hours:{enabled:false,text:''},accessibility:{enabled:false,text:''},notice:{enabled:false,text:''},
+    social:{instagram:{enabled:false,url:''},facebook:{enabled:false,url:''},tiktok:{enabled:false,url:''},whatsapp:{enabled:false,url:''},website:{enabled:false,url:''}}};
+   if(p.endsWith('/restaurant/guest-content')&&m==='GET')return json(200,{content:emptyContent,version:3});
+   if(p.endsWith('/restaurant/guest-content')&&m==='PUT'){const b=req.postDataJSON();puts.push(b);return json(200,{content:b.content,version:4});}
+   if(p.endsWith('/restaurant/quick-catalog')&&m==='GET')return json(200,{items:[{id:'qi_water',label:'Água',enabled:true}],version:1});
+   if(p.endsWith('/restaurant/quick-catalog')&&m==='PUT'){const b=req.postDataJSON();puts.push(b);return json(200,{items:b.items,version:2});}
    return json(404,{error:{code:'NOT_AVAILABLE'}});
   });
   await page.routeWebSocket('**/api/v1/restaurant/stream',socket=>socket.onMessage(message=>{if(message==='ping')socket.send('pong');}));
@@ -197,6 +220,24 @@ try{
   await page.setViewportSize({width:390,height:844});
   await noOverflow(page,'restaurante 390');
   if(shots)await page.screenshot({path:`${shots}/restaurante-clube-390.png`,fullPage:true});
+  await page.setViewportSize({width:1440,height:1000});
+  // Destaque da casa (conteúdo antigo sem o campo abre desligado) e modelo "Pedir mais uma bebida" como botão próprio.
+  await page.getByRole('button',{name:'Informações aos clientes'}).click();
+  await page.getByRole('heading',{name:'Destaque da casa'}).waitFor();
+  await page.getByLabel('Mostrar o destaque').check();
+  await page.getByLabel('Título',{exact:true}).fill('Experimente nosso combo especial');
+  await page.getByLabel('Subtítulo (opcional)').fill('Burger + fritas + bebida');
+  if(shots)await page.screenshot({path:`${shots}/restaurante-destaque-1440.png`});
+  await page.getByRole('button',{name:'Salvar informações'}).click();
+  await page.waitForFunction(()=>document.body.innerText.includes('Informações salvas'));
+  assert.deepEqual(puts.at(-1).content.highlight,{enabled:true,title:'Experimente nosso combo especial',subtitle:'Burger + fritas + bebida'});
+  await page.getByRole('button',{name:'Solicitações rápidas'}).click();
+  await page.getByRole('button',{name:/Adicionar modelo “Pedir mais uma bebida”/}).click();
+  await page.getByRole('button',{name:'Salvar catálogo'}).click();
+  await page.waitForFunction(()=>document.body.innerText.includes('Catálogo salvo'));
+  const drink=puts.at(-1).items.find(i=>i.label==='Pedir mais uma bebida');
+  assert.equal(drink.enabled,true);assert.equal(drink.featured,true);
+  if(shots)await page.screenshot({path:`${shots}/restaurante-bebida-1440.png`});
   await context.close();
  }
  console.log('Clube de Benefícios: navegador OK');

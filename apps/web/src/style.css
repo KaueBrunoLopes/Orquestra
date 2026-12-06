@@ -1226,7 +1226,7 @@
 }
 .restaurant-portal .restaurant-quick-list{display:grid;gap:10px}
 .restaurant-portal .restaurant-quick-editor-row{
- display:grid;grid-template-columns:93px minmax(0,1fr) 134px;align-items:end;
+ display:grid;grid-template-columns:93px 120px minmax(0,1fr) 134px;align-items:end;
  gap:13px;padding:14px;border:1px solid #eee5e8;border-radius:15px;
  background:rgba(249,247,247,.75);min-width:0;
 }

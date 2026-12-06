@@ -49,3 +49,12 @@ segura, se o proprietário quiser depois: pedir o código do WhatsApp também pa
 - Entrar no Clube (NFC ou balcão) exige `CUSTOMER_IDENTITY_LEGAL_APPROVED=true` no Worker, como a identificação de clientes. Consulta de saldo e pontos de quem já está cadastrado só precisam da `CUSTOMER_DATA_KEY`. Na homologação, a trava foi liberada pelo proprietário em 06/12/2026 (variável em `wrangler.homolog.toml`); na produção continua desligada.
 - **Produção:** a migração 0031 entra na homologação. Enquanto não existir fluxo de backup de produção, a `main` não pode
   avançar além de `68dfaec` (o deploy de produção bloqueia migração pendente). Promover até `68dfaec` continua possível.
+
+## Página do cliente: destaque da casa e botões (06/12/2026)
+
+Pedido do proprietário após o primeiro teste:
+- **Destaque da casa**: bloco com título (até 60) e subtítulo (até 120) acima dos botões do NFC, editado em
+  /restaurante > Informações aos clientes. Guardado no mesmo JSON do conteúdo público (campo opcional `highlight`, sem migração).
+- **Botão próprio**: em Solicitações rápidas, cada item pode aparecer direto na lista do NFC (`featured`). Há o modelo
+  "Pedir mais uma bebida". O pedido segue a mesma regra das solicitações rápidas (sem venda, prioridade Conta → Garçom → Rápidos).
+- **Clube**: cartão normal no fim da lista de botões.

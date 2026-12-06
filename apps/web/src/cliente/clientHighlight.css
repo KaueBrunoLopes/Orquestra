@@ -1,0 +1,5 @@
+/* "Destaque da casa" (06/12/2026): mesmo cartão dos botões claros, com faixa na cor do restaurante. */
+.client-app .client-highlight{display:grid;gap:6px;margin:14px 0 12px;padding:16px 18px;border-radius:8px;border:1px solid var(--ds-border,#dadee6);border-left:4px solid var(--brand,var(--restaurant-primary,#8b0f14));background:var(--ds-surface,#fff);box-shadow:var(--ds-shadow,none);text-align:left}
+.client-app .client-highlight-kicker{font-size:11px;line-height:16px;font-weight:700;letter-spacing:.08em;color:var(--ds-secondary,#606b80)}
+.client-app .client-highlight h2{margin:0;font-size:clamp(20px,5.4vw,24px);line-height:1.25;color:var(--ds-title,#1f2633);overflow-wrap:anywhere;text-shadow:none}
+.client-app .client-highlight p{margin:0;font-size:14px;line-height:20px;color:var(--ds-text,#475166);overflow-wrap:anywhere;text-shadow:none}

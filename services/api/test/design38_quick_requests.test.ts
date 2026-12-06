@@ -12,7 +12,7 @@ const sheet=readFileSync(new URL('../../../apps/web/src/cliente/QuickRequestShee
 const css=readFileSync(new URL('../../../apps/web/src/style.css',import.meta.url),'utf8');
 
 test('3.8-B: catálogo inicial não publica itens; valida nomes, IDs, ativação e limites',()=>{
- assert.equal(DEFAULT_QUICK_ITEMS.length,4);
+ assert.equal(DEFAULT_QUICK_ITEMS.length,5); // 06/12/2026: modelo "Pedir mais uma bebida" (desligado)
  assert.equal(publicQuickItems(DEFAULT_QUICK_ITEMS).length,0);
  const ok=normalizeQuickCatalog(DEFAULT_QUICK_ITEMS.map((i,j)=>({...i,enabled:j===0})));
  assert.ok(ok);

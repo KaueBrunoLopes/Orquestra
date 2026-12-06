@@ -1,5 +1,5 @@
 import {useEffect,useState,type FormEvent} from 'react';
-import {Check,Globe2,Info,Link2,RefreshCcw,ShieldAlert,Wifi} from 'lucide-react';
+import {Check,Globe2,Info,Link2,RefreshCcw,ShieldAlert,Sparkles,Wifi} from 'lucide-react';
 import {api,ApiError,humanError} from '../shared/api';
 
 type TextField={enabled:boolean;text:string};
@@ -11,6 +11,7 @@ export type GuestContent={
  accessibility:TextField;
  notice:TextField;
  social:Record<SocialKey,SocialField>;
+ highlight:{enabled:boolean;title:string;subtitle:string};
 };
 type GuestContentResponse={content:GuestContent;version:number};
 const socials=[
@@ -23,8 +24,11 @@ const socials=[
 const empty=():GuestContent=>({
  wifi:{enabled:false,ssid:'',note:''},
  hours:{enabled:false,text:''},accessibility:{enabled:false,text:''},notice:{enabled:false,text:''},
- social:{instagram:{enabled:false,url:''},facebook:{enabled:false,url:''},tiktok:{enabled:false,url:''},whatsapp:{enabled:false,url:''},website:{enabled:false,url:''}}
+ social:{instagram:{enabled:false,url:''},facebook:{enabled:false,url:''},tiktok:{enabled:false,url:''},whatsapp:{enabled:false,url:''},website:{enabled:false,url:''}},
+ highlight:{enabled:false,title:'',subtitle:''}
 });
+/** Conteúdo salvo antes do destaque (06/12/2026) não tem o campo: completa com desligado. */
+const withHighlight=(c:Omit<GuestContent,'highlight'>&{highlight?:GuestContent['highlight']}):GuestContent=>({...c,highlight:c.highlight??{enabled:false,title:'',subtitle:''}});
 export function GuestContentEditor({onDirtyChange}:{onDirtyChange:(dirty:boolean)=>void}){
  const [draft,setDraft]=useState<GuestContent>(empty);
  const [saved,setSaved]=useState<GuestContent>(empty);
@@ -45,16 +49,17 @@ export function GuestContentEditor({onDirtyChange}:{onDirtyChange:(dirty:boolean
   setLoading(true);setError('');setMessage('');
   try{
    const result=await api<GuestContentResponse>('/restaurant/guest-content');
-   setDraft(result.content);setSaved(result.content);setVersion(result.version);
+   const c=withHighlight(result.content);setDraft(c);setSaved(c);setVersion(result.version);
   }catch(e){setError(humanError(e));}finally{setLoading(false);}
  };
  useEffect(()=>{
   let active=true;
   void api<GuestContentResponse>('/restaurant/guest-content').then(result=>{
-   if(active){setDraft(result.content);setSaved(result.content);setVersion(result.version);}
+   if(active){const c=withHighlight(result.content);setDraft(c);setSaved(c);setVersion(result.version);}
   }).catch(e=>{if(active)setError(humanError(e));}).finally(()=>{if(active)setLoading(false);});
   return()=>{active=false;};
  },[]);
+ const setHighlight=(fields:Partial<GuestContent['highlight']>)=>setDraft(p=>({...p,highlight:{...p.highlight,...fields}}));
  const toggleWifi=(enabled:boolean)=>setDraft(p=>({...p,wifi:{...p.wifi,enabled}}));
  const setWifi=(key:'ssid'|'note',value:string)=>setDraft(p=>({...p,wifi:{...p.wifi,[key]:value}}));
  const toggleText=(key:'hours'|'accessibility'|'notice',enabled:boolean)=>setDraft(p=>({...p,[key]:{...p[key],enabled}}));
@@ -69,7 +74,7 @@ export function GuestContentEditor({onDirtyChange}:{onDirtyChange:(dirty:boolean
    const result=await api<GuestContentResponse>('/restaurant/guest-content',{
     method:'PUT',body:JSON.stringify({version,content:draft})
    });
-   setVersion(result.version);setDraft(result.content);setSaved(result.content);
+   const c=withHighlight(result.content);setVersion(result.version);setDraft(c);setSaved(c);
    setMessage('Informações atualizadas. A tela NFC já poderá mostrar o conteúdo habilitado.');
   }catch(e){
    if(e instanceof ApiError&&e.code==='GUEST_CONTENT_CONFLICT'){
@@ -85,7 +90,7 @@ export function GuestContentEditor({onDirtyChange}:{onDirtyChange:(dirty:boolean
  return <form className="restaurant-guest-config" onSubmit={e=>void save(e)}>
   <div className="restaurant-guest-heading">
    <div><div className="restaurant-eyebrow">EXPERIÊNCIA DO CLIENTE</div><h2>Informações e redes sociais</h2>
-    <p>Escolha o que aparece na opção discreta “Informações” da tela NFC. Campos desligados não serão publicados.</p></div>
+    <p>Escolha o destaque da casa e o que aparece na opção “Informações” da tela NFC. Campos desligados não serão publicados.</p></div>
    <button type="button" className="btn secondary small" disabled={saving} onClick={()=>void load()}><RefreshCcw size={15}/> Recarregar</button>
   </div>
   <div className="restaurant-guest-security"><ShieldAlert size={20}/>
@@ -94,6 +99,13 @@ export function GuestContentEditor({onDirtyChange}:{onDirtyChange:(dirty:boolean
   {error&&<div className="notice error" role="alert">{error}</div>}
   {message&&<div className="notice success" role="status"><Check size={18}/>{message}</div>}
   <div className="restaurant-guest-config-grid">
+   <section className="restaurant-guest-card restaurant-guest-highlight">
+    <div className="restaurant-guest-card-title"><Sparkles size={20}/><h3>Destaque da casa</h3></div>
+    <p className="hint">Aparece em destaque no alto da página do cliente, acima dos botões. Exemplo: "Experimente nosso combo especial".</p>
+    <label className="toggle"><input type="checkbox" checked={draft.highlight.enabled} onChange={e=>setHighlight({enabled:e.target.checked})}/> Mostrar o destaque</label>
+    <label>Título<input maxLength={60} value={draft.highlight.title} placeholder="Ex.: Experimente nosso combo especial" onChange={e=>setHighlight({title:e.target.value})}/></label>
+    <label>Subtítulo (opcional)<input maxLength={120} value={draft.highlight.subtitle} placeholder="Ex.: Burger + fritas + bebida" onChange={e=>setHighlight({subtitle:e.target.value})}/></label>
+   </section>
    <section className="restaurant-guest-card">
     <div className="restaurant-guest-card-title"><Wifi size={20}/><h3>Wi-Fi de visitantes</h3></div>
     <label className="toggle"><input type="checkbox" checked={draft.wifi.enabled} onChange={e=>toggleWifi(e.target.checked)}/> Mostrar informações de Wi-Fi</label>

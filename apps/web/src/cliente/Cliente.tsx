@@ -1,5 +1,5 @@
-import {useCallback,useEffect,useRef,useState,type CSSProperties} from 'react';
-import {BellRing,ChevronRight,Receipt,BookOpen,ClipboardList,ExternalLink,WifiOff,RefreshCw,Info,Gift} from 'lucide-react';
+import {Fragment,useCallback,useEffect,useRef,useState,type CSSProperties} from 'react';
+import {BellRing,ChevronRight,Receipt,BookOpen,ClipboardList,ExternalLink,WifiOff,RefreshCw,Info,Gift,CupSoda} from 'lucide-react';
 import {api,post,humanError,makeIdempotency,ApiError} from '../shared/api';
 import {serviceStatusMessage,type ServiceType} from './waiterFeedback';
 import {ClubSheet} from '../club/ClubSheet';
@@ -11,6 +11,7 @@ import {CustomerIdentificationSheet} from './CustomerIdentificationSheet';
 import {useSystemColorScheme} from '../shared/useSystemColorScheme';
 import '../shared/blueGray.css';
 import './clienteBlueGray.css';
+import './clientHighlight.css';
 import {DEFAULT_NFC_BUTTON_ORDER,normalizeNfcButtonOrder,type NfcButtonId} from '../../../../services/api/src/nfcButtonOrder';
 import {safeGoogleReviewUrl} from '../../../../services/api/src/googleReview';
 import {safeTooruContactUrl} from '../../../../services/api/src/tooruContact';
@@ -334,6 +335,11 @@ async function load(){
      closed?<BillThankYou restaurantName={restaurantName} reviewUrl={reviewUrl} completed/>:
      billThankYouOpen?<BillThankYou restaurantName={restaurantName} reviewUrl={reviewUrl} completed={false} onReturn={()=>{billThanksDismissed.current=true;setBillThankYouOpen(false);}}/>:
      <>
+      {restaurant.guestInfo?.highlight&&<section className="client-highlight" aria-labelledby="client-highlight-title">
+       <span className="client-highlight-kicker">DESTAQUE DA CASA</span>
+       <h2 id="client-highlight-title">{restaurant.guestInfo.highlight.title}</h2>
+       {restaurant.guestInfo.highlight.subtitle&&<p>{restaurant.guestInfo.highlight.subtitle}</p>}
+      </section>}
       <div className="client-experience-actions" aria-label="Opções de atendimento">
        {buttonOrder.map(action=>{
         if(action==='MENU'&&restaurant.nativeMenuEnabled)return <button type="button" key={action}
@@ -367,6 +373,20 @@ async function load(){
          <span className="client-action-copy"><strong>Pedir a Conta</strong><small>{busy==='BILL'?'Enviando solicitação…':hasPending('BILL')?'Solicitação enviada':tablePending.BILL?'Conta já solicitada por esta mesa':!statusKnown?'Consultando solicitações…':'Solicite o fechamento da sua conta.'}</small></span>
          <ChevronRight size={21} className="client-action-chevron" aria-hidden="true"/>
         </button>;
+        if(action==='QUICK'&&restaurant.quickItems?.some(i=>i.featured))return <Fragment key={action}>
+         {restaurant.quickItems.filter(i=>i.featured).map(item=><button type="button" key={item.id} className="service-tile client-action client-action-light client-action-featured"
+          disabled={!ready||!online||!!busy||!quickStatusKnown||quickPending.includes(item.id)} onClick={()=>void requestQuick(item.id)}>
+          <span className="client-action-icon"><CupSoda size={28} aria-hidden="true"/></span>
+          <span className="client-action-copy"><strong>{item.label}</strong><small>{busy===item.id?'Enviando solicitação…':quickPending.includes(item.id)?'Solicitação enviada':!quickStatusKnown?'Consultando solicitações…':'Toque e a equipe traz para você.'}</small></span>
+          <ChevronRight size={21} className="client-action-chevron" aria-hidden="true"/>
+         </button>)}
+         {restaurant.quickItems.some(i=>!i.featured)&&<button type="button" className="service-tile client-action client-action-light"
+          disabled={!ready} onClick={()=>setQuickOpen(true)} aria-haspopup="dialog" aria-expanded={quickOpen}>
+          <span className="client-action-icon"><ClipboardList size={28} aria-hidden="true"/></span>
+          <span className="client-action-copy"><strong>Solicitações rápidas</strong><small>Peça água, guardanapos e outros itens à equipe.</small></span>
+          <ChevronRight size={21} className="client-action-chevron" aria-hidden="true"/>
+         </button>}
+        </Fragment>;
         if(action==='QUICK')return restaurant.quickItems?.length?<button type="button" key={action} className="service-tile client-action client-action-light"
          disabled={!ready} onClick={()=>setQuickOpen(true)}
          aria-haspopup="dialog" aria-expanded={quickOpen}>
@@ -376,11 +396,13 @@ async function load(){
         </button>:null;
         return null;
        })}
+       {restaurant.clubName&&<button type="button" className="service-tile client-action client-action-light client-action-club" disabled={!ready}
+        onClick={()=>setClubOpen(true)} aria-haspopup="dialog" aria-expanded={clubOpen}>
+        <span className="client-action-icon"><Gift size={28} aria-hidden="true"/></span>
+        <span className="client-action-copy"><strong>{restaurant.clubName}</strong><small>Veja seus pontos e recompensas.</small></span>
+        <ChevronRight size={21} className="client-action-chevron" aria-hidden="true"/>
+       </button>}
       </div>
-      {ready&&restaurant.clubName&&<button type="button" className="client-guest-launch client-club-launch" onClick={()=>setClubOpen(true)}
-       aria-haspopup="dialog" aria-expanded={clubOpen}>
-       <Gift size={18} aria-hidden="true"/> {restaurant.clubName}: ver meus pontos <ChevronRight size={17} aria-hidden="true"/>
-      </button>}
       {ready&&hasGuestInfo(restaurant.guestInfo)&&<button type="button" className="client-guest-launch" onClick={()=>setGuestOpen(true)}
        aria-haspopup="dialog" aria-expanded={guestOpen}>
        <Info size={18} aria-hidden="true"/> Informações e redes sociais <ChevronRight size={17} aria-hidden="true"/>
