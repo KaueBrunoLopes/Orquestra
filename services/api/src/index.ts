@@ -882,10 +882,10 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
  // E7 (06/12/2026): pesquisa de satisfação no painel: liga/desliga e resumo dos últimos 30 dias.
  if(m==='GET'&&p==='/api/v1/restaurant/satisfaction'){
   const auth=await restaurantAuth(req,db);
-  const settings=await one(db,'SELECT enabled FROM restaurant_satisfaction_settings WHERE restaurant_id=?',auth.restaurant_id);
+  const satisfactionSettings=await one(db,'SELECT enabled FROM restaurant_satisfaction_settings WHERE restaurant_id=?',auth.restaurant_id);
   const rows=await all(db,'SELECT rating,tags_json FROM satisfaction_responses WHERE restaurant_id=? AND created_at>=? LIMIT 5000',
    auth.restaurant_id,new Date(Date.parse(now())-30*86400000).toISOString());
-  return json({enabled:settings?.enabled===1,summary:summarizeSatisfaction(rows)});
+  return json({enabled:satisfactionSettings?.enabled===1,summary:summarizeSatisfaction(rows)});
  }
  if(m==='PUT'&&p==='/api/v1/restaurant/satisfaction'){
   const auth=await restaurantAuth(req,db),body=await readBody(req);
