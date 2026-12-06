@@ -11,7 +11,7 @@ import {QuickRequestSheet,quickOptionId,type QuickPublicItem,type QuickOwnReques
 import {VerticePublicMenu} from './VerticePublicMenu';
 import {BillThankYou} from './BillThankYou';
 import {CustomerIdentificationSheet} from './CustomerIdentificationSheet';
-import {FloatingBrand,useBrandOffscreen} from './FloatingBrand';
+import {FloatingBrand,useBrandOffscreen,useFadeUnderBrand} from './FloatingBrand';
 import '../shared/blueGray.css';
 import './clienteBlueGray.css';
 import './clientHighlight.css';
@@ -44,6 +44,7 @@ export function Cliente({publicTagId}:{publicTagId:string}){
  // está mais na tela, para não sobrepor a legenda. Ref de função porque a tela de carregamento não tem cabeçalho.
  const [brandNode,setBrandNode]=useState<HTMLElement|null>(null);
  const brandFloating=useBrandOffscreen(brandNode);
+ useFadeUnderBrand(brandFloating);
  const started=useRef(false);const opening=useRef(false);
  const blockedRef=useRef(false),closedRef=useRef(false),metadataSync=useRef(false);
  const loadVersion=useRef(0),sessionGeneration=useRef(0),reviewLookupVersion=useRef(0);
