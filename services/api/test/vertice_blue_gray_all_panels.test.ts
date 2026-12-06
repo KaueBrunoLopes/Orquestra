@@ -15,6 +15,8 @@ test('Blue Gray em todos os painéis: Admin, logins, NFC, página inicial e priv
  assert.match(restaurant,/<div className="auth-screen" data-ui="blue-gray" data-ui-theme=\{restaurantColorMode\}>/);
  assert.match(restaurant,/<a href="\/equipe">Sou funcionário: entrar com meu PIN<\/a>/);
  assert.equal((client.match(/data-ui="blue-gray" data-ui-theme=\{colorScheme\}/g)||[]).length,3,'carregando, erro e experiência NFC');
+ // 06/12/2026: a página do cliente não segue o modo claro/escuro do celular; usa sempre as cores do restaurante.
+ assert.doesNotMatch(client,/useSystemColorScheme/);
  assert.match(main,/className="landing" data-ui="blue-gray"/);
  assert.match(main,/href="\/equipe"/);
  assert.match(privacy,/className="privacy-shell" data-ui="blue-gray"/);
@@ -33,5 +35,5 @@ test('Blue Gray: tema do NFC segue o aparelho sem gravar nada no navegador',()=>
  const hook=read('shared/useSystemColorScheme.ts');
  assert.match(hook,/prefers-color-scheme: dark/);
  assert.ok(!/localStorage|sessionStorage|document\.cookie/.test(hook));
- assert.match(client,/const colorScheme=useSystemColorScheme\(\)/);
+ assert.match(client,/const colorScheme='light';/);
 });
