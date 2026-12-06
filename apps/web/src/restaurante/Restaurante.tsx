@@ -673,7 +673,7 @@ export function Restaurante(){
    </div>}
   </main>
   <nav className="restaurant-mobile-navigation" aria-label="Atalhos da operação">
-   {mobileItems.map(([key,label,Icon])=><button type="button" key={key} aria-label={label} aria-current={tab===key?'page':undefined} onClick={()=>navigate(key)}><Icon size={19}/><span>{key==='dashboard'?'Mesas':label}</span></button>)}
+   {mobileItems.map(([key,label,Icon])=><button type="button" key={key} aria-label={label} aria-current={tab===key?'page':undefined} onClick={()=>navigate(key)}><Icon size={19}/><span>{key==='dashboard'?'Mesas':key==='settings'?'Ajustes':label}</span></button>)}
    <button type="button" aria-label="Mais seções" aria-controls="restaurant-navigation" aria-expanded={!sidebarCollapsed} onClick={()=>setSidebarCollapsed(v=>!v)}><PanelLeftOpen size={19}/><span>Mais</span></button>
   </nav>
  </div>;

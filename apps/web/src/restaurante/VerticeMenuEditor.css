@@ -6,7 +6,7 @@
 .vertice-menu-explanation{display:flex;align-items:flex-start;gap:10px;line-height:1.5;padding:12px 14px;border:1px solid color-mix(in srgb,currentColor 15%,transparent);border-radius:12px;font-size:.86rem;opacity:.84}
 .vertice-menu-explanation svg{flex:none}
 .vertice-menu-layout{display:grid;grid-template-columns:minmax(200px,270px) minmax(0,1fr);gap:18px;align-items:start}
-.vertice-menu-categories,.vertice-menu-main,.vertice-menu-form{border:1px solid color-mix(in srgb,currentColor 14%,transparent);background:var(--restaurant-card,#fff);border-radius:16px;padding:18px}
+.vertice-menu-categories,.vertice-menu-main,.vertice-menu-form{border:1px solid color-mix(in srgb,currentColor 14%,transparent);background:var(--restaurant-card,var(--ds-surface,#fff));border-radius:16px;padding:18px}
 .vertice-menu-categories{display:grid;gap:16px}
 .vertice-menu-categories h3,.vertice-menu-main h3{margin:0;font-size:1rem}
 .vertice-menu-category-list{display:grid;gap:7px}

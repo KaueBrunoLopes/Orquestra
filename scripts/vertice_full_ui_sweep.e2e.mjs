@@ -1,0 +1,222 @@
+// Varredura visual e funcional (06/12/2026) com o Worker REAL sobre SQLite descartável, sem Cloudflare e sem rede externa.
+// Sobe a API em 127.0.0.1:8787 (o Vite em 4173 já repassa /api para lá), cria um restaurante fictício com TODOS os
+// módulos ligados e percorre cada tela do /restaurante, /equipe, NFC e fila em celular e computador, claro e escuro.
+// Falha se: erro de JavaScript, resposta 5xx/401/403 da API, rolagem horizontal, menu lateral quebrado (duas colunas,
+// "Sair" por cima dos itens, itens cortados), ícone gigante em botão ou texto sem contraste (< 2,6:1, ex.: cartão
+// branco com texto claro no modo escuro). Capturas opcionais em SWEEP_SHOTS=<pasta>.
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {createServer} from 'node:http';
+import {mkdirSync,readFileSync,readdirSync} from 'node:fs';
+import {DatabaseSync} from 'node:sqlite';
+import {build} from 'esbuild';
+import {chromium} from 'playwright';
+
+const shots=process.env.SWEEP_SHOTS||'';
+if(shots)mkdirSync(shots,{recursive:true});
+const APP='http://127.0.0.1:4173',API_PORT=8787;
+const root=new URL('../',import.meta.url);
+const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');
+const migrations=new URL('database/migrations/',root);
+for(const f of readdirSync(migrations).filter(f=>f.endsWith('.sql')).sort())db.exec(readFileSync(new URL(f,migrations),'utf8'));
+const norm=v=>v.map(x=>x===undefined?null:typeof x==='boolean'?Number(x):x);
+function prepare(sql,args=[]){return {sql,args,bind:(...v)=>prepare(sql,norm(v)),
+ first:async()=>db.prepare(sql).get(...args)??null,all:async()=>({results:db.prepare(sql).all(...args)}),
+ run:async()=>({meta:{changes:Number(db.prepare(sql).run(...args).changes)}})};}
+const DB={prepare,batch:async list=>{await Promise.resolve();db.exec('BEGIN');
+ try{const r=list.map(q=>({meta:{changes:Number(db.prepare(q.sql).run(...q.args).changes)}}));db.exec('COMMIT');return r;}catch(e){db.exec('ROLLBACK');throw e;}}};
+async function load(entry){
+ const out=await build({entryPoints:[new URL('services/api/src/'+entry,root).pathname],bundle:true,platform:'node',format:'esm',target:'node22',write:false,logLevel:'silent'});
+ return import('data:text/javascript;base64,'+Buffer.from(out.outputFiles[0].text).toString('base64'));
+}
+const worker=(await load('index.ts')).default;
+const {protectIdentity}=await load('customerIdentity.ts');
+const env={DB,APP_ORIGIN:APP,ENVIRONMENT:'homologation',STAFF_PIN_PEPPER:'synthetic-fixture-only-not-a-real-secret',
+ CUSTOMER_DATA_KEY:Buffer.alloc(32,7).toString('base64url'),CUSTOMER_IDENTITY_LEGAL_APPROVED:'true',
+ ROOMS:{idFromName:s=>s,get:()=>({fetch:async()=>new Response('ok')})}};
+const sha=v=>createHash('sha256').update(v).digest('hex');
+const now=Date.now(),iso=(min=0)=>new Date(now-min*60000).toISOString(),later=new Date(now+86400000).toISOString();
+const month=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit'}).format(new Date()).slice(0,7);
+const run=(sql,...a)=>db.prepare(sql).run(...norm(a));
+
+// ---------- dados fictícios ----------
+const RID='rst_demo',TAG='tag-demo-abcdefghijklmnopqrstuvwxyz0123456',WL='wl_filademonstracao0000001';
+run("INSERT INTO restaurants(id,slug,name,status,created_at,primary_color,accent_color,welcome_message) VALUES(?,?,?,?,?,?,?,?)",RID,'cantina-ficticia','Cantina Fictícia','ACTIVE',iso(900),'#8b1a0e','#f2a900','Bem-vindo à Cantina');
+run('INSERT INTO restaurant_accounts(id,restaurant_id,password_hash) VALUES(?,?,?)','acc_demo',RID,'x');
+run('INSERT INTO auth_sessions(id,restaurant_id,account_id,token_digest,created_at,expires_at,last_seen_at) VALUES(?,?,?,?,?,?,?)','rs_demo',RID,'acc_demo',sha('portal-token-demo'),iso(5),later,iso(1));
+run('INSERT INTO vertice_restaurant_modules(restaurant_id,menu_enabled,staff_enabled,loyalty_enabled,updated_at) VALUES(?,1,1,1,?)',RID,iso(900));
+for(let i=1;i<=8;i++){
+ const t='tbl_'+i;run('INSERT INTO tables(id,restaurant_id,label,created_at) VALUES(?,?,?,?)',t,RID,String(i).padStart(2,'0'),iso(900));
+ run('INSERT INTO nfc_tags(id,restaurant_id,table_id,public_tag_id,created_at) VALUES(?,?,?,?,?)','tg_'+i,RID,t,i===1?TAG:`tag-demo-${i}-abcdefghijklmnopqrstuvwxyz012345`,iso(900));
+}
+for(const i of [2,3,5]){
+ run('INSERT INTO table_sessions(id,restaurant_id,table_id,opened_at) VALUES(?,?,?,?)','occ_'+i,RID,'tbl_'+i,iso(40+i));
+ run('INSERT INTO client_sessions(id,restaurant_id,table_session_id,token_digest,access_epoch,created_at,nfc_tag_id,tag_access_epoch) VALUES(?,?,?,?,1,?,?,1)','cs_'+i,RID,'occ_'+i,sha('guest-'+i),iso(30),'tg_'+i);
+}
+run("INSERT INTO service_requests(id,restaurant_id,table_session_id,type,status,retention_month,created_at) VALUES('req_w','rst_demo','occ_2','WAITER','PENDING',?,?)",month,iso(3));
+run("INSERT INTO service_requests(id,restaurant_id,table_session_id,type,status,retention_month,created_at) VALUES('req_b','rst_demo','occ_3','BILL','PENDING',?,?)",month,iso(9));
+run("INSERT INTO service_requests(id,restaurant_id,table_session_id,type,status,retention_month,created_at,completed_at) VALUES('req_old','rst_demo','occ_5','WAITER','ATTENDED',?,?,?)",month,iso(80),iso(76));
+run("INSERT INTO request_participants(restaurant_id,request_id,client_session_id,joined_at) VALUES('rst_demo','req_w','cs_2',?),('rst_demo','req_b','cs_3',?)",iso(3),iso(9));
+const quick=[{id:'qi_drink',label:'Pedir mais uma bebida',enabled:true,featured:true,sector:'BAR',slaMinutes:5,urgent:false,options:['Cerveja','Refrigerante','Água'],suboptions:[['Pilsen da casa','IPA artesanal'],[],[]]},
+ {id:'qi_gelo',label:'Gelo e limão',enabled:true,sector:'BAR',slaMinutes:5,urgent:false},{id:'qi_talher',label:'Talheres',enabled:true,sector:'SALAO',slaMinutes:5,urgent:false}];
+run('INSERT INTO restaurant_quick_catalog(restaurant_id,content_json,version,updated_at) VALUES(?,?,1,?)',RID,JSON.stringify({items:quick}),iso(800));
+run("INSERT INTO quick_requests(id,restaurant_id,table_session_id,item_id,item_label,status,retention_month,created_at) VALUES('qr_1','rst_demo','occ_5','qi_gelo','Gelo e limão','PENDING',?,?)",month,iso(2));
+run("INSERT INTO quick_requests(id,restaurant_id,table_session_id,item_id,item_label,status,retention_month,created_at,completed_at) VALUES('qr_2','rst_demo','occ_5','qi_drink.o1.s2','Cerveja: IPA artesanal','ATTENDED',?,?,?)",month,iso(70),iso(67));
+run('INSERT INTO restaurant_campaigns(restaurant_id,content_json,version,updated_at) VALUES(?,?,1,?)',RID,JSON.stringify([{id:'cmp_happyhour',title:'Chope em dobro',text:'Das 17h às 19h, o segundo chope sai por nossa conta.',enabled:true,interest:true,days:[0,1,2,3,4,5,6],start:'00:00',end:'23:59',tables:[]}]),iso(700));
+run("INSERT INTO restaurant_satisfaction_settings(restaurant_id,enabled,updated_at) VALUES(?,1,?)",RID,iso(700));
+run("INSERT INTO satisfaction_responses(id,restaurant_id,client_session_id,table_id,rating,tags_json,created_at) VALUES('sr_1',?,?,?,5,'[\"COMIDA\",\"ATENDIMENTO\"]',?),('sr_2',?,?,?,3,'[\"TEMPO\"]',?)",RID,'cs_5','tbl_5',iso(60),RID,'cs_x','tbl_4',iso(200));
+run('INSERT INTO restaurant_waitlist_settings(restaurant_id,enabled,public_id,updated_at) VALUES(?,1,?,?)',RID,WL,iso(300));
+run("INSERT INTO waitlist_entries(id,restaurant_id,token_digest,name,party_size,phone,status,created_at) VALUES('wle_demo01',?,?,'Família Exemplo',4,'11999990000','WAITING',?)",RID,sha('wl1'),iso(12));
+run("INSERT INTO waitlist_entries(id,restaurant_id,token_digest,name,party_size,status,created_at,called_at) VALUES('wle_demo02',?,?,'Grupo Teste',2,'CALLED',?,?)",RID,sha('wl2'),iso(25),iso(2));
+run("INSERT INTO vertice_club_settings(restaurant_id,active,program_name,updated_at) VALUES(?,1,'Clube Cantina',?)",RID,iso(600));
+run("INSERT INTO vertice_club_rewards(id,restaurant_id,name,description,points_cost,created_at,updated_at) VALUES('vcr_sobremesa','rst_demo','Sobremesa grátis','Uma sobremesa do dia',100,?,?)",iso(600),iso(600));
+const prot=await protectIdentity(env.CUSTOMER_DATA_KEY,RID,{name:'Ana Exemplo',phone:'+5511988887777'});
+run("INSERT INTO vertice_club_members(id,restaurant_id,name_cipher,phone_cipher,phone_lookup_digest,status,balance,seq,terms_version,joined_via,joined_at,last_activity_at) VALUES('vcm_ana',?,?,?,?,'ACTIVE',80,1,1,'STAFF',?,?)",RID,prot.nameCipher,prot.phoneCipher,prot.phoneLookupDigest,iso(500),iso(400));
+run("INSERT INTO vertice_club_ledger(id,restaurant_id,member_id,seq,kind,points,delta,balance_after,earn_basis,amount_cents,expires_at,actor_type,operation_id,occurred_at) VALUES('vcl_1',?,'vcm_ana',1,'EARN',80,80,80,'AMOUNT',8000,?,'STAFF','op-sweep-earn-000001',?)",RID,new Date(now+300*86400000).toISOString(),iso(400));
+run('INSERT INTO vertice_staff_devices(id,restaurant_id,device_token_digest,label,authorized_at) VALUES(?,?,?,?,?)','vsd_demo',RID,sha('device-token-demo'),'Balcão',iso(800));
+run("INSERT INTO vertice_staff_members(id,restaurant_id,display_name,role,pin_hash,pin_salt,created_at,updated_at) VALUES('vst_m',?,'Gerente Exemplo','MANAGER',?,?,?,?)",RID,'x'.repeat(64),'y'.repeat(24),iso(800),iso(800));
+run('INSERT INTO vertice_staff_sessions(id,restaurant_id,staff_id,device_id,token_digest,created_at,expires_at) VALUES(?,?,?,?,?,?,?)','vss_m',RID,'vst_m','vsd_demo',sha('staff-token-demo'),iso(5),later);
+
+// ---------- API local ----------
+const server=createServer(async(req,res)=>{
+ try{
+  const chunks=[];for await(const c of req)chunks.push(c);
+  const headers=new Headers();for(const [k,v] of Object.entries(req.headers))if(typeof v==='string')headers.set(k,v);
+  headers.set('cf-connecting-ip','198.51.100.10');
+  const body=chunks.length&&!['GET','HEAD'].includes(req.method)?Buffer.concat(chunks):undefined;
+  const response=await worker.fetch(new Request('http://127.0.0.1:4173'+req.url,{method:req.method,headers,body}),env,{waitUntil:()=>{}});
+  const out={};response.headers.forEach((v,k)=>{if(k!=='set-cookie')out[k]=v;});
+  const cookies=response.headers.getSetCookie?.()??[];if(cookies.length)out['set-cookie']=cookies;
+  res.writeHead(response.status,out);res.end(Buffer.from(await response.arrayBuffer()));
+ }catch(e){res.writeHead(500);res.end(String(e));}
+});
+server.on('upgrade',(_req,socket)=>socket.destroy()); // tempo real fica fora desta varredura
+await new Promise(r=>server.listen(API_PORT,'127.0.0.1',r));
+
+// Depuração: SWEEP_SERVE_ONLY=1 só sobe a API com os dados fictícios, para abrir o painel no navegador.
+if(process.env.SWEEP_SERVE_ONLY){console.log('api pronta');await new Promise(()=>{});}
+const NAV=['Mesas e chamados','Indicadores','Cardápio digital','Equipe e aparelhos','Clube de Benefícios','Clientes','Histórico','Informações aos clientes','Solicitações rápidas','Campanhas','Satisfação','Fila de espera','Configurações','Dispositivos'];
+const slug=s=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+const problems=[];
+const browser=await chromium.launch({headless:true});
+async function open(viewport,theme,cookies=[]){
+ const context=await browser.newContext({viewport,colorScheme:theme});
+ if(cookies.length)await context.addCookies(cookies.map(([name,value])=>({name,value,url:APP})));
+ await context.addInitScript(t=>{try{localStorage.setItem('orquestra.restaurant.color-mode',t);}catch{}},theme);
+ const page=await context.newPage(),label=()=>`${viewport.width}x${viewport.height} ${theme} ${page.url().replace(APP,'')}`;
+ await page.route(/^https?:\/\/(?!127\.0\.0\.1)/,r=>r.abort());
+ page.on('pageerror',e=>problems.push(`erro JS em ${label()}: ${e.message}`));
+ page.on('response',r=>{const u=r.url();if(u.includes('/api/')&&(r.status()>=500||r.status()===401||r.status()===403))problems.push(`API ${r.status()} ${u.replace(APP,'')} em ${label()}`);});
+ return {context,page};
+}
+async function noOverflow(page,where){
+ const r=await page.evaluate(()=>{
+  const visible=el=>{const b=el.getBoundingClientRect();const cs=getComputedStyle(el);return b.width>0&&b.height>0&&cs.visibility!=='hidden'&&cs.display!=='none';};
+  // Ícone de botão gigante (regra de CSS vazando para o SVG errado) e conteúdo do menu vazando para fora dele.
+  const giant=[...document.querySelectorAll('button svg, a svg')].filter(visible).filter(svg=>{const b=svg.getBoundingClientRect();return b.width>48||b.height>48;})
+   .map(svg=>(svg.closest('button,a')?.textContent||'').trim().slice(0,30));
+  const side=document.querySelector('.restaurant-sidebar');let leak=[];
+  if(side&&visible(side)){const sb=side.getBoundingClientRect();leak=[...side.querySelectorAll('*')].filter(visible).filter(el=>el.getBoundingClientRect().right>sb.right+1).map(el=>el.className||el.tagName).slice(0,3);}
+  // Texto sem contraste (ex.: cartão branco com texto claro no modo escuro, nome claro/escuro sobre a cor principal).
+  const rgb=c=>{const m=c.match(/rgba?\(([^)]+)\)/);if(!m)return null;const [r,g,b,a=1]=m[1].split(/[ ,/]+/).filter(Boolean).map(Number);return {r,g,b,a};};
+  const lum=({r,g,b})=>{const f=v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4;};return .2126*f(r)+.7152*f(g)+.0722*f(b);};
+  const bgOf=el=>{for(let n=el;n;n=n.parentElement){const cs=getComputedStyle(n);if(cs.backgroundImage!=='none')return null;const c=rgb(cs.backgroundColor);if(c&&c.a>.85)return c;}return {r:255,g:255,b:255,a:1};};
+  const faded=el=>{for(let n=el;n;n=n.parentElement){if(Number(getComputedStyle(n).opacity)<.95||n.matches?.(':disabled,[aria-disabled="true"]'))return true;}return false;};
+  const lowContrast=[];
+  for(const el of document.querySelectorAll('body *')){
+   if(!visible(el)||faded(el)||!['H1','H2','H3','H4','P','SPAN','STRONG','LABEL','BUTTON','A','SMALL','LI','LEGEND','TD','TH','DT','DD'].includes(el.tagName))continue;
+   const own=[...el.childNodes].some(n=>n.nodeType===3&&n.textContent.trim().length>1);if(!own)continue;
+   const fg=rgb(getComputedStyle(el).color),bg=bgOf(el);if(!fg||!bg)continue;
+   const [a,b]=[lum(fg),lum(bg)].sort((x,y)=>y-x),ratio=(a+.05)/(b+.05);
+   if(ratio<2.6)lowContrast.push(`"${el.textContent.trim().slice(0,28)}" ${ratio.toFixed(1)}:1`);
+  }
+  // Palavra partida ao meio na barra inferior do celular (ex.: "Configuraçõ / es").
+  const broken=[...document.querySelectorAll('.restaurant-mobile-navigation span')].filter(visible).filter(sp=>{
+   const r=document.createRange();r.selectNodeContents(sp);const tops=new Set([...r.getClientRects()].map(x=>Math.round(x.top)));
+   return tops.size>1&&!/\s/.test(sp.textContent.trim());}).map(sp=>sp.textContent.trim());
+  return {wide:document.documentElement.scrollWidth-window.innerWidth,giant,leak,lowContrast:lowContrast.slice(0,4),broken};
+ });
+ if(r.wide>1)problems.push(`rolagem horizontal de ${r.wide}px em ${where}`);
+ if(r.giant.length)problems.push(`ícone gigante em botão (${r.giant.join(' | ')}) em ${where}`);
+ if(r.leak.length)problems.push(`conteúdo saindo do menu lateral (${r.leak.join(', ')}) em ${where}`);
+ if(r.broken.length)problems.push(`palavra partida na barra inferior (${r.broken.join(', ')}) em ${where}`);
+ if(r.lowContrast.length)problems.push(`texto sem contraste (${r.lowContrast.join(' | ')}) em ${where}`);
+}
+async function checkSidebar(page,where){
+ const r=await page.evaluate(()=>{
+  const side=document.querySelector('.restaurant-sidebar');if(!side)return {missing:true};
+  const items=[...side.querySelectorAll('nav button')].map(b=>{const x=b.getBoundingClientRect();return {l:Math.round(x.left),t:x.top,b:x.bottom,w:x.width,label:b.querySelector('.restaurant-nav-label'),txt:b.textContent.trim()};});
+  const out=side.querySelector('.restaurant-logout')?.getBoundingClientRect();
+  const truncated=items.filter(i=>i.label&&i.label.scrollWidth>i.label.clientWidth+1).map(i=>i.txt);
+  return {lefts:[...new Set(items.map(i=>i.l))],overlap:items.some((i,n)=>n>0&&i.t<items[n-1].b-1),
+   logoutAbove:out?items.some(i=>out.top<i.b-1&&out.bottom>i.t+1&&out.right>i.l):false,truncated,
+   wide:side.scrollWidth-side.clientWidth,count:items.length};
+ });
+ if(r.missing)return problems.push('menu lateral ausente em '+where);
+ if(r.lefts.length!==1)problems.push(`menu em mais de uma coluna (${r.lefts.join(',')}) em ${where}`);
+ if(r.overlap)problems.push('itens do menu sobrepostos em '+where);
+ if(r.logoutAbove)problems.push('"Sair" por cima dos itens do menu em '+where);
+ if(r.truncated.length)problems.push(`itens do menu cortados (${r.truncated.join(', ')}) em ${where}`);
+ if(r.wide>1)problems.push('menu com rolagem lateral em '+where);
+ if(r.count!==NAV.length)problems.push(`menu com ${r.count} itens (esperado ${NAV.length}) em ${where}`);
+}
+
+try{
+ // ---------- /restaurante: todas as abas ----------
+ for(const [viewport,theme] of [[{width:390,height:700},'light'],[{width:360,height:640},'dark'],[{width:1440,height:900},'dark'],[{width:1024,height:700},'light']]){
+  const {context,page}=await open(viewport,theme,[['tooru_rest','portal-token-demo']]);
+  const mobile=viewport.width<900,tag=`${viewport.width}-${theme}`;
+  await page.goto(APP+'/restaurante');
+  await page.getByRole('heading',{name:/CENTRAL OPERACIONAL/}).waitFor();
+  await page.locator('.restaurant-sidebar nav button[aria-label="Cardápio digital"]').waitFor({state:'attached'});
+  if(mobile){
+   await page.getByRole('button',{name:'Mais seções'}).click();
+   await page.locator('.restaurant-sidebar').waitFor({state:'visible'});await page.waitForTimeout(300);
+   await checkSidebar(page,'menu aberto '+tag);await noOverflow(page,'menu aberto '+tag);
+   if(shots)await page.screenshot({path:`${shots}/menu-${tag}.png`});
+   await page.evaluate(()=>{const s=document.querySelector('.restaurant-sidebar');s.scrollTop=s.scrollHeight;});
+   if(shots)await page.screenshot({path:`${shots}/menu-${tag}-fim.png`});
+   await page.locator('.restaurant-mobile-backdrop').click({position:{x:viewport.width-10,y:viewport.height/2}});
+   await page.locator('.restaurant-sidebar').waitFor({state:'hidden'});
+  }else await checkSidebar(page,'menu '+tag);
+  for(const name of NAV){
+   if(mobile){await page.getByRole('button',{name:'Mais seções'}).click();await page.locator('.restaurant-sidebar').waitFor({state:'visible'});}
+   await page.locator('.restaurant-sidebar nav').getByRole('button',{name,exact:true}).click();
+   if(mobile)await page.locator('.restaurant-sidebar').waitFor({state:'hidden'}).catch(()=>problems.push(`menu não fechou ao abrir ${name} em ${tag}`));
+   await page.waitForLoadState('networkidle').catch(()=>{});await page.waitForTimeout(350);
+   await noOverflow(page,`${name} ${tag}`);
+   if(shots)await page.screenshot({path:`${shots}/restaurante-${slug(name)}-${tag}.png`,fullPage:true});
+  }
+  await context.close();
+ }
+ // ---------- /equipe ----------
+ for(const [viewport,theme] of [[{width:390,height:780},'light'],[{width:1280,height:800},'dark']]){
+  const {context,page}=await open(viewport,theme,[['tooru_staff','staff-token-demo'],['tooru_vdev','device-token-demo']]);
+  await page.goto(APP+'/equipe');await page.waitForLoadState('networkidle').catch(()=>{});await page.waitForTimeout(800);
+  await noOverflow(page,`/equipe ${viewport.width} ${theme}`);
+  if(shots)await page.screenshot({path:`${shots}/equipe-${viewport.width}-${theme}.png`,fullPage:true});
+  await context.close();
+ }
+ // ---------- NFC e fila (página do cliente segue sempre o visual claro do restaurante) ----------
+ for(const viewport of [{width:360,height:740},{width:430,height:900}]){
+  const {context,page}=await open(viewport,'light');
+  await page.goto(APP+'/t/'+TAG);
+  await page.getByRole('button',{name:/Chamar Garçom/}).first().waitFor({timeout:15000});
+  await page.waitForTimeout(600);
+  await noOverflow(page,'NFC '+viewport.width);
+  if(shots)await page.screenshot({path:`${shots}/nfc-${viewport.width}.png`,fullPage:true});
+  await page.getByRole('button',{name:/Clube Cantina/}).click();
+  await page.getByRole('dialog',{name:'Clube Cantina'}).waitFor();await page.waitForTimeout(400);
+  await noOverflow(page,'NFC clube '+viewport.width);
+  if(shots)await page.screenshot({path:`${shots}/nfc-clube-${viewport.width}.png`});
+  await context.close();
+  const fila=await open(viewport,'light');
+  await fila.page.goto(APP+'/fila/'+WL);
+  await fila.page.getByText('Cantina Fictícia').first().waitFor();await fila.page.waitForTimeout(400);
+  await noOverflow(fila.page,'fila '+viewport.width);
+  if(shots)await fila.page.screenshot({path:`${shots}/fila-${viewport.width}.png`,fullPage:true});
+  await fila.context.close();
+ }
+ assert.deepEqual(problems,[],'problemas encontrados:\n'+problems.join('\n'));
+ console.log('vertice_full_ui_sweep: ok');
+}finally{await browser.close();server.close();}

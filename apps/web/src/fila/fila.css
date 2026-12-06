@@ -3,14 +3,14 @@
  background:var(--brand,#0f4c81);color:#fff;font-family:var(--ds-font,system-ui,sans-serif);box-sizing:border-box}
 .fila-header{display:grid;justify-items:center;gap:8px;text-align:center}
 .fila-logo{max-width:180px;max-height:72px;object-fit:contain}
-.fila-name{margin:0;font-size:24px;text-shadow:0 1px 3px rgba(0,0,0,.35)}
+.fila-page .fila-name{margin:0;font-size:24px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.35)}
 .fila-kicker{font-size:12px;font-weight:700;letter-spacing:.12em;opacity:.9}
 .fila-card{width:100%;max-width:420px;box-sizing:border-box;display:grid;gap:10px;justify-items:center;text-align:center;padding:24px 20px;border-radius:16px;
  background:#fff;color:#2b3445;box-shadow:0 10px 30px rgba(0,0,0,.22)}
-.fila-card h2{margin:0;font-size:22px;color:#1b2433}
+.fila-page .fila-card h2{margin:0;font-size:22px;color:#1b2433}
 .fila-card p{margin:0;color:#4b5567}
 .fila-label{font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#5b6578}
-.fila-position{font-size:72px;line-height:1;color:var(--brand,#0f4c81)}
+.fila-page .fila-position{font-size:72px;line-height:1;color:var(--brand,#0f4c81)}
 .fila-meta,.fila-hint{display:inline-flex;align-items:center;gap:6px}
 .fila-hint{font-size:13px}
 .fila-icon{display:grid;place-items:center;width:60px;height:60px;border-radius:50%;background:color-mix(in srgb,var(--brand,#0f4c81) 14%,#fff);color:var(--brand,#0f4c81)}

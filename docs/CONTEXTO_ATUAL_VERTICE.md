@@ -5,7 +5,7 @@
 > Atualize-o no mesmo PR de qualquer mudança relevante. Evidência verificável e o checkpoint
 > mais recente prevalecem sobre registros antigos; decisões de produto aprovadas continuam válidas.
 
-Última revisão: 06/12/2026 (Clube de Benefícios simplificado, migração 0031).
+Última revisão: 06/12/2026 (revisão geral de layout: menu do celular, modo escuro e contraste; varredura completa com API real).
 
 ---
 
@@ -13,10 +13,10 @@
 
 | Item | Estado verificado |
 |---|---|
-| Homologação (`chore/homolog-cloudflare`) | `d1e8625a6c39ab1de8f77ad919ad80a497cde7a2` (PR #127), publicada pelo deploy [47010894761](https://github.com/KaueBrunoLopes/Orquestra/actions/runs/47010894761) em 03/12/2026 01:24 UTC, primeiro deploy com a autorização por etiqueta encontrada automaticamente |
-| Produção (`main`) | Criada em 03/12/2026 pelo proprietário (script da seção 7.2): Worker `vertice-producao` em `https://restaurante.toorusolucoes.com.br`, D1 `vertice-producao-db` (`e784f8aa-5d54-4ee0-b0f3-5711a3335d40`), 30 migrações, 4 chaves e primeiro administrador TOORU. **No ar** desde o deploy automático [47016331823](https://github.com/KaueBrunoLopes/Orquestra/actions/runs/47016331823) (versão `f0ec9aca`, main `afbc0ab`, health em modo production) |
-| Banco D1 de homologação | 30 migrações aplicadas (0001–0030); a 0031 (Clube) entra com o PR do Clube |
-| Último backup real | Run [47010412726](https://github.com/KaueBrunoLopes/Orquestra/actions/runs/47010412726) (etiqueta no PR #127), TOORUBK1, 30 migrações, restauração isolada OK |
+| Homologação (`chore/homolog-cloudflare`) | `3f357fe` (PR #158, E5–E8 e Clube preenchido pelo NFC), publicada pelo deploy [47698838434](https://github.com/KaueBrunoLopes/Orquestra/actions/runs/47698838434) em 06/12/2026. A correção de layout desta revisão entra pelo próximo PR (ver linha "Revisão geral de layout") |
+| Produção (`main`) | `9457ade`. Criada em 03/12/2026 pelo proprietário (script da seção 7.2): Worker `vertice-producao` em `https://restaurante.toorusolucoes.com.br`, D1 `vertice-producao-db` (`e784f8aa-5d54-4ee0-b0f3-5711a3335d40`), 30 migrações, 4 chaves e primeiro administrador TOORU. **No ar** desde 03/12/2026. Tudo o que veio depois (PRs #131 em diante, migrações 0031–0035) está **só** na homologação: a `main` não passa de `68dfaec` até existir backup de produção, e só com o OK do proprietário |
+| Banco D1 de homologação | 35 migrações aplicadas (0001–0035: Clube 0031, botões/destaque 0032, campanhas 0033, satisfação 0034, fila 0035) |
+| Último backup real | Run [47698340753](https://github.com/KaueBrunoLopes/Orquestra/actions/runs/47698340753) (etiqueta no PR #158), antes do deploy de `3f357fe`, restauração isolada OK |
 | Desenvolvimento P0–P7 | Concluído e publicado **só** em homologação |
 | Regressão legada (7 testes) | Aprovada pelo proprietário em 02/12/2026 (NFC, chamar garçom, receber/atender, pedir conta, liberar mesa, sincronização entre navegadores, isolamento) |
 | Chaves da equipe no Worker homolog | `STAFF_PIN_PEPPER` e `STAFF_MFA_ENCRYPTION_KEY` cadastradas em 02/12/2026. Desde 05/12/2026 só o `STAFF_PIN_PEPPER` é exigido (gerente sem MFA); não remover a chave MFA enquanto existirem fatores antigos no banco |
@@ -36,6 +36,7 @@
 | **Subgrupos nas opções do botão próprio (06/12/2026)** | Pedido do Kaue: em "Pedir mais uma bebida", cada opção pode ter itens configuráveis (ex.: Cerveja > marcas). Em Solicitações rápidas, cada opção tem uma caixa recolhível "Itens de <opção>" (até 10). Campo `suboptions` no catálogo, alinhado a `options` (sem migração). No NFC, a opção com subgrupo abre a lista dos itens; fechar volta às opções. Chamado `<item>.o<n>.s<m>` com rótulo "Opção: item" para a equipe; setor/prazo do item de origem; o servidor confere a opção e o item no catálogo no instante da gravação. |
 | **Indicadores — E8 (06/12/2026)** | Aba **Indicadores** no painel do restaurante, logo abaixo de Mesas e chamados. Período móvel de 24 horas, 7 dias (padrão) ou 30 dias. Sempre: chamados (garçom, conta, rápidos), tempo médio até atender, % atendidos em até 5 min, chamados por hora do dia (gráfico com dica e tabela) e mesas abertas com tempo médio. Só com o módulo ligado: interesse no cardápio (Cardápio digital), campanhas (com campanha cadastrada), satisfação (pesquisa ligada), fila de espera (fila aberta; no máximo 48 h, porque os nomes são apagados em 2 dias) e Clube (membros, novos, pontos dados e resgates, sem lançamentos desfeitos). Rota `GET /api/v1/restaurant/indicators?days=1|7|30`, só leitura e só contagens: nenhum nome, telefone ou mesa. Sem migração e sem gravação por visualização. Corrigido junto: a contagem de interesse da aba Campanhas (E6) falhava no banco por um `ESCAPE` vazio no SQL. |
 | **Clube preenchido pela identificação do NFC (06/12/2026)** | Pedido do Kaue: quem já se identificou ao abrir o NFC (nome e WhatsApp) abre o Clube com os dois campos preenchidos e o saldo consultado uma vez. Se ainda não é membro, entrar continua exigindo marcar o aceite do regulamento e tocar em Entrar (finalidade diferente, LGPD). Os dados só voltam para a mesma sessão do celular que se identificou e só com o cadastro de clientes liberado (`CUSTOMER_IDENTITY_LEGAL_APPROVED`). Campo `prefill` no `GET /public/tags/:tag/club`; sem migração. |
+| **Revisão geral de layout (06/12/2026)** | Pedido do proprietário depois do print do menu quebrado no celular. Corrigido: (1) menu "Mais seções" do `/restaurante` no celular abria em duas colunas, com "Sair" por cima dos itens e rótulos cortados, por regras antigas de `.sidebar`/`.logout` do `style.css`; agora é uma coluna que rola, com "Sair" no fim (`restaurantBlueGray.css`); (2) ícones gigantes nos botões Copiar link/Imprimir da aba Fila de espera; (3) modo escuro: cartões brancos com texto claro no Cardápio digital e na gerência da equipe do `/equipe`; selo "Atrasado", rótulo do link do Google e "Encerrar" sem contraste; (4) nome do restaurante quase invisível na página pública da fila (sem logo); (5) "Configurações" partido no meio da palavra na barra inferior do celular: o atalho agora se chama **Ajustes** (o menu e o título continuam "Configurações"). Nova varredura `scripts/vertice_full_ui_sweep.e2e.mjs` no CI: Worker real sobre SQLite descartável, restaurante fictício com todos os módulos, as 14 abas do `/restaurante` em 360/390/1024/1440 px claro e escuro, `/equipe`, NFC, Clube e fila; falha com erro de JavaScript, resposta 5xx/401/403, rolagem horizontal, menu quebrado, ícone gigante, palavra partida ou texto com contraste abaixo de 2,6:1. Só CSS e um rótulo; sem migração. |
 | Piloto (etapas 5–14) | Coberto pela simulação automática `scripts/vertice_pilot_simulation_local.mjs` (227 verificações, no CI) |
 | Aceite visual Blue Gray | **Aprovado** pelo proprietário em 03/12/2026 (painel `/restaurante`, claro e escuro). `/equipe` em Blue Gray publicado na homolog em 05/12/2026 (PR #131, backup 47533206295, deploy 47533330894). 05/12/2026: revisão de UX ([VERTICE_UX_REVISAO_E_PLANO_2026-12-05.md](VERTICE_UX_REVISAO_E_PLANO_2026-12-05.md)) PR #133 (UX1) levou o Blue Gray ao Admin, logins, NFC, página inicial e privacidade, **publicado na homolog** em 05/12/2026 (backup 47541474496, deploy 47542147156); UX2/UX3 (configuração guiada no Admin, módulos em cartões, guia da gerência no `/restaurante`) no PR seguinte. Aceite visual pendente |
 | Painel `/equipe` após login | Corrigido no PR #131 (seção 2.1), **publicado na homolog** em 05/12/2026; aceite do proprietário pendente |
@@ -255,8 +256,10 @@ Domínio definitivo escolhido pelo proprietário em 03/12/2026. É o endereço g
 
 ## 10. Testes
 
-- `npm run typecheck`, `npm test` (284 testes Node), suítes Python em `services/api/test`, prova P7 com Worker + D1 local,
-  simulação do piloto (227 verificações), 6 testes de navegador (Chromium, API simulada), gates de backup e Free-first.
+- `npm run typecheck`, `npm test` (355 testes Node), suítes Python em `services/api/test`, prova P7 com Worker + D1 local,
+  simulação do piloto (227 verificações), 13 testes de navegador (Chromium, API simulada) e a varredura completa
+  `vertice_full_ui_sweep.e2e.mjs` (Worker real + SQLite descartável, todas as telas, claro e escuro), gates de backup e Free-first.
+- Os testes de navegador precisam do Vite em `127.0.0.1:4173` (`npm exec -w apps/web -- vite --host 127.0.0.1 --port 4173 --strictPort`).
 - Tudo roda em `ci.yml` a cada push e PR; o navegador roda em todo PR para a homolog.
 - Testes locais e sintéticos **não** são prova remota. Status possíveis: implementado, CI aprovado, publicado em
   homolog, testado remotamente, liberado em produção.

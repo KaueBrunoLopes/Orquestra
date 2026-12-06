@@ -297,3 +297,7 @@
 @media(prefers-reduced-motion:reduce){
  .restaurant-portal .restaurant-theme-toggle{transition:none;}
 }
+/* Revisão de contraste (06/12/2026), encontrada pela varredura visual com API real:
+   rótulo do link do Google e ações de risco ("Encerrar") usavam cores escuras sobre o fundo escuro. */
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-google-review-panel>label:not(.toggle){color:var(--rest-dark-text)}
+.restaurant-portal[data-restaurant-theme="dark"] .danger-text{color:var(--err,#fecaca)}

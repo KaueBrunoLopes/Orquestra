@@ -15,6 +15,8 @@
 .staff-call-sla{background:transparent;color:var(--ds-secondary,#606b80);border:1px solid var(--ds-border,#dadee6)}
 :is(.staff-call-urgent,.restaurant-call-urgent){background:#fff4e5;color:#9a4b00}
 :is(.staff-call-late,.restaurant-call-late){background:var(--err,#b42318);color:#fff}
+/* No escuro, --err é a cor de TEXTO (rosa claro): o selo usa um vermelho sólido para o branco continuar legível. */
+:is([data-restaurant-theme="dark"],[data-staff-theme="dark"]) :is(.staff-call-late,.restaurant-call-late){background:#dc2626;color:#fff}
 .staff-call.is-urgent{border-left-color:#f79009}
 .staff-call.is-late{border-left-color:var(--err,#b42318);box-shadow:0 0 0 1px color-mix(in srgb,var(--err,#b42318) 35%,transparent)}
 .restaurant-call-item.is-late{box-shadow:inset 3px 0 0 var(--err,#b42318)}

@@ -11,7 +11,7 @@
 .restaurant-waitlist-kpis span{padding:8px 12px;border-radius:10px;background:var(--ds-background,#f4f6f9);font-size:14px}
 .restaurant-waitlist-kpis strong{font-size:18px;color:var(--ds-title,#1b2433)}
 .restaurant-waitlist-qr{grid-template-columns:150px 1fr;align-items:center}
-.restaurant-waitlist-qr svg{width:150px;height:150px;border-radius:8px;border:1px solid var(--ds-border,#d9dee7)}
+.restaurant-waitlist-qr>svg{width:150px;height:150px;border-radius:8px;border:1px solid var(--ds-border,#d9dee7)}
 .restaurant-waitlist-qr strong{display:block;color:var(--ds-title,#1b2433)}
 .restaurant-waitlist-link{display:block;margin:4px 0 10px;font-size:12px;word-break:break-all;color:var(--ds-secondary,#5b6578)}
 .restaurant-waitlist-qr-actions{display:flex;flex-wrap:wrap;gap:8px}
@@ -36,6 +36,6 @@
  body *{visibility:hidden}
  .restaurant-waitlist-qr,.restaurant-waitlist-qr *{visibility:visible}
  .restaurant-waitlist-qr{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;border:0;box-shadow:none}
- .restaurant-waitlist-qr svg{width:9cm;height:9cm;border:0}
+ .restaurant-waitlist-qr>svg{width:9cm;height:9cm;border:0}
  .restaurant-waitlist-qr-actions,.restaurant-waitlist-link{display:none}
 }
