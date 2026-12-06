@@ -10,15 +10,13 @@
  background:var(--restaurant-primary,#8b0f14);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 4px 10px rgba(0,0,0,.18)}
 .client-app .client-campaign-cta:disabled{opacity:.7;cursor:default}
 .client-app .client-campaign-cta:focus-visible{outline:2px solid #fff;outline-offset:3px}
-/* Destaque e campanhas ao rolar (06/12/2026, revisão 2): ao rolar para baixo o bloco desliza para a esquerda e some,
-   e a altura fecha logo em seguida, para os botões subirem sem deixar espaço vazio. */
-.client-hero-no-anchor,.client-hero-no-anchor body{overflow-anchor:none}
-.client-app .client-hero{display:flow-root;max-height:var(--hero-h,none);
- transition:max-height .38s cubic-bezier(.2,.8,.2,1) .05s,margin .38s ease .05s}
-.client-app .client-hero>*{transition:transform .4s cubic-bezier(.4,0,.2,1),opacity .36s cubic-bezier(.5,0,.75,0);will-change:transform,opacity}
-.client-app .client-hero.is-gone{max-height:0;pointer-events:none}
-.client-app .client-hero.is-gone>*{transform:translateX(-112%);opacity:0}
-.client-app .client-hero.is-gone>*+*{transition-delay:.04s}
+/* Destaque e campanhas ao rolar (06/12/2026, revisão 3): o bloco fica no lugar e rola com a página; só a faixa que
+   passa por baixo do logo pequeno some, em degradê (heroScroll.ts). Nada é escondido, então não sobra espaço vazio. */
+/* Folga em volta para a máscara não cortar as sombras dos cartões. */
+.client-app .client-hero{display:flow-root;padding:0 12px 18px;margin:0 -12px -18px}
+.client-app .client-hero.is-masked{
+ -webkit-mask-image:linear-gradient(to bottom,transparent var(--hero-fade-from,0px),#000 var(--hero-fade-to,0px));
+ mask-image:linear-gradient(to bottom,transparent var(--hero-fade-from,0px),#000 var(--hero-fade-to,0px))}
 .client-app .client-hero>.client-highlight:first-child{margin-top:14px}
 .client-app .client-hero>.client-highlight+.client-highlight{margin-top:0}
 /* "Deslize para ver as opções": pequeno, no rodapé da tela, some ao rolar. */
@@ -30,7 +28,6 @@
 .client-app .client-swipe-hint svg{animation:client-swipe-nudge 1.6s ease-in-out infinite}
 @keyframes client-swipe-nudge{0%,100%{transform:translateY(0)}50%{transform:translateY(3px)}}
 @media(prefers-reduced-motion:reduce){
- .client-app .client-hero,.client-app .client-hero>*{transition:none}
  .client-app .client-swipe-hint{transition:none}
  .client-app .client-swipe-hint svg{animation:none}
 }

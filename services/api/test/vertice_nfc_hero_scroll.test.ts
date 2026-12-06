@@ -1,17 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {HERO_HIDE_AFTER,heroHidden,showSwipeHint} from '../../../apps/web/src/cliente/heroScroll.ts';
+import {heroMask,showSwipeHint} from '../../../apps/web/src/cliente/heroScroll.ts';
 
 const read=(path:string)=>readFileSync(new URL('../../../'+path,import.meta.url),'utf8');
 
-test('Destaque sai ao rolar para baixo e só volta ao chegar no topo rolando para cima',()=>{
- assert.equal(heroHidden(HERO_HIDE_AFTER,0,false),false,'ainda dentro da folga');
- assert.equal(heroHidden(HERO_HIDE_AFTER+1,0,false),true,'começou a descer: sai');
- assert.equal(heroHidden(40,60,false),false,'subindo não esconde');
- assert.equal(heroHidden(300,400,true),true,'subindo no meio da página continua escondido');
- assert.equal(heroHidden(0,30,true),false,'chegou ao topo: volta');
- assert.equal(heroHidden(0,0,true),true,'parado no topo não alterna sozinho');
+test('Destaque fica no lugar: só a faixa sob o logo pequeno some, o resto continua visível',()=>{
+ assert.equal(heroMask(300,0),null,'sem logo pequeno, sem máscara');
+ assert.equal(heroMask(300,100),null,'bloco ainda abaixo do logo');
+ assert.deepEqual(heroMask(60,100),{from:28,to:68},'começou a passar por baixo');
+ assert.deepEqual(heroMask(-200,100),{from:288,to:328},'parte de cima sumiu, parte de baixo visível');
 });
 
 test('aviso de deslizar só aparece no topo e com os botões abaixo da dobra',()=>{
@@ -24,12 +22,11 @@ test('página do cliente envolve Destaque e campanhas e respeita reduzir movimen
  const page=read('apps/web/src/cliente/Cliente.tsx');
  assert.match(page,/className="client-hero" ref=\{setHeroNode\}/);
  assert.match(page,/Deslize para ver as opções/);
- assert.match(page,/useHeroScroll\(heroNode,setSwipeHint\)/);
+ assert.match(page,/useHeroScroll\(heroNode,brandFloating,setSwipeHint\)/);
  const css=read('apps/web/src/cliente/clientHighlight.css');
- assert.match(css,/\.client-hero\.is-gone\{max-height:0/,'a altura fecha: sem espaço vazio');
- assert.match(css,/\.client-hero\.is-gone>\*\{transform:translateX\(-112%\)/,'sai para o lado');
- assert.match(css,/overflow-anchor:none/);
- assert.match(css,/prefers-reduced-motion:reduce\)\{[^]*\.client-hero>\*\{transition:none\}/);
+ assert.match(css,/\.client-hero\.is-masked\{[^}]*mask-image:linear-gradient\(to bottom,transparent var\(--hero-fade-from/);
+ assert.doesNotMatch(css,/client-hero[^{]*\{[^}]*(max-height:0|visibility:hidden|display:none|position:sticky)/,'o Destaque nunca é escondido nem preso');
+ assert.match(css,/prefers-reduced-motion:reduce\)\{[^]*client-swipe-hint svg\{animation:none\}/);
  const fade=read('apps/web/src/cliente/fadeUnderBrand.ts');
  assert.match(fade,/:not\(\.client-hero\):not\(\.client-swipe-hint\)/);
 });

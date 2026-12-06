@@ -50,7 +50,7 @@ export function Cliente({publicTagId}:{publicTagId:string}){
  const brandFloating=useBrandOffscreen(brandNode);
  useFadeUnderBrand(brandFloating);
  const [heroNode,setHeroNode]=useState<HTMLDivElement|null>(null),[swipeHint,setSwipeHint]=useState(false);
- useHeroScroll(heroNode,setSwipeHint);
+ useHeroScroll(heroNode,brandFloating,setSwipeHint);
  const started=useRef(false);const opening=useRef(false);
  const blockedRef=useRef(false),closedRef=useRef(false),metadataSync=useRef(false);
  const loadVersion=useRef(0),sessionGeneration=useRef(0),reviewLookupVersion=useRef(0);
