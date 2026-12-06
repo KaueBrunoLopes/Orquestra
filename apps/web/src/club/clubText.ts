@@ -36,7 +36,11 @@ export const clubErrorText:Record<string,string>={
  CLUB_PHONE_INVALID:'Confira o número de WhatsApp com DDD.',
  CLUB_JOIN_UNAVAILABLE:'O cadastro de novos clientes ainda não foi liberado neste ambiente.',
  CUSTOMER_DATA_KEY_UNAVAILABLE:'A chave de proteção de dados dos clientes não está configurada no servidor.',
- RATE_LIMITED:'Muitas consultas seguidas. Aguarde um minuto e tente de novo.'
+ RATE_LIMITED:'Muitas consultas seguidas. Aguarde um minuto e tente de novo.',
+ CLUB_SEARCH_INVALID:'Digite pelo menos 2 letras do nome ou 3 números do WhatsApp.',
+ CLUB_MESSAGE_INVALID:'Escolha uma das mensagens do Clube.',
+ CLUB_NOTHING_EXPIRING:'Este cliente não tem pontos vencendo nos próximos 30 dias.',
+ CLUB_NO_REWARD_READY:'O saldo deste cliente ainda não alcança nenhuma recompensa ativa.'
 };
 
 /** +5511999990000 vira (11) 99999-0000 para o campo; outros países ficam como vieram. */

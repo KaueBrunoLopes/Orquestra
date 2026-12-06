@@ -4,6 +4,7 @@ import {api,ApiError,humanError} from '../shared/api';
 import {parseMoneyToCents} from '../restaurante/VerticeMenuEditor';
 import {HistoryList,type Entry} from './RestaurantClub';
 import {clubErrorText,dateLabel,earnSummary,phoneDigitsOk,pointsLabel,type ClubReward,type ClubRules} from './clubText';
+import {ClubMessages} from './ClubMessages';
 import './club.css';
 
 /** Clube no /equipe (PIN individual): consultar pelo WhatsApp, lançar pontos, resgatar com código e, na gerência, desfazer.
@@ -116,6 +117,7 @@ export function StaffClub({csrfToken}:{csrfToken:string}){
     <button type="button" className="btn secondary small" aria-label="Fechar cliente" onClick={()=>{resetMember();setPhone('');}}><X size={15}/></button>
    </div>
    {member.expiringSoon.points>0&&member.expiringSoon.date&&<p className="notice warning">{pointsLabel(member.expiringSoon.points)} vencem em {dateLabel(member.expiringSoon.date)}.</p>}
+   <ClubMessages key={member.id} path={`/vertice/staff/club/members/${member.id}/message`} csrfToken={csrfToken} disabled={busy}/>
 
    <h3>Lançar pontos</h3>
    {canAmount&&<form className="club-form club-row" onSubmit={earn('AMOUNT')}>

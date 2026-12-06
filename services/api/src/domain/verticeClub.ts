@@ -219,3 +219,43 @@ export function createRedeemCode(random:(n:number)=>Uint8Array=n=>crypto.getRand
   if(v<limit)return String(v%1_000_000).padStart(6,'0');
  }
 }
+
+/** Mensagens que a equipe envia pelo WhatsApp do próprio restaurante (link wa.me, sem custo e sem envio automático).
+ * Só assuntos do Clube (saldo, vencimento, recompensas): nada de marketing (decisão de 06/12/2026, finalidade LGPD). */
+export const CLUB_MESSAGE_KINDS=['BALANCE','EXPIRING','REWARDS'] as const;
+export type ClubMessageKind=typeof CLUB_MESSAGE_KINDS[number];
+export function isClubMessageKind(v:unknown):v is ClubMessageKind{return typeof v==='string'&&(CLUB_MESSAGE_KINDS as readonly string[]).includes(v);}
+export function clubDateLabel(iso:string,timeZone:string):string{
+ try{return new Intl.DateTimeFormat('pt-BR',{timeZone,day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date(iso));}
+ catch{return new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date(iso));}
+}
+const pts=(n:number)=>`${n.toLocaleString('pt-BR')} ${n===1?'ponto':'pontos'}`;
+/** Texto da mensagem, ou null quando não há o que avisar (sem pontos vencendo, nenhuma recompensa ao alcance). */
+export function clubMessageText(kind:ClubMessageKind,a:{programName:string;name:string;balance:number;
+ expiring:{points:number;date:string|null};rewards:readonly {name:string;pointsCost:number}[];timeZone:string}):string|null{
+ const first=a.name.trim().split(/\s+/)[0]||'tudo bem';
+ const hello=`Olá, ${first}!`;
+ if(kind==='BALANCE'){
+  const soon=a.expiring.points>0&&a.expiring.date?` Atenção: ${pts(a.expiring.points)} vencem em ${clubDateLabel(a.expiring.date,a.timeZone)}.`:'';
+  return `${hello} Você tem ${pts(a.balance)} no ${a.programName}.${soon} Até a próxima visita!`;
+ }
+ if(kind==='EXPIRING'){
+  if(!(a.expiring.points>0&&a.expiring.date))return null;
+  return `${hello} ${pts(a.expiring.points)} do seu saldo no ${a.programName} vencem em ${clubDateLabel(a.expiring.date,a.timeZone)}. Aproveite para trocar na sua próxima visita.`;
+ }
+ const ready=a.rewards.filter(r=>r.pointsCost<=a.balance).slice(0,5);
+ if(!ready.length)return null;
+ return `${hello} Com seus ${pts(a.balance)} no ${a.programName} você já pode trocar por: ${ready.map(r=>r.name).join(', ')}. É só pedir ao atendente na próxima visita.`;
+}
+export function whatsappMessageUrl(phone:string,text:string):string{
+ return `https://wa.me/${phone.replace(/\D/g,'')}?text=${encodeURIComponent(text)}`;
+}
+/** Busca na lista do Clube: nome (sem acento, sem caixa) ou parte do número. null = termo curto demais. */
+export function clubSearchMatcher(raw:string):((name:string,phone:string)=>boolean)|null{
+ const q=raw.trim();if(!q||q.length>60)return null;
+ const fold=(s:string)=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+ const digits=q.replace(/\D/g,''),letters=fold(q.replace(/[\d\s()+\-.]/g,''));
+ if(letters.length>=2){const words=fold(q).split(/\s+/).filter(Boolean);return name=>{const n=fold(name);return words.every(w=>n.includes(w));};}
+ if(digits.length>=3)return (_name,phone)=>phone.replace(/\D/g,'').includes(digits);
+ return null;
+}

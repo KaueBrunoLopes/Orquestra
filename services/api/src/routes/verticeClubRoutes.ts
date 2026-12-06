@@ -14,6 +14,7 @@ import {
  CLUB_CODE_MAX_ATTEMPTS,CLUB_CODE_TTL_MS,CLUB_MAX_AMOUNT_CENTS,DEFAULT_CLUB_SETTINGS,addMonths,availableNow,createRedeemCode,
  expiringSoon,localDay,maskPhone,nextExpiry,normalizeClubSettings,normalizeOperationId,normalizeReason,normalizeRedeemCode,
  normalizeReference,normalizeReward,planOperation,pointsForAmount,replayLedger,rulesChanged,whatsappRedeemUrl,
+ clubMessageText,clubSearchMatcher,isClubMessageKind,whatsappMessageUrl,
  type ClubSettings,type ClubState,type LedgerEntry
 } from '../domain/verticeClub';
 
@@ -261,6 +262,11 @@ async function staffRoute(req:Request,sub:string,m:string,db:Database,env:Env,h:
  }
  if(m!=='POST')return h.fail(405,'METHOD_NOT_ALLOWED');
  const body=await h.readBody(req);
+ const staffMessage=sub.match(/^\/members\/(vcm_[A-Za-z0-9_-]{8,80})\/message$/);
+ if(staffMessage){
+  await h.throttle(db,'club-message',p.sessionId,30,60_000);
+  return h.json(await memberMessage(db,h,env,ctx,staffMessage[1],body.kind,nowIso,{type:'STAFF',ref:p.staffId}));
+ }
  if(sub==='/lookup'){
   await h.throttle(db,'club-staff-lookup',p.sessionId,60,60_000);
   const found=await findByPhone(db,h,env,ctx.restaurantId,body.phone);
@@ -373,6 +379,22 @@ async function rewardFor(db:Database,h:ClubHelpers,rid:string,rewardId:unknown){
  if(!reward)return h.fail(409,'CLUB_REWARD_UNAVAILABLE','Esta recompensa não está mais disponível.');
  return reward as Row;
 }
+/** Link wa.me com a mensagem do Clube para o número do cliente (o WhatsApp do aparelho do restaurante envia).
+ * O servidor só monta o texto; nada é enviado sozinho e nada fica guardado além de um registro sem dados pessoais. */
+async function memberMessage(db:Database,h:ClubHelpers,env:Env,ctx:ClubContext,memberId:string,kind:unknown,nowIso:string,
+ actor:{type:'STAFF'|'RESTAURANT';ref:string}){
+ if(!isClubMessageKind(kind))return h.fail(422,'CLUB_MESSAGE_INVALID','Escolha uma das mensagens do Clube.');
+ const {member,state}=await loadMember(db,h,ctx.restaurantId,memberId);
+ const key=requireKey(env,h);
+ const {name,phone}=await unprotectIdentity(key,ctx.restaurantId,member as any);
+ const text=clubMessageText(kind,{programName:ctx.settings.programName,name,balance:availableNow(state,nowIso),expiring:expiringSoon(state,nowIso),
+  rewards:await activeRewards(db,h,ctx.restaurantId),timeZone:ctx.timezone});
+ if(!text)return kind==='EXPIRING'?h.fail(409,'CLUB_NOTHING_EXPIRING','Este cliente não tem pontos vencendo nos próximos 30 dias.')
+  :h.fail(409,'CLUB_NO_REWARD_READY','O saldo deste cliente ainda não alcança nenhuma recompensa ativa.');
+ await db.prepare(`INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at) VALUES(?,?,?,?,'VERTICE_CLUB_MESSAGE_LINK','CLUB_MEMBER',?,?)`)
+  .bind(h.randomId('aud_'),ctx.restaurantId,actor.type,actor.ref,member.id,nowIso).run();
+ return {whatsappUrl:whatsappMessageUrl(phone,text),phoneMasked:maskPhone(phone),text};
+}
 async function staffMemberView(db:Database,h:ClubHelpers,env:Env,ctx:ClubContext,memberId:string,nowIso:string){
  const {member,entries,state}=await loadMember(db,h,ctx.restaurantId,memberId);
  const key=requireKey(env,h);
@@ -457,9 +479,25 @@ async function restaurantRoute(req:Request,url:URL,sub:string,m:string,db:Databa
  if(sub==='/members'){
   if(m!=='GET')return h.fail(405,'METHOD_NOT_ALLOWED');
   const page=Math.max(0,Math.min(500,Number.parseInt(url.searchParams.get('page')||'0',10)||0)),size=50;
+  const key=requireKey(env,h);
+  const q=url.searchParams.get('q');
+  if(q!==null&&q.trim()){
+   // Nome e WhatsApp são cifrados: a busca abre os cadastros mais recentes (até 2.000) no servidor e devolve só os 50 primeiros que batem.
+   const match=clubSearchMatcher(q);
+   if(!match)return h.fail(422,'CLUB_SEARCH_INVALID','Digite pelo menos 2 letras do nome ou 3 números do WhatsApp.');
+   await h.throttle(db,'club-search',auth.id,30,60_000);
+   const all=await h.all(db,`SELECT id,name_cipher,phone_cipher,balance,joined_at,last_activity_at,joined_via FROM vertice_club_members
+    WHERE restaurant_id=? AND status='ACTIVE' ORDER BY last_activity_at DESC,id LIMIT 2000`,rid);
+   const found:Row[]=[];
+   for(const r of all){
+    try{const v=await unprotectIdentity(key,rid,r as any);if(match(v.name,v.phone))found.push({id:r.id,name:v.name,phoneMasked:maskPhone(v.phone),balance:Number(r.balance),
+     joinedAt:r.joined_at,lastActivityAt:r.last_activity_at,joinedVia:r.joined_via});}catch{/* registro ilegível fica fora da busca */}
+    if(found.length>size)break;
+   }
+   return h.json({members:found.slice(0,size),page:0,hasMore:false,query:q.trim(),truncated:found.length>size||all.length>=2000});
+  }
   const rows=await h.all(db,`SELECT id,name_cipher,phone_cipher,balance,joined_at,last_activity_at,joined_via FROM vertice_club_members
    WHERE restaurant_id=? AND status='ACTIVE' ORDER BY last_activity_at DESC,id LIMIT ? OFFSET ?`,rid,size+1,page*size);
-  const key=requireKey(env,h);
   const members=await Promise.all(rows.slice(0,size).map(async r=>{
    let name='Cliente',phoneMasked='••••';
    try{const v=await unprotectIdentity(key,rid,r as any);name=v.name;phoneMasked=maskPhone(v.phone);}catch{/* registro ilegível continua listado */}
@@ -467,12 +505,19 @@ async function restaurantRoute(req:Request,url:URL,sub:string,m:string,db:Databa
   }));
   return h.json({members,page,hasMore:rows.length>size});
  }
+ const restaurantMessage=sub.match(/^\/members\/(vcm_[A-Za-z0-9_-]{8,80})\/message$/);
+ if(restaurantMessage){
+  if(m!=='POST')return h.fail(405,'METHOD_NOT_ALLOWED');
+  const body=await h.readBody(req);
+  await h.throttle(db,'club-message',auth.id,30,60_000);
+  return h.json(await memberMessage(db,h,env,ctx,restaurantMessage[1],body.kind,nowIso,{type:'RESTAURANT',ref:auth.account_id}));
+ }
  const memberPath=sub.match(/^\/members\/(vcm_[A-Za-z0-9_-]{8,80})(\/delete)?$/);
  if(memberPath){
   if(!memberPath[2]){
    if(m!=='GET')return h.fail(405,'METHOD_NOT_ALLOWED');
-   const {entries}=await loadMember(db,h,rid,memberPath[1]);
-   return h.json({history:operatorHistory(entries,false)});
+   const {member,entries,state}=await loadMember(db,h,rid,memberPath[1]);
+   return h.json({history:operatorHistory(entries,false),summary:memberSummary(member,state,entries,nowIso,ctx.timezone)});
   }
   if(m!=='POST')return h.fail(405,'METHOD_NOT_ALLOWED');
   const body=await h.readBody(req);

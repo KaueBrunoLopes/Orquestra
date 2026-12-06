@@ -91,3 +91,27 @@ label.club-toggle input{width:18px;height:18px;flex:none}
 .club-sheet-history b.up{color:var(--ok,#166534)}.club-sheet-history b.down{color:var(--err,#991b1b)}
 .club-sheet-rules summary{cursor:pointer;font-weight:600;color:var(--ds-title,#32232b);min-height:32px}
 @media (max-width:380px){.club-sheet-inline{grid-template-columns:1fr}}
+/* Busca, ficha do cliente e mensagens (06/12/2026). */
+.club-member-search{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:end;margin:0 0 12px}
+.club-member-search label{margin:0}
+.club-member-search .btn{width:auto}
+.club-search-result{margin:0 0 8px;font-size:13px;color:var(--ds-secondary)}
+.club-member-file{display:grid;gap:14px;margin-top:10px;padding:14px;border:1px solid var(--ds-border);border-radius:var(--ds-radius,6px);background:var(--ds-background)}
+.club-file-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px}
+.club-file-stats div{display:grid;gap:2px;padding:10px;border:1px solid var(--ds-border);border-radius:var(--ds-radius,6px);background:var(--ds-surface)}
+.club-file-stats strong{font-size:18px;line-height:24px;color:var(--ds-title)}
+.club-file-stats span{font-size:12px;color:var(--ds-secondary)}
+.club-messages{display:grid;gap:8px}
+.club-messages h4{display:flex;align-items:center;gap:6px;margin:0;font-size:14px;color:var(--ds-title)}
+.club-message-options{display:flex;flex-wrap:wrap;gap:8px}
+.club-message-options .btn{width:auto}
+.club-message-preview{display:grid;gap:8px;padding:10px;border:1px solid var(--ds-border);border-radius:var(--ds-radius,6px);background:var(--ds-surface)}
+.club-message-text{margin:0;white-space:pre-wrap;color:var(--ds-text);line-height:1.5}
+.club-message-preview .club-whatsapp{flex:1 1 auto}
+@media(min-width:600px){.club-message-preview .club-actions{flex-wrap:nowrap}}
+@media(max-width:600px){
+ .club-member-search{grid-template-columns:1fr 1fr}
+ .club-member-search label{grid-column:1/-1}
+ .club-member-search .btn{width:100%}
+}
+.club-file-title{margin:0;font-size:14px;color:var(--ds-title)}

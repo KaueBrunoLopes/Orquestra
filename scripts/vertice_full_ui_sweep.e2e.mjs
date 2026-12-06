@@ -71,8 +71,8 @@ run("INSERT INTO waitlist_entries(id,restaurant_id,token_digest,name,party_size,
 run("INSERT INTO vertice_club_settings(restaurant_id,active,program_name,updated_at) VALUES(?,1,'Clube Cantina',?)",RID,iso(600));
 run("INSERT INTO vertice_club_rewards(id,restaurant_id,name,description,points_cost,created_at,updated_at) VALUES('vcr_sobremesa','rst_demo','Sobremesa grátis','Uma sobremesa do dia',100,?,?)",iso(600),iso(600));
 const prot=await protectIdentity(env.CUSTOMER_DATA_KEY,RID,{name:'Ana Exemplo',phone:'+5511988887777'});
-run("INSERT INTO vertice_club_members(id,restaurant_id,name_cipher,phone_cipher,phone_lookup_digest,status,balance,seq,terms_version,joined_via,joined_at,last_activity_at) VALUES('vcm_ana',?,?,?,?,'ACTIVE',80,1,1,'STAFF',?,?)",RID,prot.nameCipher,prot.phoneCipher,prot.phoneLookupDigest,iso(500),iso(400));
-run("INSERT INTO vertice_club_ledger(id,restaurant_id,member_id,seq,kind,points,delta,balance_after,earn_basis,amount_cents,expires_at,actor_type,operation_id,occurred_at) VALUES('vcl_1',?,'vcm_ana',1,'EARN',80,80,80,'AMOUNT',8000,?,'STAFF','op-sweep-earn-000001',?)",RID,new Date(now+300*86400000).toISOString(),iso(400));
+run("INSERT INTO vertice_club_members(id,restaurant_id,name_cipher,phone_cipher,phone_lookup_digest,status,balance,seq,terms_version,joined_via,joined_at,last_activity_at) VALUES('vcm_anaexemplo01',?,?,?,?,'ACTIVE',80,1,1,'STAFF',?,?)",RID,prot.nameCipher,prot.phoneCipher,prot.phoneLookupDigest,iso(500),iso(400));
+run("INSERT INTO vertice_club_ledger(id,restaurant_id,member_id,seq,kind,points,delta,balance_after,earn_basis,amount_cents,expires_at,actor_type,operation_id,occurred_at) VALUES('vcl_1',?,'vcm_anaexemplo01',1,'EARN',80,80,80,'AMOUNT',8000,?,'STAFF','op-sweep-earn-000001',?)",RID,new Date(now+300*86400000).toISOString(),iso(400));
 run('INSERT INTO vertice_staff_devices(id,restaurant_id,device_token_digest,label,authorized_at) VALUES(?,?,?,?,?)','vsd_demo',RID,sha('device-token-demo'),'Balcão',iso(800));
 run("INSERT INTO vertice_staff_members(id,restaurant_id,display_name,role,pin_hash,pin_salt,created_at,updated_at) VALUES('vst_m',?,'Gerente Exemplo','MANAGER',?,?,?,?)",RID,'x'.repeat(64),'y'.repeat(24),iso(800),iso(800));
 run('INSERT INTO vertice_staff_sessions(id,restaurant_id,staff_id,device_id,token_digest,created_at,expires_at) VALUES(?,?,?,?,?,?,?)','vss_m',RID,'vst_m','vsd_demo',sha('staff-token-demo'),iso(5),later);
@@ -190,6 +190,31 @@ try{
    await noOverflow(page,`${name} ${tag}`);
    if(shots)await page.screenshot({path:`${shots}/restaurante-${slug(name)}-${tag}.png`,fullPage:true});
   }
+  await context.close();
+ }
+ // ---------- Clube no painel: busca, ficha e mensagem pelo WhatsApp (API real) ----------
+ for(const [viewport,theme] of [[{width:1366,height:768},'light'],[{width:390,height:780},'dark']]){
+  const {context,page}=await open(viewport,theme,[['tooru_rest','portal-token-demo']]);
+  const tag=`${viewport.width}-${theme}`;
+  await page.goto(APP+'/restaurante');await page.getByRole('heading',{name:/CENTRAL OPERACIONAL/}).waitFor();
+  if(viewport.width<900){await page.getByRole('button',{name:'Mais seções'}).click();await page.locator('.restaurant-sidebar').waitFor({state:'visible'});}
+  await page.locator('.restaurant-sidebar nav').getByRole('button',{name:'Clube de Benefícios',exact:true}).click();
+  const searchBox=page.getByRole('searchbox',{name:'Buscar por nome ou WhatsApp'});await searchBox.waitFor();
+  await searchBox.fill('9999');await page.getByRole('button',{name:'Buscar',exact:true}).click();
+  await page.getByText('Ninguém encontrado para "9999".').waitFor();
+  await searchBox.fill('7777');await page.getByRole('button',{name:'Buscar',exact:true}).click();
+  await page.getByText('1 cliente encontrado para "7777".').waitFor();
+  await page.getByRole('button',{name:'Ver ficha'}).click();
+  await page.getByText('Saldo para usar').waitFor();
+  await page.getByRole('button',{name:'Pontos vencendo'}).click();
+  await page.getByText('Este cliente não tem pontos vencendo nos próximos 30 dias.').waitFor();
+  await page.getByRole('button',{name:'Saldo',exact:true}).click();
+  const wa=page.getByRole('link',{name:/Abrir WhatsApp para ••••7777/});await wa.waitFor();
+  const href=await wa.getAttribute('href');
+  if(!href?.startsWith('https://wa.me/5511988887777?text='))problems.push(`link do WhatsApp inesperado em Clube ${tag}: ${href}`);
+  if(!/Olá, Ana! Você tem 80 pontos no Clube Cantina/.test(await page.locator('.club-message-text').innerText()))problems.push('prévia da mensagem do Clube errada em '+tag);
+  await page.waitForTimeout(250);await noOverflow(page,'Clube ficha '+tag);
+  if(shots)await page.screenshot({path:`${shots}/clube-ficha-${tag}.png`,fullPage:true});
   await context.close();
  }
  // ---------- /equipe ----------

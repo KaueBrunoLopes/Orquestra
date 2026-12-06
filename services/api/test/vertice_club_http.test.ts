@@ -233,3 +233,42 @@ test('Clube: quem se identificou no NFC abre o Clube com nome e WhatsApp preench
  assert.equal(count("SELECT COUNT(*) n FROM vertice_club_members WHERE restaurant_id='rst_b' AND joined_via='CUSTOMER' AND joined_at>=?",at),0);
  assert.equal((await call(P('b')+'/join',guest('b'),{name:'Bruno Ficticio',phone:'(11) 95555-4444',acceptTerms:false})).status,422);
 });
+
+test('Clube: busca por nome ou parte do número e mensagens pelo WhatsApp do restaurante, sem vazar entre restaurantes',async()=>{
+ db.prepare('UPDATE vertice_restaurant_modules SET loyalty_enabled=1,staff_enabled=1 WHERE restaurant_id=?').run('rst_b');
+ db.prepare("INSERT INTO vertice_club_settings(restaurant_id,active,program_name,updated_at) VALUES('rst_b',1,'Clube B',?) ON CONFLICT(restaurant_id) DO UPDATE SET active=1").run(at);
+ const join=async(name:string,ph:string)=>{const r=await call(S+'/members',staff('b'),{name,phone:ph,consent:true},staffCsrf('b'));assert.ok([200,201].includes(r.status),JSON.stringify(r.data));return r.data.member.id as string;};
+ const carla=await join('Carla Souza','(21) 97777-1234'),caio=await join('Caio Lima','(31) 96666-5678');
+ assert.equal((await call(S+'/earn',staff('b'),{memberId:carla,basis:'AMOUNT',amountCents:12000,operationId:op()},staffCsrf('b'))).status,201);
+ assert.equal((await call(R+'/rewards',portal('b'),{name:'Café grátis',description:'',pointsCost:100,active:true},clubCsrf('b'))).status,201);
+ const search=async(q:string,t='b')=>call(R+'/members?q='+encodeURIComponent(q),portal(t));
+ let r=await search('car');assert.equal(r.status,200);assert.deepEqual(r.data.members.map((m:any)=>m.name),['Carla Souza']);
+ r=await search('CA');assert.deepEqual(r.data.members.map((m:any)=>m.name).sort(),['Caio Lima','Carla Souza'],'sem diferença de maiúsculas');
+ r=await search('souza carla');assert.deepEqual(r.data.members.map((m:any)=>m.id),[carla],'palavras em qualquer ordem');
+ r=await search('1234');assert.deepEqual(r.data.members.map((m:any)=>m.id),[carla]);assert.equal(r.data.members[0].phoneMasked,'••••1234');
+ r=await search('(31) 9666');assert.deepEqual(r.data.members.map((m:any)=>m.id),[caio]);
+ assert.equal((await search('a')).status,422,'termo curto demais');
+ assert.equal((await search('12')).status,422);
+ assert.deepEqual((await search('Carla','a')).data.members,[],'outro restaurante não encontra');
+ // Ficha do cliente traz o saldo junto do histórico.
+ r=await call(R+'/members/'+carla,portal('b'));assert.equal(r.status,200);assert.equal(r.data.summary.balance,120);
+ // Mensagens: só com CSRF, só assuntos do Clube, e só quando há o que avisar.
+ const msg=(id:string,kind:unknown,csrf:string|null=clubCsrf('b'),t='b')=>call(R+'/members/'+id+'/message',portal(t),{kind},csrf);
+ assert.equal((await msg(carla,'REWARDS',null)).status,403);
+ r=await msg(carla,'REWARDS');assert.equal(r.status,200,JSON.stringify(r.data));
+ assert.ok(r.data.whatsappUrl.startsWith('https://wa.me/5521977771234?text='));
+ const text=decodeURIComponent(r.data.whatsappUrl.split('text=')[1]);
+ assert.match(text,/Olá, Carla! Com seus 120 pontos no Clube B você já pode trocar por: Café grátis\./);
+ assert.equal(r.data.phoneMasked,'••••1234');
+ r=await msg(carla,'BALANCE');assert.equal(r.status,200);assert.match(r.data.text,/Você tem 120 pontos no Clube B\. Até a próxima visita!/);
+ assert.equal((await msg(caio,'REWARDS')).data.error.code,'CLUB_NO_REWARD_READY');
+ assert.equal((await msg(carla,'EXPIRING')).data.error.code,'CLUB_NOTHING_EXPIRING','pontos valem 12 meses');
+ assert.equal((await msg(carla,'PROMO')).status,422,'sem mensagem livre de marketing');
+ assert.equal((await msg(carla,'BALANCE',clubCsrf('a'),'a')).status,404,'cliente de outro restaurante');
+ // Equipe com PIN também envia; cozinha não.
+ r=await call(S+'/members/'+carla+'/message',staff('b'),{kind:'BALANCE'},staffCsrf('b'));assert.equal(r.status,200);
+ assert.equal((await call(S+'/members/'+carla+'/message',staff('b','k'),{kind:'BALANCE'},staffCsrf('b','k'))).status,403);
+ // O registro fica sem dados pessoais.
+ assert.equal(count("SELECT count(*) AS n FROM audit_logs WHERE action='VERTICE_CLUB_MESSAGE_LINK' AND restaurant_id='rst_b'"),3);
+ assert.equal(count("SELECT count(*) AS n FROM audit_logs WHERE action='VERTICE_CLUB_MESSAGE_LINK' AND (instr(COALESCE(metadata,''),'1234')>0 OR instr(target_id,'1234')>0)"),0);
+});

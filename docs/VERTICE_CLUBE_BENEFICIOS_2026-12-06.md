@@ -34,6 +34,22 @@ segura, se o proprietário quiser depois: pedir o código do WhatsApp também pa
 | Telas | `apps/web/src/club/` (`RestaurantClub`, `StaffClub`, `ClubSheet`); módulo no Admin em `apps/web/src/admin/verticeModules.ts` |
 | Testes | `services/api/test/vertice_club_http.test.ts`, `vertice_club_domain.test.ts`, `scripts/vertice_club_ui.e2e.mjs` |
 
+## Busca, ficha do cliente e mensagens (06/12/2026, pedido do proprietário)
+
+- **Busca** na aba Clube de Benefícios do `/restaurante` (lista de clientes agora fica no topo): nome (sem acento e sem
+  maiúsculas, palavras em qualquer ordem) ou parte do WhatsApp (3+ números, por exemplo os 4 últimos). Como nome e
+  telefone são cifrados, o servidor abre os 2.000 cadastros mais recentes e devolve os 50 primeiros que batem
+  (`GET /api/v1/restaurant/club/members?q=`, limite de 30 buscas por minuto). O `/equipe` continua consultando só pelo
+  número completo.
+- **Ficha do cliente**: saldo para usar, pontos que vencem em 30 dias, data de entrada, último movimento, histórico e
+  mensagens (`GET /api/v1/restaurant/club/members/{id}` devolve `summary` junto do histórico).
+- **Mensagens pelo WhatsApp do restaurante**, no painel e no `/equipe`: Saldo, Pontos vencendo e Recompensas ao alcance.
+  O servidor monta o texto e um link `wa.me` para o número do cliente; a equipe vê a prévia e abre o WhatsApp do próprio
+  aparelho. Sem custo, sem envio automático e **sem mensagem livre** (finalidade do Clube, nada de propaganda). Quando
+  não há o que avisar, recusa (`CLUB_NOTHING_EXPIRING`, `CLUB_NO_REWARD_READY`). Cada link gera um registro de auditoria
+  sem dados pessoais (`VERTICE_CLUB_MESSAGE_LINK`). Rotas `POST .../members/{id}/message` com `{kind}` em
+  `/api/v1/restaurant/club` e `/api/v1/vertice/staff/club`. Sem migração.
+
 ## Garantias técnicas
 
 - Livro de pontos só acrescenta linhas (gatilhos impedem UPDATE/DELETE); saldo do cliente sempre igual a uma linha do livro (gatilho).
