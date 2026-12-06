@@ -43,9 +43,9 @@ test('Botão próprio: opções validadas e só públicas no botão próprio',as
  assert.deepEqual(publicQuickItems(ok!),[{id:'qi_drink',label:'Pedir mais uma bebida',featured:true,options:['Cerveja','Refrigerante']},{id:'qi_water',label:'Água'},{id:'qi_ice',label:'Gelo',featured:true}]);
  for(const options of [['Cerveja','cerveja'],['x'],['y'.repeat(31)],['<b>'],Array.from({length:11},(_,i)=>'Opção '+i),'Cerveja',[1]])
   assert.equal(normalizeQuickCatalog([{id:'qi_drink',label:'Bebida',enabled:true,featured:true,options}]),null,JSON.stringify(options));
- assert.deepEqual(quickRequestTarget(ok![0],'refrigerante'),{itemId:'qi_drink.o2',label:'Pedir mais uma bebida: Refrigerante',option:'Refrigerante'});
+ assert.deepEqual(quickRequestTarget(ok![0],'refrigerante'),{itemId:'qi_drink.o2',label:'Pedir mais uma bebida: Refrigerante',option:'Refrigerante',optionIndex:1,sub:null});
  assert.equal(quickRequestTarget(ok![0],undefined),null,'botão com opções exige escolha');
- assert.deepEqual(quickRequestTarget(ok![1],undefined),{itemId:'qi_water',label:'Água',option:null},'opções fora do botão próprio são ignoradas');
+ assert.deepEqual(quickRequestTarget(ok![1],undefined),{itemId:'qi_water',label:'Água',option:null,optionIndex:null,sub:null},'opções fora do botão próprio são ignoradas');
  assert.equal(quickRequestTarget(ok![1],'Com gás'),null);
 });
 test('Wi-Fi: senha opcional da rede de visitantes, pública só quando o Wi-Fi está ligado',()=>{

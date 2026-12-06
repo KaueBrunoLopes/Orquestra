@@ -7,7 +7,7 @@ import {GuestInfoSheet,hasGuestInfo,type PublicGuestInfo} from './GuestInfoSheet
 import {WifiSheet} from './WifiSheet';
 /** Informações além do Wi-Fi (o Wi-Fi tem botão próprio). */
 const hasOtherGuestInfo=(info:PublicGuestInfo|null|undefined)=>!!info&&hasGuestInfo({...info,wifi:null});
-import {QuickRequestSheet,quickOptionId,type QuickPublicItem,type QuickOwnRequest} from './QuickRequestSheet';
+import {QuickRequestSheet,quickOptionId,quickSubId,type QuickPublicItem,type QuickOwnRequest} from './QuickRequestSheet';
 import {VerticePublicMenu} from './VerticePublicMenu';
 import {BillThankYou} from './BillThankYou';
 import {CustomerIdentificationSheet} from './CustomerIdentificationSheet';
@@ -78,7 +78,9 @@ export function Cliente({publicTagId}:{publicTagId:string}){
  const closeGuestInfo=useCallback(()=>closeSheetSmoothly(()=>setGuestOpen(false)),[]);
  const [wifiOpen,setWifiOpen]=useState(false),closeWifi=useCallback(()=>closeSheetSmoothly(()=>setWifiOpen(false)),[]);
  const closeQuickRequests=useCallback(()=>closeSheetSmoothly(()=>setQuickOpen(false)),[]);
- const [optionsFor,setOptionsFor]=useState<string|null>(null),closeQuickOptions=useCallback(()=>closeSheetSmoothly(()=>setOptionsFor(null)),[]);
+ const [optionsFor,setOptionsFor]=useState<string|null>(null),closeQuickOptions=useCallback(()=>closeSheetSmoothly(()=>{setOptionsFor(null);setSubFor(null);}),[]);
+ // Subgrupo aberto dentro do botão próprio (índice da opção); fechar volta para a lista de opções.
+ const [subFor,setSubFor]=useState<number|null>(null),closeSubOptions=useCallback(()=>closeSheetSmoothly(()=>setSubFor(null)),[]);
  const closeNativeMenu=useCallback(()=>closeSheetSmoothly(()=>setNativeMenuOpen(false)),[]);
  const quickCatalogRef=useRef<QuickPublicItem[]>([]),quickLoadVersion=useRef(0);
  /** E6: interesse em produto do cardápio ou campanha também usa a fila de pedidos rápidos. */
@@ -302,13 +304,14 @@ async function load(){
     setFeedback(previous=>({...previous,[type]:serviceStatusMessage(type,true,!result.sharedOperationalRequest)}));
   }catch(e){setError(humanError(e));}finally{setBusy(null);}
  }
- async function requestQuick(itemId:string,option?:string){
+ async function requestQuick(itemId:string,option?:string,sub?:string){
   const item=quickCatalogRef.current.find(i=>i.id===itemId),index=option===undefined?-1:item?.options?.indexOf(option)??-1;
-  const key=option===undefined?itemId:quickOptionId(itemId,index);
-  if(!ready||!online||busy||!quickStatusKnown||quickPending.includes(key)||!item||option!==undefined&&index<0)return;
+  const subIndex=sub===undefined||index<0?-1:item?.suboptions?.[index]?.indexOf(sub)??-1;
+  const key=option===undefined?itemId:sub===undefined?quickOptionId(itemId,index):quickSubId(itemId,index,subIndex);
+  if(!ready||!online||busy||!quickStatusKnown||quickPending.includes(key)||!item||option!==undefined&&index<0||sub!==undefined&&subIndex<0)return;
   setBusy(key);setError('');
   try{
-   await post(`/public/tags/${encodeURIComponent(publicTagId)}/quick-requests`,option===undefined?{itemId}:{itemId,option},{'Idempotency-Key':makeIdempotency()});
+   await post(`/public/tags/${encodeURIComponent(publicTagId)}/quick-requests`,option===undefined?{itemId}:sub===undefined?{itemId,option}:{itemId,option,sub},{'Idempotency-Key':makeIdempotency()});
    await loadQuick();
   }catch(e){setError(humanError(e));}finally{setBusy(null);}
  }
@@ -427,9 +430,9 @@ async function load(){
         if(action==='QUICK'&&restaurant.quickItems?.some(i=>i.featured))return <Fragment key={action}>
          {restaurant.quickItems.filter(i=>i.featured).map(item=>item.options?.length
           ?<button type="button" key={item.id} className="service-tile client-action client-action-light client-action-featured"
-           disabled={!ready} onClick={()=>setOptionsFor(item.id)} aria-haspopup="dialog" aria-expanded={optionsFor===item.id}>
+           disabled={!ready} onClick={()=>{setSubFor(null);setOptionsFor(item.id);}} aria-haspopup="dialog" aria-expanded={optionsFor===item.id}>
            <span className="client-action-icon"><CupSoda size={28} aria-hidden="true"/></span>
-           <span className="client-action-copy"><strong>{item.label}</strong><small>{item.options.some((_,i)=>quickPending.includes(quickOptionId(item.id,i)))?'Solicitação enviada. Toque para ver as opções.':'Escolha a opção e a equipe traz para você.'}</small></span>
+           <span className="client-action-copy"><strong>{item.label}</strong><small>{quickPending.some(id=>id.startsWith(item.id+'.o'))?'Solicitação enviada. Toque para ver as opções.':'Escolha a opção e a equipe traz para você.'}</small></span>
            <ChevronRight size={21} className="client-action-chevron" aria-hidden="true"/>
           </button>
           :<button type="button" key={item.id} className="service-tile client-action client-action-light client-action-featured"
@@ -489,11 +492,16 @@ async function load(){
     pendingItems={quickPending} requests={quickRequests} ready={quickStatusKnown} online={online} busy={busy}
     onRequest={id=>void requestQuick(id)} onClose={closeQuickRequests}/>}
    {(()=>{const item=optionsFor&&ready&&!closed&&!unavailable?restaurant.quickItems?.find(i=>i.id===optionsFor&&i.featured&&i.options?.length):undefined;
-    if(!item?.options)return null;const opts=item.options;
-    return <QuickRequestSheet title={item.label} kicker="ESCOLHA UMA OPÇÃO" intro="Toque na opção. A equipe recebe o pedido e traz até a sua mesa."
-     items={opts.map((label,i)=>({id:quickOptionId(item.id,i),label}))} pendingItems={quickPending} requests={quickRequests}
+    if(!item?.options)return null;const opts=item.options,subs=(i:number)=>item.suboptions?.[i]??[];
+    if(subFor!==null&&subs(subFor).length){const list=subs(subFor),option=opts[subFor];
+     return <QuickRequestSheet key={'sub-'+subFor} title={option} kicker="ESCOLHA O ITEM" intro="Toque no item. A equipe recebe o pedido e traz até a sua mesa."
+      items={list.map((label,m)=>({id:quickSubId(item.id,subFor,m),label}))} pendingItems={quickPending} requests={quickRequests}
+      ready={quickStatusKnown} online={online} busy={busy} onClose={closeSubOptions}
+      onRequest={id=>{const m=list.findIndex((_,n)=>quickSubId(item.id,subFor,n)===id);if(m>=0)void requestQuick(item.id,option,list[m]);}}/>;}
+    return <QuickRequestSheet key="options" title={item.label} kicker="ESCOLHA UMA OPÇÃO" intro="Toque na opção. A equipe recebe o pedido e traz até a sua mesa."
+     items={opts.map((label,i)=>({id:quickOptionId(item.id,i),label,drill:subs(i).length}))} pendingItems={quickPending} requests={quickRequests}
      ready={quickStatusKnown} online={online} busy={busy} onClose={closeQuickOptions}
-     onRequest={id=>{const i=opts.findIndex((_,n)=>quickOptionId(item.id,n)===id);if(i>=0)void requestQuick(item.id,opts[i]);}}/>;})()}
+     onRequest={id=>{const i=opts.findIndex((_,n)=>quickOptionId(item.id,n)===id);if(i<0)return;if(subs(i).length)setSubFor(i);else void requestQuick(item.id,opts[i]);}}/>;})()}
     {clubOpen&&restaurant.clubName&&ready&&!closed&&!unavailable&&<ClubSheet tagId={publicTagId} online={online} onClose={closeClub}/>}
     {nativeMenuOpen&&restaurant.nativeMenuEnabled&&ready&&!closed&&!unavailable&&<VerticePublicMenu tagId={publicTagId} onClose={closeNativeMenu} online={online}
      interest={{pendingItems:quickPending,busy,disabled:!ready||!quickStatusKnown,onRequest:id=>void requestInterest(id)}}/>}

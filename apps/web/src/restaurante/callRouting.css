@@ -26,3 +26,13 @@
 @media (prefers-reduced-motion:reduce){.staff-sector-chip{transition:none}}
 .restaurant-portal .restaurant-quick-routing .restaurant-quick-enable{display:flex;flex-direction:row;align-items:center;gap:8px;min-height:43px;margin:0}
 .restaurant-portal[data-restaurant-theme="dark"] .restaurant-quick-routing :is(select,input[type=number]){background:#1b2230;color:#e8ecf2;border-color:#3a4456}
+/* Subgrupos dentro de cada opção do botão próprio (06/12/2026): uma caixa recolhível por opção. */
+.restaurant-quick-subgroups{display:grid;gap:8px;margin-top:4px}
+.restaurant-quick-subgroups-title{font-size:12px;font-weight:700;color:var(--ds-secondary,#5b6578)}
+.restaurant-quick-subgroup{border:1px solid var(--ds-border,#dadee6);border-radius:10px;background:var(--ds-surface,#fff)}
+.restaurant-quick-subgroup summary{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:44px;padding:0 12px;cursor:pointer;font-weight:700;color:var(--ds-title,#1b2433)}
+.restaurant-quick-subgroup summary small{font-weight:500;color:var(--ds-secondary,#5b6578)}
+.restaurant-quick-subgroup label{display:grid;gap:6px;margin:0;padding:0 12px 12px;font-size:12px;font-weight:700}
+.restaurant-quick-subgroup textarea{width:100%;min-height:72px;padding:10px 12px;font:inherit;font-size:16px;font-weight:400;border:1px solid var(--ds-border,#dadee6);border-radius:10px;background:var(--ds-surface,#fff);color:inherit;resize:vertical;box-sizing:border-box}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-quick-subgroup,.restaurant-portal[data-restaurant-theme="dark"] .restaurant-quick-subgroup textarea{background:#1b2230;border-color:#3a4456;color:#e8ecf2}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-quick-subgroup summary{color:#e8ecf2}

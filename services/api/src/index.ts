@@ -482,7 +482,8 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
   await throttlePublic(env,db,'client-requests',client.id,12,60_000);
   const key=req.headers.get('idempotency-key');if(!key||key.length<12||key.length>128)fail(400,'IDEMPOTENCY_KEY_REQUIRED');
   if(body.option!==undefined&&(kind!=='QUICK'||typeof body.option!=='string'||body.option.length>60))fail(422,'INVALID_QUICK_OPTION');
-  const keyDigest=await digest(key),bodyDigest=await digest(JSON.stringify(body.option===undefined?{itemId}:{itemId,option:body.option})),scope=`client:${client.id}:quick`;
+  if(body.sub!==undefined&&(body.option===undefined||typeof body.sub!=='string'||body.sub.length>60))fail(422,'INVALID_QUICK_OPTION');
+  const keyDigest=await digest(key),bodyDigest=await digest(JSON.stringify(body.option===undefined?{itemId}:body.sub===undefined?{itemId,option:body.option}:{itemId,option:body.option,sub:body.sub})),scope=`client:${client.id}:quick`;
   const existing=await one(db,'SELECT * FROM idempotency_records WHERE scope=? AND key_digest=?',scope,keyDigest);
   if(existing){
    if(existing.body_digest!==bodyDigest)fail(409,'IDEMPOTENCY_CONFLICT');
@@ -492,17 +493,19 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
   }
   const catalogRow=await one(db,'SELECT content_json FROM restaurant_quick_catalog WHERE restaurant_id=?',client.restaurant_id);
   const quickCatalog=parseQuickCatalog(catalogRow?.content_json);
-  let target:{itemId:string;label:string;option:string|null}|null=null,guardSql='',guardArgs:unknown[]=[];
+  let target:{itemId:string;label:string;option:string|null;optionIndex?:number|null;sub?:string|null}|null=null,guardSql='',guardArgs:unknown[]=[];
   if(kind==='QUICK'){
    const item=quickCatalog.find(i=>i.id===itemId&&i.enabled);
    if(!item)fail(409,'QUICK_ITEM_UNAVAILABLE');
-   target=quickRequestTarget(item,body.option);
+   target=quickRequestTarget(item,body.option,body.sub);
    if(!target)fail(409,'QUICK_OPTION_UNAVAILABLE');
+   // A opção (e o item do subgrupo) precisa continuar no catálogo no instante da gravação.
    guardSql=`EXISTS(SELECT 1 FROM restaurant_quick_catalog qc,json_each(qc.content_json) j
        WHERE qc.restaurant_id=cs.restaurant_id AND json_extract(j.value,'$.id')=?
          AND json_extract(j.value,'$.label')=? AND json_extract(j.value,'$.enabled')=1
-         AND (? IS NULL OR EXISTS(SELECT 1 FROM json_each(j.value,'$.options') o WHERE o.value=?)))`;
-   guardArgs=[itemId,item.label,target.option,target.option];
+         AND (? IS NULL OR EXISTS(SELECT 1 FROM json_each(j.value,'$.options') o WHERE o.value=?))
+         AND (? IS NULL OR EXISTS(SELECT 1 FROM json_each(j.value,'$.suboptions['||CAST(? AS INTEGER)||']') so WHERE so.value=?)))`;
+   guardArgs=[itemId,item.label,target.option,target.option,target.sub,target.optionIndex??0,target.sub];
   }else if(kind==='MENU'){
    const productSql=`FROM vertice_menu_products p JOIN vertice_menu_categories c ON c.id=p.category_id AND c.restaurant_id=p.restaurant_id
      JOIN vertice_restaurant_modules v ON v.restaurant_id=p.restaurant_id

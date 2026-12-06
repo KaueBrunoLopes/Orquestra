@@ -1,12 +1,16 @@
 import {useEffect,useRef} from 'react';
 import {Check,ChevronRight,Clock3,GlassWater,Info,X} from 'lucide-react';
 
-export type QuickPublicItem={id:string;label:string;featured?:boolean;options?:string[]};
+export type QuickPublicItem={id:string;label:string;featured?:boolean;options?:string[];suboptions?:string[][]};
+/** Item da lista que abre outra lista (opção com subgrupo, 06/12/2026): nunca fica "pendente" e mostra quantos itens tem. */
+type SheetItem=QuickPublicItem&{drill?:number};
 /** Chamado de uma opção do botão próprio: mesmo id que o servidor grava (`<item>.o<n>`). */
 export const quickOptionId=(itemId:string,index:number)=>`${itemId}.o${index+1}`;
+/** Chamado de um item do subgrupo: `<item>.o<n>.s<m>`. */
+export const quickSubId=(itemId:string,index:number,sub:number)=>`${itemId}.o${index+1}.s${sub+1}`;
 export type QuickOwnRequest={id:string;itemId:string;label:string;status:'PENDING'|'ATTENDED'|'CLOSED';created_at:string};
 export function QuickRequestSheet({items,pendingItems,requests,ready,online,busy,onRequest,onClose,title='Solicitações rápidas',kicker='PEÇA SEM PRECISAR CHAMAR',intro='Escolha um item. A equipe receberá seu pedido e poderá atendê-lo diretamente.'}:{
- items:QuickPublicItem[];pendingItems:string[];requests:QuickOwnRequest[];
+ items:SheetItem[];pendingItems:string[];requests:QuickOwnRequest[];
  ready:boolean;online:boolean;busy:string|null;
  onRequest:(itemId:string)=>void;onClose:()=>void;
  title?:string;kicker?:string;intro?:string;
@@ -36,13 +40,13 @@ export function QuickRequestSheet({items,pendingItems,requests,ready,online,busy
     <p className="client-quick-intro"><Info size={15}/> {intro}</p>
     <div className="client-quick-items">
      {items.map(item=>{
-      const pending=pendingItems.includes(item.id),ownPending=requests.some(r=>r.itemId===item.id&&r.status==='PENDING');
+      const drill=item.drill??0,pending=!drill&&pendingItems.includes(item.id),ownPending=requests.some(r=>r.itemId===item.id&&r.status==='PENDING');
       const disabled=!ready||!online||!!busy||pending;
       return <button type="button" key={item.id} className={'client-quick-item '+(pending?'is-pending':'')}
-       onClick={()=>onRequest(item.id)} disabled={disabled} aria-label={item.label+(pending?' — já solicitado por esta mesa':' — solicitar')}>
+       onClick={()=>onRequest(item.id)} disabled={disabled} aria-label={item.label+(drill?' — ver opções':pending?' — já solicitado por esta mesa':' — solicitar')}>
        <span className="client-quick-item-icon">{pending?<Clock3 size={20}/>:<GlassWater size={20}/>}</span>
        <span className="client-quick-item-copy"><strong>{item.label}</strong><small>{
-        busy===item.id?'Enviando…':!ready?'Preparando atendimento…':!online?'Sem conexão':pending?ownPending?'Sua solicitação está pendente':'Já solicitado por esta mesa':'Solicitar à equipe'
+        drill?(drill===1?'1 opção':drill+' opções'):busy===item.id?'Enviando…':!ready?'Preparando atendimento…':!online?'Sem conexão':pending?ownPending?'Sua solicitação está pendente':'Já solicitado por esta mesa':'Solicitar à equipe'
        }</small></span>
        {pending?<Check size={18}/>:<ChevronRight size={18}/>}
       </button>;

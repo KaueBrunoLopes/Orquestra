@@ -4,15 +4,23 @@ import {api,ApiError,humanError} from '../shared/api';
 import {CALL_SECTORS,DEFAULT_SLA,SECTOR_LABEL,type CallSector} from '../shared/calls';
 import './callRouting.css';
 
-export type QuickItem={id:string;label:string;enabled:boolean;featured?:boolean;options?:string[];sector?:CallSector;slaMinutes?:number;urgent?:boolean};
+export type QuickItem={id:string;label:string;enabled:boolean;featured?:boolean;options?:string[];suboptions?:string[][];sector?:CallSector;slaMinutes?:number;urgent?:boolean;
+ /** Só na tela: subgrupo de cada opção pelo nome dela, para não se perder enquanto a pessoa digita as opções. */
+ subs?:Record<string,string[]>};
+const optionKey=(v:string)=>v.trim().replace(/\s+/g,' ').toLocaleLowerCase('pt-BR');
+/** Subgrupos que vêm do servidor (alinhados às opções) viram um mapa pelo nome da opção. */
+const toEditor=(list:QuickItem[])=>list.map(({suboptions,...item})=>suboptions?.length?{...item,subs:Object.fromEntries((item.options||[]).map((o,i)=>[optionKey(o),suboptions[i]??[]]))}:item);
 const DRINK='Pedir mais uma bebida';
 /** Exemplo de opções do modelo de bebida; o restaurante troca à vontade (pedido de 06/12/2026). */
 const DRINK_OPTIONS=['Repetir a mesma bebida','Refrigerante','Cerveja','Água','Suco'];
 const OPTION_LIMIT=10;
 /** Linhas vazias só existem enquanto a pessoa digita; não vão para o servidor. */
 /** Valores padrão (Salão, 5 minutos, não urgente) não vão para o servidor, que guarda só o que muda. */
-const cleanItems=(list:QuickItem[])=>list.map(({options,sector,slaMinutes,urgent,...item})=>{
+const cleanItems=(list:QuickItem[])=>list.map(({options,suboptions:_ignored,subs,sector,slaMinutes,urgent,...item})=>{
  const o=(options||[]).map(v=>v.trim()).filter(Boolean),next:QuickItem=o.length?{...item,options:o}:{...item};
+ // Subgrupo alinhado às opções na ordem atual; tudo vazio = sem subgrupo.
+ const so=o.map(v=>(subs?.[optionKey(v)]||[]).map(x=>x.trim()).filter(Boolean));
+ if(item.featured&&so.some(l=>l.length))next.suboptions=so;
  if(sector&&sector!=='SALAO')next.sector=sector;
  if(slaMinutes&&slaMinutes!==DEFAULT_SLA)next.slaMinutes=slaMinutes;
  if(urgent)next.urgent=true;
@@ -36,7 +44,7 @@ export function QuickCatalogEditor({onDirtyChange}:{onDirtyChange:(dirty:boolean
  useEffect(()=>{
   let mounted=true;
   void api<QuickCatalogResponse>('/restaurant/quick-catalog')
-   .then(r=>{if(mounted){setItems(r.items);setSaved(r.items);setVersion(r.version);}})
+   .then(r=>{if(mounted){setItems(toEditor(r.items));setSaved(r.items);setVersion(r.version);}})
    .catch(e=>{if(mounted)setError(humanError(e));})
    .finally(()=>{if(mounted)setLoading(false);});
   return()=>{mounted=false;};
@@ -44,7 +52,7 @@ export function QuickCatalogEditor({onDirtyChange}:{onDirtyChange:(dirty:boolean
  const load=async()=>{
   if(dirty&&!window.confirm('Descartar alterações não salvas e carregar o catálogo atual?'))return;
   setLoading(true);setError('');setMessage('');
-  try{const r=await api<QuickCatalogResponse>('/restaurant/quick-catalog');setItems(r.items);setSaved(r.items);setVersion(r.version);}
+  try{const r=await api<QuickCatalogResponse>('/restaurant/quick-catalog');setItems(toEditor(r.items));setSaved(r.items);setVersion(r.version);}
   catch(e){setError(humanError(e));}
   finally{setLoading(false);}
  };
@@ -64,7 +72,7 @@ export function QuickCatalogEditor({onDirtyChange}:{onDirtyChange:(dirty:boolean
   setSaving(true);setError('');setMessage('');
   try{
    const r=await api<QuickCatalogResponse>('/restaurant/quick-catalog',{method:'PUT',body:JSON.stringify({items:cleanItems(items),version})});
-   setItems(r.items);setSaved(r.items);setVersion(r.version);
+   setItems(toEditor(r.items));setSaved(r.items);setVersion(r.version);
    setMessage('Catálogo salvo. Os itens habilitados já podem aparecer na tela NFC.');
   }catch(e){
    if(e instanceof ApiError&&e.code==='QUICK_CATALOG_CONFLICT')setError('Outro dispositivo atualizou o catálogo. Recarregue para conferir antes de salvar.');
@@ -103,6 +111,15 @@ export function QuickCatalogEditor({onDirtyChange}:{onDirtyChange:(dirty:boolean
      {item.featured&&<label className="restaurant-quick-options">Opções que o cliente escolhe (uma por linha, até {OPTION_LIMIT}; deixe vazio para pedir sem opções)
       <textarea rows={Math.min(Math.max((item.options?.length||0)+1,3),OPTION_LIMIT+1)} value={(item.options||[]).join('\n')} placeholder={'Ex.:\nCerveja\nRefrigerante\nÁgua'}
        onChange={e=>change(item.id,{options:e.target.value.split('\n').slice(0,OPTION_LIMIT)})}/></label>}
+     {item.featured&&(item.options||[]).some(o=>o.trim())&&<div className="restaurant-quick-subgroups">
+      <span className="restaurant-quick-subgroups-title">Subgrupos (opcional): itens dentro de cada opção, um por linha, até {OPTION_LIMIT}</span>
+      {(item.options||[]).map(o=>o.trim()).filter(Boolean).map(option=>{const list=item.subs?.[optionKey(option)]||[],count=list.filter(v=>v.trim()).length;
+       return <details key={optionKey(option)} className="restaurant-quick-subgroup" open={count>0||undefined}>
+        <summary><span>{option}</span><small>{count?`${count} ${count===1?'item':'itens'}`:'sem subgrupo'}</small></summary>
+        <label>Itens de {option}<textarea rows={Math.min(Math.max(list.length+1,3),OPTION_LIMIT+1)} value={list.join('\n')} placeholder={'Ex.:\nHeineken\nBrahma\nStella'}
+         onChange={e=>change(item.id,{subs:{...item.subs,[optionKey(option)]:e.target.value.split('\n').slice(0,OPTION_LIMIT)}})}/></label>
+       </details>;})}
+     </div>}
     </div>)}
    </div>
    <button type="button" className="restaurant-quick-add" disabled={items.length>=LIMIT} onClick={add}><Plus size={17}/> Adicionar opção</button>
