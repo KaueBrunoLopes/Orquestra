@@ -127,3 +127,9 @@ cartões claros (cardápio, conta) e na cor principal (chamar garçom). O Clube 
 Pedido do proprietário: o servidor deixa de recusar cores por contraste (antes exigia 4,5:1 da cor principal com branco
 e da cor de apoio com texto escuro). Só o formato `#RRGGBB` continua obrigatório. No Admin, se a cor principal deixar o
 texto branco difícil de ler (contraste abaixo de 3:1), aparece um aviso que não impede salvar.
+
+## 10. Logo acompanha a rolagem (06/12/2026)
+Pedido do proprietário: ao rolar a página do cliente, o logo do cabeçalho some suavemente e uma versão menor aparece fixa
+no canto superior direito, "viajando" do centro (transição de 0,42 s). Tocar nele volta ao início. Implementado em React
+(`FloatingBrand.tsx`, IntersectionObserver, sem ouvir cada rolagem), sem caixa atrás do logo, abaixo das janelas
+sobrepostas. Com "reduzir movimento" no aparelho, aparece sem animação. A capa continua parada.
