@@ -27,6 +27,8 @@ crons = ["0 * * * *"]
 APP_ORIGIN = "https://orquestra-homolog.kauenegeko.workers.dev"
 PUBLIC_TAG_ORIGIN = "https://orquestra-homolog.kauenegeko.workers.dev"
 ENVIRONMENT = "homologation"
+# Só homologação, com dados fictícios: libera cadastro de clientes (Clube e identificação no NFC). Decisão do proprietário, 06/12/2026.
+CUSTOMER_IDENTITY_LEGAL_APPROVED = "true"
 
 # API e frontend devem compartilhar o mesmo hostname por causa de cookies SameSite.
 [assets]

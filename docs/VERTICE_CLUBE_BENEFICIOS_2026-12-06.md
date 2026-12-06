@@ -45,6 +45,6 @@ segura, se o proprietário quiser depois: pedir o código do WhatsApp também pa
 ## Dependências e atenção
 
 - O módulo depende de **Equipe individual** (ligar o Clube liga a Equipe; desligar a Equipe desliga o Clube).
-- Entrar no Clube (NFC ou balcão) exige `CUSTOMER_IDENTITY_LEGAL_APPROVED=true` no Worker, como a identificação de clientes. Consulta de saldo e pontos de quem já está cadastrado só precisam da `CUSTOMER_DATA_KEY`.
+- Entrar no Clube (NFC ou balcão) exige `CUSTOMER_IDENTITY_LEGAL_APPROVED=true` no Worker, como a identificação de clientes. Consulta de saldo e pontos de quem já está cadastrado só precisam da `CUSTOMER_DATA_KEY`. Na homologação, a trava foi liberada pelo proprietário em 06/12/2026 (variável em `wrangler.homolog.toml`); na produção continua desligada.
 - **Produção:** a migração 0031 entra na homologação. Enquanto não existir fluxo de backup de produção, a `main` não pode
   avançar além de `68dfaec` (o deploy de produção bloqueia migração pendente). Promover até `68dfaec` continua possível.

@@ -251,7 +251,7 @@ Domínio definitivo escolhido pelo proprietário em 03/12/2026. É o endereço g
 ## 11. Pendências e próximos passos
 
 ### Precisam de você (Kaue)
-0. Clube de Benefícios: testar na homologação e decidir se libera o cadastro de clientes lá (`CUSTOMER_IDENTITY_LEGAL_APPROVED=true` no Worker de homologação).
+0. Clube de Benefícios: testar na homologação (cadastro de clientes liberado lá em 06/12/2026 por `CUSTOMER_IDENTITY_LEGAL_APPROVED` em `wrangler.homolog.toml`; produção segue travada).
 1. Guardar as chaves de `vertice-producao-chaves.txt` no cofre de senhas e apagar o arquivo.
 2. **Impressão física** com impressora real, de preferência no primeiro restaurante piloto, antes de ligar Impressão manual para clientes.
 3. Branches antigas: arquivadas em tags `archive/*` e apagadas em 03/12/2026 (resta apagar `integration/vertice-pos-homolog-backup-2026-12-02`, sem uso desde o PR #127).
