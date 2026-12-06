@@ -1,5 +1,5 @@
 import {Fragment,useCallback,useEffect,useRef,useState,type CSSProperties} from 'react';
-import {BellRing,ChevronRight,Receipt,BookOpen,ClipboardList,ExternalLink,WifiOff,RefreshCw,Info,Gift,CupSoda,Wifi} from 'lucide-react';
+import {BellRing,ChevronRight,Receipt,BookOpen,ClipboardList,ExternalLink,WifiOff,RefreshCw,Info,Gift,CupSoda,Wifi,ChevronDown} from 'lucide-react';
 import {api,post,humanError,makeIdempotency,ApiError} from '../shared/api';
 import {serviceStatusMessage,type ServiceType} from './waiterFeedback';
 import {ClubSheet} from '../club/ClubSheet';
@@ -21,6 +21,7 @@ import './clientGlass.css';
 import './clientMotion.css';
 import {closeSheetSmoothly} from './sheetMotion';
 import {ClientCampaigns,type PublicCampaign} from './ClientCampaigns';
+import {useHeroScroll} from './heroScroll';
 import {DEFAULT_NFC_BUTTON_ORDER,normalizeNfcButtonOrder,type NfcButtonId} from '../../../../services/api/src/nfcButtonOrder';
 import {safeGoogleReviewUrl} from '../../../../services/api/src/googleReview';
 import {safeTooruContactUrl} from '../../../../services/api/src/tooruContact';
@@ -48,6 +49,8 @@ export function Cliente({publicTagId}:{publicTagId:string}){
  const [brandNode,setBrandNode]=useState<HTMLElement|null>(null);
  const brandFloating=useBrandOffscreen(brandNode);
  useFadeUnderBrand(brandFloating);
+ const [heroNode,setHeroNode]=useState<HTMLDivElement|null>(null),[swipeHint,setSwipeHint]=useState(false);
+ useHeroScroll(heroNode,setSwipeHint);
  const started=useRef(false);const opening=useRef(false);
  const blockedRef=useRef(false),closedRef=useRef(false),metadataSync=useRef(false);
  const loadVersion=useRef(0),sessionGeneration=useRef(0),reviewLookupVersion=useRef(0);
@@ -371,14 +374,17 @@ async function load(){
      closed?<BillThankYou restaurantName={restaurantName} reviewUrl={reviewUrl} completed/>:
      billThankYouOpen?<BillThankYou restaurantName={restaurantName} reviewUrl={reviewUrl} completed={false} onReturn={()=>{billThanksDismissed.current=true;setBillThankYouOpen(false);}}/>:
      <>
-      {!!restaurant.campaigns?.length&&<ClientCampaigns campaigns={restaurant.campaigns} pendingItems={quickPending} busy={busy}
-        disabled={!ready||!online||!quickStatusKnown} onInterest={id=>void requestInterest(id)}/>}
-      {restaurant.guestInfo?.highlight&&<section className="client-highlight" aria-labelledby="client-highlight-title">
-       {restaurant.guestInfo.highlight.photoUrl&&<HighlightPhoto key={restaurant.guestInfo.highlight.photoUrl} src={restaurant.guestInfo.highlight.photoUrl}/>}
-       <span className="client-highlight-kicker">DESTAQUE DA CASA</span>
-       <h2 id="client-highlight-title">{restaurant.guestInfo.highlight.title}</h2>
-       {restaurant.guestInfo.highlight.subtitle&&<p>{restaurant.guestInfo.highlight.subtitle}</p>}
-      </section>}
+      {(!!restaurant.campaigns?.length||!!restaurant.guestInfo?.highlight)&&<div className="client-hero" ref={setHeroNode}>
+       {!!restaurant.campaigns?.length&&<ClientCampaigns campaigns={restaurant.campaigns} pendingItems={quickPending} busy={busy}
+         disabled={!ready||!online||!quickStatusKnown} onInterest={id=>void requestInterest(id)}/>}
+       {restaurant.guestInfo?.highlight&&<section className="client-highlight" aria-labelledby="client-highlight-title">
+        {restaurant.guestInfo.highlight.photoUrl&&<HighlightPhoto key={restaurant.guestInfo.highlight.photoUrl} src={restaurant.guestInfo.highlight.photoUrl}/>}
+        <span className="client-highlight-kicker">DESTAQUE DA CASA</span>
+        <h2 id="client-highlight-title">{restaurant.guestInfo.highlight.title}</h2>
+        {restaurant.guestInfo.highlight.subtitle&&<p>{restaurant.guestInfo.highlight.subtitle}</p>}
+       </section>}
+      </div>}
+      <div className={'client-swipe-hint'+(swipeHint?'':' is-hidden')} aria-hidden="true"><span>Deslize para ver as opções</span><ChevronDown size={14}/></div>
       <div className="client-experience-actions" aria-label="Opções de atendimento">
        {buttonOrder.map(action=>{
         if(action==='MENU'&&restaurant.nativeMenuEnabled)return <button type="button" key={action}
