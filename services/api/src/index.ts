@@ -205,7 +205,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
  let matched=p.match(/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})$/);
  if(m==='GET'&&matched){
   const tag=await one(db,`SELECT n.public_tag_id,n.status AS tag_status,n.retired_at AS tag_retired_at,t.id AS table_id,t.label,t.status AS table_status,r.name,r.logo_url,r.cover_url,r.menu_url,r.primary_color,r.accent_color,r.welcome_message,r.welcome_subtitle,r.status AS restaurant_status,gc.content_json AS guest_content_json,qc.content_json AS quick_catalog_json,bo.order_json AS nfc_button_order_json,tc.enabled AS tooru_contact_enabled,tc.url AS tooru_contact_url,ci.enabled AS identification_enabled,COALESCE(vm.menu_enabled,0) AS native_menu_enabled,
-   CASE WHEN COALESCE(vm.loyalty_enabled,0)=1 AND COALESCE(vm.staff_enabled,0)=1 AND COALESCE(cs.active,0)=1 THEN cs.program_name END AS club_name
+   CASE WHEN COALESCE(vm.loyalty_enabled,0)=1 AND COALESCE(vm.staff_enabled,0)=1 AND COALESCE(cs.active,1)=1 THEN COALESCE(cs.program_name,'Clube de Benefícios') END AS club_name
    FROM nfc_tags n JOIN tables t ON t.id=n.table_id AND t.restaurant_id=n.restaurant_id JOIN restaurants r ON r.id=n.restaurant_id
    LEFT JOIN restaurant_guest_content gc ON gc.restaurant_id=n.restaurant_id
    LEFT JOIN restaurant_quick_catalog qc ON qc.restaurant_id=n.restaurant_id

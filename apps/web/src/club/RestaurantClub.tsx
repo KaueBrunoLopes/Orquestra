@@ -84,6 +84,7 @@ export function RestaurantClub(){
   {data&&form&&<>
    {!data.keyConfigured&&<p className="notice warning">A chave de proteção dos dados dos clientes não está configurada no servidor. Fale com a TOORU antes de ligar o Clube.</p>}
    {data.keyConfigured&&!data.joinAvailable&&<p className="notice warning">Neste ambiente o cadastro de novos clientes ainda não foi liberado pela TOORU. Consultas e pontos de quem já está no Clube funcionam.</p>}
+   {!data.settings.active&&<p className="notice warning">O Clube está pausado: os clientes não veem o Clube no NFC e a equipe não lança pontos. Marque "Clube ligado" e salve as regras para voltar.</p>}
    {!data.staffEnabled&&<p className="notice warning">O módulo Equipe individual precisa estar ligado para a equipe lançar pontos.</p>}
    <div className="club-stats">
     <div className="club-stat"><strong>{data.stats.members.toLocaleString('pt-BR')}</strong><span>Clientes no Clube</span></div>

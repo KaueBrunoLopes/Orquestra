@@ -74,12 +74,15 @@ test('Clube: fluxo completo, segurança, concorrência, regras, pausa, venciment
  assert.equal((await call(P('a'),guest('a'))).status,404);
  assert.equal((await call('/api/v1/public/tags/'+tag('a'),guest('a'))).data.clubName,null);
  db.exec("UPDATE vertice_restaurant_modules SET loyalty_enabled=1");
+ // Módulo ligado = Clube ligado com as regras padrão, já visível no NFC (teste do proprietário, 06/12/2026).
+ assert.equal((await call('/api/v1/public/tags/'+tag('a'),guest('a'))).data.clubName,'Clube de Benefícios');
  // Restaurante configura; sem CSRF é recusado.
- let r=await call(R,portal('a'));assert.equal(r.status,200);assert.equal(r.data.configured,false);assert.equal(r.data.csrfToken,clubCsrf('a'));
- assert.equal((await call(R+'/settings',portal('a'),{...settings,revision:0},null,'PUT')).status,403);
- r=await call(R+'/settings',portal('a'),{...settings,revision:0},clubCsrf('a'),'PUT');assert.equal(r.status,200,JSON.stringify(r.data));
+ let r=await call(R,portal('a'));assert.equal(r.status,200);assert.equal(r.data.settings.active,true);assert.equal(r.data.csrfToken,clubCsrf('a'));
+ const firstRevision=r.data.revision;
+ assert.equal((await call(R+'/settings',portal('a'),{...settings,revision:firstRevision},null,'PUT')).status,403);
+ r=await call(R+'/settings',portal('a'),{...settings,revision:firstRevision},clubCsrf('a'),'PUT');assert.equal(r.status,200,JSON.stringify(r.data));
  assert.equal(r.data.rulesVersion,1);
- assert.equal((await call(R+'/settings',portal('a'),{...settings,revision:0},clubCsrf('a'),'PUT')).status,409);
+ assert.equal((await call(R+'/settings',portal('a'),{...settings,revision:firstRevision},clubCsrf('a'),'PUT')).status,409);
  const cheap=await call(R+'/rewards',portal('a'),{name:'Sobremesa grátis',description:'Uma sobremesa do dia',pointsCost:50,active:true},clubCsrf('a'));
  const pricey=await call(R+'/rewards',portal('a'),{name:'Jantar para dois',description:'',pointsCost:1000,active:true},clubCsrf('a'));
  assert.equal(cheap.status,201);assert.equal(pricey.status,201);

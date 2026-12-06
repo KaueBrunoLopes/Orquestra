@@ -16,6 +16,7 @@ Primeiro módulo da expansão modular (grupo Loyalty). Diagnóstico e plano E0�
 | Resgate | A equipe escolhe a recompensa e toca em "Gerar código para o WhatsApp": abre o WhatsApp do aparelho do restaurante (link wa.me, gratuito) com um código de 6 números para o número do cliente. O cliente informa o código e a equipe confirma. Código vale 10 minutos, 5 tentativas, uso único |
 | Limite | Uma recompensa por cliente por dia (no fuso do restaurante) |
 | Mudança de regra | Só vale para novos lançamentos (cada lançamento guarda a versão da regra) |
+| Ligar | Ligar o módulo no Admin já liga o Clube com as regras padrão e o botão aparece no NFC (ajuste após o teste do proprietário, 06/12/2026: antes o programa nascia pausado e nada aparecia) |
 | Pausar | Congela: saldos guardados, pontos continuam vencendo; ninguém ganha nem troca |
 | Regulamento | Gerado automaticamente das regras + observação opcional do restaurante |
 | LGPD | Nome e WhatsApp cifrados (AES-GCM, `CUSTOMER_DATA_KEY`); restaurante apaga o cadastro a pedido (anonimiza e encerra os pontos). Sem uso para propaganda |

@@ -27,12 +27,19 @@ const OPERATOR_ROLES=['WAITER','CASHIER','MANAGER'] as const;
 const changed=(r:{meta?:{changes?:number}}|undefined)=>Number(r?.meta?.changes??0)>0;
 
 type ClubContext={restaurantId:string;timezone:string;moduleOn:boolean;settings:ClubSettings;rulesVersion:number;revision:number;configured:boolean};
-async function loadContext(db:Database,h:ClubHelpers,rid:string):Promise<ClubContext>{
+async function loadContext(db:Database,h:ClubHelpers,rid:string,retried=false):Promise<ClubContext>{
  const row=await h.one(db,`SELECT r.timezone,COALESCE(v.staff_enabled,0) AS staff_enabled,COALESCE(v.loyalty_enabled,0) AS loyalty_enabled,
   s.active,s.program_name,s.earn_mode,s.points_per_real,s.visit_points,s.validity_months,s.rules_note,s.rules_version,s.revision
   FROM restaurants r LEFT JOIN vertice_restaurant_modules v ON v.restaurant_id=r.id
   LEFT JOIN vertice_club_settings s ON s.restaurant_id=r.id WHERE r.id=?`,rid) as Row;
  if(!row)return h.fail(404,'RESTAURANT_NOT_FOUND');
+ // Ligar o módulo já liga o Clube com as regras padrão (teste do proprietário, 06/12/2026: o módulo ligado
+ // não aparecia no NFC porque o programa nascia pausado). O restaurante continua podendo pausar.
+ if(row.program_name==null&&row.loyalty_enabled===1&&row.staff_enabled===1&&!retried){
+  await db.prepare(`INSERT OR IGNORE INTO vertice_club_settings(restaurant_id,active,program_name,updated_at) VALUES(?,1,?,?)`)
+   .bind(rid,DEFAULT_CLUB_SETTINGS.programName,h.now()).run();
+  return loadContext(db,h,rid,true);
+ }
  const configured=row.program_name!=null;
  const settings:ClubSettings=configured?{active:row.active===1,programName:row.program_name,earnMode:row.earn_mode,
   pointsPerReal:Number(row.points_per_real),visitPoints:Number(row.visit_points),validityMonths:Number(row.validity_months),rulesNote:row.rules_note??''}:{...DEFAULT_CLUB_SETTINGS};
