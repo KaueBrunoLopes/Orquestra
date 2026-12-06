@@ -115,3 +115,10 @@ O proprietário perguntou por que a capa não aparecia inteira e tinha um degrad
 faixa de 150–220 px no topo que se dissolvia no fundo da página. Correção: com capa cadastrada, a foto volta a ocupar a
 tela toda (fixa ao rolar, recorte `cover`), com um véu leve e uniforme para leitura, sem degradê; boas-vindas, legenda e
 rodapé ganham fundo próprio. Sem capa, continua a faixa suave da cor principal. A prévia do Admin segue o mesmo visual.
+
+## 8. Página do cliente nas cores do restaurante (06/12/2026)
+Pedido do proprietário: a página do cliente (NFC) não acompanha mais o modo claro/escuro do celular e segue sempre as
+cores do restaurante (fundo na cor principal quando não há capa). Sem caixas atrás do logo e das boas-vindas: textos em
+branco com sombra suave. A capa fica parada: ocupa a tela toda com altura fixa (`100lvh`), sem mover, aumentar ou
+diminuir ao rolar ou quando a barra do navegador aparece/some, com véu escuro uniforme, sem degradê. Botões continuam em
+cartões claros (cardápio, conta) e na cor principal (chamar garçom). O Clube de Benefícios é tratado no PR próprio.

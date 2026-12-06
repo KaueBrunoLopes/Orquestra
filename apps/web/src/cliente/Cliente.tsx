@@ -8,7 +8,6 @@ import {QuickRequestSheet,type QuickPublicItem,type QuickOwnRequest} from './Qui
 import {VerticePublicMenu} from './VerticePublicMenu';
 import {BillThankYou} from './BillThankYou';
 import {CustomerIdentificationSheet} from './CustomerIdentificationSheet';
-import {useSystemColorScheme} from '../shared/useSystemColorScheme';
 import '../shared/blueGray.css';
 import './clienteBlueGray.css';
 import './clientHighlight.css';
@@ -31,7 +30,9 @@ function ClientIdentity({name,logoUrl}:{name:string;logoUrl:string|null}){
  </div>;
 }
 export function Cliente({publicTagId}:{publicTagId:string}){
- const colorScheme=useSystemColorScheme();
+ // Pedido do proprietário (06/12/2026): a página do cliente segue sempre as cores do restaurante,
+ // sem acompanhar o modo claro/escuro do celular.
+ const colorScheme='light';
  const started=useRef(false);const opening=useRef(false);
  const blockedRef=useRef(false),closedRef=useRef(false),metadataSync=useRef(false);
  const loadVersion=useRef(0),sessionGeneration=useRef(0),reviewLookupVersion=useRef(0);

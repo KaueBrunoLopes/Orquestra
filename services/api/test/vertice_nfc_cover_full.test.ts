@@ -6,17 +6,25 @@ const read=(path:string)=>readFileSync(new URL(path,import.meta.url),'utf8');
 const client=read('../../../apps/web/src/cliente/Cliente.tsx');
 const admin=read('../../../apps/web/src/admin/Admin.tsx');
 const css=read('../../../apps/web/src/cliente/clienteBlueGray.css');
+const rule=(selector:string)=>{const i=css.indexOf(selector+'{');assert.ok(i>=0,selector);return css.slice(i,css.indexOf('}',i));};
+const sel='.client-app[data-cover="full"][data-ui="blue-gray"]';
 
-test('Capa inteira no NFC (06/12/2026): com capa, foto na tela toda, sem degradê, textos legíveis',()=>{
+test('Página do cliente (06/12/2026): cores do restaurante, sem caixas atrás de boas-vindas/logo, capa inteira e parada',()=>{
  assert.match(client,/data-cover=\{restaurant\?\.coverUrl\?'full':undefined\}/);
  assert.match(admin,/data-cover=\{editCover\?'full':undefined\}/);
- const sel='.client-app[data-cover="full"][data-ui="blue-gray"]';
- assert.ok(css.includes(`${sel} .client-experience-backdrop{position:fixed;inset:0;height:auto}`));
- const overlay=css.slice(css.indexOf(`${sel} .client-experience-overlay{`));
- assert.match(overlay.slice(0,overlay.indexOf('}')),/background:rgba\(/);
- assert.doesNotMatch(overlay.slice(0,overlay.indexOf('}')),/linear-gradient/);
- for(const part of ['.client-experience-intro{','.client-experience-footer{','.client-experience-caption{'])
-  assert.ok(css.includes(`${sel} ${part}`),part);
- // Sem capa, a faixa suave da cor principal continua como antes.
- assert.ok(css.includes('.client-app[data-ui="blue-gray"] .client-experience-backdrop{\n inset:0 0 auto 0;height:clamp(150px,30vh,220px)'));
+ assert.match(client,/const colorScheme='light';/);
+ assert.doesNotMatch(client,/useSystemColorScheme/);
+ assert.doesNotMatch(css,/\[data-ui-theme="dark"\] \.client-experience-overlay/);
+ // Fundo sempre pela cor principal do restaurante.
+ assert.match(rule('.client-app.client-experience[data-ui="blue-gray"]:not(.client-loading):not(.client-load-error)'),/var\(--brand\)/);
+ // Sem caixa atrás do logo nem das boas-vindas.
+ assert.match(rule('.client-app[data-ui="blue-gray"] .client-experience-brand'),/background:none;border:0/);
+ assert.match(rule('.client-app[data-ui="blue-gray"] .client-experience-intro'),/background:none;border:0;box-shadow:none;padding:0/);
+ assert.ok(!css.includes(`${sel} .client-experience-intro{`));
+ // Capa: tela toda, fixa, altura estável (não aumenta/diminui com a barra do navegador), sem animação nem degradê.
+ const backdrop=rule(`${sel} .client-experience-backdrop`);
+ for(const part of ['position:fixed','height:100lvh','background-size:cover','transform:none','animation:none'])assert.ok(backdrop.includes(part),part);
+ const overlay=rule(`${sel} .client-experience-overlay`);
+ assert.match(overlay,/background:rgba\(/);
+ assert.doesNotMatch(overlay,/linear-gradient/);
 });
