@@ -1,0 +1,40 @@
+/* Abertura e fechamento suaves dos painéis da página do cliente (pedido do proprietário, 06/12/2026: "transições mais
+   suaves e com boa estética ao abrir os menus; animação visível e fluida"). Fundo escurece e desfoca aos poucos, o painel
+   sobe com leve efeito de mola (no celular, de baixo; no computador, crescendo do centro) e os itens entram em cascata.
+   Ao fechar, o caminho inverso (sheetMotion.ts espera a saída antes de remover). Só transform/opacity: fluido em 60 fps. */
+.client-app :is(.client-guest-overlay,.vertice-public-overlay){
+ animation:client-overlay-in .34s ease-out both;
+}
+.client-app :is(.client-guest-sheet,.vertice-public-dialog){
+ animation:client-sheet-in .52s cubic-bezier(.22,1.18,.36,1) both;transform-origin:50% 100%;will-change:transform,opacity;
+}
+/* Conteúdo em cascata, logo depois que o painel chega. */
+.client-app :is(.client-guest-titlebar,.vertice-public-header){animation:client-sheet-item-in .42s ease-out .1s both}
+.client-app :is(.client-guest-body,.vertice-public-body) > *{animation:client-sheet-item-in .42s ease-out .16s both}
+.client-app :is(.client-quick-items,.client-guest-links) > *{animation:client-sheet-item-in .4s cubic-bezier(.22,1,.36,1) both}
+.client-app :is(.client-quick-items,.client-guest-links) > :nth-child(1){animation-delay:.18s}
+.client-app :is(.client-quick-items,.client-guest-links) > :nth-child(2){animation-delay:.23s}
+.client-app :is(.client-quick-items,.client-guest-links) > :nth-child(3){animation-delay:.28s}
+.client-app :is(.client-quick-items,.client-guest-links) > :nth-child(4){animation-delay:.33s}
+.client-app :is(.client-quick-items,.client-guest-links) > :nth-child(5){animation-delay:.38s}
+.client-app :is(.client-quick-items,.client-guest-links) > :nth-child(n+6){animation-delay:.42s}
+/* Saída. */
+.client-app :is(.client-guest-overlay,.vertice-public-overlay).is-closing{animation:client-overlay-out .26s ease-in both;pointer-events:none}
+.client-app .is-closing :is(.client-guest-sheet,.vertice-public-dialog){animation:client-sheet-out .26s cubic-bezier(.4,0,1,1) both}
+@keyframes client-overlay-in{from{opacity:0;-webkit-backdrop-filter:blur(0);backdrop-filter:blur(0)}to{opacity:1;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}}
+@keyframes client-overlay-out{from{opacity:1}to{opacity:0}}
+@keyframes client-sheet-in{from{opacity:0;transform:translateY(34px) scale(.94)}to{opacity:1;transform:none}}
+@keyframes client-sheet-out{from{opacity:1;transform:none}to{opacity:0;transform:translateY(26px) scale(.96)}}
+@keyframes client-sheet-item-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+/* Celular: o painel desliza de baixo, como uma gaveta. */
+@media(max-width:560px){
+ /* Sem passar do ponto: a gaveta não descola da borda de baixo. */
+ .client-app :is(.client-guest-sheet,.vertice-public-dialog){animation-name:client-sheet-up;animation-duration:.5s;animation-timing-function:cubic-bezier(.16,1,.3,1)}
+ .client-app .is-closing :is(.client-guest-sheet,.vertice-public-dialog){animation-name:client-sheet-down}
+ @keyframes client-sheet-up{from{opacity:.4;transform:translateY(100%)}to{opacity:1;transform:none}}
+ @keyframes client-sheet-down{from{opacity:1;transform:none}to{opacity:.6;transform:translateY(100%)}}
+}
+@media(prefers-reduced-motion:reduce){
+ .client-app :is(.client-guest-overlay,.vertice-public-overlay,.client-guest-sheet,.vertice-public-dialog,.client-guest-titlebar,.vertice-public-header),
+ .client-app :is(.client-guest-body,.vertice-public-body,.client-quick-items,.client-guest-links) > *{animation:none}
+}
