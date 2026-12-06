@@ -260,6 +260,7 @@ Domínio definitivo escolhido pelo proprietário em 03/12/2026. É o endereço g
 - `npm run typecheck`, `npm test` (355 testes Node), suítes Python em `services/api/test`, prova P7 com Worker + D1 local,
   simulação do piloto (227 verificações), 13 testes de navegador (Chromium, API simulada) e a varredura completa
   `vertice_full_ui_sweep.e2e.mjs` (Worker real + SQLite descartável, todas as telas, claro e escuro), gates de backup e Free-first.
+- Teste ponta a ponta **sem API simulada**: `node scripts/vertice_fullstack_local.mjs` (depois do build) sobe o Worker real com D1 local vazio, provisiona um admin fictício com TOTP e roda no Chromium o fluxo completo Admin → Restaurante → NFC → Fila → Indicadores → Equipe (33 etapas) e a varredura visual de todos os painéis em 360/390/1440, claro e escuro (156 telas). Fora do CI por custo; rodar antes de publicações grandes. Resultado e falhas da bateria de 06/12/2026 em [VERTICE_TESTES_2026-12-06.md](VERTICE_TESTES_2026-12-06.md).
 - Os testes de navegador precisam do Vite em `127.0.0.1:4173` (`npm exec -w apps/web -- vite --host 127.0.0.1 --port 4173 --strictPort`).
 - Tudo roda em `ci.yml` a cada push e PR; o navegador roda em todo PR para a homolog.
 - Testes locais e sintéticos **não** são prova remota. Status possíveis: implementado, CI aprovado, publicado em
@@ -307,6 +308,7 @@ autorização expressa do Kaue com SHA exato.
 | Documento | Uso |
 |---|---|
 | Este arquivo | Estado, arquitetura, operação e próximos passos (vivo) |
+| [VERTICE_TESTES_2026-12-06.md](VERTICE_TESTES_2026-12-06.md) | Bateria de testes de 06/12/2026: o que passou, falhas e destino |
 | [VERTICE_CLUBE_BENEFICIOS_2026-12-06.md](VERTICE_CLUBE_BENEFICIOS_2026-12-06.md) | Clube de Benefícios: regras decididas e onde fica |
 | [VERTICE_UX_REVISAO_E_PLANO_2026-12-05.md](VERTICE_UX_REVISAO_E_PLANO_2026-12-05.md) | Revisão de UX, jornadas e plano UX1–UX4 |
 | [PROMPT_RETOMADA_VERTICE.md](PROMPT_RETOMADA_VERTICE.md) | Texto curto para iniciar uma conversa nova |

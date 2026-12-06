@@ -302,7 +302,9 @@ try{
  const wctx=await phone.get(sp+'context');eq(wctx.status,200,'Garçom abre a comanda da Mesa 02');eq(wctx.data.seatCount,4,'Comanda mostra 4 cadeiras configuradas');
  const wr=(k,items,v=wctx.data.expectedVersion)=>({idempotencyKey:key(k),expectedVersion:v,occupancyRef:wctx.data.occupancyRef,items});
  eq((await phone.post(sp+'rounds',wr('seat-bad',[item('Massa Teste',1,7)]),{'x-csrf-token':waiterMe.csrfToken})).status,422,'Cadeira inexistente (7 de 4) recusada');
- const race=await Promise.all([phone.post(sp+'rounds',wr('race-a',[item('Prato Executivo Teste',1,1)]),{'x-csrf-token':waiterMe.csrfToken}),phone.post(sp+'rounds',wr('race-b',[item('Massa Teste',1,2)]),{'x-csrf-token':waiterMe.csrfToken})]);
+ const race=await Promise.all([phone.post(sp+'rounds',wr('race-a',[item('Prato Executivo Teste',1,1)]),{'x-csrf-token':waiterMe.csrfToken}),phone.post(sp+'rounds',wr('race-b',[item('Prato Executivo Teste',1,2)]),{'x-csrf-token':waiterMe.csrfToken})]);
+ // As duas rodadas da corrida levam o mesmo prato: qualquer uma que vença, o prato de R$ 49,90 existe para as
+ // etapas de transferência e quitação (antes, se a rodada da Massa vencesse, o teste escolhia outro item e falhava).
  ok(race.map(x=>x.status).sort().join()==='201,409','Duas rodadas concorrentes sobre a mesma versão: uma entra, a outra pede atualização',race.map(x=>[x.status,x.code]));
  const w2ctx=await phone.get(sp+'context');
  const second=await phone.post(sp+'rounds',{idempotencyKey:key('round-2'),expectedVersion:w2ctx.data.expectedVersion,occupancyRef:w2ctx.data.occupancyRef,items:[item('Massa Teste',1,2),item('Suco Teste',1,3)]},{'x-csrf-token':waiterMe.csrfToken});
