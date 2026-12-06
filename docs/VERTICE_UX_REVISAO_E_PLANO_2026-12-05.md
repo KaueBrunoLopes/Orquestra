@@ -122,3 +122,8 @@ cores do restaurante (fundo na cor principal quando não há capa). Sem caixas a
 branco com sombra suave. A capa fica parada: ocupa a tela toda com altura fixa (`100lvh`), sem mover, aumentar ou
 diminuir ao rolar ou quando a barra do navegador aparece/some, com véu escuro uniforme, sem degradê. Botões continuam em
 cartões claros (cardápio, conta) e na cor principal (chamar garçom). O Clube de Benefícios é tratado no PR próprio.
+
+## 9. Cores livres (06/12/2026)
+Pedido do proprietário: o servidor deixa de recusar cores por contraste (antes exigia 4,5:1 da cor principal com branco
+e da cor de apoio com texto escuro). Só o formato `#RRGGBB` continua obrigatório. No Admin, se a cor principal deixar o
+texto branco difícil de ler (contraste abaixo de 3:1), aparece um aviso que não impede salvar.

@@ -12,6 +12,7 @@ import {AdminSetupGuide} from './AdminSetupGuide';
 import {AdminRestaurantTabs,type RestaurantTab} from './AdminRestaurantTabs';
 import {AdminRestaurantAudit} from './AdminRestaurantAudit';
 import {AdminTooruContactEditor} from './AdminTooruContactEditor';
+import {lowContrastOnWhite} from '../shared/colorContrast';
 import './adminDark.css';
 import './adminSections.css';
 import '../shared/blueGray.css';
@@ -452,7 +453,8 @@ export function Admin(){
      <p className="hint">Use imagens HTTPS hospedadas com permissão do estabelecimento. Sugestão: capa horizontal 1600 × 600, preferencialmente WebP, até 300 KB. Nesta etapa os arquivos são configurados por URL, sem upload.</p>
      <div className="branding-colors"><label>Cor principal <input type="color" value={editPrimary} onChange={e=>setEditPrimary(e.target.value.toUpperCase())}/><input value={editPrimary} onChange={e=>setEditPrimary(e.target.value.toUpperCase())} maxLength={7}/></label>
       <label>Cor de apoio <input type="color" value={editAccent} onChange={e=>setEditAccent(e.target.value.toUpperCase())}/><input value={editAccent} onChange={e=>setEditAccent(e.target.value.toUpperCase())} maxLength={7}/></label></div>
-     <p className="hint">As cores precisam oferecer contraste adequado para leitura. O servidor valida isso antes de salvar.</p>
+     <p className="hint">Escolha livre de cores. A prévia ao lado mostra como fica para o cliente.</p>
+     {lowContrastOnWhite(editPrimary)&&<p className="hint branding-contrast-warning" role="status">Atenção: com esta cor principal, os textos brancos (boas-vindas e botão Chamar Garçom) podem ficar difíceis de ler. Você pode salvar assim mesmo.</p>}
      <label>Mensagem de boas-vindas <textarea rows={3} maxLength={120} value={editWelcome} onChange={e=>setEditWelcome(e.target.value)}/></label>
      <label>Texto de apoio abaixo da mensagem <textarea rows={3} maxLength={180} value={editWelcomeSubtitle} onChange={e=>setEditWelcomeSubtitle(e.target.value)} placeholder="Descreva brevemente o atendimento da mesa"/></label>
      <p className="hint">Essa frase aparece abaixo da saudação na tela NFC. Pode ser personalizada ou deixada em branco.</p>

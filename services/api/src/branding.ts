@@ -25,9 +25,14 @@ export function contrastRatio(first:string,second:string):number {
   const a=luminance(first),b=luminance(second);
   return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);
 }
-/** Botões escuros têm texto branco; superfícies claras têm texto escuro. */
-export function validBrandColors(primary:string,accent:string):boolean {
-  return contrastRatio(primary,'#FFFFFF')>=4.5 && contrastRatio(accent,'#281E20')>=4.5;
+/** Escolha livre (pedido do proprietário, 06/12/2026): qualquer cor HEX válida é aceita; o contraste
+ *  vira só um aviso no Admin, que não impede salvar. */
+export function validBrandColors(primary:string|null,accent:string|null):boolean {
+  return !!primary && !!accent;
+}
+/** Aviso não bloqueante: texto branco sobre a cor principal fica difícil de ler abaixo de 3:1. */
+export function lowContrastOnWhite(color:string):boolean {
+  return contrastRatio(color,'#FFFFFF')<3;
 }
 export function validWelcomeMessage(value:unknown):boolean {
   return typeof value==='string'&&value.trim().length>=2&&value.trim().length<=120;
