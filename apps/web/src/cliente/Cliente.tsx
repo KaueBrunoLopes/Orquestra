@@ -8,6 +8,7 @@ import {QuickRequestSheet,type QuickPublicItem,type QuickOwnRequest} from './Qui
 import {VerticePublicMenu} from './VerticePublicMenu';
 import {BillThankYou} from './BillThankYou';
 import {CustomerIdentificationSheet} from './CustomerIdentificationSheet';
+import {FloatingBrand,useBrandOffscreen} from './FloatingBrand';
 import '../shared/blueGray.css';
 import './clienteBlueGray.css';
 import './clientHighlight.css';
@@ -20,9 +21,9 @@ type MyRequest={id:string;type:ServiceType;status:'PENDING'|'ATTENDED'|'CLOSED'}
 type TablePending=Record<ServiceType,boolean>;
 
 /** Marca do restaurante: o logo já pode incorporar o nome na própria arte. */
-function ClientIdentity({name,logoUrl}:{name:string;logoUrl:string|null}){
+function ClientIdentity({name,logoUrl,brandRef}:{name:string;logoUrl:string|null;brandRef?:(node:HTMLDivElement|null)=>void}){
  const [failed,setFailed]=useState(false);
- return <div className="client-experience-brand" aria-label={name}>
+ return <div className="client-experience-brand" aria-label={name} ref={brandRef}>
   {logoUrl&&!failed
    ?<img src={logoUrl} alt={name} loading="eager" decoding="async" referrerPolicy="no-referrer"
       onError={()=>setFailed(true)}/>
@@ -33,6 +34,9 @@ export function Cliente({publicTagId}:{publicTagId:string}){
  // Pedido do proprietário (06/12/2026): a página do cliente segue sempre as cores do restaurante,
  // sem acompanhar o modo claro/escuro do celular.
  const colorScheme='light';
+ // O nó do logo vem por ref de função: a tela de carregamento não tem logo, e o logo é recriado se a URL mudar.
+ const [brandNode,setBrandNode]=useState<HTMLDivElement|null>(null);
+ const brandFloating=useBrandOffscreen(brandNode);
  const started=useRef(false);const opening=useRef(false);
  const blockedRef=useRef(false),closedRef=useRef(false),metadataSync=useRef(false);
  const loadVersion=useRef(0),sessionGeneration=useRef(0),reviewLookupVersion=useRef(0);
@@ -314,13 +318,14 @@ async function load(){
    <button type="button" onClick={()=>window.location.reload()}><RefreshCw size={17}/> Tentar novamente</button>
   </main>
  </div>;
- return <div className="client-app client-experience" style={theme} data-ui="blue-gray" data-ui-theme={colorScheme} data-cover={restaurant?.coverUrl?'full':undefined}>
+ return <div className="client-app client-experience" style={theme} data-ui="blue-gray" data-ui-theme={colorScheme} data-cover={restaurant?.coverUrl?'full':undefined} data-brand-floating={brandFloating?'true':'false'}>
   <div className="client-experience-backdrop" aria-hidden="true"
    style={restaurant?.coverUrl?{backgroundImage:`url(${JSON.stringify(restaurant.coverUrl)})`}:undefined}/>
   <div className="client-experience-overlay" aria-hidden="true"/>
+  <FloatingBrand key={`flutuante-${restaurant?.logoUrl??'sem-logo'}`} name={restaurantName} logoUrl={restaurant?.logoUrl??null} visible={brandFloating}/>
   <div className="client-experience-surface">
    <header className="client-experience-header">
-    <ClientIdentity key={restaurant?.logoUrl??'sem-logo'} name={restaurantName} logoUrl={restaurant?.logoUrl??null}/>
+    <ClientIdentity key={restaurant?.logoUrl??'sem-logo'} name={restaurantName} logoUrl={restaurant?.logoUrl??null} brandRef={setBrandNode}/>
     <span className="client-experience-caption">ATENDIMENTO DIGITAL</span>
    </header>
    <main className="client-experience-main" id="client-main">

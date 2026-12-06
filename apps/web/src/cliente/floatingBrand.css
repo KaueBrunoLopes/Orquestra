@@ -1,0 +1,23 @@
+/* Logo flutuante (06/12/2026). Sem caixa atrás do logo (pedido do proprietário): só uma sombra para leitura.
+   Escondido, ele fica "no centro do cabeçalho", maior e transparente; visível, encolhe até o canto superior direito. */
+.client-app .client-floating-brand{
+ position:fixed;z-index:60;top:max(12px,env(safe-area-inset-top));right:max(14px,env(safe-area-inset-right));
+ display:flex;align-items:center;justify-content:flex-end;max-width:min(42vw,150px);height:44px;padding:0;
+ background:none;border:0;border-radius:6px;cursor:pointer;color:#fff;
+ opacity:0;pointer-events:none;
+ transform:translate3d(calc(-50vw + 50% + 14px),28px,0) scale(1.7);transform-origin:center;
+ transition:opacity .22s ease,transform .42s cubic-bezier(.2,.8,.2,1);
+ will-change:transform,opacity;
+}
+.client-app .client-floating-brand[data-visible="true"]{opacity:1;pointer-events:auto;transform:none}
+.client-app .client-floating-brand img{display:block;max-height:40px;max-width:100%;object-fit:contain;filter:drop-shadow(0 2px 6px rgba(0,0,0,.45))}
+.client-app .client-floating-brand span{font:700 15px/20px var(--ds-font,system-ui);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 2px 6px rgba(0,0,0,.55)}
+.client-app .client-floating-brand:focus-visible{outline:2px solid #fff;outline-offset:3px}
+/* O logo do cabeçalho some suavemente enquanto o pequeno assume. */
+.client-app .client-experience-header .client-experience-brand{transition:opacity .22s ease,transform .42s cubic-bezier(.2,.8,.2,1)}
+.client-app[data-brand-floating="true"] .client-experience-header .client-experience-brand{opacity:0;transform:scale(.82) translateY(-6px)}
+@media(prefers-reduced-motion:reduce){
+ .client-app .client-floating-brand,.client-app .client-experience-header .client-experience-brand{transition:none}
+ .client-app .client-floating-brand{transform:none}
+ .client-app[data-brand-floating="true"] .client-experience-header .client-experience-brand{transform:none}
+}
