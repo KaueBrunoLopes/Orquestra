@@ -18,6 +18,7 @@ import './adminSections.css';
 import '../shared/blueGray.css';
 import './adminBlueGray.css';
 import '../cliente/clienteBlueGray.css';
+import '../cliente/clientGlass.css';
 
 type AdminColorMode='light'|'dark';
 type AdminSection='home'|'analytics'|'settings';
