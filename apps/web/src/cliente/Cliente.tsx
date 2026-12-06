@@ -12,6 +12,7 @@ import {FloatingBrand,useBrandOffscreen} from './FloatingBrand';
 import '../shared/blueGray.css';
 import './clienteBlueGray.css';
 import './clientHighlight.css';
+import './clientGlass.css';
 import {DEFAULT_NFC_BUTTON_ORDER,normalizeNfcButtonOrder,type NfcButtonId} from '../../../../services/api/src/nfcButtonOrder';
 import {safeGoogleReviewUrl} from '../../../../services/api/src/googleReview';
 import {safeTooruContactUrl} from '../../../../services/api/src/tooruContact';
