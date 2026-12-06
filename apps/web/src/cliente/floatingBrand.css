@@ -1,28 +1,25 @@
-/* Logo flutuante (06/12/2026). O logo do cabeçalho fica sem caixa (pedido do proprietário); a versão pequena, que passa
-   por cima dos botões ao rolar, ganha uma pílula de vidro na cor principal (mesmo vidro dos botões, clientGlass.css)
-   para o nome não se misturar com o texto de baixo.
+/* Logo flutuante (06/12/2026). Sem fundo atrás do logo, nem no pequeno (o proprietário recusou a pílula de vidro):
+   só sombra para leitura. Para não se misturar com o texto, o conteúdo que sobe por baixo some aos poucos
+   (useFadeUnderBrand em FloatingBrand.tsx).
    Escondido, ele fica "no centro do cabeçalho", maior e transparente; visível, encolhe até o canto superior direito. */
 .client-app .client-floating-brand{
  position:fixed;z-index:60;top:max(12px,env(safe-area-inset-top));right:max(14px,env(safe-area-inset-right));
- display:flex;align-items:center;justify-content:center;max-width:min(56vw,220px);height:44px;padding:4px 14px;
- border-radius:999px;border:1px solid rgba(255,255,255,.5);cursor:pointer;color:var(--glass-primary-ink,#fff);
- background:
-  linear-gradient(180deg,rgba(255,255,255,.34) 0%,rgba(255,255,255,.08) 45%,rgba(255,255,255,0) 65%),
-  color-mix(in srgb,var(--glass-primary-tint,var(--restaurant-primary,#8b0f14)) 78%,transparent);
- box-shadow:var(--glass-rim,inset 0 1px 1px rgba(255,255,255,.6)),0 6px 18px rgba(0,0,0,.22);
- -webkit-backdrop-filter:var(--glass-blur,blur(20px) saturate(180%));backdrop-filter:var(--glass-blur,blur(20px) saturate(180%));
+ display:flex;align-items:center;justify-content:flex-end;max-width:min(56vw,220px);height:44px;padding:0;
+ background:none;border:0;border-radius:6px;box-shadow:none;cursor:pointer;color:#fff;
  opacity:0;pointer-events:none;
  transform:translate3d(calc(-50vw + 50% + 14px),28px,0) scale(1.7);transform-origin:center;
  transition:opacity .22s ease,transform .42s cubic-bezier(.2,.8,.2,1);
  will-change:transform,opacity;
 }
 .client-app .client-floating-brand[data-visible="true"]{opacity:1;pointer-events:auto;transform:none}
-.client-app .client-floating-brand img{display:block;max-height:32px;max-width:100%;object-fit:contain;filter:drop-shadow(0 2px 6px rgba(0,0,0,.45))}
-.client-app .client-floating-brand span{font:700 15px/20px var(--ds-font,system-ui);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:var(--glass-ink-shadow,0 1px 3px rgba(0,0,0,.3))}
+.client-app .client-floating-brand img{display:block;max-height:40px;max-width:100%;object-fit:contain;filter:drop-shadow(0 2px 6px rgba(0,0,0,.45))}
+.client-app .client-floating-brand span{font:700 15px/20px var(--ds-font,system-ui);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 2px 6px rgba(0,0,0,.55)}
 .client-app .client-floating-brand:focus-visible{outline:2px solid #fff;outline-offset:3px}
 /* O logo do cabeçalho some suavemente enquanto o pequeno assume. */
 .client-app .client-experience-header .client-experience-brand{transition:opacity .22s ease,transform .42s cubic-bezier(.2,.8,.2,1)}
 .client-app[data-brand-floating="true"] .client-experience-header .client-experience-brand{opacity:0;transform:scale(.82) translateY(-6px)}
+/* A animação de chegada das boas-vindas mantém a opacidade presa; com o logo pequeno ativo ela já terminou. */
+.client-app[data-brand-floating="true"] .client-experience-intro{animation:none}
 @media(prefers-reduced-motion:reduce){
  .client-app .client-floating-brand,.client-app .client-experience-header .client-experience-brand{transition:none}
  .client-app .client-floating-brand{transform:none}
