@@ -147,10 +147,12 @@ async function checkSidebar(page,where){
   const side=document.querySelector('.restaurant-sidebar');if(!side)return {missing:true};
   const items=[...side.querySelectorAll('nav button')].map(b=>{const x=b.getBoundingClientRect();return {l:Math.round(x.left),t:x.top,b:x.bottom,w:x.width,label:b.querySelector('.restaurant-nav-label'),txt:b.textContent.trim()};});
   const out=side.querySelector('.restaurant-logout')?.getBoundingClientRect();
+  const navBottom=side.querySelector('nav')?.getBoundingClientRect().bottom??Infinity;
   const truncated=items.filter(i=>i.label&&i.label.scrollWidth>i.label.clientWidth+1).map(i=>i.txt);
   return {lefts:[...new Set(items.map(i=>i.l))],overlap:items.some((i,n)=>n>0&&i.t<items[n-1].b-1),
-   logoutAbove:out?items.some(i=>out.top<i.b-1&&out.bottom>i.t+1&&out.right>i.l):false,truncated,
-   wide:side.scrollWidth-side.clientWidth,count:items.length};
+   // Só itens que aparecem: no computador a lista rola sozinha e os itens de baixo ficam recortados por ela.
+   logoutAbove:out?items.filter(i=>i.t<navBottom-1).some(i=>out.top<i.b-1&&out.bottom>i.t+1&&out.right>i.l):false,truncated,
+   wide:side.scrollWidth-side.clientWidth,count:items.length,logoutHidden:innerWidth>=900&&(!out||out.bottom>innerHeight+1)};
  });
  if(r.missing)return problems.push('menu lateral ausente em '+where);
  if(r.lefts.length!==1)problems.push(`menu em mais de uma coluna (${r.lefts.join(',')}) em ${where}`);
@@ -158,12 +160,13 @@ async function checkSidebar(page,where){
  if(r.logoutAbove)problems.push('"Sair" por cima dos itens do menu em '+where);
  if(r.truncated.length)problems.push(`itens do menu cortados (${r.truncated.join(', ')}) em ${where}`);
  if(r.wide>1)problems.push('menu com rolagem lateral em '+where);
+ if(r.logoutHidden)problems.push('"Sair" fora da tela no computador em '+where);
  if(r.count!==NAV.length)problems.push(`menu com ${r.count} itens (esperado ${NAV.length}) em ${where}`);
 }
 
 try{
  // ---------- /restaurante: todas as abas ----------
- for(const [viewport,theme] of [[{width:390,height:700},'light'],[{width:360,height:640},'dark'],[{width:1440,height:900},'dark'],[{width:1024,height:700},'light']]){
+ for(const [viewport,theme] of [[{width:390,height:700},'light'],[{width:360,height:640},'dark'],[{width:1440,height:900},'dark'],[{width:1024,height:700},'light'],[{width:1366,height:768},'light']]){
   const {context,page}=await open(viewport,theme,[['tooru_rest','portal-token-demo']]);
   const mobile=viewport.width<900,tag=`${viewport.width}-${theme}`;
   await page.goto(APP+'/restaurante');

@@ -52,6 +52,18 @@
 .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-sidebar-powered{color:var(--ds-secondary);letter-spacing:.06em}
 .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-logout{min-height:44px;border-radius:6px;color:var(--ds-text);background:var(--ds-surface);border-color:var(--ds-border);font-weight:600}
 .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-logout:hover{background:var(--ds-raised)}
+/* Computador: "Sair" sempre visível. Com 14 seções a lista passava da altura de notebooks (768–900 px) e "Sair" ficava
+   escondido no fim; agora só a lista rola e, em telas baixas, os itens ficam mais compactos (06/12/2026). */
+@media(min-width:900px){
+ .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-sidebar{display:flex;flex-direction:column;overflow:hidden}
+ .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-navigation{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;align-content:start}
+ .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-sidebar-bottom{flex:none;margin-top:0;padding-top:12px;border-top:1px solid var(--ds-border)}
+}
+@media(min-width:900px) and (max-height:960px){
+ .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-navigation{gap:2px}
+ .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-navigation button{min-height:38px;padding:8px 12px}
+ .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-sidebar-caption{margin:12px 8px 6px}
+}
 .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-shell{padding:0 32px 32px;min-width:0;max-width:100%;width:100%}
 .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-topbar{
  min-height:72px;padding:12px 32px;margin:0 -32px 24px;gap:12px;background:var(--ds-surface);
