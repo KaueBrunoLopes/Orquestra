@@ -9,7 +9,9 @@ const css=read('../../../apps/web/src/cliente/floatingBrand.css');
 
 test('Logo acompanha a rolagem (06/12/2026): encolhe no canto superior direito, transição suave, sem mover a capa',()=>{
  assert.match(client,/const brandFloating=useBrandOffscreen\(brandNode\);/);
- assert.match(client,/brandRef=\{setBrandNode\}/);
+ // Observa o cabeçalho inteiro, para o logo pequeno não sobrepor "Atendimento digital" (06/12/2026).
+ assert.match(client,/<header className="client-experience-header" ref=\{setBrandNode\}>/);
+ assert.doesNotMatch(client,/brandRef/);
  assert.match(client,/<FloatingBrand key=\{`flutuante-\$\{restaurant\?\.logoUrl\?\?'sem-logo'\}`\} name=\{restaurantName\} logoUrl=\{restaurant\?\.logoUrl\?\?null\} visible=\{brandFloating\}\/>/);
  assert.match(client,/data-brand-floating=\{brandFloating\?'true':'false'\}/);
  // Sem ouvir cada rolagem: IntersectionObserver, e só conta quando o logo passou pelo topo.

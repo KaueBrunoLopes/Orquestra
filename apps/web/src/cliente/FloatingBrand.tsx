@@ -12,7 +12,7 @@ export function useBrandOffscreen(node:HTMLElement|null):boolean{
   const observer=new IntersectionObserver(([entry])=>{
    // Só conta como "saiu" quando passou pelo topo (rolando para baixo), nunca quando está abaixo da dobra.
    setOffscreen(!entry.isIntersecting&&entry.boundingClientRect.top<0);
-  },{threshold:0,rootMargin:'-24px 0px 0px 0px'});
+  },{threshold:0,rootMargin:'0px'});
   observer.observe(node);
   return()=>observer.disconnect();
  },[node]);
