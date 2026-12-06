@@ -1,0 +1,209 @@
+/** Clube de Benefícios (06/12/2026) — Worker real sobre SQLite descartável, sem acesso à Cloudflare.
+ * Cobre: módulo desligado, regras, cadastro, acúmulo em compras diferentes, comanda repetida, idempotência,
+ * código de resgate por WhatsApp, limite diário, concorrência, saldo insuficiente, desfazer (só gerente),
+ * mudança de regras, pausa e desligamento sem perder saldo, vencimento, exclusão LGPD e isolamento. */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync,readdirSync} from 'node:fs';
+import {build} from 'esbuild';
+const root=new URL('../../../',import.meta.url),dir=new URL('database/migrations/',root);
+const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');
+for(const f of readdirSync(dir).filter(f=>f.endsWith('.sql')).sort())db.exec(readFileSync(new URL(f,dir),'utf8'));
+type Bound={sql:string;args:any[]};
+function prepare(sql:string,args:any[]=[]):any{return {sql,args,bind:(...v:any[])=>prepare(sql,v.map(x=>x===undefined?null:typeof x==='boolean'?Number(x):x)),
+ first:async()=>db.prepare(sql).get(...args)??null,all:async()=>({results:db.prepare(sql).all(...args)}),
+ run:async()=>({meta:{changes:Number(db.prepare(sql).run(...args).changes)}})};}
+const DB={prepare,batch:async(list:Bound[])=>{
+ await Promise.resolve();
+ db.exec('BEGIN');try{const result=list.map(q=>({meta:{changes:Number(db.prepare(q.sql).run(...q.args).changes)}}));db.exec('COMMIT');return result;}catch(e){db.exec('ROLLBACK');throw e;}
+}};
+const src=(f:string)=>decodeURIComponent(new URL('../src/'+f,import.meta.url).pathname).replace(/^\/([A-Za-z]:)/,'$1');
+async function load(entry:string){
+ const out=await build({entryPoints:[src(entry)],bundle:true,platform:'node',format:'esm',target:'node22',write:false,logLevel:'silent'});
+ return import('data:text/javascript;base64,'+Buffer.from(out.outputFiles[0].text).toString('base64'));
+}
+const worker=(await load('index.ts')).default;
+const {expireClubPoints}=await load('routes/verticeClubRoutes.ts');
+const origin='https://orquestra-homolog.test',at=new Date().toISOString(),later=new Date(Date.now()+86400_000).toISOString();
+const env={DB,APP_ORIGIN:origin,ENVIRONMENT:'homologation',STAFF_PIN_PEPPER:'synthetic-fixture-only-not-a-real-secret',
+ CUSTOMER_DATA_KEY:Buffer.alloc(32,9).toString('base64url'),CUSTOMER_IDENTITY_LEGAL_APPROVED:'true',
+ ROOMS:{idFromName:(s:string)=>s,get:()=>({fetch:async()=>new Response('ok')})}};
+const ctx={waitUntil:(_p:Promise<unknown>)=>{}};
+const sha=(v:string)=>createHash('sha256').update(v).digest('hex');
+const tag=(t:string)=>'tag-'+t+'-abcdefghijklmnopqrstuvwxyz012345';
+for(const t of ['a','b']){
+ const rid='rst_'+t;
+ db.prepare('INSERT INTO restaurants(id,slug,name,created_at) VALUES(?,?,?,?)').run(rid,'rest-'+t,'Restaurante '+t,at);
+ db.prepare('INSERT INTO tables(id,restaurant_id,label,created_at) VALUES(?,?,?,?)').run('tbl_'+t,rid,'01',at);
+ db.prepare('INSERT INTO nfc_tags(id,restaurant_id,table_id,public_tag_id,created_at) VALUES(?,?,?,?,?)').run('tag_'+t,rid,'tbl_'+t,tag(t),at);
+ db.prepare('INSERT INTO table_sessions(id,restaurant_id,table_id,opened_at) VALUES(?,?,?,?)').run('occ_'+t,rid,'tbl_'+t,at);
+ db.prepare('INSERT INTO client_sessions(id,restaurant_id,table_session_id,token_digest,access_epoch,created_at,nfc_tag_id,tag_access_epoch) VALUES(?,?,?,?,1,?,?,1)').run('guest_'+t,rid,'occ_'+t,sha('guest-token-'+t),at,'tag_'+t);
+ db.prepare('INSERT INTO restaurant_accounts(id,restaurant_id,password_hash) VALUES(?,?,?)').run('acc_'+t,rid,'x');
+ db.prepare('INSERT INTO auth_sessions(id,restaurant_id,account_id,token_digest,created_at,expires_at,last_seen_at) VALUES(?,?,?,?,?,?,?)').run('rs_'+t,rid,'acc_'+t,sha('portal-token-'+t),at,later,at);
+ db.prepare('INSERT INTO vertice_restaurant_modules(restaurant_id,menu_enabled,staff_enabled,updated_at) VALUES(?,?,?,?)').run(rid,0,1,at);
+ db.prepare('INSERT INTO vertice_staff_devices(id,restaurant_id,device_token_digest,label,authorized_at) VALUES(?,?,?,?,?)').run('vsd_'+t,rid,sha('device-token-'+t),'Aparelho',at);
+ for(const [who,role] of [['w','WAITER'],['m','MANAGER'],['k','KITCHEN']]){
+  db.prepare("INSERT INTO vertice_staff_members(id,restaurant_id,display_name,role,pin_hash,pin_salt,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)").run(`vst_${t}${who}`,rid,`Pessoa ${who} ${t}`,role,'x'.repeat(64),'y'.repeat(24),at,at);
+  db.prepare('INSERT INTO vertice_staff_sessions(id,restaurant_id,staff_id,device_id,token_digest,created_at,expires_at) VALUES(?,?,?,?,?,?,?)').run(`vss_${t}${who}`,rid,`vst_${t}${who}`,'vsd_'+t,sha(`staff-token-${t}${who}`),at,later);
+ }
+}
+const staff=(t:string,who='w')=>`tooru_staff=staff-token-${t}${who}; tooru_vdev=device-token-${t}`;
+const guest=(t:string)=>'tooru_client=guest-token-'+t;
+const portal=(t:string)=>'tooru_rest=portal-token-'+t;
+const staffCsrf=(t:string,who='w')=>sha('vertice-csrf:v1:staff-session:staff-token-'+t+who);
+const clubCsrf=(t:string)=>sha('vertice-csrf:v1:restaurant-club:portal-token-'+t);
+async function call(path:string,cookie:string,body?:unknown,csrf?:string|null,method?:string){
+ const headers:Record<string,string>={cookie,'cf-connecting-ip':'198.51.100.'+Math.floor(Math.random()*200)};
+ if(body!==undefined){headers.origin=origin;headers['content-type']='application/json';if(csrf)headers['x-csrf-token']=csrf;}
+ const res=await worker.fetch(new Request(origin+path,{method:method??(body===undefined?'GET':'POST'),headers,body:body===undefined?undefined:JSON.stringify(body)}),env,ctx);
+ const value=await res.text();return {status:res.status,data:value?JSON.parse(value):null};
+}
+let opSeq=0;const op=()=>'op-'+String(++opSeq).padStart(4,'0')+'-'+'x'.repeat(16);
+const S='/api/v1/vertice/staff/club',R='/api/v1/restaurant/club',P=(t:string)=>'/api/v1/public/tags/'+tag(t)+'/club';
+const phone='(11) 98888-7777';
+const count=(sql:string,...a:any[])=>Number((db.prepare(sql).get(...a) as any).n);
+const settings={active:true,programName:'Clube Sabor',earnMode:'AMOUNT',pointsPerReal:1,visitPoints:10,validityMonths:12,rulesNote:''};
+const codeFrom=(url:string)=>decodeURIComponent(url).match(/é (\d{6})\./)![1];
+
+test('Clube: fluxo completo, segurança, concorrência, regras, pausa, vencimento, LGPD e isolamento',async()=>{
+ // Módulo desligado: nada responde, nem o NFC mostra o botão.
+ assert.equal((await call(S,staff('a'))).status,404);
+ assert.equal((await call(R,portal('a'))).status,404);
+ assert.equal((await call(P('a'),guest('a'))).status,404);
+ assert.equal((await call('/api/v1/public/tags/'+tag('a'),guest('a'))).data.clubName,null);
+ db.exec("UPDATE vertice_restaurant_modules SET loyalty_enabled=1");
+ // Restaurante configura; sem CSRF é recusado.
+ let r=await call(R,portal('a'));assert.equal(r.status,200);assert.equal(r.data.configured,false);assert.equal(r.data.csrfToken,clubCsrf('a'));
+ assert.equal((await call(R+'/settings',portal('a'),{...settings,revision:0},null,'PUT')).status,403);
+ r=await call(R+'/settings',portal('a'),{...settings,revision:0},clubCsrf('a'),'PUT');assert.equal(r.status,200,JSON.stringify(r.data));
+ assert.equal(r.data.rulesVersion,1);
+ assert.equal((await call(R+'/settings',portal('a'),{...settings,revision:0},clubCsrf('a'),'PUT')).status,409);
+ const cheap=await call(R+'/rewards',portal('a'),{name:'Sobremesa grátis',description:'Uma sobremesa do dia',pointsCost:50,active:true},clubCsrf('a'));
+ const pricey=await call(R+'/rewards',portal('a'),{name:'Jantar para dois',description:'',pointsCost:1000,active:true},clubCsrf('a'));
+ assert.equal(cheap.status,201);assert.equal(pricey.status,201);
+ assert.equal((await call('/api/v1/public/tags/'+tag('a'),guest('a'))).data.clubName,'Clube Sabor');
+ // Cozinha não opera o Clube.
+ assert.equal((await call(S,staff('a','k'))).status,403);
+ // Cliente: número desconhecido, depois entra no Clube.
+ let p=await call(P('a'),guest('a'));assert.equal(p.status,200);assert.equal(p.data.rewards.length,2);assert.equal(p.data.joinAvailable,true);
+ assert.equal((await call(P('a')+'/balance',guest('a'),{phone})).data.member,false);
+ assert.equal((await call(P('a')+'/join',guest('a'),{name:'Ana Teste',phone,acceptTerms:false})).status,422);
+ p=await call(P('a')+'/join',guest('a'),{name:'Ana Teste',phone,acceptTerms:true});
+ assert.equal(p.status,200,JSON.stringify(p.data));assert.equal(p.data.member,true);assert.equal(p.data.balance,0);
+ assert.equal('name' in p.data,false);
+ assert.equal(count('SELECT count(*) AS n FROM vertice_club_members'),1);
+ assert.equal(count("SELECT count(*) AS n FROM vertice_club_members WHERE instr(name_cipher,'Ana Teste')>0 OR instr(phone_cipher,'98888')>0 OR instr(phone_lookup_digest,'98888')>0"),0);
+ // Equipe localiza pelo WhatsApp e lança duas compras: 80 + 45 = 125 pontos.
+ let s=await call(S+'/lookup',staff('a'),{phone:'11988887777'},staffCsrf('a'));
+ assert.equal(s.status,200,JSON.stringify(s.data));assert.equal(s.data.member.name,'Ana Teste');assert.equal(s.data.member.phoneMasked,'••••7777');
+ const memberId=s.data.member.id;
+ assert.equal((await call(S+'/earn',staff('a'),{memberId,basis:'AMOUNT',amountCents:8000,operationId:op()},null)).status,403);
+ const firstOp=op();
+ s=await call(S+'/earn',staff('a'),{memberId,basis:'AMOUNT',amountCents:8000,reference:'Comanda 12',operationId:firstOp},staffCsrf('a'));
+ assert.equal(s.status,201,JSON.stringify(s.data));assert.equal(s.data.points,80);assert.equal(s.data.member.balance,80);
+ s=await call(S+'/earn',staff('a'),{memberId,basis:'AMOUNT',amountCents:8000,reference:'Comanda 12',operationId:firstOp},staffCsrf('a'));
+ assert.equal(s.status,200);assert.equal(s.data.replayed,true);assert.equal(s.data.member.balance,80);
+ s=await call(S+'/earn',staff('a'),{memberId,basis:'AMOUNT',amountCents:3000,reference:'Comanda 12',operationId:op()},staffCsrf('a'));
+ assert.equal(s.data.error.code,'CLUB_REFERENCE_USED');
+ s=await call(S+'/earn',staff('a'),{memberId,basis:'VISIT',operationId:op()},staffCsrf('a'));
+ assert.equal(s.data.error.code,'CLUB_BASIS_DISABLED');
+ s=await call(S+'/earn',staff('a'),{memberId,basis:'AMOUNT',amountCents:99,operationId:op()},staffCsrf('a'));
+ assert.equal(s.data.error.code,'CLUB_AMOUNT_TOO_LOW');
+ s=await call(S+'/earn',staff('a'),{memberId,basis:'AMOUNT',amountCents:4550,reference:'Comanda 13',operationId:op()},staffCsrf('a'));
+ assert.equal(s.data.points,45);assert.equal(s.data.member.balance,125);
+ // Quem sabe o número vê só pontos: sem nome e sem valores em reais.
+ p=await call(P('a')+'/balance',guest('a'),{phone:'+55 11 98888-7777'});
+ assert.equal(p.data.balance,125);assert.equal(JSON.stringify(p.data).includes('Ana'),false);assert.equal(JSON.stringify(p.data).includes('8000'),false);
+ // Saldo insuficiente para a recompensa cara.
+ s=await call(S+'/redeem-code',staff('a'),{memberId,rewardId:pricey.data.id},staffCsrf('a'));
+ assert.equal(s.data.error.code,'CLUB_INSUFFICIENT_POINTS');
+ // Código por WhatsApp: vai só dentro do link wa.me para o número do cliente.
+ s=await call(S+'/redeem-code',staff('a'),{memberId,rewardId:cheap.data.id},staffCsrf('a'));
+ assert.equal(s.status,200,JSON.stringify(s.data));assert.match(s.data.whatsappUrl,/^https:\/\/wa\.me\/5511988887777\?text=/);
+ assert.equal('code' in s.data,false);
+ const code=codeFrom(s.data.whatsappUrl);
+ const wrong=code==='000000'?'111111':'000000';
+ assert.equal((await call(S+'/redeem',staff('a'),{memberId,rewardId:cheap.data.id,code:wrong,operationId:op()},staffCsrf('a'))).data.error.code,'CLUB_CODE_INVALID');
+ // Dois resgates ao mesmo tempo com o mesmo código: só um passa.
+ const race=await Promise.all([1,2].map(()=>call(S+'/redeem',staff('a'),{memberId,rewardId:cheap.data.id,code,operationId:op()},staffCsrf('a'))));
+ assert.deepEqual(race.map(x=>x.status).sort(),[201,409],JSON.stringify(race.map(x=>x.data)));
+ const ok=race.find(x=>x.status===201)!;assert.equal(ok.data.member.balance,75);assert.equal(ok.data.pointsUsed,50);
+ assert.equal(count("SELECT count(*) AS n FROM vertice_club_ledger WHERE kind='REDEEM'"),1);
+ // Código já usado e limite de 1 resgate por dia.
+ assert.equal((await call(S+'/redeem',staff('a'),{memberId,rewardId:cheap.data.id,code,operationId:op()},staffCsrf('a'))).data.error.code,'CLUB_CODE_EXPIRED');
+ assert.equal((await call(S+'/redeem-code',staff('a'),{memberId,rewardId:cheap.data.id},staffCsrf('a'))).data.error.code,'CLUB_DAILY_LIMIT');
+ // Editar a recompensa não muda o resgate feito.
+ const rw=(await call(R,portal('a'))).data.rewards.find((x:any)=>x.id===cheap.data.id);
+ assert.equal((await call(R+'/rewards/'+cheap.data.id,portal('a'),{name:'Sobremesa especial',description:'',pointsCost:70,active:true,revision:rw.revision},clubCsrf('a'),'PUT')).status,200);
+ let hist=await call(S+'/members/'+memberId+'/history',staff('a','m'));
+ const redeemEntry=hist.data.history.find((x:any)=>x.kind==='REDEEM');
+ assert.equal(redeemEntry.rewardName,'Sobremesa grátis');assert.equal(redeemEntry.points,50);
+ // Desfazer: garçom não pode; gerente pode, com motivo, uma vez só.
+ const earn45=hist.data.history.find((x:any)=>x.kind==='EARN'&&x.points===45);
+ assert.equal((await call(S+'/reverse',staff('a'),{entryId:earn45.id,reason:'Lançado errado',operationId:op()},staffCsrf('a'))).status,403);
+ assert.equal((await call(S+'/reverse',staff('a','m'),{entryId:earn45.id,reason:'',operationId:op()},staffCsrf('a','m'))).data.error.code,'CLUB_REASON_REQUIRED');
+ s=await call(S+'/reverse',staff('a','m'),{entryId:earn45.id,reason:'Lançado errado',operationId:op()},staffCsrf('a','m'));
+ assert.equal(s.status,201,JSON.stringify(s.data));assert.equal(s.data.member.balance,30);
+ assert.equal((await call(S+'/reverse',staff('a','m'),{entryId:earn45.id,reason:'De novo',operationId:op()},staffCsrf('a','m'))).data.error.code,'CLUB_ALREADY_REVERSED');
+ // O lote de 80 já foi parcialmente usado no resgate: desfazer esse crédito deixaria saldo negativo.
+ const earn80=hist.data.history.find((x:any)=>x.kind==='EARN'&&x.points===80);
+ assert.equal((await call(S+'/reverse',staff('a','m'),{entryId:earn80.id,reason:'Teste',operationId:op()},staffCsrf('a','m'))).data.error.code,'CLUB_POINTS_ALREADY_USED');
+ s=await call(S+'/reverse',staff('a','m'),{entryId:redeemEntry.id,reason:'Cliente desistiu',operationId:op()},staffCsrf('a','m'));
+ assert.equal(s.data.member.balance,80);assert.equal(s.data.member.redeemedToday,false);
+ // Mudança de regra: vale só para lançamentos novos.
+ r=await call(R,portal('a'));
+ r=await call(R+'/settings',portal('a'),{...settings,pointsPerReal:2,revision:r.data.revision},clubCsrf('a'),'PUT');
+ assert.equal(r.data.rulesVersion,2);
+ s=await call(S+'/earn',staff('a'),{memberId,basis:'AMOUNT',amountCents:1000,operationId:op()},staffCsrf('a'));
+ assert.equal(s.data.points,20);assert.equal(s.data.member.balance,100);
+ assert.deepEqual(db.prepare("SELECT points,rules_version,points_per_real FROM vertice_club_ledger WHERE kind='EARN' ORDER BY seq").all().map((x:any)=>[x.points,x.rules_version,x.points_per_real]),[[80,1,1],[45,1,1],[20,2,2]]);
+ // Isolamento: o mesmo número em outro restaurante é outro cadastro; ninguém mexe no lançamento alheio.
+ db.prepare("INSERT INTO vertice_club_settings(restaurant_id,active,program_name,updated_at) VALUES('rst_b',1,'Clube B',?)").run(at);
+ assert.equal((await call(S+'/lookup',staff('b'),{phone},staffCsrf('b'))).data.member,null);
+ assert.equal((await call(P('b')+'/balance',guest('b'),{phone})).data.member,false);
+ assert.equal((await call(S+'/members/'+memberId+'/history',staff('b','m'))).status,404);
+ assert.equal((await call(S+'/reverse',staff('b','m'),{entryId:earn80.id,reason:'Invasão',operationId:op()},staffCsrf('b','m'))).status,404);
+ assert.equal((await call(R+'/members',portal('b'))).data.members.length,0);
+ assert.equal((await call(P('a')+'/balance',guest('b'),{phone})).status,409);
+ // Pausar o Clube ou desligar o módulo não apaga saldo.
+ r=await call(R,portal('a'));
+ await call(R+'/settings',portal('a'),{...settings,pointsPerReal:2,active:false,revision:r.data.revision},clubCsrf('a'),'PUT');
+ assert.equal((await call(S,staff('a'))).data.error.code,'VERTICE_CLUB_PAUSED');
+ assert.equal((await call(P('a'),guest('a'))).status,404);
+ assert.equal((await call(R,portal('a'))).data.stats.pointsInCirculation,100);
+ db.exec("UPDATE vertice_restaurant_modules SET loyalty_enabled=0 WHERE restaurant_id='rst_a'");
+ assert.equal((await call(R,portal('a'))).status,404);
+ db.exec("UPDATE vertice_restaurant_modules SET loyalty_enabled=1 WHERE restaurant_id='rst_a'");
+ r=await call(R,portal('a'));
+ await call(R+'/settings',portal('a'),{...settings,pointsPerReal:2,active:true,revision:r.data.revision},clubCsrf('a'),'PUT');
+ assert.equal((await call(S+'/lookup',staff('a'),{phone},staffCsrf('a'))).data.member.balance,100);
+ // Livro imutável e saldo nunca negativo, mesmo por SQL direto.
+ assert.throws(()=>db.exec("UPDATE vertice_club_ledger SET points=999"),/IMMUTABLE/);
+ assert.throws(()=>db.exec("DELETE FROM vertice_club_ledger"),/IMMUTABLE/);
+ assert.throws(()=>db.exec("UPDATE vertice_club_members SET balance=-1"),/CHECK|MISMATCH/);
+ assert.throws(()=>db.exec("UPDATE vertice_club_members SET balance=999"),/MISMATCH/);
+ // Vencimento: 13 meses depois todos os lotes venceram; o Cron baixa por linha EXPIRE.
+ const future=new Date(Date.now()+400*86_400_000).toISOString();
+ assert.equal(await expireClubPoints(DB,future),1);
+ assert.equal(count("SELECT count(*) AS n FROM vertice_club_ledger WHERE kind='EXPIRE'"),1);
+ assert.equal(count("SELECT balance AS n FROM vertice_club_members WHERE id=?",memberId),0);
+ assert.equal(await expireClubPoints(DB,future),0);
+ // Exclusão a pedido do cliente (LGPD): apaga nome e WhatsApp; o livro fica sem dados pessoais.
+ await call(S+'/earn',staff('a'),{memberId,basis:'AMOUNT',amountCents:500,operationId:op()},staffCsrf('a'));
+ assert.equal((await call(R+'/members/'+memberId+'/delete',portal('a'),{confirm:true,reason:'Pedido do cliente'},clubCsrf('a'))).status,200);
+ assert.equal(count("SELECT count(*) AS n FROM vertice_club_members WHERE id=? AND status='DELETED' AND name_cipher='' AND phone_cipher='' AND balance=0",memberId),1);
+ assert.equal(count("SELECT count(*) AS n FROM vertice_club_ledger WHERE kind='REMOVE' AND points=10"),1);
+ assert.equal((await call(S+'/lookup',staff('a'),{phone},staffCsrf('a'))).data.member,null);
+ assert.equal((await call(P('a')+'/balance',guest('a'),{phone})).data.member,false);
+ // Equipe também cadastra (com aceite do regulamento informado).
+ assert.equal((await call(S+'/members',staff('a'),{name:'Bruno Teste',phone:'11977776666',consent:false},staffCsrf('a'))).status,422);
+ s=await call(S+'/members',staff('a'),{name:'Bruno Teste',phone:'11977776666',consent:true},staffCsrf('a'));
+ assert.equal(s.status,201);assert.equal(s.data.member.balance,0);
+ // Sem a liberação jurídica do cadastro, não entra ninguém novo (consulta continua).
+ (env as any).CUSTOMER_IDENTITY_LEGAL_APPROVED=undefined;
+ assert.equal((await call(P('a')+'/join',guest('a'),{name:'Carla Teste',phone:'11966665555',acceptTerms:true})).data.error.code,'CLUB_JOIN_UNAVAILABLE');
+ assert.equal((await call(P('a')+'/balance',guest('a'),{phone:'11977776666'})).data.member,true);
+ (env as any).CUSTOMER_IDENTITY_LEGAL_APPROVED='true';
+});

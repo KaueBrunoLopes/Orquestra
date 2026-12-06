@@ -1,0 +1,50 @@
+# Clube de Benefícios (fidelidade) — versão simplificada
+
+Decidido pelo proprietário em 06/12/2026 (entrevista encerrada a pedido dele: "o sistema mais simplificado e funcional").
+Primeiro módulo da expansão modular (grupo Loyalty). Diagnóstico e plano E0–E9 no Claude Doc da expansão.
+
+## Regras decididas
+
+| Tema | Decisão |
+|---|---|
+| Identificação | Nome e WhatsApp. Sem SMS nem serviço pago |
+| Consulta de saldo (NFC) | O cliente digita o WhatsApp e vê os pontos daquele número. A resposta mostra só pontos (sem nome, sem valores em reais); limite de 8 consultas por minuto por sessão e 40 a cada 10 min por rede |
+| Ganho de pontos | O restaurante escolhe: valor gasto (padrão, 1 ponto por R$ 1,00, arredondado para baixo), visita (máx. 1 por dia) ou os dois. Comanda opcional; se informada, não pontua duas vezes |
+| Quem lança | Só a equipe no `/equipe`, com PIN individual: garçom, caixa e gerência. Cozinha não opera o Clube. Desfazer: só gerência, com motivo |
+| Validade | Definida pelo restaurante (padrão 12 meses). Vence antes, sai antes. Aviso 30 dias antes |
+| Recompensas | Livres, escritas pelo restaurante: nome, descrição, pontos, disponível. Editar não muda resgates já feitos |
+| Resgate | A equipe escolhe a recompensa e toca em "Gerar código para o WhatsApp": abre o WhatsApp do aparelho do restaurante (link wa.me, gratuito) com um código de 6 números para o número do cliente. O cliente informa o código e a equipe confirma. Código vale 10 minutos, 5 tentativas, uso único |
+| Limite | Uma recompensa por cliente por dia (no fuso do restaurante) |
+| Mudança de regra | Só vale para novos lançamentos (cada lançamento guarda a versão da regra) |
+| Pausar | Congela: saldos guardados, pontos continuam vencendo; ninguém ganha nem troca |
+| Regulamento | Gerado automaticamente das regras + observação opcional do restaurante |
+| LGPD | Nome e WhatsApp cifrados (AES-GCM, `CUSTOMER_DATA_KEY`); restaurante apaga o cadastro a pedido (anonimiza e encerra os pontos). Sem uso para propaganda |
+
+**Risco aceito:** quem souber o número de alguém vê o saldo de pontos dessa pessoa (só os pontos). Alternativa mais
+segura, se o proprietário quiser depois: pedir o código do WhatsApp também para ver o saldo.
+
+## Onde fica
+
+| Peça | Arquivo |
+|---|---|
+| Banco | `database/migrations/0031_vertice_club.sql` (aditiva: coluna `loyalty_enabled` e 4 tabelas) |
+| Regras puras | `services/api/src/domain/verticeClub.ts` |
+| Rotas | `services/api/src/routes/verticeClubRoutes.ts` (`/api/v1/public/tags/{tag}/club*`, `/api/v1/vertice/staff/club*`, `/api/v1/restaurant/club*`) |
+| Telas | `apps/web/src/club/` (`RestaurantClub`, `StaffClub`, `ClubSheet`); módulo no Admin em `apps/web/src/admin/verticeModules.ts` |
+| Testes | `services/api/test/vertice_club_http.test.ts`, `vertice_club_domain.test.ts`, `scripts/vertice_club_ui.e2e.mjs` |
+
+## Garantias técnicas
+
+- Livro de pontos só acrescenta linhas (gatilhos impedem UPDATE/DELETE); saldo do cliente sempre igual a uma linha do livro (gatilho).
+- Trava otimista por sequência do cliente: dois resgates simultâneos com o mesmo código, só um passa.
+- Idempotência por operação: a mesma requisição repetida (rede caiu) não lança em dobro.
+- Cada escrita revalida no mesmo lote a sessão do funcionário, o perfil, os módulos e o Clube ligado.
+- Pontos vencidos saem por uma linha `EXPIRE`, gravada antes de qualquer operação ou pelo Cron diário.
+- Isolamento: o restaurante vem sempre da sessão; nenhuma rota aceita `restaurant_id` do cliente.
+
+## Dependências e atenção
+
+- O módulo depende de **Equipe individual** (ligar o Clube liga a Equipe; desligar a Equipe desliga o Clube).
+- Entrar no Clube (NFC ou balcão) exige `CUSTOMER_IDENTITY_LEGAL_APPROVED=true` no Worker, como a identificação de clientes. Consulta de saldo e pontos de quem já está cadastrado só precisam da `CUSTOMER_DATA_KEY`.
+- **Produção:** a migração 0031 entra na homologação. Enquanto não existir fluxo de backup de produção, a `main` não pode
+  avançar além de `68dfaec` (o deploy de produção bloqueia migração pendente). Promover até `68dfaec` continua possível.

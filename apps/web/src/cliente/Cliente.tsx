@@ -1,7 +1,8 @@
 import {useCallback,useEffect,useRef,useState,type CSSProperties} from 'react';
-import {BellRing,ChevronRight,Receipt,BookOpen,ClipboardList,ExternalLink,WifiOff,RefreshCw,Info} from 'lucide-react';
+import {BellRing,ChevronRight,Receipt,BookOpen,ClipboardList,ExternalLink,WifiOff,RefreshCw,Info,Gift} from 'lucide-react';
 import {api,post,humanError,makeIdempotency,ApiError} from '../shared/api';
 import {serviceStatusMessage,type ServiceType} from './waiterFeedback';
+import {ClubSheet} from '../club/ClubSheet';
 import {GuestInfoSheet,hasGuestInfo,type PublicGuestInfo} from './GuestInfoSheet';
 import {QuickRequestSheet,type QuickPublicItem,type QuickOwnRequest} from './QuickRequestSheet';
 import {VerticePublicMenu} from './VerticePublicMenu';
@@ -14,7 +15,7 @@ import {DEFAULT_NFC_BUTTON_ORDER,normalizeNfcButtonOrder,type NfcButtonId} from 
 import {safeGoogleReviewUrl} from '../../../../services/api/src/googleReview';
 import {safeTooruContactUrl} from '../../../../services/api/src/tooruContact';
 
-type PublicInfo={restaurant:string;logoUrl:string|null;coverUrl:string|null;menuUrl:string|null;table:string;primaryColor:string;accentColor:string;welcomeMessage:string;welcomeSubtitle:string;guestInfo?:PublicGuestInfo;quickItems?:QuickPublicItem[];buttonOrder?:NfcButtonId[];tooruContactUrl?:string|null;identificationEnabled?:boolean;nativeMenuEnabled?:boolean};
+type PublicInfo={restaurant:string;logoUrl:string|null;coverUrl:string|null;menuUrl:string|null;table:string;primaryColor:string;accentColor:string;welcomeMessage:string;welcomeSubtitle:string;guestInfo?:PublicGuestInfo;quickItems?:QuickPublicItem[];buttonOrder?:NfcButtonId[];tooruContactUrl?:string|null;identificationEnabled?:boolean;nativeMenuEnabled?:boolean;clubName?:string|null};
 type MyRequest={id:string;type:ServiceType;status:'PENDING'|'ATTENDED'|'CLOSED'};
 type TablePending=Record<ServiceType,boolean>;
 
@@ -50,6 +51,8 @@ export function Cliente({publicTagId}:{publicTagId:string}){
  const [initialLoading,setInitialLoading]=useState(true);
  const [guestOpen,setGuestOpen]=useState(false),[quickOpen,setQuickOpen]=useState(false);
  const [nativeMenuOpen,setNativeMenuOpen]=useState(false);
+ const [clubOpen,setClubOpen]=useState(false);
+ const closeClub=useCallback(()=>setClubOpen(false),[]);
  const closeGuestInfo=useCallback(()=>setGuestOpen(false),[]);
  const closeQuickRequests=useCallback(()=>setQuickOpen(false),[]);
  const closeNativeMenu=useCallback(()=>setNativeMenuOpen(false),[]);
@@ -57,7 +60,7 @@ export function Cliente({publicTagId}:{publicTagId:string}){
  const [quickRequests,setQuickRequests]=useState<QuickOwnRequest[]>([]);
  const [quickPending,setQuickPending]=useState<string[]>([]);
  const [quickStatusKnown,setQuickStatusKnown]=useState(false);
- useEffect(()=>{if(closed||unavailable){setGuestOpen(false);setQuickOpen(false);setNativeMenuOpen(false);setIdentityOpen(false);setQuickPending([]);setQuickRequests([]);setQuickStatusKnown(false);}},[closed,unavailable]);
+ useEffect(()=>{if(closed||unavailable){setGuestOpen(false);setQuickOpen(false);setNativeMenuOpen(false);setClubOpen(false);setIdentityOpen(false);setQuickPending([]);setQuickRequests([]);setQuickStatusKnown(false);}},[closed,unavailable]);
  async function checkIdentification(){
   if(!identityEnabledRef.current||identityChecked.current||identityChecking.current||closedRef.current||blockedRef.current||!navigator.onLine)return;
   identityChecking.current=true;
@@ -374,6 +377,10 @@ async function load(){
         return null;
        })}
       </div>
+      {ready&&restaurant.clubName&&<button type="button" className="client-guest-launch client-club-launch" onClick={()=>setClubOpen(true)}
+       aria-haspopup="dialog" aria-expanded={clubOpen}>
+       <Gift size={18} aria-hidden="true"/> {restaurant.clubName}: ver meus pontos <ChevronRight size={17} aria-hidden="true"/>
+      </button>}
       {ready&&hasGuestInfo(restaurant.guestInfo)&&<button type="button" className="client-guest-launch" onClick={()=>setGuestOpen(true)}
        aria-haspopup="dialog" aria-expanded={guestOpen}>
        <Info size={18} aria-hidden="true"/> Informações e redes sociais <ChevronRight size={17} aria-hidden="true"/>
@@ -391,6 +398,7 @@ async function load(){
    {quickOpen&&restaurant.quickItems?.length&&ready&&!closed&&!unavailable&&<QuickRequestSheet items={restaurant.quickItems}
     pendingItems={quickPending} requests={quickRequests} ready={quickStatusKnown} online={online} busy={busy}
     onRequest={requestQuick} onClose={closeQuickRequests}/>}
+    {clubOpen&&restaurant.clubName&&ready&&!closed&&!unavailable&&<ClubSheet tagId={publicTagId} online={online} onClose={closeClub}/>}
     {nativeMenuOpen&&restaurant.nativeMenuEnabled&&ready&&!closed&&!unavailable&&<VerticePublicMenu tagId={publicTagId} onClose={closeNativeMenu} online={online}/>}
    <footer className="client-footer client-experience-footer">
     <div className="client-footer-brand"><img src="/tooru-mark.svg" alt="" width={27} height={27}/><span>Orquestra Restaurante, uma experiência criada pela <strong>TOORU</strong></span></div>

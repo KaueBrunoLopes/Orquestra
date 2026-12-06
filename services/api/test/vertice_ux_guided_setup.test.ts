@@ -8,12 +8,12 @@ const serverSource=readFileSync(new URL('../src/routes/verticeAdminModules.ts',i
 const serverExpr=/export function validDependencies\(f:ModuleFlags\):boolean\{\s*return ([^;]+);/.exec(serverSource)![1];
 const serverValid=new Function('f','return '+serverExpr) as (f:ModuleFlags)=>boolean;
 const read=(p:string)=>readFileSync(new URL('../../../apps/web/src/'+p,import.meta.url),'utf8');
-const off:ModuleFlags={menu:false,staff:false,orders:false,kds:false,billing:false,manualPrint:false};
+const off:ModuleFlags={menu:false,staff:false,orders:false,kds:false,billing:false,manualPrint:false,loyalty:false};
 const snap=(o:Partial<ModulesSnapshot>={}):ModulesSnapshot=>({modules:{...off},revision:0,occupied:false,openChecks:false,managerReady:false,keysReady:true,csrfToken:'x',...o});
 
 test('UX2: marcar/desmarcar um módulo sempre gera uma combinação aceita pelo servidor',()=>{
  const keys=MODULES.map(m=>m.key);
- for(let mask=0;mask<64;mask++){
+ for(let mask=0;mask<(1<<keys.length);mask++){
   const start=Object.fromEntries(keys.map((k,i)=>[k,!!(mask&(1<<i))])) as ModuleFlags;
   if(!serverValid(start))continue;
   for(const k of keys)for(const on of [true,false]){

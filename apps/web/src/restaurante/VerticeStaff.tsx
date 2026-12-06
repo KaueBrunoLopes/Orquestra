@@ -8,6 +8,7 @@ import {StaffPermissions,StaffSeats} from './StaffOperationControls';
 import {StaffOrderActions} from './StaffOrderActions';
 import {StaffOrders,StaffOrderSettings} from './StaffOrders';
 import {StaffFloor} from './StaffFloor';
+import {StaffClub} from '../club/StaffClub';
 import './staffBlueGray.css';
 import './restaurantSetup.css';
 import {api,post,ApiError,humanError} from '../shared/api';
@@ -19,7 +20,7 @@ type Device={id:string;label:string;status:'AUTHORIZED'|'REVOKED'};
 type Roster=Pick<Member,'id'|'displayName'|'role'>[];
 type StaffList={staff:Member[];devices:Device[];csrfToken?:string};
 type Pairing={code:string;restaurantSlug:string;expiresAt:string};
-type Modules={menu:boolean;orders:boolean;kds:boolean;billing:boolean;manualPrint:boolean};
+type Modules={menu:boolean;orders:boolean;kds:boolean;billing:boolean;manualPrint:boolean;loyalty?:boolean};
 type Principal={staffId:string;displayName:string;role:Role;expiresAt:string;csrfToken:string;permissions?:string[];modules?:Modules};
 const base='/restaurant/vertice/staff';
 const staffBase='/vertice/staff';
@@ -124,7 +125,9 @@ export function VerticeStaffAccess(){
  const has=(x:string)=>!!principal?.permissions?.includes(x);
  // Só aparece o que está ligado neste restaurante e é permitido ao perfil (pedido do proprietário, 05/12/2026).
  const on=(k:keyof Modules)=>!!principal?.modules?.[k];
- const nothingToShow=!!principal&&principal.role!=='MANAGER'&&!has('VIEW_TABLES')&&!(on('kds')&&has('VIEW_KDS'))&&!(on('orders')&&(has('CREATE_ORDER')||has('VIEW_BILL')))&&!(on('manualPrint')&&(has('PRINT_ORDER')||has('REPRINT_ORDER')));
+ // Clube: garçom, caixa e gerência operam; cozinha não (regra fixa no servidor, 06/12/2026).
+ const clubOn=on('loyalty')&&principal?.role!=='KITCHEN';
+ const nothingToShow=!!principal&&principal.role!=='MANAGER'&&!has('VIEW_TABLES')&&!(on('kds')&&has('VIEW_KDS'))&&!(on('orders')&&(has('CREATE_ORDER')||has('VIEW_BILL')))&&!(on('manualPrint')&&(has('PRINT_ORDER')||has('REPRINT_ORDER')))&&!clubOn;
  const brand=<div className="staff-brand"><img src="/tooru-mark.svg" alt=""/> <span>TOORU</span></div>;
  const themeToggle=<button type="button" className="btn secondary small staff-theme-toggle" aria-pressed={theme==='dark'} onClick={()=>setTheme(t=>t==='dark'?'light':'dark')}>{theme==='dark'?'Modo claro':'Modo escuro'}</button>;
  return <div className="staff-app" data-staff-design="blue-gray" data-staff-theme={theme}>
@@ -136,6 +139,7 @@ export function VerticeStaffAccess(){
    </header>
    <main className="staff-content">
     {error&&<p className="notice error" role="alert">{error}</p>}
+    {clubOn&&<StaffClub csrfToken={principal.csrfToken}/>}
     {principal.role==='MANAGER'&&<VerticeStaffEditor mode={{kind:'manager',csrfToken:principal.csrfToken,selfId:principal.staffId}}/>}
     {has('VIEW_TABLES')&&<StaffFloor csrfToken={principal.csrfToken}/>}
     {on('orders')&&(has('APPROVE_NFC')||has('CANCEL_PREPARATION'))&&<StaffOrderActions csrfToken={principal.csrfToken}/>}

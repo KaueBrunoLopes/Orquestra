@@ -5,7 +5,7 @@
 > Atualize-o no mesmo PR de qualquer mudança relevante. Evidência verificável e o checkpoint
 > mais recente prevalecem sobre registros antigos; decisões de produto aprovadas continuam válidas.
 
-Última revisão: 05/12/2026 (revisão de UX e Blue Gray em todos os painéis).
+Última revisão: 06/12/2026 (Clube de Benefícios simplificado, migração 0031).
 
 ---
 
@@ -15,13 +15,14 @@
 |---|---|
 | Homologação (`chore/homolog-cloudflare`) | `d1e8625a6c39ab1de8f77ad919ad80a497cde7a2` (PR #127), publicada pelo deploy [47010894761](https://github.com/KaueBrunoLopes/Orquestra/actions/runs/47010894761) em 03/12/2026 01:24 UTC, primeiro deploy com a autorização por etiqueta encontrada automaticamente |
 | Produção (`main`) | Criada em 03/12/2026 pelo proprietário (script da seção 7.2): Worker `vertice-producao` em `https://restaurante.toorusolucoes.com.br`, D1 `vertice-producao-db` (`e784f8aa-5d54-4ee0-b0f3-5711a3335d40`), 30 migrações, 4 chaves e primeiro administrador TOORU. **No ar** desde o deploy automático [47016331823](https://github.com/KaueBrunoLopes/Orquestra/actions/runs/47016331823) (versão `f0ec9aca`, main `afbc0ab`, health em modo production) |
-| Banco D1 de homologação | 30 migrações aplicadas (0001–0030); nenhuma migração nova pendente |
+| Banco D1 de homologação | 30 migrações aplicadas (0001–0030); a 0031 (Clube) entra com o PR do Clube |
 | Último backup real | Run [47010412726](https://github.com/KaueBrunoLopes/Orquestra/actions/runs/47010412726) (etiqueta no PR #127), TOORUBK1, 30 migrações, restauração isolada OK |
 | Desenvolvimento P0–P7 | Concluído e publicado **só** em homologação |
 | Regressão legada (7 testes) | Aprovada pelo proprietário em 02/12/2026 (NFC, chamar garçom, receber/atender, pedir conta, liberar mesa, sincronização entre navegadores, isolamento) |
 | Chaves da equipe no Worker homolog | `STAFF_PIN_PEPPER` e `STAFF_MFA_ENCRYPTION_KEY` cadastradas em 02/12/2026. Desde 05/12/2026 só o `STAFF_PIN_PEPPER` é exigido (gerente sem MFA); não remover a chave MFA enquanto existirem fatores antigos no banco |
 | **Gerente sem autenticador (05/12/2026)** | Decisão do proprietário: gerente sem MFA, criado pela TOORU no Admin (aba Acessos); o gerente cadastra a equipe no próprio `/equipe`; o `/equipe` mostra só o que está ligado e permitido. PR seguinte ao #134; ver seção 2.2 |
 | **Nome exibido (05/12/2026)** | Decisão do proprietário: **Orquestra Restaurante** em todas as telas (abas, rodapés, NFC, privacidade, `/equipe`, notificações), TOORU como marca da empresa. "Vértice" fica só como nome interno |
+| **Clube de Benefícios (06/12/2026)** | Módulo `loyalty` com migração aditiva 0031, telas no Admin, `/restaurante`, `/equipe` e NFC. Regras em [VERTICE_CLUBE_BENEFICIOS_2026-12-06.md](VERTICE_CLUBE_BENEFICIOS_2026-12-06.md). Vai para a homologação pelo fluxo normal; **a `main` não deve passar de `68dfaec` enquanto não houver backup de produção** (migração pendente bloqueia o deploy de produção) |
 | Piloto (etapas 5–14) | Coberto pela simulação automática `scripts/vertice_pilot_simulation_local.mjs` (227 verificações, no CI) |
 | Aceite visual Blue Gray | **Aprovado** pelo proprietário em 03/12/2026 (painel `/restaurante`, claro e escuro). `/equipe` em Blue Gray publicado na homolog em 05/12/2026 (PR #131, backup 47533206295, deploy 47533330894). 05/12/2026: revisão de UX ([VERTICE_UX_REVISAO_E_PLANO_2026-12-05.md](VERTICE_UX_REVISAO_E_PLANO_2026-12-05.md)) PR #133 (UX1) levou o Blue Gray ao Admin, logins, NFC, página inicial e privacidade, **publicado na homolog** em 05/12/2026 (backup 47541474496, deploy 47542147156); UX2/UX3 (configuração guiada no Admin, módulos em cartões, guia da gerência no `/restaurante`) no PR seguinte. Aceite visual pendente |
 | Painel `/equipe` após login | Corrigido no PR #131 (seção 2.1), **publicado na homolog** em 05/12/2026; aceite do proprietário pendente |
@@ -53,6 +54,7 @@ Endereços de homologação: <https://orquestra-homolog.kauenegeko.workers.dev/a
 | Cozinha digital (KDS) | `kds` | Obrigatório com Pedidos; etapas e setores |
 | Caixa avançado | `billing` | Pagamentos parciais, estorno, rateio, ledger imutável |
 | Impressão manual | `manualPrint` | Diálogo do navegador; fila, tentativa e reimpressão auditadas |
+| Clube de Benefícios | `loyalty` | Pontos, recompensas e resgate com código pelo WhatsApp; exige Equipe individual (06/12/2026) |
 
 Ativar Pedidos/Caixa exige não haver ocupação nem comanda aberta. Desligar Equipe revoga todas as sessões.
 
@@ -249,6 +251,7 @@ Domínio definitivo escolhido pelo proprietário em 03/12/2026. É o endereço g
 ## 11. Pendências e próximos passos
 
 ### Precisam de você (Kaue)
+0. Clube de Benefícios: testar na homologação e decidir se libera o cadastro de clientes lá (`CUSTOMER_IDENTITY_LEGAL_APPROVED=true` no Worker de homologação).
 1. Guardar as chaves de `vertice-producao-chaves.txt` no cofre de senhas e apagar o arquivo.
 2. **Impressão física** com impressora real, de preferência no primeiro restaurante piloto, antes de ligar Impressão manual para clientes.
 3. Branches antigas: arquivadas em tags `archive/*` e apagadas em 03/12/2026 (resta apagar `integration/vertice-pos-homolog-backup-2026-12-02`, sem uso desde o PR #127).
@@ -287,6 +290,7 @@ autorização expressa do Kaue com SHA exato.
 | Documento | Uso |
 |---|---|
 | Este arquivo | Estado, arquitetura, operação e próximos passos (vivo) |
+| [VERTICE_CLUBE_BENEFICIOS_2026-12-06.md](VERTICE_CLUBE_BENEFICIOS_2026-12-06.md) | Clube de Benefícios: regras decididas e onde fica |
 | [VERTICE_UX_REVISAO_E_PLANO_2026-12-05.md](VERTICE_UX_REVISAO_E_PLANO_2026-12-05.md) | Revisão de UX, jornadas e plano UX1–UX4 |
 | [PROMPT_RETOMADA_VERTICE.md](PROMPT_RETOMADA_VERTICE.md) | Texto curto para iniciar uma conversa nova |
 | [VERTICE_DOCUMENTO_MESTRE_APROVADO_2026-11-24.md](VERTICE_DOCUMENTO_MESTRE_APROVADO_2026-11-24.md) | Decisões de produto (congelado) |

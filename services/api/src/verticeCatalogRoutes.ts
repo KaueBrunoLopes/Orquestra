@@ -20,7 +20,7 @@ type Helpers=StaffHelpers&{
  newEvent:(db:Database,rid:string,type:string,payload:unknown,at:string,predicate?:string,params?:unknown[])=>Prepared[];
  notify:(rid:string)=>void;
 };
-const modulesSql=`SELECT menu_enabled,orders_enabled,staff_enabled,kds_enabled,billing_enabled,manual_print_enabled
+const modulesSql=`SELECT menu_enabled,orders_enabled,staff_enabled,kds_enabled,billing_enabled,manual_print_enabled,loyalty_enabled
  FROM vertice_restaurant_modules WHERE restaurant_id=?`;
 const categoryFields=`id,name,position,visible,revision,created_at,updated_at`;
 const productFields=`id,category_id AS categoryId,name,description,price_cents AS priceCents,

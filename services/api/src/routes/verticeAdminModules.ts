@@ -11,17 +11,19 @@ type Helpers={one:(db:Database,sql:string,...args:unknown[])=>Promise<Record<str
  fail:(status:number,code:string)=>never;json:(data:unknown,status?:number)=>Response;now:()=>string;
  digest:(s:string)=>Promise<string>;cookies:(req:Request)=>Record<string,string>;
  newEvent:(db:Database,rid:string,type:string,payload:unknown,at:string,predicate?:string,args?:unknown[])=>Prepared[];notify:(rid:string)=>void};
-const cols=['menu_enabled','orders_enabled','staff_enabled','kds_enabled','billing_enabled','manual_print_enabled'] as const;
+const cols=['menu_enabled','orders_enabled','staff_enabled','kds_enabled','billing_enabled','manual_print_enabled','loyalty_enabled'] as const;
 function rawFlags(row:Record<string,any>|null):ModuleFlags{
  return Object.fromEntries(VERTICE_MODULES.map((key,i)=>[key,row?.[cols[i]]===1])) as ModuleFlags;
 }
-function validFlags(raw:unknown):raw is ModuleFlags{
+/** `loyalty` (0031) é opcional no corpo: telas antigas continuam enviando os seis módulos originais. */
+function validFlags(raw:unknown):raw is Partial<ModuleFlags>{
  if(!raw||typeof raw!=='object'||Array.isArray(raw))return false;
  const x=raw as Record<string,unknown>;
- return Object.keys(x).length===VERTICE_MODULES.length&&VERTICE_MODULES.every(k=>typeof x[k]==='boolean');
+ const required=VERTICE_MODULES.filter(k=>k!=='loyalty');
+ return Object.keys(x).every(k=>(VERTICE_MODULES as readonly string[]).includes(k))&&required.every(k=>typeof x[k]==='boolean')&&(x.loyalty===undefined||typeof x.loyalty==='boolean');
 }
 export function validDependencies(f:ModuleFlags):boolean{
- return (!f.orders||f.menu&&f.staff&&f.kds)&&(!f.kds||f.orders)&&(!f.billing||f.orders)&&(!f.manualPrint||f.kds);
+ return (!f.orders||f.menu&&f.staff&&f.kds)&&(!f.kds||f.orders)&&(!f.billing||f.orders)&&(!f.manualPrint||f.kds)&&(!f.loyalty||f.staff);
 }
 const modulesSql='SELECT '+cols.join(',')+',revision FROM vertice_restaurant_modules WHERE restaurant_id=?';
 const occupancySql='EXISTS(SELECT 1 FROM table_sessions WHERE restaurant_id=? AND closed_at IS NULL)';
@@ -46,7 +48,7 @@ export async function handleAdminModules(req:Request,rid:string,db:Database,env:
  if(req.method!=='PATCH')return h.fail(405,'METHOD_NOT_ALLOWED');
  const body=await h.readBody(req);
  if(!body||typeof body!=='object'||Object.keys(body).some(k=>!['modules','revision','reason'].includes(k))||!validFlags(body.modules)||!Number.isSafeInteger(body.revision)||body.revision<0||typeof body.reason!=='string'||body.reason.trim().length<5||body.reason.trim().length>160||/[\u0000-\u001f\u007f]/.test(body.reason))return h.fail(422,'MODULES_INVALID');
- const next=body.modules as ModuleFlags;
+ const next={...body.modules,loyalty:typeof body.modules.loyalty==='boolean'?body.modules.loyalty:current.loyalty&&body.modules.staff} as ModuleFlags;
  if(!validDependencies(next))return h.fail(422,'MODULE_DEPENDENCY_REQUIRED');
  if(body.revision!==revision)return h.fail(409,'MODULE_REVISION_CONFLICT');
  if(VERTICE_MODULES.every(k=>current[k]===next[k]))return h.json(response);
@@ -69,7 +71,7 @@ export async function handleAdminModules(req:Request,rid:string,db:Database,env:
    SELECT ?,?,'ADMIN',?,'VERTICE_MODULES_CHANGED','RESTAURANT',?,?,? WHERE ${guard}`)
   .bind(marker,rid,admin.admin_id,rid,at,JSON.stringify({reason,previous:current,next,revision:revision+1}),admin.id,admin.admin_id,at,rid,rid,revision,requireEmpty?1:0,rid,rid,startingOrders?1:0,rid,rid),
   db.prepare(`INSERT INTO vertice_restaurant_modules(restaurant_id,${cols.join(',')},revision,updated_at)
-   SELECT ?,?,?,?,?,?,?,?,? WHERE ${proof}
+   SELECT ?,?,?,?,?,?,?,?,?,? WHERE ${proof}
    ON CONFLICT(restaurant_id) DO UPDATE SET ${cols.map(c=>c+'=excluded.'+c).join(',')},revision=excluded.revision,updated_at=excluded.updated_at
    WHERE vertice_restaurant_modules.revision=?`).bind(rid,...vals,revision+1,at,...proofArgs,revision),
   // Desligar staff revoga todas as sessões, inclusive para uma reativação posterior.

@@ -123,7 +123,7 @@ test('Vértice equipe: garçom vê mesas e chamados do próprio restaurante, sem
 
  // /me informa os módulos contratados (aqui, só a equipe ligada).
  const me=await call('GET','/api/v1/vertice/staff/me',{jar:ws});
- assert.deepEqual(me.data.modules,{menu:false,orders:false,kds:false,billing:false,manualPrint:false});
+ assert.deepEqual(me.data.modules,{menu:false,orders:false,kds:false,billing:false,manualPrint:false,loyalty:false});
 
  const before=snapshot();
  const floor=await call('GET','/api/v1/vertice/staff/floor',{jar:ws});

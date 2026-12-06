@@ -10,14 +10,20 @@ export function normalizeCustomerIdentity(raw:unknown):NormalizedIdentity|null{
  if(typeof data.name!=='string'||typeof data.phone!=='string')return null;
  const name=data.name.trim().replace(/\s+/g,' ');
  if(name.length<2||name.length>70||!/^[\p{L}\p{M}][\p{L}\p{M}\s.'-]*$/u.test(name))return null;
- const value=data.phone.trim();
+ const phone=normalizeCustomerPhone(data.phone);
+ return phone?{name,phone}:null;
+}
+/** Telefone/WhatsApp em E.164; números brasileiros sem DDI recebem +55. */
+export function normalizeCustomerPhone(raw:unknown):string|null{
+ if(typeof raw!=='string')return null;
+ const value=raw.trim();
  if(!/^[+\d\s().-]{10,26}$/.test(value))return null;
  let phoneDigits=value.replace(/\D/g,'');
  if(!value.startsWith('+')&&(phoneDigits.length===10||phoneDigits.length===11))
   phoneDigits='55'+phoneDigits;
  if(!/^[1-9]\d{9,14}$/.test(phoneDigits))return null;
  if(phoneDigits.startsWith('55')&&!/^55\d{10,11}$/.test(phoneDigits))return null;
- return {name,phone:'+'+phoneDigits};
+ return '+'+phoneDigits;
 }
 
 function keyBytes(secret:string|undefined):Uint8Array|null{
@@ -74,6 +80,10 @@ export async function protectIdentity(secret:string,tenant:string,value:Normaliz
   keyedDigest(secret,'phone:'+tenant,value.phone)
  ]);
  return {nameCipher,phoneCipher,phoneLookupDigest};
+}
+/** Mesmo HMAC do cadastro 3.9: busca por telefone sem guardar o número em claro. */
+export async function phoneLookup(secret:string,tenant:string,phone:string):Promise<string>{
+ return keyedDigest(secret,'phone:'+tenant,phone);
 }
 export async function unprotectIdentity(secret:string,tenant:string,data:{name_cipher:string;phone_cipher:string}){
  const [name,phone]=await Promise.all([

@@ -33,7 +33,7 @@ export type StaffHelpers={
 export const STAFF_SESSION_COOKIE='tooru_staff';
 export const STAFF_DEVICE_COOKIE='tooru_vdev';
 const MAX_STAFF_PER_RESTAURANT=200;
-const MODULES_SQL=`SELECT menu_enabled,orders_enabled,staff_enabled,kds_enabled,billing_enabled,manual_print_enabled
+const MODULES_SQL=`SELECT menu_enabled,orders_enabled,staff_enabled,kds_enabled,billing_enabled,manual_print_enabled,loyalty_enabled
  FROM vertice_restaurant_modules WHERE restaurant_id=?`;
 const changed=(r:{meta?:{changes?:number}}|undefined)=>Number(r?.meta?.changes??0)>0;
 const uuid=(prefix:string)=>prefix+crypto.randomUUID();
@@ -214,7 +214,7 @@ export async function handleVerticeStaffRoute(req:Request,url:URL,db:Database,en
   const modules=readVerticeModules(await h.one(db,MODULES_SQL,p.restaurantId) as ModuleDatabaseRow|null);
   return h.json({staffId:p.staffId,displayName:p.displayName,role:p.role,deviceId:p.deviceId,
    expiresAt:p.expiresAt,permissions:allowedPermissions(p),managerMfaVerified:p.managerMfaVerified,
-   modules:{menu:modules.menu,orders:modules.orders,kds:modules.kds,billing:modules.billing,manualPrint:modules.manualPrint},
+   modules:{menu:modules.menu,orders:modules.orders,kds:modules.kds,billing:modules.billing,manualPrint:modules.manualPrint,loyalty:modules.loyalty},
    csrfToken:await sessionCsrfToken('staff-session',h.cookies(req)[STAFF_SESSION_COOKIE],h.digest)});
  }
  if(path==='/api/v1/vertice/staff/floor'){

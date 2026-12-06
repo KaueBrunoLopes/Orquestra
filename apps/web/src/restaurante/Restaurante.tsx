@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useRef,useState,type CSSProperties} from 'react';
-import {Bell,Check,Clock3,LogOut,RefreshCcw,Settings2,Volume2,VolumeX,Wifi,WifiOff,Download,LockKeyhole,Monitor,DoorOpen,PanelLeftClose,PanelLeftOpen,LayoutGrid,BellRing,UsersRound,Armchair,ReceiptText,BookOpen,X,ChevronRight,Info,CheckCircle2,Sun,Moon} from 'lucide-react';
+import {Bell,Check,Clock3,LogOut,RefreshCcw,Settings2,Volume2,VolumeX,Wifi,WifiOff,Download,LockKeyhole,Monitor,DoorOpen,PanelLeftClose,PanelLeftOpen,LayoutGrid,BellRing,UsersRound,Gift,Armchair,ReceiptText,BookOpen,X,ChevronRight,Info,CheckCircle2,Sun,Moon} from 'lucide-react';
 import {api,post,patch,humanError,localized,ApiError} from '../shared/api';
 import {applyRestaurantEvent,hasNewPendingRequests,parseStreamEvent,shouldRefreshSnapshot,type Dashboard,type Table} from './live';
 import {RestaurantNotificationSound} from './sound';
@@ -14,6 +14,7 @@ import {GoogleReviewEditor} from './GoogleReviewEditor';
 import {RestaurantCustomers} from './RestaurantCustomers';
 import {VerticeStaffEditor} from './VerticeStaff';
 import {VerticeMenuEditor} from './VerticeMenuEditor';
+import {RestaurantClub} from '../club/RestaurantClub';
 import {compactWaitTimeLabel,isTableViewMode,resolveTableViewMode,type TableViewMode} from './tableView';
 import './restaurantDark.css';
 import './restaurantCustomerNames.css';
@@ -69,7 +70,7 @@ export function Restaurante(){
   return()=>window.removeEventListener('storage',sync);
  },[]);
  const [data,setData]=useState<Dashboard|null>(null),[settings,setSettings]=useState<Settings>({soundEnabled:true,soundId:'soft',sounds:['soft','classic','discreet'],tableViewMode:'AUTO'});
- const [tab,setTab]=useState<'dashboard'|'history'|'settings'|'devices'|'guest-info'|'quick-catalog'|'customers'|'vertice-menu'|'vertice-staff'>('dashboard'),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ const [tab,setTab]=useState<'dashboard'|'history'|'settings'|'devices'|'guest-info'|'quick-catalog'|'customers'|'vertice-menu'|'vertice-staff'|'club'>('dashboard'),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  // Avisos temporários ficam fora do fluxo de layout.
  const [actionNotice,setActionNotice]=useState<{message:string}|null>(null);
  useEffect(()=>{
@@ -85,6 +86,7 @@ export function Restaurante(){
  const [verticeMenuEnabled,setVerticeMenuEnabled]=useState(false);
  const [verticeStaffEnabled,setVerticeStaffEnabled]=useState(false);
  const [verticeOrdersEnabled,setVerticeOrdersEnabled]=useState(false);
+ const [clubEnabled,setClubEnabled]=useState(false);
  const [tableViewSaving,setTableViewSaving]=useState(false);
  const [guestContentDirty,setGuestContentDirty]=useState(false);
  const [quickCatalogDirty,setQuickCatalogDirty]=useState(false);
@@ -220,11 +222,11 @@ export function Restaurante(){
  },[auth]);
  // Novo catálogo somente quando contratado. Falhas não interrompem o painel legado.
  useEffect(()=>{
-  if(!auth){setVerticeMenuEnabled(false);setVerticeStaffEnabled(false);setVerticeOrdersEnabled(false);return;}
+  if(!auth){setVerticeMenuEnabled(false);setVerticeStaffEnabled(false);setVerticeOrdersEnabled(false);setClubEnabled(false);return;}
   let active=true;
-  void api<{modules:{menu:boolean;staff:boolean;orders:boolean}}>('/restaurant/vertice/modules')
-   .then(r=>{if(active){setVerticeMenuEnabled(r.modules.menu===true);setVerticeStaffEnabled(r.modules.staff===true);setVerticeOrdersEnabled(r.modules.orders===true);}})
-   .catch(()=>{if(active){setVerticeMenuEnabled(false);setVerticeStaffEnabled(false);setVerticeOrdersEnabled(false);}});
+  void api<{modules:{menu:boolean;staff:boolean;orders:boolean;loyalty?:boolean}}>('/restaurant/vertice/modules')
+   .then(r=>{if(active){setVerticeMenuEnabled(r.modules.menu===true);setVerticeStaffEnabled(r.modules.staff===true);setVerticeOrdersEnabled(r.modules.orders===true);setClubEnabled(r.modules.loyalty===true);}})
+   .catch(()=>{if(active){setVerticeMenuEnabled(false);setVerticeStaffEnabled(false);setVerticeOrdersEnabled(false);setClubEnabled(false);}});
   return()=>{active=false;};
  },[auth]);
  useEffect(()=>{
@@ -440,7 +442,7 @@ export function Restaurante(){
  const occupiedCount=data?.tables.filter(t=>t.occupancy_id).length||0;
  const freeCount=data?.tables.filter(t=>t.status==='ACTIVE'&&!t.occupancy_id).length||0;
  const effectiveTableView=resolveTableViewMode(settings.tableViewMode,data?.tables.length||0);
- const navItems=[['dashboard','Mesas e chamados',LayoutGrid],...(verticeMenuEnabled?[['vertice-menu','Cardápio digital',BookOpen] as const]:[]),...(verticeStaffEnabled?[['vertice-staff','Equipe e aparelhos',UsersRound] as const]:[]),['customers','Clientes',UsersRound],['history','Histórico',Clock3],['guest-info','Informações aos clientes',Info],['quick-catalog','Solicitações rápidas',BellRing],['settings','Configurações',Settings2],['devices','Dispositivos',LockKeyhole]] as const;
+ const navItems=[['dashboard','Mesas e chamados',LayoutGrid],...(verticeMenuEnabled?[['vertice-menu','Cardápio digital',BookOpen] as const]:[]),...(verticeStaffEnabled?[['vertice-staff','Equipe e aparelhos',UsersRound] as const]:[]),...(clubEnabled?[['club','Clube de Benefícios',Gift] as const]:[]),['customers','Clientes',UsersRound],['history','Histórico',Clock3],['guest-info','Informações aos clientes',Info],['quick-catalog','Solicitações rápidas',BellRing],['settings','Configurações',Settings2],['devices','Dispositivos',LockKeyhole]] as const;
  const navigate=(key:typeof tab)=>{
      if(tab==='guest-info'&&guestContentDirty&&key!=='guest-info'&&!window.confirm('Você tem informações públicas não salvas. Descartar e sair desta seção?'))return;
      if(tab==='quick-catalog'&&quickCatalogDirty&&key!=='quick-catalog'&&!window.confirm('Você tem alterações não salvas no catálogo. Descartar e sair desta seção?'))return;
@@ -484,7 +486,7 @@ export function Restaurante(){
      <button type="button" className="restaurant-menu-trigger" onClick={()=>setSidebarCollapsed(v=>!v)} aria-controls="restaurant-navigation" aria-expanded={!sidebarCollapsed} aria-label={sidebarCollapsed?'Abrir menu':'Recolher menu'}>{sidebarCollapsed?<PanelLeftOpen size={21}/>:<PanelLeftClose size={21}/>}</button>
      <div className="restaurant-page-heading">
       <div className="restaurant-heading-inline">
-       <h1 className={tab==='dashboard'?'restaurant-central-title':undefined}>{tab==='dashboard'?'CENTRAL OPERACIONAL / '+(data?.restaurant||'Restaurante'):tab==='history'?'Histórico de atendimentos':tab==='settings'?'Configurações':tab==='guest-info'?'Informações do restaurante':tab==='quick-catalog'?'Solicitações rápidas':tab==='customers'?'Clientes':tab==='vertice-staff'?'Equipe e aparelhos':tab==='vertice-menu'?'Cardápio digital':'Dispositivos autorizados'}</h1>
+       <h1 className={tab==='dashboard'?'restaurant-central-title':undefined}>{tab==='dashboard'?'CENTRAL OPERACIONAL / '+(data?.restaurant||'Restaurante'):tab==='history'?'Histórico de atendimentos':tab==='settings'?'Configurações':tab==='guest-info'?'Informações do restaurante':tab==='quick-catalog'?'Solicitações rápidas':tab==='customers'?'Clientes':tab==='vertice-staff'?'Equipe e aparelhos':tab==='vertice-menu'?'Cardápio digital':tab==='club'?'Clube de Benefícios':'Dispositivos autorizados'}</h1>
        {tab!=='dashboard'&&<span className="restaurant-heading-context">CENTRAL OPERACIONAL <span aria-hidden="true">/</span> {data?.restaurant||'Restaurante'}</span>}
        <p>{tab==='dashboard'?'Acompanhe mesas e chamados em tempo real.':'Gerencie sua operação com segurança.'}</p>
       </div>
@@ -609,6 +611,7 @@ export function Restaurante(){
   {tab==='quick-catalog'&&<QuickCatalogEditor onDirtyChange={setQuickCatalogDirty}/>}
    {tab==='vertice-menu'&&verticeMenuEnabled&&<VerticeMenuEditor/>}
    {tab==='vertice-staff'&&verticeStaffEnabled&&<VerticeStaffEditor/>}
+   {tab==='club'&&clubEnabled&&<RestaurantClub/>}
   {tab==='customers'&&<RestaurantCustomers/>}
   {tab==='history'&&<section className="panel"><div className="eyebrow">CONSULTA MENSAL</div><h2>Histórico de chamados</h2><p>Os chamados encerrados de um mês ficam disponíveis até o dia 4 do mês seguinte. O expurgo começa no dia 5.</p><div className="inline-controls"><input type="month" value={month} onChange={e=>setMonth(e.target.value)}/><button className="btn small" onClick={()=>void loadHistory()}>Consultar</button><a className="btn secondary small" href={`/api/v1/restaurant/history/export.csv?month=${month}`}><Download size={16}/> Exportar CSV</a></div><div className="history-list">{history.map(r=><div className="history-row" key={r.id_chamado}><span>Mesa {r.mesa}</span><span>{r.tipo==='BILL'?'Conta':r.tipo==='QUICK'?'Rápido · '+r.item:'Garçom'}</span><span>{r.status==='ATTENDED'?'Atendido':'Encerrado'}</span><span>{localized(r.criado_em)}</span></div>)}{!history.length&&<p className="hint">Nenhum registro nesta consulta.</p>}</div></section>}
   {tab==='settings'&&<><NfcButtonOrderEditor onDirtyChange={setNfcOrderDirty}/><GoogleReviewEditor onDirtyChange={setGoogleReviewDirty}/><section className="panel restaurant-table-preferences">

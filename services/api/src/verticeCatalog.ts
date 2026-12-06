@@ -1,15 +1,17 @@
 /** Vértice P0/P1 — regras puras de catálogo e capacidades (sem efeitos colaterais). */
 export const VERTICE_MODULES=[
- 'menu','orders','staff','kds','billing','manualPrint'
+ 'menu','orders','staff','kds','billing','manualPrint','loyalty'
 ] as const;
 export type VerticeModule=typeof VERTICE_MODULES[number];
 export type ModuleFlags=Record<VerticeModule,boolean>;
 export const DISABLED_MODULES:Readonly<ModuleFlags>=Object.freeze({
- menu:false,orders:false,staff:false,kds:false,billing:false,manualPrint:false
+ menu:false,orders:false,staff:false,kds:false,billing:false,manualPrint:false,loyalty:false
 });
 export type ModuleDatabaseRow={
  menu_enabled:number;orders_enabled:number;staff_enabled:number;
- kds_enabled:number;billing_enabled:number;manual_print_enabled:number
+ kds_enabled:number;billing_enabled:number;manual_print_enabled:number;
+ /** 0031: Clube de Benefícios; ausente nas consultas antigas = desligado. */
+ loyalty_enabled?:number
 };
 /** Sem registro de entitlement significa TODOS módulos desligados (fail-closed). */
 export function readVerticeModules(row:ModuleDatabaseRow|null|undefined):ModuleFlags{
@@ -20,12 +22,14 @@ export function readVerticeModules(row:ModuleDatabaseRow|null|undefined):ModuleF
   staff:row.staff_enabled===1,
   kds:row.kds_enabled===1,
   billing:row.billing_enabled===1,
-  manualPrint:row.manual_print_enabled===1
+  manualPrint:row.manual_print_enabled===1,
+  // Clube exige Equipe individual (lançamentos com PIN, decisão de 06/12/2026).
+  loyalty:row.loyalty_enabled===1&&row.staff_enabled===1
  };
  // Um estado incompleto/migrado nunca deve ativar o produto parcialmente.
  if(flags.orders&&!flags.menu||flags.kds&&!flags.orders||
     flags.billing&&!flags.orders||flags.manualPrint&&!flags.kds)
-  return {...DISABLED_MODULES};
+  return {...DISABLED_MODULES,loyalty:flags.loyalty};
  return flags;
 }
 export function enabledModule(flags:Readonly<ModuleFlags>,key:VerticeModule):boolean{
