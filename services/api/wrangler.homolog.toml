@@ -30,6 +30,11 @@ ENVIRONMENT = "homologation"
 # Só homologação, com dados fictícios: libera cadastro de clientes (Clube e identificação no NFC). Decisão do proprietário, 06/12/2026.
 CUSTOMER_IDENTITY_LEGAL_APPROVED = "true"
 
+# Workers AI (plano gratuito, 10 mil neurons/dia): sugestões de tema da página do cliente a partir da logo.
+# Decisão do proprietário, 06/12/2026. Sem chave: o binding usa a própria conta do Worker.
+[ai]
+binding = "AI"
+
 # API e frontend devem compartilhar o mesmo hostname por causa de cookies SameSite.
 [assets]
 directory = "../../apps/web/dist"

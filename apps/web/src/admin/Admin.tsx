@@ -12,6 +12,9 @@ import {AdminSetupGuide} from './AdminSetupGuide';
 import {AdminRestaurantTabs,type RestaurantTab} from './AdminRestaurantTabs';
 import {AdminRestaurantAudit} from './AdminRestaurantAudit';
 import {AdminTooruContactEditor} from './AdminTooruContactEditor';
+import {AdminThemeSuggestions} from './AdminThemeSuggestions';
+import {ClientThemeDecor,themeRootProps,useThemeFont} from '../cliente/ClientThemeDecor';
+import type {ClientTheme} from '../../../../services/api/src/clientTheme';
 import {lowContrastOnWhite} from '../shared/colorContrast';
 import './adminDark.css';
 import './adminSections.css';
@@ -55,6 +58,9 @@ export function Admin(){
  const [editPrimary,setEditPrimary]=useState('#8B0F14'),[editAccent,setEditAccent]=useState('#F4EDE4'),[editWelcome,setEditWelcome]=useState('Como podemos ajudar?');
  const [editWelcomeSubtitle,setEditWelcomeSubtitle]=useState('Acesse nosso cardápio, chame o garçom ou peça a conta com facilidade.');
  const [hasOperationalAccount,setHasOperationalAccount]=useState(false);
+ // Tema da página do cliente sugerido por IA (06/12/2026): só para a prévia; quem grava é AdminThemeSuggestions.
+ const [clientTheme,setClientTheme]=useState<ClientTheme|null>(null);
+ useThemeFont(clientTheme);
  const [auditRows,setAuditRows]=useState<AuditRow[]>([]),[auditPage,setAuditPage]=useState(0),[auditMore,setAuditMore]=useState(false),[auditLoading,setAuditLoading]=useState(false),[auditLoaded,setAuditLoaded]=useState(false);
  const [auditRestaurant,setAuditRestaurant]=useState(''),[auditAction,setAuditAction]=useState(''),[auditActor,setAuditActor]=useState(''),[auditFrom,setAuditFrom]=useState(''),[auditTo,setAuditTo]=useState('');
  const auditRequest=useRef(0);
@@ -76,7 +82,8 @@ export function Admin(){
  const recoveryDetailsRef=useRef<HTMLDetailsElement>(null);
  const tablesRequest=useRef(0);
  const readyToActivate=hasOperationalAccount&&tables.some(t=>t.status==='ACTIVE')&&tags.some(t=>t.status==='ACTIVE'&&!t.retired_at&&tables.some(m=>m.id===t.table_id&&m.status==='ACTIVE'));
- const previewTheme={'--restaurant-primary':editPrimary,'--restaurant-accent':editAccent} as CSSProperties;
+ const previewThemed=themeRootProps(clientTheme,!!editCover);
+ const previewTheme={'--restaurant-primary':editPrimary,'--restaurant-accent':editAccent,...previewThemed.style} as CSSProperties;
  const current=restaurants.find(r=>r.id===selected);
  const hasUnsavedEdits=!!current&&(
   editName!==current.name||editTimezone!==current.timezone||
@@ -93,7 +100,7 @@ export function Admin(){
   if(tooruContactDirty&&id)setTooruContactDirty(false);
   tablesRequest.current++;
   setTables([]);setTags([]);setHasOperationalAccount(false);
-  setSelected(id);setRestaurantTab('brand');
+  setSelected(id);setRestaurantTab('brand');setClientTheme(null);
   setError('');setMessage('');setCredential('');
   return true;
  }
@@ -462,9 +469,10 @@ export function Admin(){
      <button className="btn small" disabled={busy} onClick={()=>void saveRestaurant()}>Salvar personalização</button></section>
      <section className="panel"><div className="eyebrow"><Eye size={14} style={{verticalAlign:'middle'}}/> PRÉ-VISUALIZAÇÃO</div><h2>Como o cliente verá a mesa</h2>
       <p>Prévia das alterações ainda não salvas; botões ilustrativos, sem gerar chamados ou ocupar mesas.</p>
-      <div className="client-app client-experience brand-preview" style={previewTheme} data-ui="blue-gray" data-ui-theme="light" data-cover={editCover?'full':undefined}>
+      <div className="client-app client-experience brand-preview" style={previewTheme} {...previewThemed.attrs} data-ui="blue-gray" data-ui-theme="light" data-cover={editCover?'full':undefined}>
        <div className="client-experience-backdrop" aria-hidden="true" style={editCover?{backgroundImage:`url(${JSON.stringify(editCover)})`}:undefined}/>
        <div className="client-experience-overlay" aria-hidden="true"/>
+       <ClientThemeDecor theme={clientTheme}/>
        <div className="client-experience-surface">
         <header className="client-experience-header">
          <div className="client-experience-brand">
@@ -479,15 +487,21 @@ export function Admin(){
           {editWelcomeSubtitle.trim()&&<p className="client-experience-lead">{editWelcomeSubtitle}</p>}
          </div>
          <div className="client-experience-actions">
-          {editMenu&&<div className="menu-link client-action client-action-light" aria-label="Prévia ilustrativa do cartão Ver Cardápio"><span className="client-action-icon"><BookOpen size={24}/></span><span className="client-action-copy"><strong>Ver Cardápio</strong><small>Conheça nossos pratos, bebidas e sobremesas.</small></span></div>}
-          <button type="button" className="service-tile client-action client-action-primary" disabled><span className="client-action-icon"><BellRing size={24}/></span><span className="client-action-copy"><strong>Chamar Garçom</strong><small>Solicite atendimento na sua mesa.</small></span></button>
-          <button type="button" className="service-tile client-action client-action-light" disabled><span className="client-action-icon"><Receipt size={24}/></span><span className="client-action-copy"><strong>Pedir a Conta</strong><small>Solicite o fechamento da sua conta.</small></span></button>
+          {editMenu&&<div className="menu-link client-action client-action-light" data-action="menu" aria-label="Prévia ilustrativa do cartão Ver Cardápio"><span className="client-action-icon"><BookOpen size={24}/></span><span className="client-action-copy"><strong>Ver Cardápio</strong><small>Conheça nossos pratos, bebidas e sobremesas.</small></span></div>}
+          <button type="button" className="service-tile client-action client-action-primary" data-action="waiter" disabled><span className="client-action-icon"><BellRing size={24}/></span><span className="client-action-copy"><strong>Chamar Garçom</strong><small>Solicite atendimento na sua mesa.</small></span></button>
+          <button type="button" className="service-tile client-action client-action-light" data-action="bill" disabled><span className="client-action-icon"><Receipt size={24}/></span><span className="client-action-copy"><strong>Pedir a Conta</strong><small>Solicite o fechamento da sua conta.</small></span></button>
          </div>
         </main>
         <footer className="client-footer client-experience-footer">Orquestra Restaurante, uma experiência criada pela <strong>TOORU</strong>.</footer>
        </div>
       </div></section>
     </div>
+    <AdminThemeSuggestions key={selected} restaurantId={selected} restaurantName={editName} logoUrl={editLogo} savedLogoUrl={current?.logo_url||''} coverUrl={editCover}
+     onThemeLoaded={setClientTheme}
+     onApplied={theme=>{
+      setClientTheme(theme);setEditPrimary(theme.primaryColor);setEditAccent(theme.accentColor);
+      setRestaurants(previous=>previous.map(item=>item.id===selected?{...item,primary_color:theme.primaryColor,accent_color:theme.accentColor}:item));
+     }}/>
    </div>
    <div className="admin-restaurant-pane" role="tabpanel" id="admin-restaurant-panel-tables" aria-labelledby="admin-restaurant-tab-tables" tabIndex={0} hidden={restaurantTab!=='tables'}>
         <section className="panel"><div className="section-heading"><div><p className="eyebrow">IDENTIFICAÇÃO FÍSICA</p><h2>Mesas e tags NFC</h2></div><span className="hint">URLs permanentes — jamais regravar após redefinir acesso</span></div><form className="inline-controls" onSubmit={newTable}><input placeholder="Ex.: 01, Varanda 02" maxLength={30} value={label} onChange={e=>setLabel(e.target.value)} required/><button className="btn small" disabled={busy}><PlusCircle size={16}/> Criar mesa</button></form>

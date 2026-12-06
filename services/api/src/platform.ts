@@ -31,6 +31,8 @@ export interface Env {
  STAFF_PIN_PEPPER?:string;
  /** Chave AES-GCM exclusiva do MFA staff, 32 bytes base64url. Nunca reutilizar chave administrativa. */
  STAFF_MFA_ENCRYPTION_KEY?:string;
+ /** Workers AI (binding [ai] do wrangler): gera sugestões de tema da página do cliente. Ausente = recurso indisponível (503). */
+ AI?:{run(model:string,input:unknown):Promise<unknown>};
 }
 export interface HubState {
  acceptWebSocket(socket:WebSocket):void;

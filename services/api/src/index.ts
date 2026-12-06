@@ -17,6 +17,8 @@ import {createRecoveryCodes,decryptTotp,digest,hashPassword,normalizeRecoveryCod
 import {cleanupInactiveSessions} from './privacyRetention';
 import {handleCustomerRoute} from './customerRoutes';
 import {handleAdminModules} from './routes/verticeAdminModules';
+import {handleAdminClientTheme} from './routes/clientThemeAdmin';
+import {parseClientTheme} from './clientTheme';
 import {handleVerticeCatalogRoute} from './verticeCatalogRoutes';
 import {handleVerticeFinanceRoute} from './routes/verticeFinanceRoutes';
 import {handleVerticePrintRoute} from './routes/verticePrintRoutes';
@@ -204,10 +206,11 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
 
  let matched=p.match(/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})$/);
  if(m==='GET'&&matched){
-  const tag=await one(db,`SELECT n.public_tag_id,n.status AS tag_status,n.retired_at AS tag_retired_at,t.id AS table_id,t.label,t.status AS table_status,r.name,r.logo_url,r.cover_url,r.menu_url,r.primary_color,r.accent_color,r.welcome_message,r.welcome_subtitle,r.status AS restaurant_status,gc.content_json AS guest_content_json,qc.content_json AS quick_catalog_json,bo.order_json AS nfc_button_order_json,tc.enabled AS tooru_contact_enabled,tc.url AS tooru_contact_url,ci.enabled AS identification_enabled,COALESCE(vm.menu_enabled,0) AS native_menu_enabled,
+  const tag=await one(db,`SELECT n.public_tag_id,n.status AS tag_status,n.retired_at AS tag_retired_at,t.id AS table_id,t.label,t.status AS table_status,r.name,r.logo_url,r.cover_url,r.menu_url,r.primary_color,r.accent_color,r.welcome_message,r.welcome_subtitle,r.status AS restaurant_status,gc.content_json AS guest_content_json,ct.theme_json AS client_theme_json,qc.content_json AS quick_catalog_json,bo.order_json AS nfc_button_order_json,tc.enabled AS tooru_contact_enabled,tc.url AS tooru_contact_url,ci.enabled AS identification_enabled,COALESCE(vm.menu_enabled,0) AS native_menu_enabled,
    CASE WHEN COALESCE(vm.loyalty_enabled,0)=1 AND COALESCE(vm.staff_enabled,0)=1 AND COALESCE(cs.active,1)=1 THEN COALESCE(cs.program_name,'Clube de Benefícios') END AS club_name
    FROM nfc_tags n JOIN tables t ON t.id=n.table_id AND t.restaurant_id=n.restaurant_id JOIN restaurants r ON r.id=n.restaurant_id
    LEFT JOIN restaurant_guest_content gc ON gc.restaurant_id=n.restaurant_id
+   LEFT JOIN restaurant_client_theme ct ON ct.restaurant_id=n.restaurant_id
    LEFT JOIN restaurant_quick_catalog qc ON qc.restaurant_id=n.restaurant_id
    LEFT JOIN restaurant_nfc_button_order bo ON bo.restaurant_id=n.restaurant_id
    LEFT JOIN tooru_contact_settings tc ON tc.id=1
@@ -217,7 +220,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    WHERE n.public_tag_id=?`,matched[1]);
   if(!tag)fail(404,'TAG_INVALID');
   if(tag.tag_status!=='ACTIVE'||tag.tag_retired_at||tag.table_status!=='ACTIVE'||tag.restaurant_status!=='ACTIVE')fail(403,'TABLE_BLOCKED');
-  return json({restaurant:tag.name,logoUrl:tag.logo_url,coverUrl:tag.cover_url,menuUrl:tag.menu_url,primaryColor:tag.primary_color,accentColor:tag.accent_color,welcomeMessage:tag.welcome_message,welcomeSubtitle:tag.welcome_subtitle,table:tag.label,guestInfo:publicGuestInfo(parseGuestContent(tag.guest_content_json)),quickItems:publicQuickItems(parseQuickCatalog(tag.quick_catalog_json)),buttonOrder:parseNfcButtonOrder(tag.nfc_button_order_json),tooruContactUrl:publicTooruContactUrl(tag.tooru_contact_enabled,tag.tooru_contact_url),identificationEnabled:!!tag.identification_enabled&&customerCollectionReady(env),nativeMenuEnabled:tag.native_menu_enabled===1,clubName:tag.club_name??null});
+  return json({restaurant:tag.name,logoUrl:tag.logo_url,coverUrl:tag.cover_url,menuUrl:tag.menu_url,primaryColor:tag.primary_color,accentColor:tag.accent_color,welcomeMessage:tag.welcome_message,welcomeSubtitle:tag.welcome_subtitle,table:tag.label,guestInfo:publicGuestInfo(parseGuestContent(tag.guest_content_json)),quickItems:publicQuickItems(parseQuickCatalog(tag.quick_catalog_json)),buttonOrder:parseNfcButtonOrder(tag.nfc_button_order_json),tooruContactUrl:publicTooruContactUrl(tag.tooru_contact_enabled,tag.tooru_contact_url),identificationEnabled:!!tag.identification_enabled&&customerCollectionReady(env),nativeMenuEnabled:tag.native_menu_enabled===1,clubName:tag.club_name??null,theme:parseClientTheme(tag.client_theme_json)});
  }
  // 3.8-C: somente a sessão REVOGADA por conta concluída pode ler o convite.
  // Não reabre mesa, não reautoriza POST e não altera cookie ou sessão.
@@ -923,6 +926,9 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    // 05/12/2026: a TOORU cria o acesso da gerência (nome + PIN) e o código do primeiro aparelho.
    const teamPath=p.match(/^\/api\/v1\/admin\/restaurants\/(rst_[A-Za-z0-9_-]{1,100})\/vertice(\/team(?:\/vst_[a-f0-9-]{16,64}(?:\/pin)?)?|\/pairings)$/);
    if(teamPath)return handleAdminVerticeTeam(req,teamPath[1],teamPath[2],db,env,{id:admin.id,admin_id:admin.admin_id},{restaurantAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies});
+   // 06/12/2026: tema da página do cliente sugerido por IA a partir da logo.
+   const themePath=p.match(/^\/api\/v1\/admin\/restaurants\/(rst_[A-Za-z0-9_-]{1,100})\/client-theme(\/suggestions)?$/);
+   if(themePath)return handleAdminClientTheme(req,themePath[1],themePath[2]??'',db,env,{id:admin.id,admin_id:admin.admin_id},{one,readBody,fail,json,now,digest,cookies,throttle});
    if(modulePath)return handleAdminModules(req,modulePath[1],db,env,{id:admin.id,admin_id:admin.admin_id},{one,readBody,fail,json,now,digest,cookies,newEvent,notify:rid=>ctx.waitUntil(drainEvents(env,rid))});
    if(m==='POST'&&p==='/api/v1/admin/auth/recovery-codes'){
      const body=await readBody(req),code=String(body.totpCode||'');

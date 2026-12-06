@@ -1,0 +1,37 @@
+/* Admin > Restaurante > Marca: "Personalizar com IA" (06/12/2026). Blue Gray, claro e escuro. */
+.admin-theme-ai{margin-top:16px}
+.admin-theme-ai .eyebrow{display:inline-flex;align-items:center;gap:6px}
+.admin-theme-ai-head{display:flex;gap:16px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+.admin-theme-ai-head > div{flex:1 1 360px;min-width:0}
+.admin-theme-ai-head p{margin:4px 0 0}
+.btn.admin-theme-ai-generate{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.admin-theme-ai-current{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px;padding:10px 12px;border:1px solid var(--ds-border);border-radius:8px;background:var(--ok-bg,var(--ds-raised));color:var(--ds-text)}
+.admin-theme-ai-current svg{color:var(--ok,#2f7d4f)}
+.admin-theme-ai-current .btn{margin-left:auto;display:inline-flex;align-items:center;gap:6px}
+.admin-theme-ai .notice{margin-top:12px}
+.admin-theme-ai-logo-notice{margin-top:12px}
+.admin-theme-ai-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-top:16px}
+.admin-theme-ai-card{display:flex;flex-direction:column;border:1px solid var(--ds-border);border-radius:12px;background:var(--ds-surface);overflow:hidden;box-shadow:var(--ds-shadow)}
+.admin-theme-ai-copy{display:flex;flex-direction:column;gap:8px;padding:14px 16px 16px}
+.admin-theme-ai-copy h3{margin:0;font-size:17px;line-height:24px;color:var(--ds-title)}
+.admin-theme-ai-copy p{margin:0;color:var(--ds-secondary);font-size:14px;line-height:20px}
+.admin-theme-ai-copy .btn{align-self:flex-start;margin-top:4px}
+.admin-theme-ai-index{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ds-secondary)}
+.admin-theme-ai-swatches{display:flex;gap:6px}
+.admin-theme-ai-swatches span{width:22px;height:22px;border-radius:6px;border:1px solid var(--ds-border)}
+.admin-theme-ai-tags{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
+.admin-theme-ai-tags li{font-size:12px;line-height:18px;padding:2px 8px;border-radius:999px;background:var(--ds-raised);color:var(--ds-text);border:1px solid var(--ds-border)}
+/* Miniatura: mesma página do cliente, menor e sem rolagem. */
+.client-app.brand-preview.admin-theme-mini{border:0;border-bottom:1px solid var(--ds-border);border-radius:0;overflow:hidden;height:330px}
+.client-app.brand-preview.admin-theme-mini .client-experience-surface{min-height:0;padding:14px 14px 12px}
+.client-app.brand-preview.admin-theme-mini .client-experience-header{min-height:64px}
+.client-app.brand-preview.admin-theme-mini .client-experience-brand img{max-height:52px;max-width:150px}
+.client-app.brand-preview.admin-theme-mini .client-experience-main{padding-top:6px}
+.client-app.brand-preview.admin-theme-mini .client-experience-intro h1{font-size:20px;line-height:26px}
+.client-app.brand-preview.admin-theme-mini .client-table-chip{margin-bottom:8px}
+.client-app.brand-preview.admin-theme-mini .client-experience-actions{margin-top:12px;gap:8px}
+.client-app.brand-preview.admin-theme-mini .client-action{min-height:52px;padding:8px 12px;gap:10px}
+.client-app.brand-preview.admin-theme-mini .client-action-icon{width:34px;height:34px}
+.client-app.brand-preview.admin-theme-mini .client-action-icon::after{font-size:19px}
+.client-app.brand-preview.admin-theme-mini .client-action-copy strong{font-size:14px;line-height:20px}
+.client-app.brand-preview.admin-theme-mini .client-theme-decor{border-radius:0}

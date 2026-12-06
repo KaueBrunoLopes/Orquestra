@@ -7,7 +7,7 @@ const admin=readFileSync(new URL('../../../apps/web/src/admin/Admin.tsx',import.
 const css=readFileSync(new URL('../../../apps/web/src/style.css',import.meta.url),'utf8');
 
 test('3.7-A1: foto/cores/logo/mensagem reais, fallback e prévia ilustrativa no Admin',()=>{
- assert.match(client,/className="client-app client-experience" style=\{theme\}/);
+ assert.match(client,/className="client-app client-experience" style=\{\{...theme,...themed.style\}\}/);
  assert.match(client,/backgroundImage:\x60url\(\$\{JSON\.stringify\(restaurant\.coverUrl\)\}\)\x60/);
  assert.match(client,/restaurant\?\.primaryColor/);
  assert.match(client,/restaurant\?\.accentColor/);
@@ -19,8 +19,8 @@ test('3.7-A1: foto/cores/logo/mensagem reais, fallback e prévia ilustrativa no 
  assert.match(admin,/className="client-app client-experience brand-preview"/);
  assert.match(admin,/editCover\?\{backgroundImage:/);
  assert.match(admin,/editLogo\?<img src=\{editLogo\}/);
- assert.match(admin,/className="service-tile client-action client-action-primary" disabled/);
- assert.match(admin,/className="service-tile client-action client-action-light" disabled/);
+ assert.match(admin,/className="service-tile client-action client-action-primary" data-action="waiter" disabled/);
+ assert.match(admin,/className="service-tile client-action client-action-light" data-action="bill" disabled/);
  assert.match(admin,/Prévia das alterações ainda não salvas; botões ilustrativos/);
 });
 test('3.7-A1: cardápio opcional, chamado garçom e conta com as mesmas operações',()=>{

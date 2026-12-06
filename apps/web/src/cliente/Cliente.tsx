@@ -9,6 +9,8 @@ import {VerticePublicMenu} from './VerticePublicMenu';
 import {BillThankYou} from './BillThankYou';
 import {CustomerIdentificationSheet} from './CustomerIdentificationSheet';
 import {FloatingBrand,useBrandOffscreen} from './FloatingBrand';
+import {ClientThemeDecor,themeRootProps,useThemeFont} from './ClientThemeDecor';
+import type {ClientTheme} from '../../../../services/api/src/clientTheme';
 import '../shared/blueGray.css';
 import './clienteBlueGray.css';
 import './clientHighlight.css';
@@ -19,7 +21,7 @@ import {DEFAULT_NFC_BUTTON_ORDER,normalizeNfcButtonOrder,type NfcButtonId} from 
 import {safeGoogleReviewUrl} from '../../../../services/api/src/googleReview';
 import {safeTooruContactUrl} from '../../../../services/api/src/tooruContact';
 
-type PublicInfo={restaurant:string;logoUrl:string|null;coverUrl:string|null;menuUrl:string|null;table:string;primaryColor:string;accentColor:string;welcomeMessage:string;welcomeSubtitle:string;guestInfo?:PublicGuestInfo;quickItems?:QuickPublicItem[];buttonOrder?:NfcButtonId[];tooruContactUrl?:string|null;identificationEnabled?:boolean;nativeMenuEnabled?:boolean;clubName?:string|null};
+type PublicInfo={restaurant:string;logoUrl:string|null;coverUrl:string|null;menuUrl:string|null;table:string;primaryColor:string;accentColor:string;welcomeMessage:string;welcomeSubtitle:string;guestInfo?:PublicGuestInfo;quickItems?:QuickPublicItem[];buttonOrder?:NfcButtonId[];tooruContactUrl?:string|null;identificationEnabled?:boolean;nativeMenuEnabled?:boolean;clubName?:string|null;theme?:ClientTheme|null};
 type MyRequest={id:string;type:ServiceType;status:'PENDING'|'ATTENDED'|'CLOSED'};
 type TablePending=Record<ServiceType,boolean>;
 
@@ -47,6 +49,8 @@ export function Cliente({publicTagId}:{publicTagId:string}){
  const billThanksDismissed=useRef(false);
  const identityEnabledRef=useRef(false),identityChecked=useRef(false),identityChecking=useRef(false);
  const [restaurant,setRestaurant]=useState<PublicInfo|null>(null);
+ // Tema sugerido por IA e aplicado no Admin (06/12/2026): fonte carregada uma vez; só aparência.
+ useThemeFont(restaurant?.theme);
  const [requests,setRequests]=useState<MyRequest[]>([]);
  const [tablePending,setTablePending]=useState<TablePending>({WAITER:false,BILL:false});
  const [feedback,setFeedback]=useState<Partial<Record<ServiceType,string>>>({});
@@ -301,6 +305,7 @@ async function load(){
  const buttonOrder=normalizeNfcButtonOrder(restaurant?.buttonOrder)??[...DEFAULT_NFC_BUTTON_ORDER];
  const theme={'--restaurant-primary':restaurant?.primaryColor||'#8B0F14','--restaurant-accent':restaurant?.accentColor||'#F4EDE4'} as CSSProperties;
  const restaurantName=restaurant?.restaurant||'Restaurante';
+ const themed=themeRootProps(restaurant?.theme,!!restaurant?.coverUrl);
  if(initialLoading)return <div className="client-app client-experience client-loading" data-ui="blue-gray" data-ui-theme={colorScheme} role="status" aria-live="polite" aria-label="Preparando atendimento do restaurante">
   <div className="client-experience-overlay" aria-hidden="true"/>
   <div className="client-experience-surface">
@@ -325,10 +330,11 @@ async function load(){
    <button type="button" onClick={()=>window.location.reload()}><RefreshCw size={17}/> Tentar novamente</button>
   </main>
  </div>;
- return <div className="client-app client-experience" style={theme} data-ui="blue-gray" data-ui-theme={colorScheme} data-cover={restaurant?.coverUrl?'full':undefined} data-brand-floating={brandFloating?'true':'false'}>
+ return <div className="client-app client-experience" style={{...theme,...themed.style}} {...themed.attrs} data-ui="blue-gray" data-ui-theme={colorScheme} data-cover={restaurant?.coverUrl?'full':undefined} data-brand-floating={brandFloating?'true':'false'}>
   <div className="client-experience-backdrop" aria-hidden="true"
    style={restaurant?.coverUrl?{backgroundImage:`url(${JSON.stringify(restaurant.coverUrl)})`}:undefined}/>
   <div className="client-experience-overlay" aria-hidden="true"/>
+  <ClientThemeDecor theme={restaurant?.theme}/>
   <FloatingBrand key={`flutuante-${restaurant?.logoUrl??'sem-logo'}`} name={restaurantName} logoUrl={restaurant?.logoUrl??null} visible={brandFloating}/>
   <div className="client-experience-surface">
    <header className="client-experience-header" ref={setBrandNode}>
@@ -357,7 +363,7 @@ async function load(){
       <div className="client-experience-actions" aria-label="Opções de atendimento">
        {buttonOrder.map(action=>{
         if(action==='MENU'&&restaurant.nativeMenuEnabled)return <button type="button" key={action}
-          className="menu-link client-action client-action-light" disabled={!ready}
+          className="menu-link client-action client-action-light" data-action="menu" disabled={!ready}
           onClick={()=>{
            setNativeMenuOpen(true);
            if(ready&&online)void post(`/public/tags/${encodeURIComponent(publicTagId)}/menu-view`,{}).catch(()=>{});
@@ -366,21 +372,21 @@ async function load(){
           <span className="client-action-copy"><strong>Ver Cardápio</strong><small>Veja nossos produtos e disponibilidade.</small></span>
           <ChevronRight size={18} className="client-action-chevron" aria-hidden="true"/>
          </button>;
-         if(action==='MENU')return restaurant.menuUrl?<a key={action} className="menu-link client-action client-action-light" href={restaurant.menuUrl}
+         if(action==='MENU')return restaurant.menuUrl?<a key={action} className="menu-link client-action client-action-light" data-action="menu" href={restaurant.menuUrl}
          target="_blank" rel="noopener noreferrer"
          onClick={()=>{if(ready&&online)void post(`/public/tags/${encodeURIComponent(publicTagId)}/menu-view`,{}).catch(()=>{/* cardápio continua disponível mesmo se o registro de atividade falhar */});}}>
          <span className="client-action-icon"><BookOpen size={28} aria-hidden="true"/></span>
          <span className="client-action-copy"><strong>Ver Cardápio</strong><small>Conheça nossos pratos, bebidas e sobremesas.</small></span>
          <ExternalLink size={18} className="client-action-chevron" aria-hidden="true"/>
         </a>:null;
-        if(action==='WAITER')return <button type="button" key={action} className="service-tile client-action client-action-primary"
+        if(action==='WAITER')return <button type="button" key={action} className="service-tile client-action client-action-primary" data-action="waiter"
          disabled={!ready||!online||!!busy||!statusKnown||tablePending.WAITER||hasPending('WAITER')}
          onClick={()=>request('WAITER')}>
          <span className="client-action-icon"><BellRing size={28} aria-hidden="true"/></span>
          <span className="client-action-copy"><strong>Chamar Garçom</strong><small>{busy==='WAITER'?'Enviando solicitação…':hasPending('WAITER')?'Solicitação enviada':tablePending.WAITER?'Garçom já solicitado por esta mesa':!statusKnown?'Consultando solicitações…':'Solicite atendimento na sua mesa.'}</small></span>
          <ChevronRight size={21} className="client-action-chevron" aria-hidden="true"/>
         </button>;
-        if(action==='BILL')return <button type="button" key={action} className="service-tile client-action client-action-light"
+        if(action==='BILL')return <button type="button" key={action} className="service-tile client-action client-action-light" data-action="bill"
          disabled={!ready||!online||!!busy||!statusKnown||tablePending.BILL||hasPending('BILL')}
          onClick={()=>request('BILL')}>
          <span className="client-action-icon"><Receipt size={28} aria-hidden="true"/></span>

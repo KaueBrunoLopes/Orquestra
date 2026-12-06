@@ -11,7 +11,7 @@ const html=readFileSync(new URL('../../../apps/web/index.html',import.meta.url),
 test('Blue Gray em todos os painéis: Admin, logins, NFC, página inicial e privacidade',()=>{
  assert.match(admin,/<div className="auth-screen" data-ui="blue-gray" data-ui-theme=\{adminColorMode\}>/);
  assert.match(admin,/className="portal admin-portal" data-admin-theme=\{adminColorMode\} data-ui="blue-gray" data-ui-theme=\{adminColorMode\}/);
- assert.match(admin,/brand-preview" style=\{previewTheme\} data-ui="blue-gray"/);
+ assert.match(admin,/brand-preview" style=\{previewTheme\} \{...previewThemed.attrs\} data-ui="blue-gray"/);
  assert.match(restaurant,/<div className="auth-screen" data-ui="blue-gray" data-ui-theme=\{restaurantColorMode\}>/);
  assert.match(restaurant,/<a href="\/equipe">Sou funcionário: entrar com meu PIN<\/a>/);
  assert.equal((client.match(/data-ui="blue-gray" data-ui-theme=\{colorScheme\}/g)||[]).length,3,'carregando, erro e experiência NFC');

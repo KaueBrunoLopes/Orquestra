@@ -1,0 +1,121 @@
+/* Tema da página do cliente sugerido por IA a partir da logo (pedido do proprietário, 06/12/2026).
+   Ativo só quando o restaurante aplicou um tema (data-theme="ai" na raiz). Sem tema, nada aqui vale.
+   Mesmo DOM, mesmos botões, mesma ordem e mesmas regras de atendimento: só aparência. */
+
+/* Fundo nas cores do tema (sem capa cadastrada). */
+.client-app.client-experience[data-ui="blue-gray"][data-theme-bg]:not(.client-loading):not(.client-load-error){
+ background-color:var(--theme-bg-1);background-attachment:fixed;
+}
+.client-app.client-experience[data-ui="blue-gray"][data-theme-bg="gradiente"]:not(.client-loading):not(.client-load-error){
+ background-image:linear-gradient(160deg,var(--theme-bg-1) 0%,var(--theme-bg-2) 55%,var(--theme-bg-3) 100%);
+}
+.client-app.client-experience[data-ui="blue-gray"][data-theme-bg="radial"]:not(.client-loading):not(.client-load-error){
+ background-image:radial-gradient(120% 80% at 50% 18%,var(--theme-bg-2) 0%,var(--theme-bg-1) 55%,var(--theme-bg-3) 100%);
+}
+.client-app.client-experience[data-ui="blue-gray"][data-theme-bg="aurora"]:not(.client-loading):not(.client-load-error){
+ background-image:
+  radial-gradient(60% 45% at 15% 12%,color-mix(in srgb,var(--theme-bg-2) 85%,transparent) 0%,transparent 70%),
+  radial-gradient(55% 40% at 90% 35%,color-mix(in srgb,var(--theme-bg-3) 80%,transparent) 0%,transparent 70%),
+  radial-gradient(70% 50% at 30% 95%,color-mix(in srgb,var(--theme-bg-2) 60%,transparent) 0%,transparent 70%),
+  linear-gradient(180deg,var(--theme-bg-1),var(--theme-bg-1));
+}
+.client-app.client-experience[data-ui="blue-gray"][data-theme-bg="listras"]:not(.client-loading):not(.client-load-error){
+ background-image:
+  repeating-linear-gradient(135deg,color-mix(in srgb,var(--theme-bg-2) 22%,transparent) 0 14px,transparent 14px 34px),
+  linear-gradient(180deg,var(--theme-bg-1),var(--theme-bg-3));
+}
+.client-app.client-experience[data-ui="blue-gray"][data-theme-bg="pontos"]:not(.client-loading):not(.client-load-error){
+ background-image:
+  radial-gradient(circle,color-mix(in srgb,var(--theme-bg-2) 45%,transparent) 1.6px,transparent 2px),
+  linear-gradient(180deg,var(--theme-bg-1),var(--theme-bg-3));
+ background-size:22px 22px,100% 100%;
+}
+.client-app.client-experience[data-ui="blue-gray"][data-theme-bg="liso"]:not(.client-loading):not(.client-load-error){background-image:none}
+.client-app.brand-preview[data-theme-bg]{background-attachment:scroll!important}
+
+/* Texto sobre o fundo: branco ou grafite, o que der mais leitura (calculado das cores do tema). */
+.client-app[data-ui="blue-gray"][data-theme-ink="dark"] :is(.client-experience-wordmark,.client-experience-caption,.client-experience-intro h1,.client-experience-lead,.client-table-chip){
+ color:#15181F;text-shadow:0 1px 6px rgba(255,255,255,.45);
+}
+.client-app[data-ui="blue-gray"][data-theme-ink="dark"] .client-table-chip{border-color:rgba(21,24,31,.55)}
+.client-app[data-ui="blue-gray"][data-theme-ink="dark"] .client-experience-footer{color:rgba(21,24,31,.8);border-top-color:rgba(21,24,31,.25)}
+.client-app[data-ui="blue-gray"][data-theme-ink="dark"] .client-experience-footer :is(strong,span,a){color:#15181F;text-shadow:none}
+
+/* Fonte parecida com a letra da logo (lista fechada do Google Fonts) e caixa-alta quando a logo usa. */
+.client-app[data-ui="blue-gray"][data-theme-font] :is(.client-experience-wordmark,.client-experience-intro h1,.client-table-chip,.client-action-copy strong,.client-highlight h2){
+ font-family:var(--theme-font),var(--ds-font);
+}
+.client-app[data-ui="blue-gray"][data-theme-font] .client-experience-intro h1{font-size:29px;line-height:36px}
+.client-app[data-ui="blue-gray"][data-theme-case="maiusculas"] :is(.client-experience-wordmark,.client-experience-intro h1,.client-action-copy strong){
+ text-transform:uppercase;letter-spacing:.03em;
+}
+/* Emoji do tema ao lado de "MESA". */
+.client-app[data-ui="blue-gray"][data-theme] .client-table-chip::before{content:var(--theme-emoji-chip,none)}
+
+/* Emojis no lugar dos ícones dos botões principais, quando o tema sugere. */
+.client-app[data-ui="blue-gray"][data-theme] .client-action-icon::after{
+ position:absolute;inset:0;display:grid;place-items:center;font-size:25px;line-height:1;font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;
+}
+.client-app[data-ui="blue-gray"][data-theme] .client-action[data-action="menu"] .client-action-icon::after{content:var(--theme-emoji-menu,none)}
+.client-app[data-ui="blue-gray"][data-theme] .client-action[data-action="waiter"] .client-action-icon::after{content:var(--theme-emoji-waiter,none)}
+.client-app[data-ui="blue-gray"][data-theme] .client-action[data-action="bill"] .client-action-icon::after{content:var(--theme-emoji-bill,none)}
+.client-app.client-experience[data-ui="blue-gray"][data-theme-emoji-menu] .client-action[data-action="menu"] .client-action-icon svg,
+.client-app.client-experience[data-ui="blue-gray"][data-theme-emoji-waiter] .client-action[data-action="waiter"] .client-action-icon svg,
+.client-app.client-experience[data-ui="blue-gray"][data-theme-emoji-bill] .client-action[data-action="bill"] .client-action-icon svg{visibility:hidden}
+
+/* Cantos dos botões. */
+.client-app.client-experience[data-ui="blue-gray"][data-theme-corners="reto"]{--glass-radius:10px}
+.client-app.client-experience[data-ui="blue-gray"][data-theme-corners="suave"]{--glass-radius:20px}
+.client-app.client-experience[data-ui="blue-gray"][data-theme-corners="redondo"]{--glass-radius:34px}
+.client-app.client-experience[data-ui="blue-gray"][data-theme-corners="reto"] .client-action:hover:not(:disabled){border-radius:14px 8px 14px 8px}
+
+/* Botões sólidos: cor de apoio cheia (a cor principal continua no Chamar Garçom). */
+.client-app.client-experience[data-ui="blue-gray"][data-theme-buttons="solido"] :is(.client-action,.service-tile.client-action,.menu-link.client-action,.client-highlight){
+ background:var(--glass-tint);border-color:color-mix(in srgb,var(--glass-tint) 70%,#000);-webkit-backdrop-filter:none;backdrop-filter:none;
+ box-shadow:0 2px 0 color-mix(in srgb,var(--glass-tint) 60%,#000),0 10px 24px rgba(0,0,0,.18);
+}
+.client-app.client-experience[data-ui="blue-gray"][data-theme-buttons="solido"] :is(.client-action-primary,.service-tile.client-action-primary){
+ background:var(--glass-primary-tint);border-color:color-mix(in srgb,var(--glass-primary-tint) 70%,#000);
+ box-shadow:0 2px 0 color-mix(in srgb,var(--glass-primary-tint) 60%,#000),0 10px 24px rgba(0,0,0,.2);
+}
+.client-app.client-experience[data-ui="blue-gray"][data-theme-buttons="solido"] .client-action::before{display:none}
+
+/* Botões com contorno: fundo leve e borda marcada na cor de apoio; texto na cor de leitura do tema. */
+.client-app.client-experience[data-ui="blue-gray"][data-theme-buttons="contorno"] :is(.client-action-light,.menu-link.client-action-light,.client-highlight){
+ background:color-mix(in srgb,var(--glass-tint) 16%,transparent);border:2px solid var(--glass-tint);
+ -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 8px 22px rgba(0,0,0,.14);
+}
+.client-app.client-experience[data-ui="blue-gray"][data-theme-buttons="contorno"] :is(.client-action-light,.client-highlight) :is(.client-action-copy strong,.client-action-icon,h2){color:var(--theme-ink);text-shadow:none}
+.client-app.client-experience[data-ui="blue-gray"][data-theme-buttons="contorno"] :is(.client-action-light,.client-highlight) :is(.client-action-copy small,.client-action-chevron,.client-highlight-kicker,p){color:color-mix(in srgb,var(--theme-ink) 78%,transparent);text-shadow:none}
+
+/* Camada decorativa: atrás do conteúdo, acima do fundo; o vidro dos botões a desfoca. */
+.client-theme-decor{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none}
+.client-app.brand-preview .client-theme-decor{position:absolute;border-radius:8px}
+.client-theme-symbol{
+ position:absolute;left:var(--x);top:var(--y);width:var(--size);height:var(--size);display:grid;place-items:center;
+ font-size:var(--size);line-height:1;transform:rotate(var(--tilt));
+ color:color-mix(in srgb,var(--theme-ink,#fff) 60%,var(--restaurant-accent,#fff));
+ animation:var(--theme-anim,none) var(--duration) ease-in-out var(--delay) infinite alternate;
+}
+.client-theme-symbol.is-icon{opacity:.34}
+.client-theme-symbol.is-emoji{opacity:.5;font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif}
+[data-theme-motion="flutuar"] .client-theme-symbol{--theme-anim:client-theme-float}
+[data-theme-motion="chamas"] .client-theme-symbol{--theme-anim:client-theme-flame;filter:drop-shadow(0 0 6px color-mix(in srgb,var(--restaurant-accent,#ffb347) 70%,transparent))}
+[data-theme-motion="brilho"] .client-theme-symbol{--theme-anim:client-theme-twinkle;filter:drop-shadow(0 0 5px rgba(255,255,255,.55))}
+[data-theme-motion="ondas"] .client-theme-symbol{--theme-anim:client-theme-sway}
+[data-theme-motion="pulso"] .client-theme-symbol{--theme-anim:client-theme-pulse}
+[data-theme-motion="confete"] .client-theme-symbol{top:-12%;animation:client-theme-fall var(--duration) linear var(--delay) infinite}
+@keyframes client-theme-float{from{transform:translateY(0) rotate(var(--tilt))}to{transform:translateY(-36px) rotate(calc(var(--tilt) * -1))}}
+@keyframes client-theme-flame{
+ 0%{transform:translateY(8px) scale(.9) rotate(var(--tilt));opacity:.22}
+ 50%{opacity:.48}
+ 100%{transform:translateY(-26px) scale(1.12) rotate(calc(var(--tilt) * -.5));opacity:.3}
+}
+@keyframes client-theme-twinkle{from{transform:scale(.75) rotate(var(--tilt));opacity:.12}to{transform:scale(1.15) rotate(var(--tilt));opacity:.62}}
+@keyframes client-theme-sway{from{transform:translateX(-10px) rotate(-14deg)}to{transform:translateX(10px) rotate(14deg)}}
+@keyframes client-theme-pulse{from{transform:scale(.88) rotate(var(--tilt))}to{transform:scale(1.12) rotate(var(--tilt))}}
+@keyframes client-theme-fall{from{transform:translateY(0) rotate(0deg)}to{transform:translateY(125vh) rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){
+ .client-theme-symbol,[data-theme-motion] .client-theme-symbol{animation:none}
+ [data-theme-motion="confete"] .client-theme-symbol{top:var(--y)}
+}
