@@ -7,6 +7,7 @@ import {ADMIN_TENANT_LINKS_SQL,tenantLinkStatus,type TenantLinkStatus} from './a
 import {ADMIN_CATALOG_COUNT_SQL,ADMIN_CATALOG_ROWS_SQL,adminCatalogFilters,adminCatalogTotal} from './adminCatalog';
 import {validOperatorPassword} from './operatorPassword';
 import {emptyGuestContent,normalizeGuestContent,parseGuestContent,publicGuestInfo} from './guestContent';
+import {normalizeSatisfaction,summarizeSatisfaction} from './satisfaction';
 import {activeCampaigns,interestLabel,isCampaignActive,normalizeCampaigns,parseCampaigns} from './campaigns';
 import {DEFAULT_QUICK_ITEMS,callRouting,normalizeQuickCatalog,parseQuickCatalog,publicQuickItems,quickRequestTarget,sortedOperationalRequests} from './quickCatalog';
 import {DEFAULT_NFC_BUTTON_ORDER,normalizeNfcButtonOrder,parseNfcButtonOrder} from './nfcButtonOrder';
@@ -344,8 +345,15 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    const settings=parseGoogleReviewSettings(review?.enabled,review?.review_url);
    reviewUrl=settings.enabled?settings.url:null;
   }
+  // E7: pesquisa de satisfação só para quem pediu a conta, se o restaurante ligou; não altera o link do Google.
+  let survey:{answered:boolean}|null=null;
+  if(rows.some(r=>r.type==='BILL'&&(r.status==='PENDING'||r.status==='ATTENDED'))){
+   const s=await one(db,`SELECT ss.enabled,(SELECT 1 FROM satisfaction_responses sr WHERE sr.client_session_id=? AND sr.restaurant_id=ss.restaurant_id) AS answered
+     FROM restaurant_satisfaction_settings ss WHERE ss.restaurant_id=?`,client.id,client.restaurant_id);
+   if(s?.enabled===1)survey={answered:s.answered===1};
+  }
   // Alias conservado para compatibilidade com paginas ja abertas em outra versao.
-  return json({requests:rows,tablePending,tableWaiterPending:tablePending.WAITER,reviewUrl});
+  return json({requests:rows,tablePending,tableWaiterPending:tablePending.WAITER,reviewUrl,survey});
  }
  if(m==='POST'&&scopedRequests){
   const client=await clientAuth(req,db,scopedRequests[1]),body=await readBody(req),type=body.type;
@@ -392,6 +400,23 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
   return json({requestId:selected.id,type,status:selected.status,sharedOperationalRequest:selected.id!==id},changes(results[0])?201:200);
  }
 
+ // E7 (06/12/2026): resposta da pesquisa de satisfação. Só quem pediu a conta nesta visita, uma vez por celular.
+ const satisfactionTag=p.match(/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})\/satisfaction$/);
+ if(m==='POST'&&satisfactionTag){
+  const client=await clientAuth(req,db,satisfactionTag[1]),body=await readBody(req);
+  const answer=normalizeSatisfaction(body);
+  if(!answer)fail(422,'INVALID_SATISFACTION');
+  await throttlePublic(env,db,'client-requests',client.id+':satisfaction',5,60_000);
+  const result=await exec(db,`INSERT OR IGNORE INTO satisfaction_responses(id,restaurant_id,client_session_id,table_id,rating,tags_json,created_at)
+   SELECT ?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM restaurant_satisfaction_settings WHERE restaurant_id=? AND enabled=1)
+    AND EXISTS(SELECT 1 FROM service_requests r JOIN request_participants rp ON rp.request_id=r.id AND rp.restaurant_id=r.restaurant_id
+     WHERE rp.client_session_id=? AND r.restaurant_id=? AND r.type='BILL' AND r.status IN ('PENDING','ATTENDED'))`,
+   randomId('sat_'),client.restaurant_id,client.id,client.table_id,answer.rating,JSON.stringify(answer.tags),now(),client.restaurant_id,client.id,client.restaurant_id);
+  if(changes(result)===1)return json({saved:true},201);
+  const already=await one(db,'SELECT 1 AS ok FROM satisfaction_responses WHERE client_session_id=? AND restaurant_id=?',client.id,client.restaurant_id);
+  if(already)return json({saved:true,replayed:true});
+  fail(409,'SATISFACTION_NOT_AVAILABLE');
+ }
  // Chamados rápidos: somente itens habilitados no catálogo do mesmo restaurante;
  // deduplicação por item/ocupação, participantes por celular e idempotência por POST.
  const scopedQuick=p.match(/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})\/quick-requests$/);
@@ -853,6 +878,24 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    randomId('aud_'),auth.restaurant_id,'RESTAURANT',auth.id,'CAMPAIGNS_UPDATED','RESTAURANT',auth.restaurant_id,at,
    JSON.stringify({version:updated?.version,total:campaigns.length,enabled:campaigns.filter(c=>c.enabled).length}));
   return json({saved:true,version:Number(updated?.version),campaigns});
+ }
+ // E7 (06/12/2026): pesquisa de satisfação no painel: liga/desliga e resumo dos últimos 30 dias.
+ if(m==='GET'&&p==='/api/v1/restaurant/satisfaction'){
+  const auth=await restaurantAuth(req,db);
+  const settings=await one(db,'SELECT enabled FROM restaurant_satisfaction_settings WHERE restaurant_id=?',auth.restaurant_id);
+  const rows=await all(db,'SELECT rating,tags_json FROM satisfaction_responses WHERE restaurant_id=? AND created_at>=? LIMIT 5000',
+   auth.restaurant_id,new Date(Date.parse(now())-30*86400000).toISOString());
+  return json({enabled:settings?.enabled===1,summary:summarizeSatisfaction(rows)});
+ }
+ if(m==='PUT'&&p==='/api/v1/restaurant/satisfaction'){
+  const auth=await restaurantAuth(req,db),body=await readBody(req);
+  if(typeof body.enabled!=='boolean')fail(422,'INVALID_SATISFACTION_SETTINGS');
+  const at=now();
+  await exec(db,`INSERT INTO restaurant_satisfaction_settings(restaurant_id,enabled,updated_at) VALUES(?,?,?)
+   ON CONFLICT(restaurant_id) DO UPDATE SET enabled=excluded.enabled,updated_at=excluded.updated_at`,auth.restaurant_id,body.enabled?1:0,at);
+  await exec(db,'INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at,metadata) VALUES(?,?,?,?,?,?,?,?,?)',
+   randomId('aud_'),auth.restaurant_id,'RESTAURANT',auth.id,'SATISFACTION_UPDATED','RESTAURANT',auth.restaurant_id,at,JSON.stringify({enabled:body.enabled}));
+  return json({enabled:body.enabled});
  }
  // 3.8-C: operadores editam apenas seu próprio link de avaliação Google.
  if(m==='GET'&&p==='/api/v1/restaurant/google-review'){

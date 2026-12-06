@@ -1,0 +1,21 @@
+/* Satisfação (E7): cartões Blue Gray, barras sem estilo inline (largura definida via JS). */
+.restaurant-satisfaction{display:grid;gap:16px}
+.restaurant-satisfaction-card{display:grid;gap:8px;align-content:start;padding:18px;border-radius:12px;background:var(--ds-surface,#fff);border:1px solid var(--ds-border,#d9dee7);box-shadow:var(--ds-shadow,none);color:var(--ds-text,#2b3445)}
+.restaurant-satisfaction-card h2{margin:0;font-size:17px;color:var(--ds-title,#1b2433)}
+.restaurant-satisfaction-switch{display:flex;flex-direction:row;gap:12px;align-items:flex-start;margin:0;font-size:15px;font-weight:400;color:inherit;cursor:pointer}
+.restaurant-satisfaction-switch small{display:block;margin-top:2px;font-size:13px}
+.restaurant-satisfaction-switch input{width:22px;height:22px;margin-top:2px;flex:none;accent-color:var(--brand,#0f4c81)}
+.restaurant-satisfaction-switch strong{display:block;color:var(--ds-title,#1b2433)}
+.restaurant-satisfaction-switch small,.restaurant-satisfaction-hint,.restaurant-satisfaction-empty{color:var(--ds-secondary,#5b6578)}
+.restaurant-satisfaction-hint{margin:0}
+.restaurant-satisfaction-grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.restaurant-satisfaction-label{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ds-secondary,#5b6578)}
+.restaurant-satisfaction-average{display:flex;align-items:center;gap:6px;font-size:40px;line-height:1;color:var(--ds-title,#1b2433)}
+.restaurant-satisfaction-average svg{color:#f2a900}
+.restaurant-satisfaction-bars{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:6px}
+.restaurant-satisfaction-bars li{display:grid;grid-template-columns:36px 1fr 32px;align-items:center;gap:8px;font-size:14px}
+.restaurant-satisfaction-bars li>span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.restaurant-satisfaction-bar{height:10px;border-radius:999px;background:var(--ds-background,#eef1f6);overflow:hidden}
+.restaurant-satisfaction-bar>span{display:block;height:100%;width:0;border-radius:inherit;background:#f2a900}
+.restaurant-satisfaction-tags{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.restaurant-satisfaction-tags li{display:flex;justify-content:space-between;gap:12px;padding:8px 10px;border-radius:8px;background:var(--ds-background,#f6f8fb)}

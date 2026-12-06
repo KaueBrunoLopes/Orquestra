@@ -44,3 +44,4 @@ jobs:
           node scripts/vertice_p7_recovery_settlement_ui.e2e.mjs
           node scripts/vertice_club_ui.e2e.mjs
           node scripts/vertice_campaigns_ui.e2e.mjs
+          node scripts/vertice_satisfaction_ui.e2e.mjs

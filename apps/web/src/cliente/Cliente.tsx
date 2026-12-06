@@ -67,7 +67,7 @@ export function Cliente({publicTagId}:{publicTagId:string}){
  const [ready,setReady]=useState(false);const [closed,setClosed]=useState(false);
  const [billThankYouOpen,setBillThankYouOpen]=useState(false);
  const [identityOpen,setIdentityOpen]=useState(false),[identityBusy,setIdentityBusy]=useState(false),[identityError,setIdentityError]=useState(''),[identityNotice,setIdentityNotice]=useState('');
-  const [reviewUrl,setReviewUrl]=useState<string|null>(null);
+  const [reviewUrl,setReviewUrl]=useState<string|null>(null),[survey,setSurvey]=useState<{answered:boolean}|null>(null);
  const [unavailable,setUnavailable]=useState(false);
  const [online,setOnline]=useState(navigator.onLine);
  const [initialLoading,setInitialLoading]=useState(true);
@@ -148,7 +148,7 @@ export function Cliente({publicTagId}:{publicTagId:string}){
 async function load(){
   const version=++loadVersion.current,generation=sessionGeneration.current;
   try{
-   const result=await api<{requests:MyRequest[];tablePending:TablePending;reviewUrl?:string|null}>(`/public/tags/${encodeURIComponent(publicTagId)}/requests`);
+   const result=await api<{requests:MyRequest[];tablePending:TablePending;reviewUrl?:string|null;survey?:{answered:boolean}|null}>(`/public/tags/${encodeURIComponent(publicTagId)}/requests`);
    if(version!==loadVersion.current||generation!==sessionGeneration.current||closedRef.current)return;
    if(!result.tablePending||typeof result.tablePending.WAITER!=='boolean'||typeof result.tablePending.BILL!=='boolean'){
     setStatusKnown(false);setError('Não foi possível consultar as solicitações desta mesa.');return;
@@ -158,6 +158,7 @@ async function load(){
    // Resolver o link na mesma resposta que autoriza o agradecimento.
    // Ordem de estado preservada: primeiro o conteúdo, depois a tela animada.
    setReviewUrl(ownsPendingBill&&result.reviewUrl&&safeGoogleReviewUrl(result.reviewUrl)?result.reviewUrl:null);
+   setSurvey(ownsPendingBill&&result.survey&&typeof result.survey.answered==='boolean'?{answered:result.survey.answered}:null);
    if(ownsPendingBill&&!billThanksDismissed.current)setBillThankYouOpen(true);
    setFeedback(previous=>({
     WAITER:result.tablePending.WAITER?previous.WAITER:undefined,
@@ -193,7 +194,7 @@ async function load(){
     try{
       await post(`/public/tags/${encodeURIComponent(publicTagId)}/open`,{});
       if(mounted){
-       initialOpened=true;blockedRef.current=false;closedRef.current=false;sessionGeneration.current++;identityChecked.current=false;setIdentityOpen(false);setIdentityNotice('');reviewLookupVersion.current++;setReviewUrl(null);billThanksDismissed.current=false;setBillThankYouOpen(false);
+       initialOpened=true;blockedRef.current=false;closedRef.current=false;sessionGeneration.current++;identityChecked.current=false;setIdentityOpen(false);setIdentityNotice('');reviewLookupVersion.current++;setReviewUrl(null);billThanksDismissed.current=false;setBillThankYouOpen(false);setSurvey(null);
        setUnavailable(false);setClosed(false);setReady(true);setStatusKnown(false);setError('');
        await load();setInitialLoading(false);void checkIdentification();
       }
@@ -247,7 +248,7 @@ async function load(){
      try{
       await post(`/public/tags/${encodeURIComponent(publicTagId)}/open`,{});
       if(active){
-       blockedRef.current=false;closedRef.current=false;sessionGeneration.current++;identityChecked.current=false;setIdentityOpen(false);setIdentityNotice('');reviewLookupVersion.current++;setReviewUrl(null);billThanksDismissed.current=false;setBillThankYouOpen(false);
+       blockedRef.current=false;closedRef.current=false;sessionGeneration.current++;identityChecked.current=false;setIdentityOpen(false);setIdentityNotice('');reviewLookupVersion.current++;setReviewUrl(null);billThanksDismissed.current=false;setBillThankYouOpen(false);setSurvey(null);
        setUnavailable(false);setClosed(false);setRequests([]);setTablePending({WAITER:false,BILL:false});setFeedback({});setStatusKnown(false);
        setReady(true);setError('');
        await load();void checkIdentification();
@@ -312,6 +313,11 @@ async function load(){
   }catch(e){setError(humanError(e));}finally{setBusy(null);}
  }
  /** "Quero aproveitar" (campanha) e "Tenho interesse" (cardápio): chamado para a equipe, sem preço nem pedido. */
+ async function sendSurvey(rating:number,tags:string[]){
+  try{await post(`/public/tags/${encodeURIComponent(publicTagId)}/satisfaction`,{rating,tags});}
+  catch(e){throw new Error(humanError(e));}
+  setSurvey({answered:true});
+ }
  async function requestInterest(itemId:string){
   if(!ready||!online||busy||!quickStatusKnown||quickPending.includes(itemId))return;
   setBusy(itemId);setError('');
@@ -372,7 +378,7 @@ async function load(){
     {identityNotice&&<div className="notice success client-experience-notice" role="status">{identityNotice}</div>}
     {unavailable?<div className="card centered client-experience-state" role="status"><WifiOff size={32}/><h2>Mesa indisponível</h2><p>Assim que o restaurante reativar a tag, esta página será atualizada automaticamente.</p></div>:
      closed?<BillThankYou restaurantName={restaurantName} reviewUrl={reviewUrl} completed/>:
-     billThankYouOpen?<BillThankYou restaurantName={restaurantName} reviewUrl={reviewUrl} completed={false} onReturn={()=>{billThanksDismissed.current=true;setBillThankYouOpen(false);}}/>:
+     billThankYouOpen?<BillThankYou restaurantName={restaurantName} reviewUrl={reviewUrl} completed={false} survey={survey} onSurvey={sendSurvey} onReturn={()=>{billThanksDismissed.current=true;setBillThankYouOpen(false);}}/>:
      <>
       {(!!restaurant.campaigns?.length||!!restaurant.guestInfo?.highlight)&&<div className="client-hero" ref={setHeroNode}>
        {!!restaurant.campaigns?.length&&<ClientCampaigns campaigns={restaurant.campaigns} pendingItems={quickPending} busy={busy}

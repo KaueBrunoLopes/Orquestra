@@ -1,8 +1,10 @@
 import {ArrowUpRight,Check,ChevronLeft,Heart,MessageSquareHeart} from 'lucide-react';
+import {SatisfactionSurvey} from './SatisfactionSurvey';
 
 /** Transição visual pós-solicitação. Não encerra mesa, conta ou sessão. */
-export function BillThankYou({restaurantName,reviewUrl,completed,onReturn}:{
+export function BillThankYou({restaurantName,reviewUrl,completed,onReturn,survey=null,onSurvey}:{
  restaurantName:string;reviewUrl:string|null;completed:boolean;onReturn?:()=>void;
+ survey?:{answered:boolean}|null;onSurvey?:(rating:number,tags:string[])=>Promise<void>;
 }){
  return <section className="client-farewell" aria-labelledby="client-farewell-title">
   <div className="client-farewell-decor" aria-hidden="true">
@@ -21,6 +23,7 @@ export function BillThankYou({restaurantName,reviewUrl,completed,onReturn}:{
    <div><strong>{completed?'Atendimento concluído':'Sua conta foi solicitada!'}</strong>
     <small>{completed?'Esperamos receber você novamente em breve.':'Nossa equipe recebeu o pedido e dará sequência ao atendimento.'}</small></div>
   </div>
+  {survey&&onSurvey&&<SatisfactionSurvey answered={survey.answered} onSubmit={onSurvey}/>}
   {reviewUrl&&<div className="client-farewell-review">
    <span className="client-farewell-review-icon" aria-hidden="true"><MessageSquareHeart size={24} strokeWidth={1.7}/></span>
    <span className="client-farewell-review-kicker">SUA OPINIÃO IMPORTA</span>

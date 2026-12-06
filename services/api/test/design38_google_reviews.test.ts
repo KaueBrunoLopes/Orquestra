@@ -93,7 +93,7 @@ test('3.8-C2: GET autenticado só libera link após BILL da própria participaç
  assert.match(own,/rows.some\(r=>r.type==='BILL'&&\(r.status==='PENDING'\|\|r.status==='ATTENDED'\)\)/);
  assert.match(own,/restaurant_google_review_settings WHERE restaurant_id=\?/);
  assert.match(own,/parseGoogleReviewSettings\(review\?\.enabled,review\?\.review_url\)/);
- assert.match(own,/return json\(\{requests:rows,tablePending,tableWaiterPending:tablePending.WAITER,reviewUrl\}\)/);
+ assert.match(own,/return json\(\{requests:rows,tablePending,tableWaiterPending:tablePending.WAITER,reviewUrl,survey\}\)/);
  assert.doesNotMatch(own,/\/open|INSERT INTO|UPDATE /);
 });
 

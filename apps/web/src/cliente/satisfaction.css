@@ -1,0 +1,27 @@
+/* Pesquisa de satisfação no agradecimento da conta (E7). Alvos de toque de 44 px, cor principal do restaurante. */
+.client-app .client-survey{display:grid;gap:10px;justify-items:center;text-align:center;margin:16px 0 4px;padding:18px 16px;border-radius:10px;
+ background:var(--ds-background,#f6f8fb);border:1px solid var(--ds-border,#d9dee7)}
+.client-app .client-survey h3{margin:0;font-size:18px;color:var(--ds-title,#1b2433)}
+.client-app .client-survey-kicker{font-size:11px;font-weight:700;letter-spacing:.08em;color:var(--ds-secondary,#5b6578)}
+.client-app .client-survey-stars{display:flex;gap:4px}
+.client-app .client-survey-star{display:grid;place-items:center;width:46px;height:46px;border:0;border-radius:10px;background:transparent;color:var(--ds-border-strong,#9aa4b5);cursor:pointer;
+ transition:transform .15s ease,color .15s ease}
+.client-app .client-survey-star.is-on{color:#f2a900}
+.client-app .client-survey-star:active{transform:scale(.92)}
+.client-app .client-survey-star:focus-visible,.client-app .client-survey-tag:focus-visible,.client-app .client-survey-send:focus-visible{outline:3px solid var(--brand,#0f4c81);outline-offset:2px}
+.client-app .client-survey-rating{margin:0;min-height:20px;font-weight:600;color:var(--ds-text,#2b3445)}
+.client-app .client-survey-question{margin:4px 0 0;color:var(--ds-text,#2b3445)}
+.client-app .client-survey-question small{color:var(--ds-secondary,#5b6578)}
+.client-app .client-survey-tags{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.client-app .client-survey-tag{min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--ds-border,#d9dee7);background:var(--ds-surface,#fff);color:var(--ds-text,#2b3445);font:inherit;font-size:14px;cursor:pointer}
+.client-app .client-survey-tag.is-on{background:var(--brand,#0f4c81);border-color:var(--brand,#0f4c81);color:var(--on-brand,#fff)}
+.client-app .client-survey-tag:disabled{opacity:.45;cursor:default}
+.client-app .client-survey-send{min-height:46px;padding:0 22px;border:0;border-radius:8px;background:var(--brand,#0f4c81);color:var(--on-brand,#fff);font:inherit;font-weight:700;cursor:pointer}
+.client-app .client-survey-send:disabled{opacity:.6}
+.client-app .client-survey-error{margin:0;color:#b42318;font-weight:600}
+.client-app .client-survey-note{color:var(--ds-secondary,#5b6578)}
+.client-app .client-survey.is-done{display:flex;justify-items:start;text-align:left;align-items:center;gap:12px}
+.client-app .client-survey.is-done strong{display:block;color:var(--ds-title,#1b2433)}
+.client-app .client-survey.is-done small{color:var(--ds-secondary,#5b6578)}
+.client-app .client-survey-done-icon{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:50%;background:var(--brand-tint,#e6f0ff);color:var(--brand-ink,#0f4c81)}
+@media(prefers-reduced-motion:reduce){.client-app .client-survey-star{transition:none}.client-app .client-survey-star:active{transform:none}}
