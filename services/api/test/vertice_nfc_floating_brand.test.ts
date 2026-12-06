@@ -22,9 +22,9 @@ test('Logo acompanha a rolagem (06/12/2026): encolhe no canto superior direito, 
  assert.match(floating,/tabIndex=\{visible\?0:-1\}/);
  assert.match(floating,/aria-hidden=\{!visible\}/);
  assert.match(floating,/window\.scrollTo\(\{top:0,behavior:reduce\?'auto':'smooth'\}\)/);
- // Canto superior direito, fixo, sem caixa atrás do logo, abaixo das janelas sobrepostas (z-index 120+).
+ // Canto superior direito, fixo, pílula de vidro na cor principal (não se mistura com os botões ao rolar, 06/12/2026), abaixo das janelas sobrepostas (z-index 120+).
  const base=css.slice(css.indexOf('.client-app .client-floating-brand{'),css.indexOf('}'));
- for(const part of ['position:fixed','z-index:60','top:max(12px,env(safe-area-inset-top))','right:max(14px,env(safe-area-inset-right))','background:none','border:0','pointer-events:none','transition:opacity .22s ease,transform .42s cubic-bezier(.2,.8,.2,1)'])
+ for(const part of ['position:fixed','z-index:60','top:max(12px,env(safe-area-inset-top))','right:max(14px,env(safe-area-inset-right))','border-radius:999px','backdrop-filter:var(--glass-blur','color-mix(in srgb,var(--glass-primary-tint','pointer-events:none','transition:opacity .22s ease,transform .42s cubic-bezier(.2,.8,.2,1)'])
   assert.ok(base.includes(part),part);
  assert.ok(css.includes('.client-app .client-floating-brand[data-visible="true"]{opacity:1;pointer-events:auto;transform:none}'));
  assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{[\s\S]*transition:none/);
