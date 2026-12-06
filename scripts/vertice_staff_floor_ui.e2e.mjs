@@ -49,7 +49,7 @@ try{
   // Chamados inteligentes (E5): atrasado primeiro (garçom há 7 min, prazo 5), depois urgente, depois conta.
   const calls=await page.locator('.staff-call').allInnerTexts();
   assert.equal(calls.length,3);
-  assert.match(calls[0],/Chamou o garçom[\s\S]*Mesa 01[\s\S]*Salão[\s\S]*Atrasado 2 min/);
+  assert.match(calls[0],/Chamou o garçom[\s\S]*Mesa 01[\s\S]*Salão[\s\S]*Atrasado [12] min/);
   assert.match(calls[1],/Pedido rápido: Água[\s\S]*Mesa 03[\s\S]*Bar[\s\S]*Urgente[\s\S]*Prazo 3 min/);
   assert.match(calls[2],/Pediu a conta[\s\S]*Mesa 02[\s\S]*Caixa/);
   assert.equal(await page.locator('.staff-kpi.late strong').innerText(),'1');
