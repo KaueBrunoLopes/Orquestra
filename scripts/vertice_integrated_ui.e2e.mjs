@@ -4,7 +4,8 @@ const browser=await chromium.launch({headless:true});
 try{
  const context=await browser.newContext({viewport:{width:393,height:852}}),page=await context.newPage(),csrf='a'.repeat(64);
  const flow=[{state:'RECEIVED',label:'Recebido'},{state:'IN_PREPARATION',label:'Em preparo'},{state:'READY',label:'Pronto'}];
- let step=0,printAttempts=0,events=[],paid=0,closed=false,commands=[];
+ let step=0,printAttempts=0,events=[],paid=0,closed=false,commands=[],credited=false;
+ const clubMember=()=>({id:'vcm_test',name:'Cliente teste',phoneMasked:'••••1234',balance:credited?35:25,expiringSoon:{points:0,date:null},visitedToday:false,redeemedToday:false});
  const item=()=>({id:'voi_test',roundId:'vrd_test',createdAt:new Date(Date.now()-17*60000).toISOString(),name:'Prato de teste',quantity:1,note:'Sem cebola',state:flow[step].state,step,revision:step+1,flow,stationId:null,stationName:'Fila central',tableId:'tbl_a',tableLabel:'01',seatNumber:null,deliveryEvidence:step===2?'AUTO_ASSUMED':null});
  const ticket=[{id:'voi_test',name:'Prato de teste',quantity:1,note:'Sem cebola',tableLabel:'01',seatNumber:null,cancelled:0,stationName:'Fila central'}];
  const bill=()=>({id:'vck_test',tableLabel:'01',revision:step+paid+(closed?1:0),grossCents:1000,adjustmentsCents:0,paidCents:paid,balanceCents:1000-paid,collectiveCents:1000,seats:[],items:[{id:'voi_test',name:'Prato de teste',quantity:1,state:flow[step].state,seatNumber:null,netCents:1000}],entries:paid?[{id:'vfe_test',kind:'PAYMENT',amountCents:paid,paymentMethod:'PIX',reason:'Pagamento de teste',occurredAt:new Date().toISOString()}]:[],closedAt:closed?new Date().toISOString():null,closure:closed?{participants:3,shares:[334,333,333]}:null});
@@ -12,17 +13,21 @@ try{
  await page.route('**/api/v1/**',async route=>{
   const req=route.request(),p=new URL(req.url()).pathname,method=req.method();
   const json=(status,data)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
-  if(p.endsWith('/staff/me'))return json(200,{staffId:'vst_test',displayName:'Equipe teste',role:'CASHIER',expiresAt:new Date(Date.now()+3600000).toISOString(),modules:{menu:true,orders:true,kds:true,billing:true,manualPrint:true},csrfToken:csrf,permissions:['VIEW_TABLES','VIEW_KDS','UPDATE_KDS','PRINT_ORDER','REPRINT_ORDER','VIEW_BILL','REGISTER_PAYMENT']});
+  if(p.endsWith('/staff/me'))return json(200,{staffId:'vst_test',displayName:'Equipe teste',role:'CASHIER',expiresAt:new Date(Date.now()+3600000).toISOString(),modules:{menu:true,orders:true,kds:true,billing:true,manualPrint:true,loyalty:true},csrfToken:csrf,permissions:['VIEW_TABLES','VIEW_KDS','UPDATE_KDS','PRINT_ORDER','REPRINT_ORDER','VIEW_BILL','REGISTER_PAYMENT']});
   if(method==='GET'){
    if(p.endsWith('/kitchen/queue'))return json(200,{items:[item()],truncated:false});
    if(p.endsWith('/kitchen/salon'))return json(200,{items:step===2?[item()]:[],truncated:false});
    if(p.endsWith('/print/jobs'))return json(200,{jobs:[{id:'vpj_test',roundId:'vrd_test',stationKey:'central',ticketVersion:1,ticket,stale:false,attemptCount:printAttempts,lastAttemptId:printAttempts?'vpa_test':null,events}],profiles:{},truncated:false});
+   if(p.endsWith('/staff/club'))return json(200,{programName:'Clube de teste',earnMode:'AMOUNT',pointsPerReal:1,visitPoints:10,validityMonths:12,rulesNote:'',rewards:[],canReverse:false,joinAvailable:true});
+   if(p.endsWith('/staff/club/checkout/vck_test'))return json(200,{members:[],credited});
    if(p.endsWith('/finance/indicators'))return json(200,{netCents:paid,discountsCents:0,reversalsCents:0,closedCount:closed?1:0,closedConsumptionCents:1000,methods:[],club:null});
    if(p.endsWith('/finance/queue'))return json(200,{checks:closed?[]:[bill()]});
    if(p.endsWith('/finance/checks/vck_test'))return json(200,bill());
   }else{
    assert.equal(req.headers()['x-csrf-token'],csrf);
    const body=req.postDataJSON();
+   if(p.endsWith('/staff/club/lookup')){assert.equal(body.phone,'11999991234');return json(200,{member:clubMember()});}
+   if(p.endsWith('/staff/club/earn')){assert.equal(closed,true);assert.equal(body.checkId,'vck_test');assert.equal(body.amountCents,1000);assert.equal(credited,false);credited=true;return json(201,{points:10,member:clubMember()});}
    if(p.endsWith('/advance')){assert.equal(body.expectedRevision,step+1);step++;return json(201,{revision:step+1,state:flow[step].state});}
    if(p.endsWith('/print/jobs/vpj_test/attempts')){printAttempts++;assert.equal(body.action,printAttempts===1?'PRINT':'REPRINT');return json(201,{attemptId:'vpa_test',action:body.action,printerSlot:'BROWSER',printerLabel:null,ticket,ticketVersion:1});}
    if(p.endsWith('/print/attempts/vpa_test/events')){events.push({eventType:body.eventType});return json(201,{ok:true});}
@@ -59,6 +64,12 @@ try{
  await page.getByRole('heading',{name:'2ª VIA — REIMPRESSÃO'}).waitFor();
  await page.getByRole('button',{name:'Resultado desconhecido'}).click();
  await page.getByRole('combobox',{name:'Comanda'}).selectOption('vck_test');
+ await page.getByLabel('WhatsApp do cliente').fill('11999991234');
+ await page.getByRole('button',{name:'Consultar',exact:true}).click();
+ await page.getByText('Pontos previstos pelo valor',{exact:true}).waitFor();
+ assert.equal(await page.locator('.club-checkout-preview').getByText('25 pontos',{exact:true}).count(),1);
+ assert.equal(await page.locator('.club-checkout-preview').getByText('+10 pontos',{exact:true}).count(),1);
+ assert.equal(await page.getByRole('button',{name:'Lançar pelo valor'}).count(),0);
  await page.getByLabel('Valor em reais').fill('10,00');
  await page.getByLabel('Justificativa').fill('Pagamento de teste');
  assert.equal(await page.getByRole('button',{name:'Fechar conta e liberar mesa'}).isDisabled(),true);
@@ -70,6 +81,10 @@ try{
  await page.getByText('Operação registrada.',{exact:true}).waitFor();
  assert.equal(commands.length,2);
  await page.getByText('Mesa liberada',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Lançar pelo valor'}).click();
+ await page.getByText('Esta comanda já recebeu pontos.',{exact:true}).waitFor();
+ assert.equal(credited,true);
+ assert.equal(await page.locator('.club-checkout-preview').getByText('35 pontos',{exact:true}).count(),1);
  await page.getByText('Encerrada · rateio registrado para 3 participantes.').waitFor();
  await page.getByRole('tab',{name:'Indicadores'}).click();await page.getByText('Recebimentos líquidos',{exact:true}).waitFor();
  assert.equal(closed,true);assert.equal(paid,1000);assert.equal(printAttempts,2);

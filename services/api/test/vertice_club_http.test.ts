@@ -368,7 +368,14 @@ test('UX13: pontos do caixa usam a comanda quitada e valor do servidor; uma vez 
  const member=await call(S+'/members',cookie,{name:'Cliente caixa',phone:'11999998888',consent:true},csrf);assert.equal(member.status,201,JSON.stringify(member.data));
  const orderPath='/api/v1/vertice/orders/tables/tbl_cash';const oc=await call(orderPath+'/context',cookie);assert.equal(oc.status,200,JSON.stringify(oc.data));
  const ord=await call(orderPath+'/rounds',cookie,{idempotencyKey:op(),expectedVersion:0,occupancyRef:oc.data.occupancyRef,items:[{productId:pid,productRevision:1,quantity:1,seatNumber:1,note:''}]},csrf);assert.equal(ord.status,201,JSON.stringify(ord.data));
- const checkId=ord.data.checkId,earn={memberId:member.data.member.id,basis:'AMOUNT',amountCents:999999,reference:checkId,checkId,operationId:op()};
+ const checkId=ord.data.checkId;
+ const memberRow=db.prepare('SELECT name_cipher,phone_cipher,phone_lookup_digest FROM vertice_club_members WHERE restaurant_id=? AND id=?').get(rid,member.data.member.id) as any;
+ db.prepare('INSERT INTO restaurant_customers(id,restaurant_id,name_cipher,phone_cipher,phone_lookup_digest,first_seen_at,last_seen_at) VALUES(?,?,?,?,?,?,?)').run('customer_cash',rid,memberRow.name_cipher,memberRow.phone_cipher,memberRow.phone_lookup_digest,at,at);
+ db.prepare('INSERT INTO nfc_tags(id,restaurant_id,table_id,public_tag_id,created_at) VALUES(?,?,?,?,?)').run('tag_cash',rid,'tbl_cash',tag('cash'),at);
+ db.prepare('INSERT INTO client_sessions(id,restaurant_id,table_session_id,token_digest,access_epoch,created_at,nfc_tag_id,tag_access_epoch) VALUES(?,?,?,?,1,?,?,1)').run('guest_cash',rid,'occ_cash',sha('guest-cash-token'),at,'tag_cash');
+ db.prepare("INSERT INTO customer_identifications(restaurant_id,client_session_id,table_session_id,customer_id,status,created_at) VALUES(?,?,?,?,'IDENTIFIED',?)").run(rid,'guest_cash','occ_cash','customer_cash',at);
+ const linked=await call(S+'/checkout/'+checkId,cookie);assert.equal(linked.status,200,JSON.stringify(linked.data));assert.equal(linked.data.members[0].id,member.data.member.id);assert.equal(linked.data.credited,false);assert.equal((await call(S+'/checkout/'+checkId,staff('b'))).status,403);assert.equal((await call(S+'/checkout/'+checkId,staff('a','m'))).status,404);
+ const earn={memberId:member.data.member.id,basis:'AMOUNT',amountCents:999999,reference:checkId,checkId,operationId:op()};
  assert.equal((await call(S+'/earn',cookie,earn,csrf)).status,409);
  const kitchen='/api/v1/vertice/kitchen/',q=await call(kitchen+'queue',cookie);assert.equal(q.status,200,JSON.stringify(q.data));const it=q.data.items.find((x:any)=>x.tableId==='tbl_cash');
  for(let i=0;i<it.flow.length-1;i++){const r=await call(kitchen+'items/'+it.id+'/advance',cookie,{expectedRevision:it.revision+i,idempotencyKey:op()},csrf);assert.equal(r.status,201,JSON.stringify(r.data));}
@@ -378,5 +385,6 @@ test('UX13: pontos do caixa usam a comanda quitada e valor do servidor; uma vez 
  assert.equal((await call(S+'/earn',cookie,earn,csrf)).status,200);
  assert.equal((await call(S+'/earn',cookie,{...earn,operationId:op()},csrf)).data.error.code,'CLUB_REFERENCE_USED');
  assert.equal(count("SELECT count(*) AS n FROM vertice_club_ledger WHERE restaurant_id=? AND reference=?",rid,checkId),1);
+ assert.equal((await call(S+'/checkout/'+checkId,cookie)).data.credited,true);
  assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
 });
