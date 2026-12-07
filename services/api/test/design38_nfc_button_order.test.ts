@@ -60,7 +60,7 @@ test('NFC renderiza botões segundo ordem real do DOM sem afetar as ações',()=
 
 test('configuração do restaurante tem salvamento, conflito, ordem padrão e controle de saída',()=>{
  assert.match(rest,/NfcButtonOrderEditor onDirtyChange=\{setNfcOrderDirty\}/);
- assert.match(rest,/tab==='settings'&&\(nfcOrderDirty\|\|googleReviewDirty\)&&key!=='settings'/);
+ assert.match(rest,/tab==='client-page'&&\(nfcOrderDirty\|\|googleReviewDirty\)&&key!=='client-page'/);
  assert.match(editor,/\/restaurant\/nfc-button-order/);
  assert.match(editor,/body:JSON.stringify\(\{order:draft,version\}\)/);
  assert.match(editor,/NFC_BUTTON_ORDER_CONFLICT/);

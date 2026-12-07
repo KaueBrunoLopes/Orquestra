@@ -101,7 +101,7 @@ await new Promise(r=>server.listen(API_PORT,'127.0.0.1',r));
 
 // Depuração: SWEEP_SERVE_ONLY=1 só sobe a API com os dados fictícios, para abrir o painel no navegador.
 if(process.env.SWEEP_SERVE_ONLY){console.log('api pronta');await new Promise(()=>{});}
-const NAV=['Mesas e chamados','Indicadores','Cardápio digital','Equipe e aparelhos','Clube de Benefícios','Clientes','Histórico','Informações aos clientes','Solicitações rápidas','Campanhas','Satisfação','Fila de espera','Configurações','Dispositivos'];
+const NAV=['Mesas e chamados','Indicadores','Cardápio digital','Equipe e aparelhos','Clube de Benefícios','Clientes','Histórico','Informações aos clientes','Solicitações rápidas','Campanhas','Satisfação','Fila de espera','Configurações','Sessões do painel','Botões e avaliação'];
 const slug=s=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 const problems=[];
 const browser=await chromium.launch({headless:true});
