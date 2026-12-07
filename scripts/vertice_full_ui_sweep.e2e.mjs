@@ -106,7 +106,7 @@ await new Promise(r=>server.listen(API_PORT,'127.0.0.1',r));
 
 // Depuração: SWEEP_SERVE_ONLY=1 só sobe a API com os dados fictícios, para abrir o painel no navegador.
 if(process.env.SWEEP_SERVE_ONLY){console.log('api pronta');await new Promise(()=>{});}
-const NAV=['Mesas e chamados','Indicadores','Cardápio digital','Equipe e aparelhos','Clube de Benefícios','Clientes','Histórico','Informações aos clientes','Solicitações rápidas','Campanhas','Satisfação','Fila de espera','Configurações','Sessões do painel','Botões e avaliação'];
+const NAV=['Mesas e chamados','Central de Operações','Indicadores','Cardápio digital','Equipe e aparelhos','Clube de Benefícios','Clientes','Histórico','Informações aos clientes','Solicitações rápidas','Campanhas','Satisfação','Fila de espera','Configurações','Sessões do painel','Botões e avaliação'];
 const slug=s=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 const problems=[];
 const browser=await chromium.launch({headless:true});
@@ -199,6 +199,12 @@ try{
    await page.locator('.restaurant-sidebar nav').getByRole('button',{name,exact:true}).click();
    if(mobile)await page.locator('.restaurant-sidebar').waitFor({state:'hidden'}).catch(()=>problems.push(`menu não fechou ao abrir ${name} em ${tag}`));
    await page.waitForLoadState('networkidle').catch(()=>{});await page.waitForTimeout(350);
+   if(name==='Central de Operações'){
+    const links=page.locator('.central-operations a');
+    const hrefs=await links.evaluateAll(items=>items.map(a=>a.getAttribute('href')));
+    const expected=['salao','clube','gerencia'];
+    if(hrefs.length!==expected.length||expected.some(area=>!hrefs.some(h=>h==='/equipe?restaurante=cantina-ficticia&area='+area)))problems.push('Central de Operações: atalhos ou módulos incorretos em '+tag);
+   }
    await noOverflow(page,`${name} ${tag}`);
    if(shots)await page.screenshot({path:`${shots}/restaurante-${slug(name)}-${tag}.png`,fullPage:true});
   }
@@ -286,6 +292,32 @@ try{
   await noOverflow(page,`/equipe ${viewport.width} ${theme}`);
   if(shots)await page.screenshot({path:`${shots}/equipe-${viewport.width}-${theme}.png`,fullPage:true});
   await context.close();
+ }
+ // ---------- UX9: login contextual em aparelho autorizado e sessão direta ----------
+ {
+  const scoped=await open({width:390,height:780},'dark');
+  // A ausência de sessão individual é esperada: somente o aparelho foi autorizado.
+  await scoped.context.addCookies([{name:'tooru_vdev',value:'device-token-demo',url:APP}]);
+  await scoped.page.goto(APP+'/equipe?restaurante=cantina-ficticia&area=gerencia');
+  await scoped.page.getByRole('heading',{name:'Acessar Gerência',exact:true}).waitFor();
+  const names=scoped.page.locator('.staff-login-names button');
+  await names.first().waitFor();
+  if(await names.count()!==1||!(await names.first().innerText()).includes('Gerente Exemplo'))problems.push('UX9: lista da Gerência contém funcionário sem autorização');
+  await noOverflow(scoped.page,'UX9 login Gerência');
+  await scoped.page.goto(APP+'/equipe?restaurante=cantina-ficticia&area=salao');
+  await scoped.page.getByRole('button',{name:/Bruna Atendente/}).click();
+  await scoped.page.getByLabel('PIN',{exact:true}).fill('482913');
+  await scoped.page.getByRole('button',{name:'Entrar',exact:true}).click();
+  await scoped.page.getByRole('heading',{name:'Mesas e chamados',exact:true}).waitFor();
+  if(await scoped.page.getByRole('heading',{name:'Equipe',exact:true}).count())problems.push('UX9: o atalho de Salão exibiu o painel de gerência');
+  await noOverflow(scoped.page,'UX9 salão');
+  await scoped.context.close();
+  const manager=await open({width:1280,height:800},'light',[['tooru_staff','staff-token-demo'],['tooru_vdev','device-token-demo']]);
+  await manager.page.goto(APP+'/equipe?restaurante=cantina-ficticia&area=gerencia');
+  await manager.page.getByRole('heading',{name:'Equipe',exact:true}).waitFor();
+  if(await manager.page.getByRole('heading',{name:'Mesas e chamados',exact:true}).count())problems.push('UX9: a Gerência exibiu ferramentas de outro atalho');
+  await noOverflow(manager.page,'UX9 gerente em sessão ativa');
+  await manager.context.close();
  }
  // ---------- NFC e fila (página do cliente segue sempre o visual claro do restaurante) ----------
  for(const viewport of [{width:360,height:740},{width:430,height:900}]){
