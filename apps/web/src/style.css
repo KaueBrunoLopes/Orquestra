@@ -1819,3 +1819,11 @@
 @media(prefers-reduced-motion:reduce){
  .admin-portal .admin-home-columns *{scroll-behavior:auto;}
 }
+
+/* Quantidade nas opções do botão próprio (07/12/2026): seletor grande, fácil de tocar. */
+.client-experience .client-quick-qty{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 14px;padding:10px 12px;border-radius:14px;border:1px solid rgba(96,57,68,.14);background:rgba(255,255,255,.92);color:#372831}
+.client-experience .client-quick-qty>span{font-size:14px;font-weight:700;flex:1}
+.client-experience .client-quick-qty output{min-width:34px;text-align:center;font-size:20px;font-weight:800;font-variant-numeric:tabular-nums}
+.client-experience .client-quick-qty-btn{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;border:1px solid color-mix(in srgb,var(--restaurant-primary) 35%,white);background:color-mix(in srgb,var(--restaurant-primary) 10%,white);color:var(--restaurant-primary);cursor:pointer}
+.client-experience .client-quick-qty-btn:disabled{opacity:.45;cursor:default}
+.client-experience .client-quick-qty-btn:focus-visible{outline:3px solid var(--restaurant-primary);outline-offset:2px}

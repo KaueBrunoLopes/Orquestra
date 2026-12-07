@@ -1,5 +1,5 @@
 import {useEffect,useRef} from 'react';
-import {Check,ChevronRight,Clock3,GlassWater,Info,X} from 'lucide-react';
+import {Check,ChevronRight,Clock3,GlassWater,Info,Minus,Plus,X} from 'lucide-react';
 
 export type QuickPublicItem={id:string;label:string;featured?:boolean;options?:string[];suboptions?:string[][]};
 /** Item da lista que abre outra lista (opção com subgrupo, 06/12/2026): nunca fica "pendente" e mostra quantos itens tem. */
@@ -9,10 +9,13 @@ export const quickOptionId=(itemId:string,index:number)=>`${itemId}.o${index+1}`
 /** Chamado de um item do subgrupo: `<item>.o<n>.s<m>`. */
 export const quickSubId=(itemId:string,index:number,sub:number)=>`${itemId}.o${index+1}.s${sub+1}`;
 export type QuickOwnRequest={id:string;itemId:string;label:string;status:'PENDING'|'ATTENDED'|'CLOSED';created_at:string};
-export function QuickRequestSheet({items,pendingItems,requests,ready,online,busy,onRequest,onClose,title='Solicitações rápidas',kicker='PEÇA SEM PRECISAR CHAMAR',intro='Escolha um item. A equipe receberá seu pedido e poderá atendê-lo diretamente.'}:{
+/** Quantidade por pedido nas opções do botão próprio (07/12/2026), mesmo limite do servidor. */
+export const QUICK_MAX_QUANTITY=10;
+export function QuickRequestSheet({items,pendingItems,requests,ready,online,busy,onRequest,onClose,quantity,pendingQuantities={},title='Solicitações rápidas',kicker='PEÇA SEM PRECISAR CHAMAR',intro='Escolha um item. A equipe receberá seu pedido e poderá atendê-lo diretamente.'}:{
  items:SheetItem[];pendingItems:string[];requests:QuickOwnRequest[];
  ready:boolean;online:boolean;busy:string|null;
  onRequest:(itemId:string)=>void;onClose:()=>void;
+ quantity?:{value:number;set:(n:number)=>void};pendingQuantities?:Record<string,number>;
  title?:string;kicker?:string;intro?:string;
 }){
  const dialog=useRef<HTMLElement>(null),closeRef=useRef<HTMLButtonElement>(null);
@@ -38,22 +41,30 @@ export function QuickRequestSheet({items,pendingItems,requests,ready,online,busy
    </div>
    <div className="client-guest-body">
     <p className="client-quick-intro"><Info size={15}/> {intro}</p>
+    {quantity&&items.some(i=>!i.drill)&&<div className="client-quick-qty" role="group" aria-label="Quantidade">
+     <span>Quantidade</span>
+     <button type="button" className="client-quick-qty-btn" aria-label="Diminuir quantidade" disabled={quantity.value<=1||!!busy} onClick={()=>quantity.set(Math.max(1,quantity.value-1))}><Minus size={18}/></button>
+     <output aria-live="polite" aria-label={'Quantidade: '+quantity.value}>{quantity.value}</output>
+     <button type="button" className="client-quick-qty-btn" aria-label="Aumentar quantidade" disabled={quantity.value>=QUICK_MAX_QUANTITY||!!busy} onClick={()=>quantity.set(Math.min(QUICK_MAX_QUANTITY,quantity.value+1))}><Plus size={18}/></button>
+    </div>}
     <div className="client-quick-items">
      {items.map(item=>{
       const drill=item.drill??0,pending=!drill&&pendingItems.includes(item.id),ownPending=requests.some(r=>r.itemId===item.id&&r.status==='PENDING');
-      const disabled=!ready||!online||!!busy||pending;
+      // Com quantidade, um item já pedido continua tocável: soma no mesmo pedido da mesa.
+      const repeat=!!quantity&&pending,already=pendingQuantities[item.id]??1;
+      const disabled=!ready||!online||!!busy||pending&&!repeat;
       return <button type="button" key={item.id} className={'client-quick-item '+(pending?'is-pending':'')}
-       onClick={()=>onRequest(item.id)} disabled={disabled} aria-label={item.label+(drill?' — ver opções':pending?' — já solicitado por esta mesa':' — solicitar')}>
+       onClick={()=>onRequest(item.id)} disabled={disabled} aria-label={item.label+(drill?' — ver opções':repeat?` — já pedido ${already}, pedir mais ${quantity!.value}`:pending?' — já solicitado por esta mesa':quantity?` — pedir ${quantity.value}`:' — solicitar')}>
        <span className="client-quick-item-icon">{pending?<Clock3 size={20}/>:<GlassWater size={20}/>}</span>
        <span className="client-quick-item-copy"><strong>{item.label}</strong><small>{
-        drill?(drill===1?'1 opção':drill+' opções'):busy===item.id?'Enviando…':!ready?'Preparando atendimento…':!online?'Sem conexão':pending?ownPending?'Sua solicitação está pendente':'Já solicitado por esta mesa':'Solicitar à equipe'
+        drill?(drill===1?'1 opção':drill+' opções'):busy===item.id?'Enviando…':!ready?'Preparando atendimento…':!online?'Sem conexão':repeat?`Já pedido: ${already}. Toque para pedir mais ${quantity!.value}`:pending?ownPending?'Sua solicitação está pendente':'Já solicitado por esta mesa':quantity?(quantity.value>1?`Pedir ${quantity.value}`:'Pedir à equipe'):'Solicitar à equipe'
        }</small></span>
-       {pending?<Check size={18}/>:<ChevronRight size={18}/>}
+       {pending&&!repeat?<Check size={18}/>:<ChevronRight size={18}/>}
       </button>;
      })}
     </div>
    </div>
-   <p className="client-guest-footnote" role="status">Pedidos iguais pendentes são agrupados por mesa. Para outros pedidos, utilize Chamar Garçom.</p>
+   <p className="client-guest-footnote" role="status">{quantity?'Pedidos iguais da mesa são somados num só pedido para a equipe.':'Pedidos iguais pendentes são agrupados por mesa. Para outros pedidos, utilize Chamar Garçom.'}</p>
   </section>
  </div>;
 }

@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useRef,useState,type CSSProperties} from 'react';
 import {Bell,Check,Clock3,LogOut,RefreshCcw,Settings2,Volume2,VolumeX,Wifi,WifiOff,Download,LockKeyhole,Monitor,DoorOpen,PanelLeftClose,PanelLeftOpen,LayoutGrid,BarChart3,BellRing,UsersRound,Gift,Megaphone,Star,ListOrdered,Armchair,ReceiptText,BookOpen,X,ChevronRight,Info,CheckCircle2,Sun,Moon} from 'lucide-react';
 import {api,post,patch,humanError,localized,ApiError} from '../shared/api';
-import {applyRestaurantEvent,hasNewPendingRequests,parseStreamEvent,shouldRefreshSnapshot,type Dashboard,type Table} from './live';
+import {applyRestaurantEvent,groupCalls,hasNewPendingRequests,parseStreamEvent,quickLabel,shouldRefreshSnapshot,type Dashboard,type Table} from './live';
 import {RestaurantNotificationSound} from './sound';
 import {serverClockOffset,waitTimeLabel} from './waitTime';
 import {pendingForTable} from './tableWaits';
@@ -375,6 +375,16 @@ export function Restaurante(){
    showActionNotice(result.tableReleased?'Conta atendida. Mesa liberada e demais pendências encerradas.':item?.type==='BILL'?'Solicitação de conta atendida. A mesa permanece ocupada até o fechamento financeiro.':'Chamado atendido.');
   }catch(e){setError(humanError(e));}finally{setBusy(false);}
  }
+ async function completeMany(ids:string[],tableLabel:string){
+  if(busy)return;
+  setBusy(true);setError('');setActionNotice(null);
+  let done=0;
+  try{
+   for(const id of ids){await post(`/restaurant/quick-requests/${id}/complete`,{});done++;}
+   showActionNotice(`${done} pedidos da mesa ${tableLabel} atendidos.`);
+  }catch(e){setError(humanError(e)+(done?` (${done} de ${ids.length} já atendidos)`:''));}
+  finally{await refresh().catch(()=>{});setBusy(false);}
+ }
  async function release(table:Table){const reason=window.prompt(`Motivo da liberação manual da mesa ${table.label}:`,'Atendimento encerrado pela equipe');if(!reason)return;if(!confirm('Liberar a mesa e encerrar TODOS os chamados pendentes?'))return;setBusy(true);setActionNotice(null);try{await post(`/restaurant/tables/${table.id}/release`,{reason});await refresh();showActionNotice(`Mesa ${table.label} liberada. Chamados pendentes encerrados e acessos NFC anteriores invalidados.`);}catch(e){setError(humanError(e));}finally{setBusy(false);}}
  async function releaseAllTables(){
   if(busy)return;
@@ -584,7 +594,7 @@ export function Restaurante(){
            <strong className="restaurant-tile-number">{t.label}</strong>
            <span className="restaurant-tile-state">{state}</span>
            {identifiedName&&<span className="restaurant-tile-customer" title={identifiedName}>Cliente: {identifiedName}</span>}
-           <span className="restaurant-tile-extra">{pending.length>0?pending.map(r=><span key={r.id}>{r.type==='BILL'?'Conta':r.type==='QUICK'?r.itemLabel||'Item rápido':'Garçom'} · {waitTimeLabel(r.created_at,clockMs+serverOffsetMs.current)}</span>):t.occupancy_id&&t.opened_at?'Ocupada · '+waitTimeLabel(t.opened_at,clockMs+serverOffsetMs.current).replace('Aguardando há ',''):t.status==='BLOCKED'?'Acesso suspenso':'Pronta para atender'}</span>
+           <span className="restaurant-tile-extra">{pending.length>0?pending.map(r=><span key={r.id}>{r.type==='BILL'?'Conta':r.type==='QUICK'?quickLabel(r):'Garçom'} · {waitTimeLabel(r.created_at,clockMs+serverOffsetMs.current)}</span>):t.occupancy_id&&t.opened_at?'Ocupada · '+waitTimeLabel(t.opened_at,clockMs+serverOffsetMs.current).replace('Aguardando há ',''):t.status==='BLOCKED'?'Acesso suspenso':'Pronta para atender'}</span>
           </>}
         </button>;
        })}
@@ -600,13 +610,31 @@ export function Restaurante(){
       </div>
       {settings.soundEnabled&&!audioUnlocked&&<p className="restaurant-sound-hint" role="status">Som não liberado neste dispositivo. Toque em “Ativar som” para receber alertas.</p>}
       <div className="restaurant-call-list" aria-live="polite">
-       {data.pendingRequests.length?sortCalls(data.pendingRequests,clockMs+serverOffsetMs.current).map(r=>{const route=routingOf(r),overdue=isLate(r,clockMs+serverOffsetMs.current);return <article key={r.id} className={'restaurant-call-item '+(r.type==='BILL'?'bill':r.type==='QUICK'?'quick':'waiter')+(overdue?' is-late':'')}>
+       {data.pendingRequests.length?groupCalls(sortCalls(data.pendingRequests,clockMs+serverOffsetMs.current)).map(group=>{const nowMs=clockMs+serverOffsetMs.current;
+        // Vários pedidos e solicitações rápidas da mesma mesa ficam num card só (pedido do proprietário, 07/12/2026).
+        if(group.length>1){const first=group[0],names=[...new Set(group.flatMap(g=>g.customerNames??[]))],anyLate=group.some(g=>isLate(g,nowMs));
+         return <article key={'mesa-'+first.table_id} className={'restaurant-call-item quick restaurant-call-group'+(anyLate?' is-late':'')} aria-label={`Mesa ${first.table_label}: ${group.length} pedidos`}>
+          <div className="restaurant-call-head">
+           <span className="restaurant-call-type"><BellRing size={16}/> {group.length} pedidos da mesa</span>
+           <span className="restaurant-call-duration">{waitTimeLabel(group.reduce((a,g)=>g.created_at<a?g.created_at:a,first.created_at),nowMs)}</span>
+          </div>
+          <strong>Mesa {first.table_label}</strong>
+          <ul className="restaurant-call-group-items">{group.map(r=>{const route=routingOf(r),overdue=isLate(r,nowMs);return <li key={r.id} className={overdue?'is-late':''}>
+           <div><strong className="restaurant-quick-call-label">{quickLabel(r)}</strong>
+            <span className="restaurant-call-tags"><span className="restaurant-call-sector">{SECTOR_LABEL[route.sector]}</span>{route.urgent&&<span className="restaurant-call-urgent">Urgente</span>}{overdue&&<span className="restaurant-call-late">Atrasado{lateMinutes(r,nowMs)>0?` ${lateMinutes(r,nowMs)} min`:''}</span>}</span>
+            <small>Solicitado em {localized(r.created_at)}</small></div>
+           <button type="button" className="btn secondary small" disabled={busy} aria-label={'Atender '+quickLabel(r)} onClick={()=>void complete(r.id)}><Check size={15}/> Atender</button>
+          </li>;})}</ul>
+          {operationalCustomerLabel(names)&&<p className="restaurant-call-customer">Cliente: <strong>{operationalCustomerLabel(names)}</strong></p>}
+          <button type="button" className="restaurant-attend" disabled={busy} onClick={()=>void completeMany(group.map(g=>g.id),first.table_label)}><Check size={16}/> Atender todos ({group.length})</button>
+         </article>;}
+        const r=group[0];const route=routingOf(r),overdue=isLate(r,nowMs);return <article key={r.id} className={'restaurant-call-item '+(r.type==='BILL'?'bill':r.type==='QUICK'?'quick':'waiter')+(overdue?' is-late':'')}>
         <div className="restaurant-call-head">
          <span className="restaurant-call-type">{r.type==='BILL'?<ReceiptText size={16}/>:<BellRing size={16}/>} {r.type==='BILL'?'Pediram a conta':r.type==='QUICK'?'Solicitação rápida':'Chamaram o garçom'}</span>
          <span className="restaurant-call-duration">{waitTimeLabel(r.created_at,clockMs+serverOffsetMs.current)}</span>
         </div>
         <strong>Mesa {r.table_label}</strong>
-        {r.type==='QUICK'&&<strong className="restaurant-quick-call-label">{r.itemLabel}</strong>}
+        {r.type==='QUICK'&&<strong className="restaurant-quick-call-label">{quickLabel(r)}</strong>}
         <span className="restaurant-call-tags"><span className="restaurant-call-sector">{SECTOR_LABEL[route.sector]}</span>{route.urgent&&<span className="restaurant-call-urgent">Urgente</span>}{overdue&&<span className="restaurant-call-late">Atrasado{lateMinutes(r,clockMs+serverOffsetMs.current)>0?` ${lateMinutes(r,clockMs+serverOffsetMs.current)} min`:''}</span>}</span>
         {operationalCustomerLabel(r.customerNames)&&<p className="restaurant-call-customer">Cliente: <strong>{operationalCustomerLabel(r.customerNames)}</strong></p>}
         <p>Solicitado em {localized(r.created_at)}</p>
@@ -664,7 +692,7 @@ export function Restaurante(){
      <div className="restaurant-modal-state"><span>{currentTable.status==='BLOCKED'?'Bloqueada':currentRequests.some(r=>r.type==='BILL')?'Solicitou a conta':currentRequests.length?'Chamado pendente':currentTable.occupancy_id?'Ocupada':'Livre'}</span>{currentTable.occupancy_id&&<small>Ocupação ativa</small>}</div>
      <div className="restaurant-modal-requests">
       {currentRequests.length?currentRequests.map(r=><div key={r.id} className={'restaurant-modal-request '+(r.type==='BILL'?'bill':r.type==='QUICK'?'quick':'waiter')}>
-       <div><strong>{r.type==='BILL'?'Pedido de conta':r.type==='QUICK'?r.itemLabel||'Solicitação rápida':'Chamado de garçom'}</strong>{operationalCustomerLabel(r.customerNames)&&<span className="restaurant-modal-customer">Cliente: {operationalCustomerLabel(r.customerNames)}</span>}<span>{waitTimeLabel(r.created_at,clockMs+serverOffsetMs.current)}</span></div>
+       <div><strong>{r.type==='BILL'?'Pedido de conta':r.type==='QUICK'?quickLabel(r):'Chamado de garçom'}</strong>{operationalCustomerLabel(r.customerNames)&&<span className="restaurant-modal-customer">Cliente: {operationalCustomerLabel(r.customerNames)}</span>}<span>{waitTimeLabel(r.created_at,clockMs+serverOffsetMs.current)}</span></div>
        <button type="button" className="restaurant-attend" disabled={busy} onClick={()=>void complete(r.id)}><Check size={16}/> Atender chamado</button>
       </div>):<div className="restaurant-modal-empty">Nenhum chamado pendente para esta mesa.</div>}
      </div>

@@ -8,13 +8,13 @@ import './callRouting.css';
  * A equipe marca "Chamar garçom" e pedidos rápidos como atendidos (decisão de 05/12/2026).
  * Pedido de conta e liberar mesa continuam no painel do restaurante (legado intacto). */
 type FloorTable={id:string;label:string;status:'ACTIVE'|'BLOCKED';occupied:boolean;openedAt:string|null;waiterPending:number;billPending:number;quickPending:number};
-type FloorRequest={id:string;type:'BILL'|'WAITER'|'QUICK';itemLabel:string|null;createdAt:string;tableId:string;tableLabel:string}&Partial<CallRouting>;
+type FloorRequest={id:string;type:'BILL'|'WAITER'|'QUICK';itemLabel:string|null;quantity?:number;createdAt:string;tableId:string;tableLabel:string}&Partial<CallRouting>;
 /** Setor escolhido fica guardado só neste aparelho (cada garçom vê o seu). */
 const SECTOR_KEY='orquestra.equipe.setor';
 const savedSector=():CallSector|'ALL'=>{try{const v=localStorage.getItem(SECTOR_KEY);return v&&CALL_SECTORS.includes(v as CallSector)?v as CallSector:'ALL';}catch{return 'ALL';}};
 type Floor={tables:FloorTable[];requests:FloorRequest[];serverTime:string};
 
-const requestTitle=(r:FloorRequest)=>r.type==='BILL'?'Pediu a conta':r.type==='WAITER'?'Chamou o garçom':'Pedido rápido'+(r.itemLabel?': '+r.itemLabel:'');
+const requestTitle=(r:FloorRequest)=>r.type==='BILL'?'Pediu a conta':r.type==='WAITER'?'Chamou o garçom':'Pedido rápido'+(r.itemLabel?': '+((r.quantity??1)>1?r.quantity+'× ':'')+r.itemLabel:'');
 function tableState(t:FloorTable):{key:string;label:string}{
  if(t.status==='BLOCKED')return {key:'blocked',label:'Bloqueada'};
  if(t.billPending)return {key:'bill',label:'Pediu a conta'};

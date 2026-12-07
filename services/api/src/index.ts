@@ -11,7 +11,7 @@ import {normalizeSatisfaction,summarizeSatisfaction} from './satisfaction';
 import {INDICATOR_QUICK_MINUTES,INDICATOR_WAITLIST_HOURS,indicatorSince,localHourHistogram,parseIndicatorPeriod,percent,rankedLabels,roundMinutes} from './indicators';
 import {WAITLIST_ACTIONS,WAITLIST_KEEP_DAYS,WAITLIST_MAX_ACTIVE,normalizeWaitlistJoin,waitlistWhatsapp,type WaitlistAction} from './waitlist';
 import {activeCampaigns,interestLabel,isCampaignActive,normalizeCampaigns,parseCampaigns} from './campaigns';
-import {DEFAULT_QUICK_ITEMS,callRouting,normalizeQuickCatalog,parseQuickCatalog,publicQuickItems,quickRequestTarget,sortedOperationalRequests} from './quickCatalog';
+import {DEFAULT_QUICK_ITEMS,callRouting,normalizeQuickCatalog,parseQuickCatalog,publicQuickItems,quickRequestTarget,sortedOperationalRequests,QUICK_MAX_QUANTITY} from './quickCatalog';
 import {DEFAULT_NFC_BUTTON_ORDER,normalizeNfcButtonOrder,parseNfcButtonOrder} from './nfcButtonOrder';
 import {eligibleAfterBillClose,normalizeGoogleReviewSettings,parseGoogleReviewSettings} from './googleReview';
 import {normalizeTooruContactSettings,parseTooruContactSettings,publicTooruContactUrl} from './tooruContact';
@@ -466,12 +466,12 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
  const scopedQuick=p.match(/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})\/quick-requests$/);
  if(m==='GET'&&scopedQuick){
   const client=await clientAuth(req,db,scopedQuick[1]);
-  const requests=await all(db,`SELECT q.id,q.item_id AS itemId,q.item_label AS label,q.status,q.created_at
+  const requests=await all(db,`SELECT q.id,q.item_id AS itemId,q.item_label AS label,q.quantity,q.status,q.created_at
     FROM quick_requests q JOIN quick_request_participants qp ON qp.request_id=q.id AND qp.restaurant_id=q.restaurant_id
     WHERE qp.client_session_id=? AND q.restaurant_id=? ORDER BY q.created_at DESC LIMIT 50`,client.id,client.restaurant_id);
-  const pending=await all(db,`SELECT item_id AS itemId FROM quick_requests
+  const pending=await all(db,`SELECT item_id AS itemId,quantity FROM quick_requests
     WHERE restaurant_id=? AND table_session_id=? AND status='PENDING'`,client.restaurant_id,client.table_session_id);
-  return json({requests,pendingItems:pending.map(p=>p.itemId)});
+  return json({requests,pendingItems:pending.map(p=>p.itemId),pendingQuantities:Object.fromEntries(pending.map(p=>[p.itemId,Number(p.quantity)||1]))});
  }
  if(m==='POST'&&scopedQuick){
   const client=await clientAuth(req,db,scopedQuick[1]),body=await readBody(req);
@@ -484,7 +484,13 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
   const key=req.headers.get('idempotency-key');if(!key||key.length<12||key.length>128)fail(400,'IDEMPOTENCY_KEY_REQUIRED');
   if(body.option!==undefined&&(kind!=='QUICK'||typeof body.option!=='string'||body.option.length>60))fail(422,'INVALID_QUICK_OPTION');
   if(body.sub!==undefined&&(body.option===undefined||typeof body.sub!=='string'||body.sub.length>60))fail(422,'INVALID_QUICK_OPTION');
-  const keyDigest=await digest(key),bodyDigest=await digest(JSON.stringify(body.option===undefined?{itemId}:body.sub===undefined?{itemId,option:body.option}:{itemId,option:body.option,sub:body.sub})),scope=`client:${client.id}:quick`;
+  // Quantidade (07/12/2026): só nas opções do botão próprio (ex.: 2× Cerveja: Heineken), de 1 a 10 por pedido.
+  const rawQuantity:unknown=body.quantity;
+  if(rawQuantity!==undefined&&(body.option===undefined||typeof rawQuantity!=='number'||!Number.isInteger(rawQuantity)||rawQuantity<1||rawQuantity>QUICK_MAX_QUANTITY))fail(422,'INVALID_QUICK_QUANTITY');
+  const quantity=typeof rawQuantity==='number'?rawQuantity:1;
+  const digestBody:Record<string,unknown>=body.option===undefined?{itemId}:body.sub===undefined?{itemId,option:body.option}:{itemId,option:body.option,sub:body.sub};
+  if(quantity!==1)digestBody.quantity=quantity;
+  const keyDigest=await digest(key),bodyDigest=await digest(JSON.stringify(digestBody)),scope=`client:${client.id}:quick`;
   const existing=await one(db,'SELECT * FROM idempotency_records WHERE scope=? AND key_digest=?',scope,keyDigest);
   if(existing){
    if(existing.body_digest!==bodyDigest)fail(409,'IDEMPOTENCY_CONFLICT');
@@ -525,8 +531,8 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
   if(!target)fail(409,'QUICK_ITEM_UNAVAILABLE');
   const at=now(),id=randomId('qreq_');
   const results=await db.batch([
-   db.prepare(`INSERT OR IGNORE INTO quick_requests(id,restaurant_id,table_session_id,item_id,item_label,status,retention_month,created_at)
-    SELECT ?,cs.restaurant_id,cs.table_session_id,?,?,'PENDING',?,? FROM client_sessions cs
+   db.prepare(`INSERT OR IGNORE INTO quick_requests(id,restaurant_id,table_session_id,item_id,item_label,quantity,status,retention_month,created_at)
+    SELECT ?,cs.restaurant_id,cs.table_session_id,?,?,?,'PENDING',?,? FROM client_sessions cs
     JOIN table_sessions ts ON ts.id=cs.table_session_id AND ts.restaurant_id=cs.restaurant_id
     JOIN tables t ON t.id=ts.table_id AND t.restaurant_id=cs.restaurant_id
     JOIN restaurants rr ON rr.id=cs.restaurant_id
@@ -535,7 +541,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
       AND t.status='ACTIVE' AND rr.status='ACTIVE'
       AND (cs.nfc_tag_id IS NULL OR (n.status='ACTIVE' AND n.retired_at IS NULL AND n.access_epoch=cs.tag_access_epoch))
       AND ${guardSql}`)
-      .bind(id,target.itemId,target.label,monthKey(new Date(at),client.timezone),at,client.id,...guardArgs),
+      .bind(id,target.itemId,target.label,quantity,monthKey(new Date(at),client.timezone),at,client.id,...guardArgs),
    db.prepare(`INSERT OR IGNORE INTO quick_request_participants(restaurant_id,request_id,client_session_id,joined_at)
     SELECT q.restaurant_id,q.id,cs.id,? FROM quick_requests q
     JOIN client_sessions cs ON cs.table_session_id=q.table_session_id AND cs.restaurant_id=q.restaurant_id
@@ -553,19 +559,30 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
     WHERE q.restaurant_id=? AND q.table_session_id=? AND q.item_id=? AND q.status='PENDING'
      AND qp.client_session_id=? LIMIT 1`)
       .bind(scope,keyDigest,bodyDigest,at,new Date(today()+35*86400000).toISOString(),client.restaurant_id,client.table_session_id,target.itemId,client.id),
+   // Mesmo pedido já pendente na mesa: soma a quantidade, uma vez por chave de idempotência (o registro acabou de ser gravado por este POST).
+   db.prepare(`UPDATE quick_requests SET quantity=MIN(quantity+?,99)
+    WHERE restaurant_id=? AND table_session_id=? AND item_id=? AND status='PENDING' AND id<>?
+     AND EXISTS(SELECT 1 FROM idempotency_records ir WHERE ir.scope=? AND ir.key_digest=? AND ir.request_id=quick_requests.id AND ir.created_at=?)`)
+      .bind(quantity,client.restaurant_id,client.table_session_id,target.itemId,id,scope,keyDigest,at),
    db.prepare(`INSERT INTO quick_request_events(id,restaurant_id,request_id,action,occurred_at,actor_type,actor_ref)
     SELECT ?,restaurant_id,id,'CREATED',?,'CLIENT',? FROM quick_requests WHERE id=?`)
       .bind(randomId('qev_'),at,client.id,id),
-   ...newEvent(db,client.restaurant_id,'request.created',{requestId:id,type:'QUICK',itemId:target.itemId,itemLabel:target.label,tableId:client.table_id,tableLabel:client.table_label,createdAt:at,...callRouting(quickCatalog,'QUICK',target.itemId)},at,
-    'EXISTS(SELECT 1 FROM quick_requests WHERE id=? AND restaurant_id=?)',[id,client.restaurant_id])
+   ...newEvent(db,client.restaurant_id,'request.created',{requestId:id,type:'QUICK',itemId:target.itemId,itemLabel:target.label,quantity,tableId:client.table_id,tableLabel:client.table_label,createdAt:at,...callRouting(quickCatalog,'QUICK',target.itemId)},at,
+    'EXISTS(SELECT 1 FROM quick_requests WHERE id=? AND restaurant_id=?)',[id,client.restaurant_id]),
+   ...newEvent(db,client.restaurant_id,'request.quantity',{itemId:target.itemId,tableId:client.table_id,added:quantity},at,
+    `EXISTS(SELECT 1 FROM quick_requests q JOIN idempotency_records ir ON ir.request_id=q.id
+      WHERE q.restaurant_id=? AND q.table_session_id=? AND q.item_id=? AND q.status='PENDING' AND q.id<>? AND ir.scope=? AND ir.key_digest=? AND ir.created_at=?)`,
+    [client.restaurant_id,client.table_session_id,target.itemId,id,scope,keyDigest,at])
   ]);
   const record=await one(db,'SELECT * FROM idempotency_records WHERE scope=? AND key_digest=?',scope,keyDigest);
   if(!record)fail(409,'REQUEST_STATE_CONFLICT');
   if(record.body_digest!==bodyDigest)fail(409,'IDEMPOTENCY_CONFLICT');
-  const selected=await one(db,'SELECT id,item_id AS itemId,status FROM quick_requests WHERE id=? AND restaurant_id=?',record.request_id,client.restaurant_id);
+  const selected=await one(db,'SELECT id,item_id AS itemId,status,quantity FROM quick_requests WHERE id=? AND restaurant_id=?',record.request_id,client.restaurant_id);
   if(!selected)fail(409,'REQUEST_STATE_CONFLICT');
   if(changes(results[0]))ctx.waitUntil(drainEvents(env,client.restaurant_id));
-  return json({requestId:selected.id,itemId:selected.itemId,status:selected.status,sharedOperationalRequest:selected.id!==id},changes(results[0])?201:200);
+  const added=!changes(results[0])&&changes(results[3]);
+  if(added)ctx.waitUntil(drainEvents(env,client.restaurant_id));
+  return json({requestId:selected.id,itemId:selected.itemId,status:selected.status,quantity:Number(selected.quantity)||1,sharedOperationalRequest:selected.id!==id},changes(results[0])?201:200);
  }
 
  // Restaurante: login e revogação de sessões
@@ -677,7 +694,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
     JOIN table_sessions ts ON ts.id=r.table_session_id JOIN tables t ON t.id=ts.table_id
     WHERE r.restaurant_id=? AND r.status='PENDING'
     ORDER BY CASE WHEN r.type='BILL' THEN 0 ELSE 1 END,r.created_at LIMIT 250`,auth.restaurant_id);
-  const quickPending=await all(db,`SELECT q.id,q.table_session_id,'QUICK' AS type,q.item_id AS itemId,q.item_label AS itemLabel,q.created_at,
+  const quickPending=await all(db,`SELECT q.id,q.table_session_id,'QUICK' AS type,q.item_id AS itemId,q.item_label AS itemLabel,q.quantity,q.created_at,
     t.id AS table_id,t.label AS table_label FROM quick_requests q
     JOIN table_sessions ts ON ts.id=q.table_session_id AND ts.restaurant_id=q.restaurant_id
     JOIN tables t ON t.id=ts.table_id AND t.restaurant_id=q.restaurant_id
@@ -1085,7 +1102,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    COALESCE(r.completed_at,r.closed_at) AS encerrado_em,r.close_reason AS motivo_encerramento
    FROM service_requests r JOIN table_sessions ts ON ts.id=r.table_session_id JOIN tables t ON t.id=ts.table_id
    WHERE r.restaurant_id=? AND r.retention_month=? AND r.status<>'PENDING' ORDER BY r.created_at DESC LIMIT 10001`,auth.restaurant_id,month);
-   const quickRows=await all(db,`SELECT q.id AS id_chamado,COALESCE(ts.table_label_snapshot,t.label) AS mesa,'QUICK' AS tipo,q.item_label AS item,q.created_at AS criado_em,q.status AS status,
+   const quickRows=await all(db,`SELECT q.id AS id_chamado,COALESCE(ts.table_label_snapshot,t.label) AS mesa,'QUICK' AS tipo,CASE WHEN q.quantity>1 THEN q.quantity||'× '||q.item_label ELSE q.item_label END AS item,q.created_at AS criado_em,q.status AS status,
    COALESCE(q.completed_at,q.closed_at) AS encerrado_em,q.close_reason AS motivo_encerramento
    FROM quick_requests q JOIN table_sessions ts ON ts.id=q.table_session_id AND ts.restaurant_id=q.restaurant_id
    JOIN tables t ON t.id=ts.table_id AND t.restaurant_id=q.restaurant_id

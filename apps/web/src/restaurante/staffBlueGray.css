@@ -126,3 +126,10 @@
  .staff-table-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(prefers-reduced-motion:reduce){.staff-app[data-staff-design="blue-gray"] *{transition:none!important}}
+/* Link do /equipe para enviar aos funcionários (07/12/2026) */
+.staff-link-box{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin:12px 0;padding:12px 14px;border:1px solid var(--ds-border);border-radius:var(--ds-radius,6px);background:var(--ds-background)}
+.staff-link-box>div{display:grid;gap:4px;min-width:0;flex:1 1 260px}
+.staff-link-box strong{color:var(--ds-title);font-size:14px}
+.staff-link-box code{display:block;overflow-wrap:anywhere;font-size:13px;color:var(--ds-title);background:none;padding:0}
+.staff-link-box small{font-size:12px;color:var(--ds-text)}
+.staff-link-box .hint{flex-basis:100%;margin:0}

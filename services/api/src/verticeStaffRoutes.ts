@@ -235,13 +235,13 @@ export async function handleVerticeStaffRoute(req:Request,url:URL,db:Database,en
     JOIN table_sessions ts ON ts.id=r.table_session_id AND ts.restaurant_id=r.restaurant_id AND ts.closed_at IS NULL
     JOIN tables t ON t.id=ts.table_id AND t.restaurant_id=r.restaurant_id
     WHERE r.restaurant_id=? AND r.status='PENDING' ORDER BY r.created_at LIMIT 250`,rid);
-  const quick=await h.all(db,`SELECT q.id,'QUICK' AS type,q.item_id AS itemId,q.item_label AS itemLabel,q.created_at,t.id AS tableId,t.label AS tableLabel FROM quick_requests q
+  const quick=await h.all(db,`SELECT q.id,'QUICK' AS type,q.item_id AS itemId,q.item_label AS itemLabel,q.quantity,q.created_at,t.id AS tableId,t.label AS tableLabel FROM quick_requests q
     JOIN table_sessions ts ON ts.id=q.table_session_id AND ts.restaurant_id=q.restaurant_id AND ts.closed_at IS NULL
     JOIN tables t ON t.id=ts.table_id AND t.restaurant_id=q.restaurant_id
     WHERE q.restaurant_id=? AND q.status='PENDING' ORDER BY q.created_at LIMIT 250`,rid);
   const catalogRow=await h.one(db,'SELECT content_json FROM restaurant_quick_catalog WHERE restaurant_id=?',rid),catalog=parseQuickCatalog(catalogRow?.content_json);
   const requests=sortedOperationalRequests([...service,...quick]).slice(0,250)
-   .map(r=>({id:r.id,type:r.type,itemLabel:r.itemLabel??null,createdAt:r.created_at,tableId:r.tableId,tableLabel:r.tableLabel,...callRouting(catalog,String(r.type),r.itemId)}));
+   .map(r=>({id:r.id,type:r.type,itemLabel:r.itemLabel??null,quantity:Number(r.quantity)||1,createdAt:r.created_at,tableId:r.tableId,tableLabel:r.tableLabel,...callRouting(catalog,String(r.type),r.itemId)}));
   return h.json({tables:tables.map(t=>({id:t.id,label:t.label,status:t.status,occupied:!!t.openedAt,openedAt:t.openedAt??null,
    waiterPending:Number(t.waiterPending)||0,billPending:Number(t.billPending)||0,quickPending:Number(t.quickPending)||0})),
    requests,serverTime:h.now()});
@@ -267,7 +267,8 @@ export async function handleVerticeStaffRoute(req:Request,url:URL,db:Database,en
   const rid=p.restaurantId;
   return runTeamOp(req,db,env,h,teamOp,{rid,kind:'MANAGER',selfStaffId:p.staffId,selfDeviceId:p.deviceId,
    authorize:staffAuthorizer(db,rid,'STAFF',p.staffId,at=>staffWriteGuard(p,'MANAGE_STAFF',at)),
-   extra:async()=>({})});
+   // Identificador público do restaurante para o botão "Copiar link do /equipe" (07/12/2026); não é segredo.
+   extra:async()=>({restaurantSlug:(await h.one(db,'SELECT slug FROM restaurants WHERE id=?',rid))?.slug??null})});
  }
  if(isStaff)h.fail(404,'NOT_FOUND');
 
@@ -283,7 +284,7 @@ export async function handleVerticeStaffRoute(req:Request,url:URL,db:Database,en
   authorize:staffAuthorizer(db,rid,'RESTAURANT',auth.id,at=>({sql:`EXISTS(SELECT 1 FROM auth_sessions a JOIN restaurants r ON r.id=a.restaurant_id
    JOIN vertice_restaurant_modules v ON v.restaurant_id=r.id
    WHERE a.id=? AND a.restaurant_id=? AND a.revoked_at IS NULL AND a.expires_at>? AND r.status='ACTIVE' AND v.staff_enabled=1)`,args:[auth.id,rid,at]})),
-  extra:async()=>({csrfToken:await sessionCsrfToken('restaurant-staff-management',portalToken,h.digest)})});
+  extra:async()=>({restaurantSlug:(await h.one(db,'SELECT slug FROM restaurants WHERE id=?',rid))?.slug??null,csrfToken:await sessionCsrfToken('restaurant-staff-management',portalToken,h.digest)})});
 }
 
 type TeamOp={op:'list'|'create'|'patch'|'pin'|'pair'|'revoke';id?:string};

@@ -13,6 +13,8 @@ export type QuickItem={id:string;label:string;enabled:boolean;featured?:boolean;
 export type QuickCatalog=QuickItem[];
 export const QUICK_CATALOG_LIMIT=12;
 export const QUICK_OPTION_LIMIT=10;
+/** Quantidade por pedido nas opções do botão próprio (07/12/2026). */
+export const QUICK_MAX_QUANTITY=10;
 const QUICK_JSON_LIMIT=6000;
 const cleanLabel=(v:string)=>v.trim().replace(/\s+/g,' ');
 const labelKey=(v:string)=>v.normalize('NFC').toLocaleLowerCase('pt-BR');

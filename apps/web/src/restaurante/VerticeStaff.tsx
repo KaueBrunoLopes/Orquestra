@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react';
+import {Copy} from 'lucide-react';
 import {StaffFinance} from './StaffFinance';
 import {StaffBasicSettlement} from './StaffBasicSettlement';
 import {StaffPrint,StaffPrintSettings} from './StaffPrint';
@@ -18,7 +19,7 @@ const roles:Record<Role,string>={WAITER:'Garçom',KITCHEN:'Cozinha',CASHIER:'Cai
 type Member={id:string;displayName:string;role:Role;status:'ACTIVE'|'DISABLED';revision:number;locked:boolean};
 type Device={id:string;label:string;status:'AUTHORIZED'|'REVOKED'};
 type Roster=Pick<Member,'id'|'displayName'|'role'>[];
-type StaffList={staff:Member[];devices:Device[];csrfToken?:string};
+type StaffList={staff:Member[];devices:Device[];csrfToken?:string;restaurantSlug?:string|null};
 type Pairing={code:string;restaurantSlug:string;expiresAt:string};
 type Modules={menu:boolean;orders:boolean;kds:boolean;billing:boolean;manualPrint:boolean;loyalty?:boolean};
 type Principal={staffId:string;displayName:string;role:Role;expiresAt:string;csrfToken:string;permissions?:string[];modules?:Modules};
@@ -37,6 +38,27 @@ const pinProps={type:'password',inputMode:'numeric' as const,autoComplete:'off',
  * - painel do restaurante (login do restaurante);
  * - /equipe, para o gerente logado (decisão do proprietário, 05/12/2026: sem autenticador, sem depender do outro painel). */
 export type StaffEditorMode={kind:'portal'}|{kind:'manager';csrfToken:string;selfId:string};
+/** Link do /equipe para mandar aos funcionários (pedido do proprietário, 07/12/2026). Leva só o identificador público do
+ * restaurante, que já preenche a tela de autorização; o aparelho continua precisando do código da gerência e cada pessoa do PIN. */
+export const staffLink=(slug:string,origin=window.location.origin)=>`${origin}/equipe?restaurante=${encodeURIComponent(slug)}`;
+function slugFromLink(){
+ const raw=new URLSearchParams(window.location.search).get('restaurante')??'';
+ return /^[a-z0-9-]{2,80}$/.test(raw.toLowerCase())?raw.toLowerCase():'';
+}
+function StaffLinkBox({slug}:{slug:string}){
+ const link=staffLink(slug),[status,setStatus]=useState('');
+ async function copy(){
+  try{await navigator.clipboard.writeText(link);setStatus('Link copiado. Cole no WhatsApp ou onde preferir.');}
+  catch{setStatus('Não foi possível copiar automaticamente. Selecione o link e copie.');}
+ }
+ return <div className="staff-link-box">
+  <div><strong>Link do painel da equipe</strong><code>{link}</code>
+   <small>Envie aos funcionários. O link só abre a tela de entrada: o aparelho ainda precisa do código da gerência e cada pessoa entra com o próprio PIN.</small></div>
+  <button type="button" className="btn secondary small" onClick={()=>void copy()}><Copy size={16}/> Copiar link</button>
+  {status&&<p className="hint" role="status">{status}</p>}
+ </div>;
+}
+
 export function VerticeStaffEditor({mode={kind:'portal'}}:{mode?:StaffEditorMode}={}){
  const manager=mode.kind==='manager';
  const paths=manager?{staff:staffBase+'/team',pair:staffBase+'/pairings',device:staffBase+'/devices/'}:{staff:base,pair:'/restaurant/vertice/devices/pairings',device:'/restaurant/vertice/devices/'};
@@ -64,6 +86,7 @@ export function VerticeStaffEditor({mode={kind:'portal'}}:{mode?:StaffEditorMode
   <section className="panel" id="vertice-staff-new" aria-labelledby={manager?'staff-team-title':'vertice-staff-title'}>
    {manager?<><p className="eyebrow">GERÊNCIA</p><h2 id="staff-team-title">Equipe</h2><p>Cadastre garçons, cozinha e caixa. Cada pessoa entra no /equipe com o próprio nome e PIN, em um aparelho autorizado.</p></>
     :<><h2 id="vertice-staff-title">Equipe e aparelhos</h2><p>Cadastre a equipe e autorize os aparelhos. O gerente também pode fazer isso pelo próprio /equipe.</p></>}
+   {data?.restaurantSlug&&<StaffLinkBox slug={data.restaurantSlug}/>}
    {error&&<p className="notice error" role="alert">{error}</p>}
    {notice&&<p className="notice success" role="status">{notice}</p>}
    <h3>Novo funcionário</h3>
@@ -111,7 +134,7 @@ type Screen='loading'|'pair'|'login'|'session'|'unavailable'|'error';
 export function VerticeStaffAccess(){
  const [orderPending,setOrderPending]=useState(false),[financePending,setFinancePending]=useState(false),[basicPending,setBasicPending]=useState(false);
  const [screen,setScreen]=useState<Screen>('loading'),[roster,setRoster]=useState<Roster>([]),[principal,setPrincipal]=useState<Principal|null>(null);
- const [slug,setSlug]=useState(''),[code,setCode]=useState(''),[staffId,setStaffId]=useState(''),[pin,setPin]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ const [slug,setSlug]=useState(slugFromLink),[code,setCode]=useState(''),[staffId,setStaffId]=useState(''),[pin,setPin]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const [theme,setTheme]=useState<'light'|'dark'>(preferredTheme);
  const pending=useRef(false);
  async function resolve(){
