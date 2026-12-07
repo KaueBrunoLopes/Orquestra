@@ -11,6 +11,7 @@ import './club.css';
  * O código de resgate só existe dentro do link do WhatsApp aberto pelo atendente para o número do cliente. */
 type Info=ClubRules&{rewards:ClubReward[];canReverse:boolean;joinAvailable:boolean};
 type Member={id:string;name:string;phoneMasked:string;balance:number;expiringSoon:{points:number;date:string|null};visitedToday:boolean;redeemedToday:boolean};
+type Checkout={id:string;paidCents:number;closed:boolean;expectedCents:number};
 type CodeSent={rewardId:string;whatsappUrl:string;expiresAt:string;phoneMasked:string};
 
 function message(e:unknown){
@@ -23,12 +24,13 @@ const newOp=()=>crypto.randomUUID();
 export type ClubCounterApi={base:string;infoPath:string;headers?:Record<string,string>;onAuthLost?:()=>void};
 const STAFF_API:ClubCounterApi={base:'/vertice/staff/club',infoPath:'/vertice/staff/club'};
 
-export function StaffClub({csrfToken,settledCheck}:{csrfToken:string;settledCheck?:{id:string;paidCents:number}}){
+export function StaffClub({csrfToken,settledCheck}:{csrfToken:string;settledCheck?:Checkout}){
  return <ClubCounter csrfToken={csrfToken} endpoint={STAFF_API} settledCheck={settledCheck}/>;
 }
 
-export function ClubCounter({csrfToken,endpoint,embedded,settledCheck}:{csrfToken:string;endpoint:ClubCounterApi;embedded?:boolean;settledCheck?:{id:string;paidCents:number}}){
+export function ClubCounter({csrfToken,endpoint,embedded,settledCheck}:{csrfToken:string;endpoint:ClubCounterApi;embedded?:boolean;settledCheck?:Checkout}){
  const [info,setInfo]=useState<Info|null>(null),[paused,setPaused]=useState(false);
+ const [identified,setIdentified]=useState<Member[]>([]),[credited,setCredited]=useState(false),[identError,setIdentError]=useState('');
  const [phone,setPhone]=useState(''),[member,setMember]=useState<Member|null>(null),[notFound,setNotFound]=useState<string|null>(null);
  const [newName,setNewName]=useState(''),[consent,setConsent]=useState(false);
  const [amount,setAmount]=useState(''),[reference,setReference]=useState('');
@@ -47,6 +49,7 @@ export function ClubCounter({csrfToken,endpoint,embedded,settledCheck}:{csrfToke
    else if(!(e instanceof ApiError&&[403,404].includes(e.status)))setError(message(e));
   });
  },[endpoint]);
+ useEffect(()=>{if(!settledCheck)return;let active=true;api<{members:Member[];credited:boolean}>(endpoint.base+'/checkout/'+encodeURIComponent(settledCheck.id),{headers:endpoint.headers}).then(r=>{if(!active)return;setIdentified(r.members);setCredited(r.credited);if(r.members.length===1&&!r.credited)setMember(prev=>prev??r.members[0]);}).catch(e=>{if(active)setIdentError(message(e));});return()=>{active=false;};},[endpoint,settledCheck?.id]);
  const post=<T,>(path:string,body:unknown)=>api<T>(endpoint.base+path,{method:'POST',headers:{...endpoint.headers,'X-CSRF-Token':csrfToken},body:JSON.stringify(body)});
  async function run(fn:()=>Promise<void>,opKey?:string){
   if(busy)return;setBusy(true);setError('');setNotice('');
@@ -68,13 +71,13 @@ export function ClubCounter({csrfToken,endpoint,embedded,settledCheck}:{csrfToke
   const r=await post<{member:Member}>('/members',{name:newName,phone,consent});
   setNotFound(null);setMember(r.member);setNotice('Cliente cadastrado no Clube.');
  });};
- const earn=(basis:'AMOUNT'|'VISIT')=>(e?:FormEvent)=>{e?.preventDefault();if(!member)return;
+ const earn=(basis:'AMOUNT'|'VISIT')=>(e?:FormEvent)=>{e?.preventDefault();if(!member||settledCheck&&(!settledCheck.closed||credited))return;
   const cents=basis==='AMOUNT'?(settledCheck?settledCheck.paidCents:parseMoneyToCents(amount)):null;
   if(basis==='AMOUNT'&&!cents){setError('Digite o valor da compra, por exemplo 58,90.');return;}
   const key='earn:'+member.id+':'+basis+':'+(cents??'')+':'+(settledCheck?.id??reference.trim());
   void run(async()=>{
    const r=await post<{points:number;replayed:boolean;member:Member}>('/earn',{memberId:member.id,basis,amountCents:cents??undefined,reference:settledCheck?.id??(reference.trim()||null),...(settledCheck?{checkId:settledCheck.id}:{}),operationId:opFor(key)});
-   setMember(r.member);setAmount('');setReference('');if(history)await loadHistory(r.member.id);
+   setMember(r.member);if(settledCheck)setCredited(true);setAmount('');setReference('');if(history)await loadHistory(r.member.id);
    setNotice(`${pointsLabel(r.points)} lançados para ${r.member.name}. Saldo: ${pointsLabel(r.member.balance)}.`);
   },key);
  };
@@ -109,6 +112,7 @@ export function ClubCounter({csrfToken,endpoint,embedded,settledCheck}:{csrfToke
   </header>}
   {error&&<p className="notice error" role="alert">{error}</p>}
   {notice&&<p className="notice success" role="status">{notice}</p>}
+  {settledCheck&&<><p className="hint">{settledCheck.closed?'Comanda quitada — confirme o lançamento dos pontos.':'Identifique o cliente antes de receber. O crédito só será permitido após a quitação.'}</p>{identError&&<p className="hint">Identificação automática indisponível. Consulte pelo WhatsApp.</p>}{identified.length>0&&<div className="club-checkout-identities" aria-label="Clientes identificados na mesa">{identified.map(m=><button type="button" key={m.id} className="btn secondary small" aria-pressed={member?.id===m.id} disabled={busy||credited} onClick={()=>{resetMember();setMember(m);}}>{m.name} · {m.phoneMasked}</button>)}</div>}{credited&&<p role="status">Esta comanda já recebeu pontos.</p>}</>}
   <form className="club-search" onSubmit={lookup}>
    <label>WhatsApp do cliente<input type="tel" inputMode="tel" autoComplete="off" maxLength={26} required value={phone} placeholder="(11) 99999-9999" onChange={e=>{setPhone(e.target.value);if(member||notFound!==null)resetMember();}}/></label>
    <button className="btn" type="submit" disabled={busy||!phoneDigitsOk(phone)}><Search size={16}/> Consultar</button>
@@ -130,13 +134,13 @@ export function ClubCounter({csrfToken,endpoint,embedded,settledCheck}:{csrfToke
    {member.expiringSoon.points>0&&member.expiringSoon.date&&<p className="notice warning">{pointsLabel(member.expiringSoon.points)} vencem em {dateLabel(member.expiringSoon.date)}.</p>}
    <ClubMessages key={member.id} path={`${endpoint.base}/members/${member.id}/message`} csrfToken={csrfToken} headers={endpoint.headers} onAuthLost={endpoint.onAuthLost} disabled={busy}/>
 
-   <h3>Lançar pontos</h3>{settledCheck&&<p className="hint">Comanda quitada · valor recebido {((settledCheck.paidCents)/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}. Um lançamento por comanda.</p>}
-   {canAmount&&<form className="club-form club-row" onSubmit={earn('AMOUNT')}>
+   <h3>Lançar pontos</h3>{settledCheck&&<><p className="hint">{settledCheck.closed?'Valor recebido':'Valor previsto para quitação'}: {(settledCheck.expectedCents/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}. Um lançamento por comanda.</p><div className="club-checkout-preview"><div><span>Saldo atual</span><strong>{pointsLabel(member.balance)}</strong></div>{!credited&&canAmount&&<div><span>Pontos previstos pelo valor</span><strong>+{pointsLabel(settledCheck.expectedCents>10000000?0:Math.floor(settledCheck.expectedCents*info.pointsPerReal/100))}</strong></div>}{!credited&&canVisit&&<div><span>Pontos por visita {canAmount?'(alternativa)':''}</span><strong>+{pointsLabel(member.visitedToday?0:info.visitPoints)}</strong></div>}</div>{!settledCheck.closed&&<p className="hint">Prévia: o valor e as regras serão conferidos no servidor ao lançar os pontos.</p>}</>}
+   {canAmount&&(!settledCheck||settledCheck.closed&&!credited)&&<form className="club-form club-row" onSubmit={earn('AMOUNT')}>
     <label>Valor da compra (R$)<input inputMode="decimal" autoComplete="off" required readOnly={!!settledCheck} value={settledCheck?(settledCheck.paidCents/100).toFixed(2):amount} placeholder="58,90" onChange={e=>setAmount(e.target.value)}/></label>
     {!settledCheck&&<label>Comanda (opcional)<input maxLength={40} value={reference} onChange={e=>setReference(e.target.value)}/></label>}
     <button className="btn" type="submit" disabled={busy||(settledCheck?settledCheck.paidCents<=0:!amount.trim())}>Lançar pelo valor</button>
    </form>}
-   {canVisit&&<button type="button" className="btn secondary" disabled={busy||member.visitedToday} onClick={()=>earn('VISIT')()}>{member.visitedToday?'Visita de hoje já lançada':`Lançar visita (+${pointsLabel(info.visitPoints)})`}</button>}
+   {canVisit&&(!settledCheck||settledCheck.closed&&!credited)&&<button type="button" className="btn secondary" disabled={busy||member.visitedToday} onClick={()=>earn('VISIT')()}>{member.visitedToday?'Visita de hoje já lançada':`Lançar visita (+${pointsLabel(info.visitPoints)})`}</button>}
 
    <h3>Trocar por recompensa</h3>
    {member.redeemedToday?<p className="hint">Este cliente já trocou uma recompensa hoje.</p>:!info.rewards.length?<p className="hint">O restaurante ainda não cadastrou recompensas.</p>:<>

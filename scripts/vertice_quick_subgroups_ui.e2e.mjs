@@ -35,9 +35,14 @@ try{
   await sub.getByText('ESCOLHA O ITEM').waitFor();
   if(shots){await page.waitForTimeout(500);await page.screenshot({path:`${shots}/nfc-subgrupo-390.png`});}
   // Opções do botão próprio têm quantidade (07/12/2026): um item já pedido continua tocável para pedir mais.
-  await sub.getByRole('button',{name:'Marca Beta — pedir 1'}).click();
+  await sub.getByRole('button',{name:'Aumentar quantidade de Marca Alfa'}).click();
+  await sub.getByRole('button',{name:'Aumentar quantidade de Marca Alfa'}).click();
+  await sub.getByRole('button',{name:'Aumentar quantidade de Marca Beta'}).click();
+  await sub.getByRole('button',{name:'Marca Beta — pedir 2'}).click();
   await sub.getByRole('button',{name:'Marca Beta — já pedido 1, pedir mais 1'}).waitFor();
-  assert.deepEqual(sent,[{itemId:'qi_drink',option:'Cerveja',sub:'Marca Beta'}]);
+  assert.deepEqual(sent,[{itemId:'qi_drink',option:'Cerveja',sub:'Marca Beta',quantity:2}]);
+  await sub.getByRole('button',{name:'Marca Alfa — pedir 3'}).click();
+  assert.deepEqual(sent.at(-1),{itemId:'qi_drink',option:'Cerveja',sub:'Marca Alfa',quantity:3});
   // Fechar o subgrupo volta para as opções; opção sem subgrupo pede direto.
   await sub.getByRole('button',{name:/^Fechar/}).click();
   await options.getByRole('button',{name:'Repetir a mesma bebida — pedir 1'}).click();

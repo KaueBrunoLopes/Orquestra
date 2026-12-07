@@ -15,7 +15,7 @@ export function QuickRequestSheet({items,pendingItems,requests,ready,online,busy
  items:SheetItem[];pendingItems:string[];requests:QuickOwnRequest[];
  ready:boolean;online:boolean;busy:string|null;
  onRequest:(itemId:string)=>void;onClose:()=>void;
- quantity?:{value:number;set:(n:number)=>void};pendingQuantities?:Record<string,number>;
+ quantity?:{values:Record<string,number>;set:(id:string,n:number)=>void};pendingQuantities?:Record<string,number>;
  title?:string;kicker?:string;intro?:string;
 }){
  const dialog=useRef<HTMLElement>(null),closeRef=useRef<HTMLButtonElement>(null);
@@ -41,26 +41,20 @@ export function QuickRequestSheet({items,pendingItems,requests,ready,online,busy
    </div>
    <div className="client-guest-body">
     <p className="client-quick-intro"><Info size={15}/> {intro}</p>
-    {quantity&&items.some(i=>!i.drill)&&<div className="client-quick-qty" role="group" aria-label="Quantidade">
-     <span>Quantidade</span>
-     <button type="button" className="client-quick-qty-btn" aria-label="Diminuir quantidade" disabled={quantity.value<=1||!!busy} onClick={()=>quantity.set(Math.max(1,quantity.value-1))}><Minus size={18}/></button>
-     <output aria-live="polite" aria-label={'Quantidade: '+quantity.value}>{quantity.value}</output>
-     <button type="button" className="client-quick-qty-btn" aria-label="Aumentar quantidade" disabled={quantity.value>=QUICK_MAX_QUANTITY||!!busy} onClick={()=>quantity.set(Math.min(QUICK_MAX_QUANTITY,quantity.value+1))}><Plus size={18}/></button>
-    </div>}
     <div className="client-quick-items">
      {items.map(item=>{
       const drill=item.drill??0,pending=!drill&&pendingItems.includes(item.id),ownPending=requests.some(r=>r.itemId===item.id&&r.status==='PENDING');
       // Com quantidade, um item já pedido continua tocável: soma no mesmo pedido da mesa.
-      const repeat=!!quantity&&pending,already=pendingQuantities[item.id]??1;
+      const repeat=!!quantity&&pending,already=pendingQuantities[item.id]??1,qty=quantity?.values[item.id]??1;
       const disabled=!ready||!online||!!busy||pending&&!repeat;
-      return <button type="button" key={item.id} className={'client-quick-item '+(pending?'is-pending':'')}
-       onClick={()=>onRequest(item.id)} disabled={disabled} aria-label={item.label+(drill?' — ver opções':repeat?` — já pedido ${already}, pedir mais ${quantity!.value}`:pending?' — já solicitado por esta mesa':quantity?` — pedir ${quantity.value}`:' — solicitar')}>
+      return <div key={item.id} className={'client-quick-row'+(quantity&&!drill?' has-quantity':'')}><button type="button" className={'client-quick-item '+(pending?'is-pending':'')}
+       onClick={()=>onRequest(item.id)} disabled={disabled} aria-label={item.label+(drill?' — ver opções':repeat?` — já pedido ${already}, pedir mais ${qty}`:pending?' — já solicitado por esta mesa':quantity?` — pedir ${qty}`:' — solicitar')}>
        <span className="client-quick-item-icon">{pending?<Clock3 size={20}/>:<GlassWater size={20}/>}</span>
        {/* UX8 (07/12/2026): sem a legenda repetida "Solicitar à equipe" em cada item; só aparece quando diz algo novo. */}
-       {(()=>{const caption=drill?(drill===1?'1 opção':drill+' opções'):busy===item.id?'Enviando…':!ready?'Preparando atendimento…':!online?'Sem conexão':repeat?`Já pedido: ${already}. Toque para pedir mais ${quantity!.value}`:pending?ownPending?'Sua solicitação está pendente':'Já solicitado por esta mesa':quantity&&quantity.value>1?`Pedir ${quantity.value}`:'';
+       {(()=>{const caption=drill?(drill===1?'1 opção':drill+' opções'):busy===item.id?'Enviando…':!ready?'Preparando atendimento…':!online?'Sem conexão':repeat?`Já pedido: ${already}. Toque para pedir mais ${qty}`:pending?ownPending?'Sua solicitação está pendente':'Já solicitado por esta mesa':quantity&&qty>1?`Pedir ${qty}`:'';
         return <span className="client-quick-item-copy"><strong>{item.label}</strong>{caption&&<small>{caption}</small>}</span>;})()}
        {pending&&!repeat?<Check size={18}/>:<ChevronRight size={18}/>}
-      </button>;
+      </button>{quantity&&!drill&&<div className="client-quick-qty" role="group" aria-label={'Quantidade de '+item.label}><span>Quantidade</span><button type="button" className="client-quick-qty-btn" aria-label={'Diminuir quantidade de '+item.label} disabled={qty<=1||!!busy||!online||!ready} onClick={()=>quantity.set(item.id,Math.max(1,qty-1))}><Minus size={18}/></button><output aria-live="polite" aria-label={'Quantidade de '+item.label+': '+qty}>{qty}</output><button type="button" className="client-quick-qty-btn" aria-label={'Aumentar quantidade de '+item.label} disabled={qty>=QUICK_MAX_QUANTITY||!!busy||!online||!ready} onClick={()=>quantity.set(item.id,Math.min(QUICK_MAX_QUANTITY,qty+1))}><Plus size={18}/></button></div>}</div>;
      })}
     </div>
    </div>

@@ -344,3 +344,6 @@ Abas independentes no painel individual do garçom, inclusive nos atalhos de sal
 
 ### UX12–13 — Cozinha e Caixa (07/12/2026)
 KDS horizontal por rodada/setor, cartões com detalhes abertos por padrão, modo compacto e tela cheia, prioridade por minutos (6/11/16), filtros e notas. Caixa visual, recebimentos e indicadores de 24h/7/30d, quitação integral com fechamento no mesmo batch, sem exigir BILL NFC; produção pendente mantém mesa ocupada. Clube integrado após fechamento com valor confirmado no servidor e referência única por comanda (módulo ativo, cliente opcional). Sem migração. Registros externos, não PDV fiscal. Testar SHA exato.
+
+### UX14 — Quantidade individual, KDS imersivo, Clube antes da quitação (07/12/2026)
+Quantidade independente por opção/subopção, reset somente do item enviado. KDS fullscreen dedicado à grade, saída acessível, alertas/retry preservados e fallback CSS. Caixa avançado: Clube aparece antes e depois da quitação, consulta por WhatsApp ou membros identificados na ocupação (seleção explícita se múltiplos), saldo e prévia por valor/visita, crédito somente após quitação e confirmação explícita, referência única. Sem migração; testar SHA exato.

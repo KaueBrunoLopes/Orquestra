@@ -9,7 +9,7 @@
 import type {Database,Env,Prepared} from '../platform';
 import {csrfAllowed,sessionCsrfToken} from '../auth/requestSecurity';
 import {customerCollectionReady,customerKeyAvailable,normalizeCustomerIdentity,normalizeCustomerPhone,phoneLookup,protectIdentity,unprotectCustomerName,unprotectIdentity} from '../customerIdentity';
-import {verticeStaffAuth,type StaffHelpers,type StaffPrincipal} from '../verticeStaffRoutes';
+import {verticeStaffAuth,staffMay,type StaffHelpers,type StaffPrincipal} from '../verticeStaffRoutes';
 import {verifyStaffPin,validStaffPin} from '../verticeStaffSeats';
 import {PIN_LOCK_MS,PIN_MAX_FAILURES,isPinLocked,isStaffId,staffPepperReady} from '../verticeStaffAuth';
 import {
@@ -250,6 +250,14 @@ async function staffRoute(req:Request,sub:string,m:string,db:Database,env:Env,h:
  if(!ctx.settings.active)return h.fail(404,'VERTICE_CLUB_PAUSED','O Clube está pausado. O restaurante pode reativá-lo em Clube de Benefícios.');
  if(!(OPERATOR_ROLES as readonly string[]).includes(p.role))return h.fail(403,'STAFF_PERMISSION_DENIED','Seu perfil não opera o Clube.');
  const nowIso=h.now();
+ const checkout=sub.match(/^\/checkout\/(vck_[a-f0-9-]{36})$/);
+ if(checkout){
+  if(m!=='GET')return h.fail(405,'METHOD_NOT_ALLOWED');if(!['CASHIER','MANAGER'].includes(p.role)||!staffMay(p,'VIEW_BILL'))return h.fail(403,'STAFF_PERMISSION_DENIED');
+  const check=await h.one(db,'SELECT table_session_id FROM vertice_checks WHERE restaurant_id=? AND id=?',ctx.restaurantId,checkout[1]);if(!check)return h.fail(404,'NOT_FOUND');
+  const linked=await h.all(db,`SELECT DISTINCT m.id FROM customer_identifications ci JOIN restaurant_customers c ON c.restaurant_id=ci.restaurant_id AND c.id=ci.customer_id JOIN vertice_club_members m ON m.restaurant_id=c.restaurant_id AND m.phone_lookup_digest=c.phone_lookup_digest AND m.status='ACTIVE' WHERE ci.restaurant_id=? AND ci.table_session_id=? AND ci.status='IDENTIFIED' ORDER BY m.id LIMIT 30`,ctx.restaurantId,check.table_session_id);
+  const credited=!!await h.one(db,"SELECT 1 FROM vertice_club_ledger WHERE restaurant_id=? AND kind='EARN' AND reference=?",ctx.restaurantId,checkout[1]);
+  const members=await Promise.all(linked.map(row=>staffMemberView(db,h,env,ctx,row.id,nowIso)));return h.json({members,credited});
+ }
  return clubOperations(req,sub,m,db,env,h,ctx,nowIso,{staffId:p.staffId,name:p.displayName,role:p.role,throttleKey:p.sessionId,guard:roles=>staffGuard(p,nowIso,roles)});
 }
 /** Quem opera o Clube: funcionário com PIN individual, seja pela sessão do /equipe, seja pelo PIN digitado no painel do restaurante.

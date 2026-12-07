@@ -124,3 +124,6 @@
 .client-app.brand-preview[data-ui="blue-gray"]{border:1px solid var(--ds-border);border-radius:8px;min-height:0}
 .client-app.brand-preview[data-cover="full"][data-ui="blue-gray"] :is(.client-experience-backdrop,.client-experience-overlay){position:absolute;inset:0;height:auto;border-radius:8px}
 @media(max-width:350px){.client-app[data-ui="blue-gray"] .client-action-copy strong{font-size:15px}}
+
+/* UX14: seletor de quantidade por bebida, sem controles dentro de outro botão. */
+.client-quick-row{min-width:0}.client-quick-row.has-quantity{border:1px solid var(--ds-border);border-radius:10px;overflow:hidden}.client-quick-row.has-quantity>.client-quick-item{width:100%;border:0!important;border-radius:0!important}.client-quick-row.has-quantity>.client-quick-qty{margin:0;padding:6px 12px 10px;justify-content:flex-end;gap:8px;border:0;background:transparent}.client-quick-row.has-quantity>.client-quick-qty>span{margin-right:auto}.client-quick-row:not(.has-quantity)>.client-quick-item{width:100%}

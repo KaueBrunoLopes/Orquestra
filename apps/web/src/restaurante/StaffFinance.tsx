@@ -56,6 +56,7 @@ export function StaffFinance({csrfToken,permissions,managerVerified,onPendingCha
  {bill&&<><h3>Mesa {bill.tableLabel}</h3><p>Consumo: {money(bill.grossCents)} · Ajustes: {money(bill.adjustmentsCents)} · Pagamentos: {money(bill.paidCents)}</p><div className="staff-cash-balance"><span>Saldo a receber</span><strong>{money(bill.balanceCents)}</strong>{bill.closedAt&&<span>Mesa liberada</span>}</div><p>Consumo coletivo: {money(bill.collectiveCents)}</p>
  {bill.seats.map(s=><p key={s.seatNumber}>Cadeira {s.seatNumber}: consumo {money(s.consumptionCents)} · pago {money(s.paidCents)}</p>)}
  <h4>Itens</h4><ul>{bill.items.map(i=><li key={i.id}>{i.quantity} × {i.name} · {i.seatNumber?'Cadeira '+i.seatNumber:'Coletivo'} · {money(i.netCents)} · {i.state==='CANCELLED'?'Cancelado (cobrança mantida até ajuste)':i.state}</li>)}</ul>
+ {clubEnabled&&<div className="staff-cash-club"><StaffClub key={bill.id} csrfToken={csrfToken} settledCheck={{id:bill.id,paidCents:bill.paidCents,closed:!!bill.closedAt,expectedCents:bill.paidCents+(bill.closedAt?0:bill.balanceCents)}}/></div>}
  <details><summary>Histórico financeiro</summary><ul>{bill.entries.map(e=><li key={e.id}>{labels[e.kind]} · {money(e.amountCents)} · {e.reason}</li>)}</ul></details>
  {!bill.closedAt&&options.length>0&&<form onSubmit={e=>{e.preventDefault();void execute();}}><fieldset disabled={busy||uncertain}>
  <label>Operação<select value={kind} onChange={e=>{setKind(e.target.value as Kind);setItem('');setRelated('');}}>{options.map(k=><option value={k} key={k}>{labels[k]}</option>)}</select></label>
@@ -70,7 +71,7 @@ export function StaffFinance({csrfToken,permissions,managerVerified,onPendingCha
  {validN&&preview.length>0&&<p>{preview.length} participante(s): {money(Math.min(...preview))}{Math.min(...preview)!==Math.max(...preview)?' a '+money(Math.max(...preview)):''} por pessoa. A diferença de centavos vai para os primeiros participantes.</p>}
  <button className="btn" disabled={busy||uncertain||!validN||bill.balanceCents!==0||bill.items.some(i=>!['READY','CANCELLED'].includes(i.state))} onClick={()=>void execute(true)}>Fechar conta e liberar mesa</button></>}
  {uncertain&&<button className="btn secondary" disabled={busy} onClick={()=>void execute()}>Consultar mesmo lançamento</button>}
- {bill.closedAt&&clubEnabled&&bill.paidCents>0&&<div className="staff-cash-club"><StaffClub key={bill.id} csrfToken={csrfToken} settledCheck={{id:bill.id,paidCents:bill.paidCents}}/></div>}
+
  {bill.closure&&<p>{bill.closure.settlementMode==='SINGLE'?'Encerrada · quitação integral sem rateio.':'Encerrada · rateio registrado para '+bill.closure.participants+' participantes.'}</p>}</>}
  </section>;
 }

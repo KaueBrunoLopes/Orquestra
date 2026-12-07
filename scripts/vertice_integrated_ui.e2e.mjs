@@ -40,6 +40,11 @@ try{
  await page.goto('http://127.0.0.1:4173/equipe');
  await page.getByRole('heading',{name:'Produção e salão'}).waitFor();
  await page.locator('.staff-kds-ticket.critical').waitFor();
+ await page.getByRole('button',{name:'Tela cheia — somente cards'}).click();
+ await page.locator('.staff-kds-board.cards-only .staff-kds-ticket').waitFor();
+ assert.equal(await page.getByRole('heading',{name:'Cozinha digital'}).isVisible(),false);
+ await page.getByRole('button',{name:'Sair da tela cheia'}).click();
+ await page.getByRole('heading',{name:'Cozinha digital'}).waitFor();
  await page.getByRole('button',{name:'Avançar: Em preparo'}).click();
  await page.getByRole('button',{name:'Avançar: Pronto'}).click();
  await page.getByText('Pronto · entrega presumida pelo sistema (não confirmação física)',{exact:true}).waitFor();

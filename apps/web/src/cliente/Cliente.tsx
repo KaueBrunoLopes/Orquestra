@@ -78,7 +78,7 @@ export function Cliente({publicTagId}:{publicTagId:string}){
  const closeGuestInfo=useCallback(()=>closeSheetSmoothly(()=>setGuestOpen(false)),[]);
  const [wifiOpen,setWifiOpen]=useState(false),closeWifi=useCallback(()=>closeSheetSmoothly(()=>setWifiOpen(false)),[]);
  const closeQuickRequests=useCallback(()=>closeSheetSmoothly(()=>setQuickOpen(false)),[]);
- const [optionsFor,setOptionsFor]=useState<string|null>(null),closeQuickOptions=useCallback(()=>closeSheetSmoothly(()=>{setOptionsFor(null);setSubFor(null);setQuickQty(1);}),[]);
+ const [optionsFor,setOptionsFor]=useState<string|null>(null),closeQuickOptions=useCallback(()=>closeSheetSmoothly(()=>{setOptionsFor(null);setSubFor(null);setQuickQty({});}),[]);
  // Subgrupo aberto dentro do botão próprio (índice da opção); fechar volta para a lista de opções.
  const [subFor,setSubFor]=useState<number|null>(null),closeSubOptions=useCallback(()=>closeSheetSmoothly(()=>setSubFor(null)),[]);
  const closeNativeMenu=useCallback(()=>closeSheetSmoothly(()=>setNativeMenuOpen(false)),[]);
@@ -88,7 +88,7 @@ export function Cliente({publicTagId}:{publicTagId:string}){
  const [quickRequests,setQuickRequests]=useState<QuickOwnRequest[]>([]);
  const [quickPending,setQuickPending]=useState<string[]>([]);
  // Quantidade nas opções do botão próprio (07/12/2026): quanto já foi pedido e quantas unidades vão no próximo toque.
- const [pendingQuantities,setPendingQuantities]=useState<Record<string,number>>({}),[quickQty,setQuickQty]=useState(1);
+ const [pendingQuantities,setPendingQuantities]=useState<Record<string,number>>({}),[quickQty,setQuickQty]=useState<Record<string,number>>({});
  const [quickStatusKnown,setQuickStatusKnown]=useState(false);
  useEffect(()=>{if(closed||unavailable){setGuestOpen(false);setQuickOpen(false);setNativeMenuOpen(false);setClubOpen(false);setIdentityOpen(false);setQuickPending([]);setQuickRequests([]);setQuickStatusKnown(false);}},[closed,unavailable]);
  async function checkIdentification(){
@@ -325,12 +325,12 @@ async function load(){
   const key=option===undefined?itemId:sub===undefined?quickOptionId(itemId,index):quickSubId(itemId,index,subIndex);
   // Opção do botão próprio pode ser pedida de novo: o servidor soma a quantidade no mesmo chamado da mesa.
   if(!ready||!online||busy||!quickStatusKnown||option===undefined&&quickPending.includes(key)||!item||option!==undefined&&index<0||sub!==undefined&&subIndex<0)return;
-  const quantity=option===undefined?1:quickQty;
+  const quantity=option===undefined?1:(quickQty[key]??1);
   setBusy(key);setError('');
   try{
    const extra=quantity>1?{quantity}:{};
    await post(`/public/tags/${encodeURIComponent(publicTagId)}/quick-requests`,option===undefined?{itemId}:sub===undefined?{itemId,option,...extra}:{itemId,option,sub,...extra},{'Idempotency-Key':makeIdempotency()});
-   setQuickQty(1);
+   setQuickQty(prev=>({...prev,[key]:1}));
    await loadQuick();
   }catch(e){setError(humanError(e));}finally{setBusy(null);}
  }
@@ -513,12 +513,12 @@ async function load(){
    {(()=>{const item=optionsFor&&ready&&!closed&&!unavailable?restaurant.quickItems?.find(i=>i.id===optionsFor&&i.featured&&i.options?.length):undefined;
     if(!item?.options)return null;const opts=item.options,subs=(i:number)=>item.suboptions?.[i]??[];
     if(subFor!==null&&subs(subFor).length){const list=subs(subFor),option=opts[subFor];
-     return <QuickRequestSheet key={'sub-'+subFor} title={option} kicker="ESCOLHA O ITEM" intro="Toque no item. A equipe recebe o pedido e traz até a sua mesa."
-      items={list.map((label,m)=>({id:quickSubId(item.id,subFor,m),label}))} pendingItems={quickPending} requests={quickRequests} quantity={{value:quickQty,set:setQuickQty}} pendingQuantities={pendingQuantities}
+     return <QuickRequestSheet key={'sub-'+subFor} title={option} kicker="ESCOLHA O ITEM" intro="Escolha a quantidade de cada item e toque no item para enviar à equipe."
+      items={list.map((label,m)=>({id:quickSubId(item.id,subFor,m),label}))} pendingItems={quickPending} requests={quickRequests} quantity={{values:quickQty,set:(id,n)=>setQuickQty(prev=>({...prev,[id]:n}))}} pendingQuantities={pendingQuantities}
       ready={quickStatusKnown} online={online} busy={busy} onClose={closeSubOptions}
       onRequest={id=>{const m=list.findIndex((_,n)=>quickSubId(item.id,subFor,n)===id);if(m>=0)void requestQuick(item.id,option,list[m]);}}/>;}
-    return <QuickRequestSheet key="options" title={item.label} kicker="ESCOLHA UMA OPÇÃO" intro="Toque na opção. A equipe recebe o pedido e traz até a sua mesa."
-     items={opts.map((label,i)=>({id:quickOptionId(item.id,i),label,drill:subs(i).length}))} pendingItems={quickPending} requests={quickRequests} quantity={{value:quickQty,set:setQuickQty}} pendingQuantities={pendingQuantities}
+    return <QuickRequestSheet key="options" title={item.label} kicker="ESCOLHA UMA OPÇÃO" intro="Escolha a quantidade de cada bebida e toque na opção para enviar."
+     items={opts.map((label,i)=>({id:quickOptionId(item.id,i),label,drill:subs(i).length}))} pendingItems={quickPending} requests={quickRequests} quantity={{values:quickQty,set:(id,n)=>setQuickQty(prev=>({...prev,[id]:n}))}} pendingQuantities={pendingQuantities}
      ready={quickStatusKnown} online={online} busy={busy} onClose={closeQuickOptions}
      onRequest={id=>{const i=opts.findIndex((_,n)=>quickOptionId(item.id,n)===id);if(i<0)return;if(subs(i).length)setSubFor(i);else void requestQuick(item.id,opts[i]);}}/>;})()}
     {clubOpen&&restaurant.clubName&&ready&&!closed&&!unavailable&&<ClubSheet tagId={publicTagId} online={online} onClose={closeClub}/>}
