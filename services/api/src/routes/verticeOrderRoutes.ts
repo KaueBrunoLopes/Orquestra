@@ -58,7 +58,7 @@ export async function handleVerticeOrderRoute(req:Request,url:URL,db:Database,h:
    const [tables,products,allTables]=await Promise.all([
     h.all(db,`SELECT t.id,t.label FROM tables t JOIN table_sessions s ON s.restaurant_id=t.restaurant_id AND s.table_id=t.id
      WHERE t.restaurant_id=? AND t.status='ACTIVE' AND s.closed_at IS NULL ORDER BY t.label,t.id`,rid),
-    h.all(db,`SELECT p.id,p.name,p.price_cents AS priceCents,p.revision,p.availability FROM vertice_menu_products p
+    h.all(db,`SELECT p.id,p.name,p.price_cents AS priceCents,p.revision,p.availability,c.id AS categoryId,c.name AS categoryName FROM vertice_menu_products p
      JOIN vertice_menu_categories c ON c.restaurant_id=p.restaurant_id AND c.id=p.category_id
      WHERE p.restaurant_id=? AND c.visible=1 AND p.availability='AVAILABLE' ORDER BY c.position,p.position,p.id LIMIT 750`,rid),
     h.all(db,`SELECT t.id,t.label,t.status,CASE WHEN s.id IS NOT NULL THEN 1 ELSE 0 END AS occupied,

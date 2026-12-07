@@ -338,3 +338,6 @@ Preflight confirmado: 30→36 migrações em SQLite, destino Tomschef inexistent
 
 ### UX10 — Comandas e Cardápio digital (07/12/2026)
 Candidato baseado na produção publicada: Mesas separadas de Comandas, atalho para a mesa ocupada, cartões por cadeira/coletivo, consulta de consumo bruto ativo restrita ao funcionário autorizado e restaurante, avisos para configuração, catálogo vazio e mesa livre. Cardápio com área independente de cadastro/edição, busca, cartões compactos e paginação de 12 itens. Sem migração, sem alterar regras de pagamentos/NFC ou autorizações. Publicar somente após gates do SHA exato e backup homolog.
+
+### UX11 — Garçom: Mesas e chamados / Lançamentos (07/12/2026)
+Abas independentes no painel individual do garçom, inclusive nos atalhos de salão/comandas quando permitidos. Atalho de mesa mantém a sessão e o pedido em edição, bloqueando troca de mesa com itens pendentes. Lançamento por categoria real do cardápio, busca sem acentos e seleção rápida de produtos. Sem alteração de permissões, NFC, preços ou migrações. Validação no SHA exato antes de promover.

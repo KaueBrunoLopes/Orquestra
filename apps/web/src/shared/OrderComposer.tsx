@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {api,post,ApiError,humanError,makeIdempotency} from '../shared/api';
 
-export type OrderProduct={id:string;name:string;priceCents:number;revision:number;availability:string};
+export type OrderProduct={id:string;name:string;priceCents:number;revision:number;availability:string;categoryId?:string;categoryName?:string};
 export type StaffConsumption={seatCount:number;groups:{seatNumber:number|null;grossCents:number;quantity:number}[];items:{id:string;name:string;quantity:number;seatNumber:number|null;state:string;grossCents:number}[];truncated:boolean};
 type Context={expectedVersion:number;occupancyRef:string;seatCount?:number;csrfToken:string};
 type Line={key:string;productId:string;productRevision:number;quantity:number;seatNumber:number|null;note:string;name:string;priceCents:number};
@@ -25,12 +25,17 @@ export function OrderComposer({endpoint,products,online,onRefresh,onPendingChang
 }){
  const [context,setContext]=useState<Context|null>(null),[unavailable,setUnavailable]=useState(false);
  const [lines,setLines]=useState<Line[]>([]),[productId,setProductId]=useState(''),[quantity,setQuantity]=useState(1),[seat,setSeat]=useState(''),[note,setNote]=useState('');
+ const [category,setCategory]=useState(''),[productSearch,setProductSearch]=useState('');
  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[pending,setPending]=useState(false);
  const lock=useRef(false),commandRef=useRef<Command|null>(null),lastOccupancy=useRef<string|null>(null);
  const callbacks=useRef({onPendingChange,onEnabledChange,onDraftChange});callbacks.current={onPendingChange,onEnabledChange,onDraftChange};
  useEffect(()=>{callbacks.current.onDraftChange?.(lines.length>0);},[lines.length]);
  useEffect(()=>()=>callbacks.current.onDraftChange?.(false),[]);
  const available=products.filter(p=>p.availability==='AVAILABLE'&&Number.isSafeInteger(p.revision)&&p.revision>0);
+ const categories=Array.from(new Map(available.filter(p=>p.categoryId&&p.categoryName).map(p=>[p.categoryId!,p.categoryName!])).entries());
+ const activeCategory=categories.some(([id])=>id===category)?category:'';
+ const normalize=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR');
+ const visibleProducts=staffView?available.filter(p=>(!activeCategory||p.categoryId===activeCategory)&&(!productSearch.trim()||normalize(p.name).includes(normalize(productSearch.trim())))):available;
  function acceptContext(c:Context){
   if(typeof c.occupancyRef!=='string'||!/^([a-f0-9]{64})$/.test(c.occupancyRef))throw new Error('Contexto de ocupação inválido');
   if(lastOccupancy.current&&lastOccupancy.current!==c.occupancyRef&&!commandRef.current){
@@ -93,11 +98,19 @@ export function OrderComposer({endpoint,products,online,onRefresh,onPendingChang
   </div>}
   {staffView&&!available.length&&<p role="status">Nenhum produto disponível para lançar. Cadastre ou disponibilize itens no cardápio digital.</p>}
   {!pending&&<form onSubmit={add}><fieldset disabled={!online||busy||lines.length>=50}>
-   <label>Produto<select aria-label="Produto" value={productId} required onChange={e=>setProductId(e.target.value)}><option value="">Selecione</option>{available.map(p=><option key={p.id} value={p.id}>{p.name} — {money(p.priceCents)}</option>)}</select></label>
+   {staffView&&<div className="staff-product-picker"><h4>Cardápio por categoria</h4>
+    {categories.length>0&&<div className="staff-product-categories" role="group" aria-label="Categorias de produtos"><button type="button" aria-pressed={!activeCategory} onClick={()=>{setCategory('');setProductId('');}}>Todos</button>{categories.map(([id,name])=><button key={id} type="button" aria-pressed={activeCategory===id} onClick={()=>{setCategory(id);setProductId('');}}>{name}</button>)}</div>}
+    <label>Buscar produto<input type="search" value={productSearch} placeholder="Digite o nome" onChange={e=>{setProductSearch(e.target.value);setProductId('');}}/></label>
+    <p className="hint">{visibleProducts.length} produto(s) disponível(is)</p>
+    {!visibleProducts.length&&<p role="status">Nenhum produto encontrado. Troque a categoria ou limpe a busca.</p>}
+    <div className="staff-product-grid" role="group" aria-label="Produtos disponíveis">{visibleProducts.slice(0,60).map(p=><button type="button" key={p.id} className="staff-product-tile" aria-pressed={productId===p.id} onClick={()=>setProductId(p.id)}><strong>{p.name}</strong><span>{money(p.priceCents)}</span></button>)}</div>
+    {visibleProducts.length>60&&<p className="hint">Exibindo os primeiros 60. Use a busca ou o seletor para todos os resultados.</p>}
+   </div>}
+   <label>Produto<select aria-label="Produto" value={visibleProducts.some(p=>p.id===productId)?productId:''} required onChange={e=>setProductId(e.target.value)}><option value="">Selecione</option>{visibleProducts.map(p=><option key={p.id} value={p.id}>{p.name} — {money(p.priceCents)}</option>)}</select></label>
    {context.seatCount!==undefined&&<label>Cadeira<select aria-label="Cadeira" value={seat} onChange={e=>setSeat(e.target.value)}><option value="">Consumo coletivo da mesa</option>{Array.from({length:context.seatCount},(_,i)=><option key={i+1} value={i+1}>Cadeira {i+1}</option>)}</select></label>}
    <label>Quantidade<input aria-label="Quantidade" type="number" min={1} max={99} required value={quantity} onChange={e=>setQuantity(Number(e.target.value))}/></label>
    <label>Observação (opcional)<input aria-label="Observação (opcional)" maxLength={160} value={note} onChange={e=>setNote(e.target.value)}/></label>
-   <button className="btn secondary small" type="submit" disabled={!productId}>Adicionar ao pedido</button>
+   <button className="btn secondary small" type="submit" disabled={!visibleProducts.some(p=>p.id===productId)}>Adicionar ao pedido</button>
   </fieldset></form>}
   {lines.map(l=><div className="inline-controls" key={l.key}><span>{l.quantity} × {l.name}{l.seatNumber?' · Cadeira '+l.seatNumber:''}{l.note?' · '+l.note:''}</span><strong>{money(l.priceCents*l.quantity)}</strong>{!pending&&<button className="btn secondary small" type="button" disabled={busy} onClick={()=>setLines(v=>v.filter(x=>x.key!==l.key))}>Remover</button>}</div>)}
   {!!lines.length&&<p><strong>Total estimado: {money(lines.reduce((n,l)=>n+l.priceCents*l.quantity,0))}</strong></p>}

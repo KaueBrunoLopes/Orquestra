@@ -138,7 +138,8 @@ export function VerticeStaffAccess(){
  const [screen,setScreen]=useState<Screen>('loading'),[roster,setRoster]=useState<Roster>([]),[principal,setPrincipal]=useState<Principal|null>(null);
  const [slug,setSlug]=useState(slugFromLink),[code,setCode]=useState(''),[staffId,setStaffId]=useState(''),[pin,setPin]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const [theme,setTheme]=useState<'light'|'dark'>(preferredTheme);
- const [staffTab,setStaffTab]=useState<'atender'|'clube'|'gerencia'>('atender');
+ const [staffTab,setStaffTab]=useState<'atender'|'lancamentos'|'clube'|'gerencia'>('atender');
+ const [requestedTable,setRequestedTable]=useState<{id:string}|null>(null);
  const pending=useRef(false);
  const [operation]=useState<OperationArea|null>(()=>{const value=new URLSearchParams(window.location.search).get('area');return isOperationArea(value)?value:null;});
  const [operationSlug]=useState(slugFromLink);
@@ -146,7 +147,7 @@ export function VerticeStaffAccess(){
  const [wrongRestaurant,setWrongRestaurant]=useState(false);
  async function resolve(){
   setWrongRestaurant(false);
-  setPrincipal(null);setPin('');setStaffId('');setRoster([]);setScreen('loading');setStaffTab('atender');
+  setPrincipal(null);setPin('');setStaffId('');setRoster([]);setScreen('loading');setStaffTab(operation==='comandas'?'lancamentos':'atender');setRequestedTable(null);
   try{setPrincipal(await api<Principal>(staffBase+'/me'+contextQuery));setScreen('session');return;}catch(e){if(!(e instanceof ApiError)||e.status!==401){setWrongRestaurant(e instanceof ApiError&&e.code==='STAFF_OPERATION_RESTAURANT_MISMATCH');setScreen(e instanceof ApiError&&e.status===404?'unavailable':'error');throw e;}}
   try{setRoster((await api<{staff:Roster}>(staffBase+'/roster'+contextQuery)).staff);setScreen('login');}catch(e){if(e instanceof ApiError&&e.status===401){setScreen('pair');return;}setWrongRestaurant(e instanceof ApiError&&e.code==='STAFF_OPERATION_RESTAURANT_MISMATCH');setScreen(e instanceof ApiError&&e.status===404?'unavailable':'error');throw e;}
  }
@@ -173,13 +174,18 @@ export function VerticeStaffAccess(){
        escondidas continuam montadas (hidden) para não perder operação pendente nem estado do formulário. */}
    {(()=>{
     const csrf=principal.csrfToken;
-    const atender=[
-     (!operation||operation==='salao')&&has('VIEW_TABLES')&&<StaffFloor key="floor" csrfToken={csrf} canOpenOrders={on('orders')&&has('CREATE_ORDER')&&!!operationSlug} restaurantSlug={operationSlug}/>,
-     (!operation||operation==='comandas')&&on('orders')&&has('CREATE_ORDER')&&<StaffOrders key="orders" onPendingChange={setOrderPending}/>,
+    const waiterWorkspace=principal.role==='WAITER'&&(!operation||operation==='salao'||operation==='comandas');
+    const canLaunch=on('orders')&&has('CREATE_ORDER');
+    const launchItems=[
+     (!operation||operation==='comandas'||waiterWorkspace)&&canLaunch&&<StaffOrders key="orders" requestedTable={requestedTable} onPendingChange={setOrderPending}/>,
      operation==='comandas'&&!has('CREATE_ORDER')&&<section key="order-access"><h2>Lançamento de pedidos</h2><p role="status">Seu perfil não tem permissão Criar pedido. Solicite a liberação à gerência; as outras operações autorizadas continuam disponíveis.</p></section>,
-     (!operation||operation==='comandas')&&on('orders')&&(has('APPROVE_NFC')||has('CANCEL_PREPARATION'))&&<StaffOrderActions key="approve" csrfToken={csrf}/>,
+     (!operation||operation==='comandas'||waiterWorkspace)&&on('orders')&&(has('APPROVE_NFC')||has('CANCEL_PREPARATION'))&&<StaffOrderActions key="approve" csrfToken={csrf}/>,
+     (!operation||operation==='comandas'||waiterWorkspace)&&on('orders')&&has('TRANSFER_ITEMS')&&<StaffTransfers key="transfers" csrfToken={csrf}/>
+    ].filter(Boolean);
+    const atender=[
+     (!operation||operation==='salao'||waiterWorkspace)&&has('VIEW_TABLES')&&<StaffFloor key="floor" csrfToken={csrf} canOpenOrders={canLaunch&&(waiterWorkspace||!!operationSlug)} restaurantSlug={operationSlug} onOpenOrders={waiterWorkspace?(id)=>{setRequestedTable({id});setStaffTab('lancamentos');window.scrollTo({top:0});}:undefined}/>,
+     ...(!waiterWorkspace?launchItems:[]),
      (!operation||operation==='cozinha')&&on('kds')&&(has('VIEW_KDS')||has('VIEW_TABLES'))&&<StaffKitchen key="kitchen" csrfToken={csrf} viewKds={has('VIEW_KDS')} viewSalon={!operation&&has('VIEW_TABLES')} updateKds={has('UPDATE_KDS')}/>,
-     (!operation||operation==='comandas')&&on('orders')&&has('TRANSFER_ITEMS')&&<StaffTransfers key="transfers" csrfToken={csrf}/>,
      (!operation||operation==='caixa')&&on('billing')&&has('VIEW_BILL')&&<StaffFinance key="finance" csrfToken={csrf} permissions={principal.permissions??[]} managerVerified={principal.role==='MANAGER'} onPendingChange={setFinancePending}/>,
      (!operation||operation==='caixa')&&on('orders')&&has('VIEW_BILL')&&has('REGISTER_PAYMENT')&&<StaffBasicSettlement key="settlement" csrfToken={csrf} onPendingChange={setBasicPending} canAdjust={has('APPLY_REFUND')}/>,
      (!operation||operation==='impressao')&&on('manualPrint')&&(has('PRINT_ORDER')||has('REPRINT_ORDER'))&&<StaffPrint key="print" csrfToken={csrf} canPrint={has('PRINT_ORDER')} canReprint={has('REPRINT_ORDER')}/>
@@ -194,11 +200,11 @@ export function VerticeStaffAccess(){
      on('manualPrint')&&has('CONFIGURE_OPERATION')&&<StaffPrintSettings key="print-settings" csrfToken={csrf}/>
     ].filter(Boolean):[];
     if(!areaAllowed)return <main className="staff-main"><section className="panel staff-empty" role="status"><h2>Acesso não disponível para este funcionário</h2><p>Encerre o turno para selecionar um funcionário autorizado ou solicite à gerência a revisão das permissões.</p></section></main>;
-    const tabs=([['atender','Atender',atender],['clube','Clube',clube],['gerencia','Gerência',gerencia]] as const).filter(t=>t[2].length>0);
+    const tabs=([['atender',waiterWorkspace?'Mesas e chamados':'Atender',atender],['lancamentos','Lançamentos',waiterWorkspace?launchItems:[]],['clube','Clube',clube],['gerencia','Gerência',gerencia]] as const).filter(t=>t[2].length>0);
     const active=tabs.some(t=>t[0]===staffTab)?staffTab:(tabs[0]?.[0]??'atender');
     return <main className="staff-main">
      {error&&<p className="notice error" role="alert">{error}</p>}
-     {tabs.length>1&&<div className="staff-tabs" role="tablist" aria-label="Áreas do turno">
+     {tabs.length>1&&<div className={'staff-tabs'+(waiterWorkspace?' staff-tabs-waiter':'')} role="tablist" aria-label="Áreas do turno">
       {tabs.map(([id,label])=><button type="button" role="tab" key={id} id={'staff-tab-'+id} aria-controls={'staff-panel-'+id} aria-selected={active===id} className={active===id?'active':''} onClick={()=>{setStaffTab(id);window.scrollTo({top:0});}}>{label}</button>)}
      </div>}
      {tabs.map(([id,,items])=><div key={id} id={'staff-panel-'+id} role={tabs.length>1?'tabpanel':undefined} aria-labelledby={tabs.length>1?'staff-tab-'+id:undefined} className="staff-content" hidden={active!==id}>{items}</div>)}
