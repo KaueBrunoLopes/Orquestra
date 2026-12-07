@@ -157,9 +157,10 @@ try{
   assert.deepEqual((await drinkSheet.locator('.client-quick-item strong').allInnerTexts()),DRINK_OPTS);
   if(shots)await page.screenshot({path:`${shots}/nfc-bebida-opcoes-${scheme}-${width}.png`});
   await drinkSheet.getByRole('button',{name:/^Cerveja/}).click();
-  await drinkSheet.getByRole('button',{name:/^Cerveja.*já solicitado/}).waitFor();
+  // Com quantidade (07/12/2026), a opção já pedida continua tocável para pedir mais.
+  await drinkSheet.getByRole('button',{name:/^Cerveja — já pedido 1/}).waitFor();
   assert.deepEqual(sent.filter(b=>b.itemId),[{itemId:'qi_drink',option:'Cerveja'}]);
-  assert.equal(await drinkSheet.getByRole('button',{name:/^Refrigerante.*solicitar/}).isEnabled(),true,'outras opções continuam livres');
+  assert.equal(await drinkSheet.getByRole('button',{name:/^Refrigerante — pedir 1/}).isEnabled(),true,'outras opções continuam livres');
   if(shots)await page.screenshot({path:`${shots}/nfc-bebida-enviada-${scheme}-${width}.png`});
   await drinkSheet.getByRole('button',{name:'Fechar pedir mais uma bebida'}).click();
   await page.getByRole('button',{name:/Pedir mais uma bebida.*Solicitação enviada/}).waitFor();
