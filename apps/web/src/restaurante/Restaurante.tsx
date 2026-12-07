@@ -16,6 +16,7 @@ import {WaitlistPanel} from './WaitlistPanel';
 import {NfcButtonOrderEditor} from './NfcButtonOrderEditor';
 import {GoogleReviewEditor} from './GoogleReviewEditor';
 import {RestaurantCustomers} from './RestaurantCustomers';
+import {CentralOperacoes} from './CentralOperacoes';
 import {VerticeStaffEditor} from './VerticeStaff';
 import {VerticeMenuEditor} from './VerticeMenuEditor';
 import {RestaurantClub} from '../club/RestaurantClub';
@@ -78,7 +79,7 @@ export function Restaurante(){
   return()=>window.removeEventListener('storage',sync);
  },[]);
  const [data,setData]=useState<Dashboard|null>(null),[settings,setSettings]=useState<Settings>({soundEnabled:true,soundId:'soft',sounds:['soft','classic','discreet'],tableViewMode:'AUTO'});
- const [tab,setTab]=useState<'dashboard'|'history'|'settings'|'devices'|'guest-info'|'quick-catalog'|'customers'|'vertice-menu'|'vertice-staff'|'club'|'campaigns'|'satisfaction'|'waitlist'|'indicators'|'client-page'>('dashboard'),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ const [tab,setTab]=useState<'dashboard'|'history'|'settings'|'devices'|'guest-info'|'quick-catalog'|'customers'|'vertice-menu'|'vertice-staff'|'club'|'campaigns'|'satisfaction'|'waitlist'|'indicators'|'client-page'|'operations'>('dashboard'),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  // Avisos temporários ficam fora do fluxo de layout.
  const [actionNotice,setActionNotice]=useState<{message:string}|null>(null);
  useEffect(()=>{
@@ -95,6 +96,8 @@ export function Restaurante(){
  const [verticeStaffEnabled,setVerticeStaffEnabled]=useState(false);
  const [verticeOrdersEnabled,setVerticeOrdersEnabled]=useState(false);
  const [clubEnabled,setClubEnabled]=useState(false);
+ const [operationModules,setOperationModules]=useState<{staff:boolean;orders:boolean;kds?:boolean;billing?:boolean;manualPrint?:boolean;loyalty?:boolean}|null>(null);
+ const [operationSlug,setOperationSlug]=useState('');
  const [tableViewSaving,setTableViewSaving]=useState(false);
  const [guestContentDirty,setGuestContentDirty]=useState(false);
  const [quickCatalogDirty,setQuickCatalogDirty]=useState(false);
@@ -231,11 +234,11 @@ export function Restaurante(){
  },[auth]);
  // Novo catálogo somente quando contratado. Falhas não interrompem o painel legado.
  useEffect(()=>{
-  if(!auth){setVerticeMenuEnabled(false);setVerticeStaffEnabled(false);setVerticeOrdersEnabled(false);setClubEnabled(false);return;}
+  if(!auth){setVerticeMenuEnabled(false);setVerticeStaffEnabled(false);setVerticeOrdersEnabled(false);setClubEnabled(false);setOperationModules(null);setOperationSlug('');return;}
   let active=true;
-  void api<{modules:{menu:boolean;staff:boolean;orders:boolean;loyalty?:boolean}}>('/restaurant/vertice/modules')
-   .then(r=>{if(active){setVerticeMenuEnabled(r.modules.menu===true);setVerticeStaffEnabled(r.modules.staff===true);setVerticeOrdersEnabled(r.modules.orders===true);setClubEnabled(r.modules.loyalty===true);}})
-   .catch(()=>{if(active){setVerticeMenuEnabled(false);setVerticeStaffEnabled(false);setVerticeOrdersEnabled(false);setClubEnabled(false);}});
+  void api<{modules:{menu:boolean;staff:boolean;orders:boolean;kds?:boolean;billing?:boolean;manualPrint?:boolean;loyalty?:boolean};restaurantSlug?:string}>('/restaurant/vertice/modules')
+   .then(r=>{if(active){setVerticeMenuEnabled(r.modules.menu===true);setVerticeStaffEnabled(r.modules.staff===true);setVerticeOrdersEnabled(r.modules.orders===true);setClubEnabled(r.modules.loyalty===true);setOperationModules(r.modules);setOperationSlug(r.restaurantSlug??'');}})
+   .catch(()=>{if(active){setVerticeMenuEnabled(false);setVerticeStaffEnabled(false);setVerticeOrdersEnabled(false);setClubEnabled(false);setOperationModules(null);setOperationSlug('');}});
   return()=>{active=false;};
  },[auth]);
  useEffect(()=>{
@@ -465,7 +468,7 @@ export function Restaurante(){
  // O título de cada página é o mesmo rótulo do menu.
  type NavItem=readonly [typeof tab,string,typeof LayoutGrid];
  const navGroups:{caption:string;items:NavItem[]}[]=[
-  {caption:'TURNO',items:[['dashboard','Mesas e chamados',LayoutGrid],['waitlist','Fila de espera',ListOrdered],...(clubEnabled?[['club','Clube de Benefícios',Gift] as const]:[])]},
+  {caption:'TURNO',items:[['dashboard','Mesas e chamados',LayoutGrid],...(verticeStaffEnabled?[['operations','Central de Operações',Monitor] as const]:[]),['waitlist','Fila de espera',ListOrdered],...(clubEnabled?[['club','Clube de Benefícios',Gift] as const]:[])]},
   {caption:'PÁGINA DO CLIENTE',items:[...(verticeMenuEnabled?[['vertice-menu','Cardápio digital',BookOpen] as const]:[]),['quick-catalog','Solicitações rápidas',BellRing],['campaigns','Campanhas',Megaphone],['guest-info','Informações aos clientes',Info],['client-page','Botões e avaliação',Smartphone]]},
   {caption:'RESULTADOS',items:[['indicators','Indicadores',BarChart3],['satisfaction','Satisfação',Star],['history','Histórico',Clock3],['customers','Clientes',Contact]]},
   {caption:'EQUIPE E CONTA',items:[...(verticeStaffEnabled?[['vertice-staff','Equipe e aparelhos',UsersRound] as const]:[]),['devices','Sessões do painel',LockKeyhole],['settings','Configurações',Settings2]]}
@@ -546,6 +549,8 @@ export function Restaurante(){
    </header>
    {minutes>0&&minutes<=15&&<div className="notice warning"><Clock3 size={18}/> Sua sessão expira em aproximadamente {minutes} minutos. Será necessário entrar novamente.</div>}
    {error&&<div className="notice error" role="alert">{error}</div>}
+   {tab==='dashboard'&&verticeStaffEnabled&&<section className="panel"><h2>Central de Operações</h2><p>Abra as ferramentas contratadas para a equipe: comandas, cozinha, caixa e outros recursos disponíveis.</p><button type="button" className="btn secondary" onClick={()=>void navigate('operations')}>Abrir Central de Operações</button></section>}
+   {tab==='operations'&&verticeStaffEnabled&&operationModules&&<CentralOperacoes modules={operationModules} restaurantSlug={operationSlug} onSetup={()=>void navigate('vertice-staff')}/>}
    {tab==='dashboard'&&(!data||!settingsLoaded?<section className="restaurant-inline-loading restaurant-panel-loading" role="status" aria-label="Carregando mesas e chamados"><RestaurantDashboardSkeleton/></section>:<>
     <section className="restaurant-kpis" aria-label="Indicadores da operação">
      <div className="restaurant-kpi"><span className="restaurant-kpi-icon"><LayoutGrid size={21}/></span><div><strong>{data.tables.length}</strong><span>Mesas cadastradas</span></div></div>

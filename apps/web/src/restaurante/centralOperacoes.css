@@ -1,0 +1,4 @@
+.central-operations-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;margin:20px 0}
+.central-operation-card{border:1px solid currentColor;border-color:color-mix(in srgb,currentColor 18%,transparent);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.central-operation-card h3,.central-operation-card p{margin:0}
+.central-operation-card .btn{margin-top:auto;align-self:stretch;display:flex;align-items:center;justify-content:space-between;text-decoration:none}

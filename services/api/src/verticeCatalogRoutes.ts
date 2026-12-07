@@ -67,7 +67,8 @@ export async function handleVerticeCatalogRoute(req:Request,url:URL,db:Database,
  const modules=readVerticeModules(row as ModuleDatabaseRow|null);
  if(path==='/api/v1/restaurant/vertice/modules'){
   if(m!=='GET')return h.fail(405,'METHOD_NOT_ALLOWED');
-  return h.json({modules});
+  const restaurant=modules.staff?await h.one(db,'SELECT slug FROM restaurants WHERE id=?',rid):null;
+  return h.json({modules,...(restaurant?.slug?{restaurantSlug:restaurant.slug}:{})});
  }
  if(!modules.menu)return h.fail(404,'VERTICE_MENU_NOT_AVAILABLE');
  const portalToken=h.cookies(req).tooru_rest;

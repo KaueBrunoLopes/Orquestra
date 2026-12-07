@@ -292,6 +292,11 @@ Access/WAF em produção sem quebrar NFC/WS, backup de produção com credenciai
 com backup imediatamente antes, teste remoto autenticado, módulos OFF por padrão, monitoramento Free-first e
 autorização expressa do Kaue com SHA exato.
 
+### UX9 — Central de Operações (candidato isolado, 07/12/2026)
+- Nova seção no painel do restaurante e atalho na tela de mesas, apenas com Equipe habilitada. Áreas: salão, comandas, cozinha, caixa, Clube, impressão e gerência, conforme módulos contratados.
+- Link contextual para /equipe em outra aba; o pareamento, PIN, sessão e auditoria atuais permanecem. A lista contextual é filtrada no servidor por permissões efetivas e restaurante do aparelho; o login contextual confere a autorização novamente. Sessão individual já válida pode continuar apenas se autorizada para a área; caso contrário, encerrar o turno e escolher outro funcionário.
+- Nenhuma migração ou credencial nova. Sem mudança de produção; aguardar CI, backup autorizado e publicação em homologação. O proprietário deve ser consultado antes da promoção para produção.
+ 
 ## 12. Regras permanentes
 
 - Infraestrutura gratuita; nada contratado sem autorização.

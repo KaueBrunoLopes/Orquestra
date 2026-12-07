@@ -196,6 +196,14 @@ test('Vértice P2 auth: fluxo completo — cadastro, pareamento, PIN, bloqueio, 
  assert.equal(roster.status,200);
  assert.deepEqual(roster.data.staff.map((s:any)=>s.displayName),['Ana','Gil']);
  assert.equal(JSON.stringify(roster.data).includes('pbkdf2'),false);
+ // UX9: atalho não troca o tenant e lista apenas pessoas com acesso à ferramenta.
+ const scoped='/api/v1/vertice/staff/roster?restaurante=rest-a&area=';
+ assert.equal((await call('GET',scoped+'gerencia')).status,401);
+ assert.deepEqual((await call('GET',scoped+'gerencia',{jar:device})).data.staff.map((s:any)=>s.displayName),['Gil']);
+ assert.deepEqual((await call('GET',scoped+'cozinha',{jar:device})).data.staff,[]);
+ assert.equal((await call('GET','/api/v1/vertice/staff/roster?restaurante=rest-b&area=gerencia',{jar:device})).status,403);
+ assert.equal((await call('GET',scoped+'invalida',{jar:device})).status,400);
+ assert.equal((await call('POST','/api/v1/vertice/staff/login',{jar:device,body:{staffId:ana.data.id,pin:'482915',area:'gerencia',restaurantSlug:'rest-a'}})).status,403);
 
  // PIN errado: bloqueia ao atingir o limite; PIN correto não fura o bloqueio.
  for(let i=1;i<=PIN_MAX_FAILURES;i++){
@@ -224,6 +232,7 @@ test('Vértice P2 auth: fluxo completo — cadastro, pareamento, PIN, bloqueio, 
  // Permissões efetivas: override do banco não concede estorno a garçom.
  sqlite.prepare('INSERT INTO vertice_staff_overrides(restaurant_id,staff_id,permission,allowed,updated_at) VALUES(?,?,?,?,?)')
   .run('rst_a',ana.data.id,'APPLY_REFUND',1,now);
+ assert.equal((await call('GET','/api/v1/vertice/staff/me?restaurante=rest-b&area=gerencia',{jar:session})).status,403);
  const me=await call('GET','/api/v1/vertice/staff/me',{jar:session});
  assert.equal(me.status,200);
  assert.equal(me.data.role,'WAITER');

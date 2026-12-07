@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react';
+import {isOperationArea,operationAllowed,OPERATION_LABELS,type OperationArea} from '../../../../services/api/src/verticeOperationAreas';
 import {Copy} from 'lucide-react';
 import {StaffFinance} from './StaffFinance';
 import {StaffBasicSettlement} from './StaffBasicSettlement';
@@ -22,13 +23,13 @@ type Device={id:string;label:string;status:'AUTHORIZED'|'REVOKED'};
 type Roster=Pick<Member,'id'|'displayName'|'role'>[];
 type StaffList={staff:Member[];devices:Device[];csrfToken?:string;restaurantSlug?:string|null};
 type Pairing={code:string;restaurantSlug:string;expiresAt:string};
-type Modules={menu:boolean;orders:boolean;kds:boolean;billing:boolean;manualPrint:boolean;loyalty?:boolean};
+type Modules={staff?:boolean;menu:boolean;orders:boolean;kds:boolean;billing:boolean;manualPrint:boolean;loyalty?:boolean};
 type Principal={staffId:string;displayName:string;role:Role;expiresAt:string;csrfToken:string;permissions?:string[];modules?:Modules};
 const base='/restaurant/vertice/staff';
 const staffBase='/vertice/staff';
 function message(e:unknown){
  if(e instanceof ApiError){
-  const map:Record<string,string>={STAFF_MANAGER_SELF_LOCKOUT:'Você não pode desativar o próprio acesso nem revogar o aparelho em uso.',STAFF_PERMISSION_DENIED:'Seu perfil não tem permissão para esta ação.',INVALID_STAFF:'Revise o nome e o PIN (6 a 8 números, sem repetir o mesmo número).',INVALID_PIN:'O PIN precisa ter de 6 a 8 números e não pode repetir o mesmo número.',STAFF_WRITE_CONFLICT:'A autorização ou o cadastro mudou. Atualize a lista.',CSRF_FAILED:'Sessão alterada. Atualize a lista ou entre novamente.',STAFF_PIN_LOCKED:'PIN temporariamente bloqueado. Procure a gerência.',STAFF_REVISION_CONFLICT:'O cadastro mudou. Atualize a lista e tente novamente.',STAFF_AUTH_NOT_CONFIGURED:'Autenticação da equipe ainda não configurada.',PAIRING_INVALID:'Código inválido ou expirado.',VERTICE_STAFF_NOT_AVAILABLE:'Módulo de equipe indisponível.',STAFF_DEVICE_REVOKED:'Aparelho revogado. Solicite novo pareamento.'};
+  const map:Record<string,string>={STAFF_OPERATION_RESTAURANT_MISMATCH:'Este aparelho está autorizado para outro restaurante. Autorize-o novamente para continuar.',STAFF_OPERATION_INVALID:'O atalho não é válido. Volte à Central de Operações.',STAFF_MANAGER_SELF_LOCKOUT:'Você não pode desativar o próprio acesso nem revogar o aparelho em uso.',STAFF_PERMISSION_DENIED:'Seu perfil não tem permissão para esta ação.',INVALID_STAFF:'Revise o nome e o PIN (6 a 8 números, sem repetir o mesmo número).',INVALID_PIN:'O PIN precisa ter de 6 a 8 números e não pode repetir o mesmo número.',STAFF_WRITE_CONFLICT:'A autorização ou o cadastro mudou. Atualize a lista.',CSRF_FAILED:'Sessão alterada. Atualize a lista ou entre novamente.',STAFF_PIN_LOCKED:'PIN temporariamente bloqueado. Procure a gerência.',STAFF_REVISION_CONFLICT:'O cadastro mudou. Atualize a lista e tente novamente.',STAFF_AUTH_NOT_CONFIGURED:'Autenticação da equipe ainda não configurada.',PAIRING_INVALID:'Código inválido ou expirado.',VERTICE_STAFF_NOT_AVAILABLE:'Módulo de equipe indisponível.',STAFF_DEVICE_REVOKED:'Aparelho revogado. Solicite novo pareamento.'};
   return map[e.code]||humanError(e);
  }
  return humanError(e);
@@ -139,10 +140,15 @@ export function VerticeStaffAccess(){
  const [theme,setTheme]=useState<'light'|'dark'>(preferredTheme);
  const [staffTab,setStaffTab]=useState<'atender'|'clube'|'gerencia'>('atender');
  const pending=useRef(false);
+ const [operation]=useState<OperationArea|null>(()=>{const value=new URLSearchParams(window.location.search).get('area');return isOperationArea(value)?value:null;});
+ const [operationSlug]=useState(slugFromLink);
+ const contextQuery=operation?'?'+new URLSearchParams({area:operation,restaurante:operationSlug}).toString():'';
+ const [wrongRestaurant,setWrongRestaurant]=useState(false);
  async function resolve(){
+  setWrongRestaurant(false);
   setPrincipal(null);setPin('');setStaffId('');setRoster([]);setScreen('loading');setStaffTab('atender');
-  try{setPrincipal(await api<Principal>(staffBase+'/me'));setScreen('session');return;}catch(e){if(!(e instanceof ApiError)||e.status!==401){setScreen(e instanceof ApiError&&e.status===404?'unavailable':'error');throw e;}}
-  try{setRoster((await api<{staff:Roster}>(staffBase+'/roster')).staff);setScreen('login');}catch(e){if(e instanceof ApiError&&e.status===401){setScreen('pair');return;}setScreen(e instanceof ApiError&&e.status===404?'unavailable':'error');throw e;}
+  try{setPrincipal(await api<Principal>(staffBase+'/me'+contextQuery));setScreen('session');return;}catch(e){if(!(e instanceof ApiError)||e.status!==401){setWrongRestaurant(e instanceof ApiError&&e.code==='STAFF_OPERATION_RESTAURANT_MISMATCH');setScreen(e instanceof ApiError&&e.status===404?'unavailable':'error');throw e;}}
+  try{setRoster((await api<{staff:Roster}>(staffBase+'/roster'+contextQuery)).staff);setScreen('login');}catch(e){if(e instanceof ApiError&&e.status===401){setScreen('pair');return;}setWrongRestaurant(e instanceof ApiError&&e.code==='STAFF_OPERATION_RESTAURANT_MISMATCH');setScreen(e instanceof ApiError&&e.status===404?'unavailable':'error');throw e;}
  }
  async function run(fn:()=>Promise<unknown>){if(pending.current)return;pending.current=true;setBusy(true);setError('');try{await fn();}catch(e){setError(message(e));}finally{setBusy(false);pending.current=false;}}
  useEffect(()=>{void run(resolve);},[]);
@@ -152,14 +158,15 @@ export function VerticeStaffAccess(){
  const on=(k:keyof Modules)=>!!principal?.modules?.[k];
  // Clube: garçom, caixa e gerência operam; cozinha não (regra fixa no servidor, 06/12/2026).
  const clubOn=on('loyalty')&&principal?.role!=='KITCHEN';
- const nothingToShow=!!principal&&principal.role!=='MANAGER'&&!has('VIEW_TABLES')&&!(on('kds')&&has('VIEW_KDS'))&&!(on('orders')&&(has('CREATE_ORDER')||has('VIEW_BILL')))&&!(on('manualPrint')&&(has('PRINT_ORDER')||has('REPRINT_ORDER')))&&!clubOn;
+ const areaAllowed=!!principal&&(!operation||operationAllowed(operation,{...principal.modules,staff:true},principal.role,has));
+ const nothingToShow=!operation&&!!principal&&principal.role!=='MANAGER'&&!has('VIEW_TABLES')&&!(on('kds')&&has('VIEW_KDS'))&&!(on('orders')&&(has('CREATE_ORDER')||has('VIEW_BILL')))&&!(on('manualPrint')&&(has('PRINT_ORDER')||has('REPRINT_ORDER')))&&!clubOn;
  const brand=<div className="staff-brand"><img src="/tooru-mark.svg" alt=""/> <span>TOORU</span></div>;
  const themeToggle=<button type="button" className="btn secondary small staff-theme-toggle" aria-pressed={theme==='dark'} onClick={()=>setTheme(t=>t==='dark'?'light':'dark')}>{theme==='dark'?'Modo claro':'Modo escuro'}</button>;
  return <div className="staff-app" data-staff-design="blue-gray" data-staff-theme={theme}>
   {screen==='session'&&principal?<div className="staff-shell">
    <header className="staff-topbar">
     {brand}
-    <div className="staff-identity"><p className="eyebrow">ORQUESTRA RESTAURANTE · EQUIPE</p><h1>Olá, {principal.displayName}</h1><p>{roles[principal.role]} · Sessão individual ativa</p></div>
+    <div className="staff-identity"><p className="eyebrow">ORQUESTRA RESTAURANTE · {operation?OPERATION_LABELS[operation]:'EQUIPE'}</p><h1>Olá, {principal.displayName}</h1><p>{roles[principal.role]} · Sessão individual ativa</p></div>
     <div className="staff-actions">{themeToggle}<button className="btn" disabled={busy} onClick={()=>void run(async()=>{if((orderPending||financePending||basicPending)&&!await askConfirm('Há uma operação não confirmada. Consulte a equipe antes de repetir. Encerrar mesmo assim?'))return;await post(staffBase+'/logout',{},{'content-type':'application/json','X-CSRF-Token':principal.csrfToken});await resolve();})}>Encerrar turno</button></div>
    </header>
    {/* Análise de UX de 07/12/2026: em vez de um rolo único, três abas. "Atender" abre primeiro; as abas
@@ -167,24 +174,25 @@ export function VerticeStaffAccess(){
    {(()=>{
     const csrf=principal.csrfToken;
     const atender=[
-     has('VIEW_TABLES')&&<StaffFloor key="floor" csrfToken={csrf}/>,
-     on('orders')&&(has('APPROVE_NFC')||has('CANCEL_PREPARATION'))&&<StaffOrderActions key="approve" csrfToken={csrf}/>,
-     on('orders')&&has('CREATE_ORDER')&&<StaffOrders key="orders" onPendingChange={setOrderPending}/>,
-     on('kds')&&(has('VIEW_KDS')||has('VIEW_TABLES'))&&<StaffKitchen key="kitchen" csrfToken={csrf} viewKds={has('VIEW_KDS')} viewSalon={has('VIEW_TABLES')} updateKds={has('UPDATE_KDS')}/>,
-     on('orders')&&has('TRANSFER_ITEMS')&&<StaffTransfers key="transfers" csrfToken={csrf}/>,
-     on('billing')&&has('VIEW_BILL')&&<StaffFinance key="finance" csrfToken={csrf} permissions={principal.permissions??[]} managerVerified={principal.role==='MANAGER'} onPendingChange={setFinancePending}/>,
-     on('orders')&&has('VIEW_BILL')&&has('REGISTER_PAYMENT')&&<StaffBasicSettlement key="settlement" csrfToken={csrf} onPendingChange={setBasicPending} canAdjust={has('APPLY_REFUND')}/>,
-     on('manualPrint')&&(has('PRINT_ORDER')||has('REPRINT_ORDER'))&&<StaffPrint key="print" csrfToken={csrf} canPrint={has('PRINT_ORDER')} canReprint={has('REPRINT_ORDER')}/>
+     (!operation||operation==='salao'||operation==='comandas')&&has('VIEW_TABLES')&&<StaffFloor key="floor" csrfToken={csrf}/>,
+     (!operation||operation==='comandas')&&on('orders')&&(has('APPROVE_NFC')||has('CANCEL_PREPARATION'))&&<StaffOrderActions key="approve" csrfToken={csrf}/>,
+     (!operation||operation==='comandas')&&on('orders')&&has('CREATE_ORDER')&&<StaffOrders key="orders" onPendingChange={setOrderPending}/>,
+     (!operation||operation==='cozinha')&&on('kds')&&(has('VIEW_KDS')||has('VIEW_TABLES'))&&<StaffKitchen key="kitchen" csrfToken={csrf} viewKds={has('VIEW_KDS')} viewSalon={!operation&&has('VIEW_TABLES')} updateKds={has('UPDATE_KDS')}/>,
+     (!operation||operation==='comandas')&&on('orders')&&has('TRANSFER_ITEMS')&&<StaffTransfers key="transfers" csrfToken={csrf}/>,
+     (!operation||operation==='caixa')&&on('billing')&&has('VIEW_BILL')&&<StaffFinance key="finance" csrfToken={csrf} permissions={principal.permissions??[]} managerVerified={principal.role==='MANAGER'} onPendingChange={setFinancePending}/>,
+     (!operation||operation==='caixa')&&on('orders')&&has('VIEW_BILL')&&has('REGISTER_PAYMENT')&&<StaffBasicSettlement key="settlement" csrfToken={csrf} onPendingChange={setBasicPending} canAdjust={has('APPLY_REFUND')}/>,
+     (!operation||operation==='impressao')&&on('manualPrint')&&(has('PRINT_ORDER')||has('REPRINT_ORDER'))&&<StaffPrint key="print" csrfToken={csrf} canPrint={has('PRINT_ORDER')} canReprint={has('REPRINT_ORDER')}/>
     ].filter(Boolean);
-    const clube=[clubOn&&<StaffClub key="club" csrfToken={csrf}/>].filter(Boolean);
-    const gerencia=[
+    const clube=[(!operation||operation==='clube')&&clubOn&&<StaffClub key="club" csrfToken={csrf}/>].filter(Boolean);
+    const gerencia=(!operation||operation==='gerencia')?[
      principal.role==='MANAGER'&&<VerticeStaffEditor key="team" mode={{kind:'manager',csrfToken:csrf,selfId:principal.staffId}}/>,
      on('orders')&&has('MANAGE_STAFF')&&<StaffPermissions key="permissions" csrfToken={csrf} onChanged={()=>{void api<Principal>(staffBase+'/me').then(setPrincipal).catch(()=>{});}}/>,
      on('orders')&&has('CONFIGURE_OPERATION')&&<StaffSeats key="seats" csrfToken={csrf}/>,
      on('orders')&&has('CONFIGURE_OPERATION')&&<StaffOrderSettings key="order-settings"/>,
      on('kds')&&has('CONFIGURE_OPERATION')&&<StaffKitchenSettings key="kitchen-settings" csrfToken={csrf}/>,
      on('manualPrint')&&has('CONFIGURE_OPERATION')&&<StaffPrintSettings key="print-settings" csrfToken={csrf}/>
-    ].filter(Boolean);
+    ].filter(Boolean):[];
+    if(!areaAllowed)return <main className="staff-main"><section className="panel staff-empty" role="status"><h2>Acesso não disponível para este funcionário</h2><p>Encerre o turno para selecionar um funcionário autorizado ou solicite à gerência a revisão das permissões.</p></section></main>;
     const tabs=([['atender','Atender',atender],['clube','Clube',clube],['gerencia','Gerência',gerencia]] as const).filter(t=>t[2].length>0);
     const active=tabs.some(t=>t[0]===staffTab)?staffTab:(tabs[0]?.[0]??'atender');
     return <main className="staff-main">
@@ -196,16 +204,16 @@ export function VerticeStaffAccess(){
      {nothingToShow&&<div className="staff-content"><section className="panel staff-empty" role="status"><h2>Turno iniciado</h2><p>Nenhuma tarefa para o seu perfil no momento.</p></section></div>}
     </main>;
    })()}
-  </div>:<div className="staff-auth"><main className="staff-auth-card">{brand}<p className="eyebrow">ORQUESTRA RESTAURANTE · EQUIPE</p>
+  </div>:<div className="staff-auth"><main className="staff-auth-card">{brand}<p className="eyebrow">ORQUESTRA RESTAURANTE · {operation?OPERATION_LABELS[operation]:'EQUIPE'}</p>
    {error&&<p className="notice error" role="alert">{error}</p>}
    {screen==='loading'&&<p role="status">Verificando acesso…</p>}
    {screen==='pair'&&<><h1>Autorizar aparelho</h1><p>Solicite um código temporário à gerência.</p><form onSubmit={e=>{e.preventDefault();void run(async()=>{try{await post('/vertice/devices/pair',{restaurantSlug:slug,code});setSlug('');}finally{setCode('');}await resolve();});}}><label>Identificador do restaurante<input required value={slug} onChange={e=>setSlug(e.target.value)} autoComplete="off"/></label><label>Código de pareamento<input required value={code} onChange={e=>setCode(e.target.value)} autoComplete="off"/></label><button className="btn" disabled={busy}>Autorizar aparelho</button></form></>}
-   {screen==='login'&&<><h1>Iniciar turno</h1><form onSubmit={e=>{e.preventDefault();void run(async()=>{try{await post(staffBase+'/login',{staffId,pin});}finally{setPin('');}await resolve();});}}><div className="staff-login-names" role="group" aria-label="Funcionário"><span className="staff-login-step">1. Toque no seu nome</span>{roster.map(m=><button type="button" key={m.id} className={staffId===m.id?'is-on':''} aria-pressed={staffId===m.id} onClick={()=>{setStaffId(m.id);setPin('');}}><strong>{m.displayName}</strong><small>{roles[m.role]}</small></button>)}{roster.length===0&&<p>Nenhum funcionário ativo. Peça à gerência para cadastrar.</p>}</div>
+   {screen==='login'&&<><h1>{operation?'Acessar '+OPERATION_LABELS[operation]:'Iniciar turno'}</h1><form onSubmit={e=>{e.preventDefault();void run(async()=>{try{await post(staffBase+'/login',{staffId,pin,...(operation?{area:operation,restaurantSlug:operationSlug}:{})});}finally{setPin('');}await resolve();});}}><div className="staff-login-names" role="group" aria-label="Funcionário"><span className="staff-login-step">1. Toque no seu nome</span>{roster.map(m=><button type="button" key={m.id} className={staffId===m.id?'is-on':''} aria-pressed={staffId===m.id} onClick={()=>{setStaffId(m.id);setPin('');}}><strong>{m.displayName}</strong><small>{roles[m.role]}</small></button>)}{roster.length===0&&<p>{operation?'Nenhum funcionário autorizado para esta ferramenta. Peça à gerência para conferir os cadastros e permissões.':'Nenhum funcionário ativo. Peça à gerência para cadastrar.'}</p>}</div>
     <><label className="staff-login-step">2. Digite seu PIN<input {...pinProps} aria-label="PIN" value={pin} onChange={e=>setPin(e.target.value.replace(/\D/g,'').slice(0,8))}/></label>
     <div className="staff-keypad" aria-hidden="true">{['1','2','3','4','5','6','7','8','9'].map(d=><button type="button" tabIndex={-1} key={d} onClick={()=>setPin(v=>(v+d).slice(0,8))}>{d}</button>)}<button type="button" tabIndex={-1} onClick={()=>setPin('')}>Limpar</button><button type="button" tabIndex={-1} onClick={()=>setPin(v=>(v+'0').slice(0,8))}>0</button><button type="button" tabIndex={-1} onClick={()=>setPin(v=>v.slice(0,-1))}>Apagar</button></div></>
     <button className="btn" disabled={busy||!staffId||pin.length<6}>Entrar</button></form><button className="btn secondary" disabled={busy} onClick={()=>void run(resolve)}>Atualizar equipe</button></>}
-   {(screen==='error'||screen==='unavailable')&&<><h1>Acesso indisponível</h1><button className="btn secondary" disabled={busy} onClick={()=>void run(resolve)}>Tentar novamente</button></>}
-   <div className="staff-auth-footer">{themeToggle}</div>
+   {(screen==='error'||screen==='unavailable')&&<><h1>Acesso indisponível</h1>{wrongRestaurant&&<button type="button" className="btn" onClick={()=>{setSlug(operationSlug);setScreen('pair');setError('');}}>Autorizar para este restaurante</button>}<button className="btn secondary" disabled={busy} onClick={()=>void run(resolve)}>Tentar novamente</button></>}
+   <div className="staff-auth-footer">{themeToggle}{operation&&<a href="/restaurante">Voltar ao painel do restaurante</a>}</div>
   </main></div>}
  </div>;
 }
