@@ -199,6 +199,10 @@ try{
    await page.locator('.restaurant-sidebar nav').getByRole('button',{name,exact:true}).click();
    if(mobile)await page.locator('.restaurant-sidebar').waitFor({state:'hidden'}).catch(()=>problems.push(`menu não fechou ao abrir ${name} em ${tag}`));
    await page.waitForLoadState('networkidle').catch(()=>{});await page.waitForTimeout(350);
+   if(name==='Mesas e chamados'){
+    if(await page.getByRole('button',{name:'Abrir Central de Operações',exact:true}).count())problems.push('Card duplicado da Central de Operações em Mesas e chamados '+tag);
+    if(await page.getByRole('heading',{name:'Central de Operações',exact:true}).count())problems.push('Título duplicado da Central de Operações em Mesas e chamados '+tag);
+   }
    if(name==='Central de Operações'){
     const links=page.locator('.central-operations a');
     const hrefs=await links.evaluateAll(items=>items.map(a=>a.getAttribute('href')));

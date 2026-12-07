@@ -549,7 +549,6 @@ export function Restaurante(){
    </header>
    {minutes>0&&minutes<=15&&<div className="notice warning"><Clock3 size={18}/> Sua sessão expira em aproximadamente {minutes} minutos. Será necessário entrar novamente.</div>}
    {error&&<div className="notice error" role="alert">{error}</div>}
-   {tab==='dashboard'&&verticeStaffEnabled&&<section className="panel"><h2>Central de Operações</h2><p>Abra as ferramentas contratadas para a equipe: comandas, cozinha, caixa e outros recursos disponíveis.</p><button type="button" className="btn secondary" onClick={()=>void navigate('operations')}>Abrir Central de Operações</button></section>}
    {tab==='operations'&&verticeStaffEnabled&&operationModules&&<CentralOperacoes modules={operationModules} restaurantSlug={operationSlug} onSetup={()=>void navigate('vertice-staff')}/>}
    {tab==='dashboard'&&(!data||!settingsLoaded?<section className="restaurant-inline-loading restaurant-panel-loading" role="status" aria-label="Carregando mesas e chamados"><RestaurantDashboardSkeleton/></section>:<>
     <section className="restaurant-kpis" aria-label="Indicadores da operação">

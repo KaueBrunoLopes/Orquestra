@@ -352,3 +352,6 @@ Quantidade independente por opção/subopção, reset somente do item enviado. K
 Painel dedicado sem limite de largura, quatro áreas lado a lado (fila, consumo, recebimento, Clube) em desktop amplo, rolagem independente e adaptação responsiva. Filtros por status e mesa, consumo por cadeira/coletivo, atalhos de meio de pagamento, cálculo local de troco opcional, saldo projetado, avisos de produção/cancelamentos e consulta às últimas 100 comandas encerradas nas últimas 24 horas (somente leitura e por tenant). Pagamento externo, quitação, regras de autorização e idempotência preservados. Não cria gaveta/turno financeiro ou PDV fiscal. Sem migração; validar SHA antes da promoção.
 
 - UX15: primeiro navegador reprovou overflow horizontal 1440×900. Cabeçalho tinha margem negativa de 16px com padding de 12px na shell desktop; alinhados, sem esconder overflow global. Regressão ampliada para 1440, 1280, 1024, 900 e 393px com diagnóstico dos elementos fora da viewport. Nova CI obrigatória.
+
+### UX16 — Central de Operações apenas no menu lateral (07/12/2026)
+Removido exclusivamente o card duplicado de Mesas e chamados no painel do restaurante. Entrada no menu lateral, módulos contratados e tela da Central preservados. Varredura de UI verifica ausência do card e funcionamento dos atalhos da Central em desktop e mobile. Sem migração.
