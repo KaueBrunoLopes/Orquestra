@@ -30,14 +30,18 @@ export function VerticeMenuEditor(){
  const [productForm,setProductForm]=useState(emptyProduct);
  const [editingProduct,setEditingProduct]=useState<Product|null>(null);
  const [savingProduct,setSavingProduct]=useState(false);
+ const [view,setView]=useState<'list'|'form'>('list'),[search,setSearch]=useState(''),[page,setPage]=useState(1);
+ const pageSize=12;
  const visibleCategories=useMemo(()=>catalog.categories.filter(c=>c.visible===1),[catalog.categories]);
- const byCategory=useMemo(()=>catalog.products.filter(p=>p.availability!=='ARCHIVED'&&(!selectedCategory||p.categoryId===selectedCategory)),[catalog.products,selectedCategory]);
+ const byCategory=useMemo(()=>catalog.products.filter(p=>p.availability!=='ARCHIVED'&&(!selectedCategory||p.categoryId===selectedCategory)&&(!search.trim()||(p.name+' '+p.description).toLocaleLowerCase('pt-BR').includes(search.trim().toLocaleLowerCase('pt-BR')))),[catalog.products,selectedCategory,search]);
+ const pages=Math.max(1,Math.ceil(byCategory.length/pageSize)),currentPage=Math.min(page,pages),shown=byCategory.slice((currentPage-1)*pageSize,currentPage*pageSize);
+ useEffect(()=>setPage(1),[selectedCategory,search]);
  const load=async()=>{
   setLoading(true);setError('');setNotice('');
   try{
    const result=await api<Catalog>('/restaurant/vertice/menu');
    setCatalog(result);
-   setSelectedCategory(current=>result.categories.some(c=>c.id===current)?current:result.categories[0]?.id||'');
+   setSelectedCategory(current=>!current||result.categories.some(c=>c.id===current)?current:'');
   }catch(e){setError(humanError(e));}
   finally{setLoading(false);}
  };
@@ -67,12 +71,12 @@ export function VerticeMenuEditor(){
   }catch(e){fail(e);}finally{setBusy(false);}
  };
  const startProduct=(p:Product)=>{
-  setEditingProduct(p);
+  setEditingProduct(p);setView('form');
   setProductForm({name:p.name,description:p.description,price:(p.priceCents/100).toFixed(2),
    photoUrl:p.photoUrl??'',availability:p.availability,categoryId:p.categoryId});
   setSelectedCategory(p.categoryId);
  };
- const resetProduct=()=>{setEditingProduct(null);setProductForm(emptyProduct());};
+ const resetProduct=(categoryId=selectedCategory)=>{setEditingProduct(null);setProductForm({...emptyProduct(),categoryId});};
  const saveProduct=async(e:FormEvent)=>{
   e.preventDefault();if(savingProduct||!navigator.onLine)return;
   const priceCents=parseMoneyToCents(productForm.price);
@@ -86,7 +90,7 @@ export function VerticeMenuEditor(){
    if(editingProduct)
     await mutate('/restaurant/vertice/menu/products/'+editingProduct.id,{...input,revision:editingProduct.revision},'PATCH');
    else await mutate('/restaurant/vertice/menu/products',input);
-   resetProduct();await load();setNotice('Produto salvo e atualizado no cardápio.');
+   resetProduct(input.categoryId);setSelectedCategory(input.categoryId);await load();setNotice('Produto salvo. Você pode cadastrar outro na mesma categoria.');
   }catch(e){fail(e);}finally{setSavingProduct(false);}
  };
  const toggleSoldOut=async(p:Product)=>{
@@ -114,6 +118,7 @@ export function VerticeMenuEditor(){
    <aside className="vertice-menu-categories" aria-label="Categorias do cardápio">
     <h3>Categorias</h3>
     <div className="vertice-menu-category-list">
+     <button type="button" className={!selectedCategory?'selected':''} onClick={()=>setSelectedCategory('')}><span>Todos os produtos</span><small>{catalog.products.filter(p=>p.availability!=='ARCHIVED').length} itens</small></button>
      {catalog.categories.map(c=><button key={c.id} type="button" className={selectedCategory===c.id?'selected':''}
       onClick={()=>setSelectedCategory(c.id)}>
       <span>{c.name}</span><small>{c.visible===1?'Publicada':'Oculta'}</small>
@@ -131,9 +136,11 @@ export function VerticeMenuEditor(){
     {catalog.canEdit&&!editingCategory&&selectedCategory&&<button className="vertice-menu-text-action" type="button" onClick={()=>setEditingCategory(catalog.categories.find(c=>c.id===selectedCategory)??null)}>Editar categoria selecionada</button>}
    </aside>
    <div className="vertice-menu-main">
-    <div className="vertice-menu-section-head"><h3>Produtos</h3><small>{visibleCategories.length} categorias visíveis · {byCategory.length} produtos</small></div>
+    <div className="vertice-menu-section-head"><h3>{view==='form'&&catalog.canEdit?(editingProduct?'Editar produto':'Cadastrar produto'):'Produtos'}</h3><small>{visibleCategories.length} categorias visíveis · {byCategory.length} produtos</small></div>
+    <div className="vertice-menu-tabs" role="group" aria-label="Área do cardápio"><button type="button" className="btn secondary" aria-pressed={view==='list'} disabled={savingProduct} onClick={()=>setView('list')}>Ver produtos</button>{catalog.canEdit&&<button type="button" className="btn" aria-pressed={view==='form'} disabled={savingProduct} onClick={()=>{if(view!=='form'){if(!editingProduct&&!productForm.name)resetProduct();setView('form');}}}><Plus size={16}/>{editingProduct?'Continuar edição':'Cadastrar produto'}</button>}</div>
+    {(view==='list'||!catalog.canEdit)&&<><label className="vertice-menu-search">Buscar produto<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Nome ou descrição"/></label>
     <div className="vertice-menu-product-grid">
-     {byCategory.map(p=><article key={p.id} className="vertice-menu-product">
+     {shown.map(p=><article key={p.id} className="vertice-menu-product">
       <div className="vertice-menu-photo">{p.photoUrl?<img src={p.photoUrl} alt="" loading="lazy" referrerPolicy="no-referrer"/>:<Image size={24}/>}</div>
       <div className="vertice-menu-product-detail"><h4>{p.name}</h4><p>{p.description||'Sem descrição'}</p>
        <div className="vertice-menu-product-meta"><strong>{formatCents(p.priceCents)}</strong><span>{p.availability==='AVAILABLE'?'Disponível':'Esgotado'}</span></div>
@@ -142,9 +149,9 @@ export function VerticeMenuEditor(){
          onClick={()=>void toggleSoldOut(p)}>{p.availability==='AVAILABLE'?'Marcar esgotado':'Disponibilizar'}</button></div>}
       </div>
      </article>)}
-     {!byCategory.length&&<div className="vertice-menu-empty"><BookOpen size={26}/><p>Nenhum produto nesta categoria.</p></div>}
-    </div>
-    {catalog.canEdit&&<form className="vertice-menu-form" onSubmit={e=>void saveProduct(e)}>
+     {!byCategory.length&&<div className="vertice-menu-empty"><BookOpen size={26}/><p>Nenhum produto encontrado.</p></div>}
+    </div>{pages>1&&<div className="vertice-menu-pagination"><button type="button" className="btn secondary small" disabled={currentPage===1} onClick={()=>setPage(currentPage-1)}>Anterior</button><span>Página {currentPage} de {pages}</span><button type="button" className="btn secondary small" disabled={currentPage===pages} onClick={()=>setPage(currentPage+1)}>Próxima</button></div>}</>}
+    {catalog.canEdit&&view==='form'&&<form className="vertice-menu-form" onSubmit={e=>void saveProduct(e)}>
      <h3>{editingProduct?'Editar produto':'Novo produto'}</h3>
      <div className="vertice-menu-form-grid">
       <label>Nome<input maxLength={120} required value={productForm.name} onChange={e=>setProductForm(p=>({...p,name:e.target.value}))}/></label>
@@ -157,7 +164,7 @@ export function VerticeMenuEditor(){
       <label className="vertice-menu-span">Link da foto (opcional)<input inputMode="url" placeholder="https://..." value={productForm.photoUrl} onChange={e=>setProductForm(p=>({...p,photoUrl:e.target.value}))}/></label>
      </div>
      <div className="vertice-menu-actions"><button className="btn" disabled={savingProduct||!productForm.categoryId}><Save size={17}/>{savingProduct?'Salvando…':editingProduct?'Salvar alterações':'Adicionar produto'}</button>
-      {editingProduct&&<button className="btn secondary" type="button" onClick={resetProduct}>Cancelar edição</button>}</div>
+      {editingProduct&&<button className="btn secondary" type="button" disabled={savingProduct} onClick={()=>{resetProduct();setView('list');}}>Cancelar edição</button>}<button className="btn secondary" type="button" disabled={savingProduct} onClick={()=>setView('list')}>Voltar aos produtos</button></div>
     </form>}
    </div>
   </div>

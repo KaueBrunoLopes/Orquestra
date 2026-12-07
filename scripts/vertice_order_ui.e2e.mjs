@@ -10,6 +10,7 @@ try{
   const json=(status,data)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
   if(p.endsWith('/staff/me'))return json(200,{staffId:'vst_test',displayName:'Garçom teste',role:'WAITER',expiresAt:new Date(Date.now()+3600000).toISOString(),modules:{menu:true,orders:true,kds:true,billing:true,manualPrint:true},csrfToken:csrf,permissions:['CREATE_ORDER']});
   if(p.endsWith('/orders/bootstrap'))return json(200,{tables:[{id:'tbl_a',label:'Mesa 01'}],products:[{id:'vmp_test',name:'Prato do dia',priceCents:1299,revision:1,availability:'AVAILABLE'}]});
+  if(p.endsWith('/consumption'))return json(200,{seatCount:4,groups:[{seatNumber:2,grossCents:1299,quantity:1}],items:[{id:'voi_test',name:'Prato do dia',quantity:1,seatNumber:2,state:'RECEIVED',grossCents:1299}],truncated:false});
   if(p.endsWith('/context'))return json(200,{expectedVersion:version,occupancyRef:occupancy,seatCount:4,csrfToken:csrf});
   if(p.endsWith('/rounds')){
    assert.equal(req.headers()['x-csrf-token'],csrf);
@@ -24,7 +25,9 @@ try{
  await page.getByRole('heading',{name:'Pedidos por mesa'}).waitFor();
  await page.getByRole('combobox',{name:'Mesa',exact:true}).selectOption('tbl_a');
  await page.getByLabel('Produto',{exact:true}).selectOption('vmp_test');
- await page.getByLabel('Cadeira',{exact:true}).selectOption('2');
+ await page.getByRole('button',{name:/Cadeira 2.*Lançar item/}).click();
+ assert.equal(await page.getByLabel('Cadeira',{exact:true}).inputValue(),'2');
+ await page.getByText('Total bruto da mesa:',{exact:false}).waitFor();
  await page.getByLabel('Quantidade',{exact:true}).fill('2');
  await page.getByLabel('Observação (opcional)').fill('Sem cebola');
  await page.getByRole('button',{name:'Adicionar ao pedido'}).click();

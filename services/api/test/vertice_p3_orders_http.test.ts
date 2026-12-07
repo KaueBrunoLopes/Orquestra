@@ -73,6 +73,7 @@ test('P3: módulos OFF, CSRF, rodada, replay, concorrência, NFC coletivo, preç
  assert.deepEqual(pair.map(x=>x.status).sort(),[201,409]);assert.equal(count('vertice_order_items'),2);
  db.exec("UPDATE vertice_menu_products SET price_cents=1500,revision=2 WHERE restaurant_id='rst_a'");
  assert.equal((await call(pStaff('a')+'/rounds',staff('a'),{...cmd('stale-price',2),occupancyRef:start.data.occupancyRef},csrf)).data.error.code,'PRODUCT_CHANGED');
+ const consumption=await call(pStaff('a')+'/consumption',staff('a'));assert.equal(consumption.status,200);assert.equal(consumption.data.groups[0].seatNumber,1);assert.equal(consumption.data.groups[0].grossCents,5196);assert.equal((await call(pStaff('a')+'/consumption',staff('b'))).status,409);
  const gc=await call(pGuest('a')+'/context',guest('a'));assert.equal(gc.status,200);assert.equal(gc.data.expectedVersion,2);
  assert.equal('seatCount' in gc.data,false);assert.equal('totalCents' in gc.data,false);
  const nf={...cmd('nfc-order',2,2,null),occupancyRef:gc.data.occupancyRef};

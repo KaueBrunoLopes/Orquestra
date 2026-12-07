@@ -335,3 +335,6 @@ Autorizado iniciar o lançamento, preservando o perfil Tomschef. O workflow `ver
 
 ### Release produção — perfil novo Tomschef (07/12/2026)
 Preflight confirmado: 30→36 migrações em SQLite, destino Tomschef inexistente, perfil cifrado com nove seções, uma recompensa, uma mesa. Release isolado: importação por allowlist e IDs novos, ensaio local, backup fresco e gate do SHA exato; produção permanece suspensa para o novo restaurante até criar senha operacional pelo Admin e ativar. Módulos dependentes de equipe, Clube ativo e identificação de clientes não são habilitados automaticamente; não copiar credenciais ou IDs NFC de homologação. Após o release confirmar migrações e readback, promover o SHA exato por fast-forward e conferir deploy/smoke.
+
+### UX10 — Comandas e Cardápio digital (07/12/2026)
+Candidato baseado na produção publicada: Mesas separadas de Comandas, atalho para a mesa ocupada, cartões por cadeira/coletivo, consulta de consumo bruto ativo restrita ao funcionário autorizado e restaurante, avisos para configuração, catálogo vazio e mesa livre. Cardápio com área independente de cadastro/edição, busca, cartões compactos e paginação de 12 itens. Sem migração, sem alterar regras de pagamentos/NFC ou autorizações. Publicar somente após gates do SHA exato e backup homolog.

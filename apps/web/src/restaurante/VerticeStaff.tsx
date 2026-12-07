@@ -174,9 +174,10 @@ export function VerticeStaffAccess(){
    {(()=>{
     const csrf=principal.csrfToken;
     const atender=[
-     (!operation||operation==='salao'||operation==='comandas')&&has('VIEW_TABLES')&&<StaffFloor key="floor" csrfToken={csrf}/>,
-     (!operation||operation==='comandas')&&on('orders')&&(has('APPROVE_NFC')||has('CANCEL_PREPARATION'))&&<StaffOrderActions key="approve" csrfToken={csrf}/>,
+     (!operation||operation==='salao')&&has('VIEW_TABLES')&&<StaffFloor key="floor" csrfToken={csrf} canOpenOrders={on('orders')&&has('CREATE_ORDER')&&!!operationSlug} restaurantSlug={operationSlug}/>,
      (!operation||operation==='comandas')&&on('orders')&&has('CREATE_ORDER')&&<StaffOrders key="orders" onPendingChange={setOrderPending}/>,
+     operation==='comandas'&&!has('CREATE_ORDER')&&<section key="order-access"><h2>Lançamento de pedidos</h2><p role="status">Seu perfil não tem permissão Criar pedido. Solicite a liberação à gerência; as outras operações autorizadas continuam disponíveis.</p></section>,
+     (!operation||operation==='comandas')&&on('orders')&&(has('APPROVE_NFC')||has('CANCEL_PREPARATION'))&&<StaffOrderActions key="approve" csrfToken={csrf}/>,
      (!operation||operation==='cozinha')&&on('kds')&&(has('VIEW_KDS')||has('VIEW_TABLES'))&&<StaffKitchen key="kitchen" csrfToken={csrf} viewKds={has('VIEW_KDS')} viewSalon={!operation&&has('VIEW_TABLES')} updateKds={has('UPDATE_KDS')}/>,
      (!operation||operation==='comandas')&&on('orders')&&has('TRANSFER_ITEMS')&&<StaffTransfers key="transfers" csrfToken={csrf}/>,
      (!operation||operation==='caixa')&&on('billing')&&has('VIEW_BILL')&&<StaffFinance key="finance" csrfToken={csrf} permissions={principal.permissions??[]} managerVerified={principal.role==='MANAGER'} onPendingChange={setFinancePending}/>,

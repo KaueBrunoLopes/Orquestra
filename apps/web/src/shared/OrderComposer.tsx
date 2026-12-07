@@ -2,6 +2,7 @@ import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {api,post,ApiError,humanError,makeIdempotency} from '../shared/api';
 
 export type OrderProduct={id:string;name:string;priceCents:number;revision:number;availability:string};
+export type StaffConsumption={seatCount:number;groups:{seatNumber:number|null;grossCents:number;quantity:number}[];items:{id:string;name:string;quantity:number;seatNumber:number|null;state:string;grossCents:number}[];truncated:boolean};
 type Context={expectedVersion:number;occupancyRef:string;seatCount?:number;csrfToken:string};
 type Line={key:string;productId:string;productRevision:number;quantity:number;seatNumber:number|null;note:string;name:string;priceCents:number};
 type Command={idempotencyKey:string;occupancyRef:string;expectedVersion:number;items:Pick<Line,'productId'|'productRevision'|'quantity'|'seatNumber'|'note'>[]};
@@ -19,14 +20,16 @@ const orderError=(e:unknown)=>{
  }
  return humanError(e);
 };
-export function OrderComposer({endpoint,products,online,onRefresh,onPendingChange,onEnabledChange}:{
- endpoint:string;products:OrderProduct[];online:boolean;onRefresh:()=>void;onPendingChange?:(pending:boolean)=>void;onEnabledChange?:(enabled:boolean)=>void;
+export function OrderComposer({endpoint,products,online,onRefresh,onPendingChange,onEnabledChange,staffView=false,staffConsumption,onDraftChange}:{
+ endpoint:string;products:OrderProduct[];online:boolean;onRefresh:()=>void;onPendingChange?:(pending:boolean)=>void;onEnabledChange?:(enabled:boolean)=>void;staffView?:boolean;staffConsumption?:StaffConsumption|null;onDraftChange?:(draft:boolean)=>void;
 }){
  const [context,setContext]=useState<Context|null>(null),[unavailable,setUnavailable]=useState(false);
  const [lines,setLines]=useState<Line[]>([]),[productId,setProductId]=useState(''),[quantity,setQuantity]=useState(1),[seat,setSeat]=useState(''),[note,setNote]=useState('');
  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[pending,setPending]=useState(false);
  const lock=useRef(false),commandRef=useRef<Command|null>(null),lastOccupancy=useRef<string|null>(null);
- const callbacks=useRef({onPendingChange,onEnabledChange});callbacks.current={onPendingChange,onEnabledChange};
+ const callbacks=useRef({onPendingChange,onEnabledChange,onDraftChange});callbacks.current={onPendingChange,onEnabledChange,onDraftChange};
+ useEffect(()=>{callbacks.current.onDraftChange?.(lines.length>0);},[lines.length]);
+ useEffect(()=>()=>callbacks.current.onDraftChange?.(false),[]);
  const available=products.filter(p=>p.availability==='AVAILABLE'&&Number.isSafeInteger(p.revision)&&p.revision>0);
  function acceptContext(c:Context){
   if(typeof c.occupancyRef!=='string'||!/^([a-f0-9]{64})$/.test(c.occupancyRef))throw new Error('Contexto de ocupação inválido');
@@ -38,9 +41,9 @@ export function OrderComposer({endpoint,products,online,onRefresh,onPendingChang
  }
  async function loadContext(){
   try{const c=await api<Context>(endpoint+'/context');acceptContext(c);}
-  catch(e){if(e instanceof ApiError&&(e.status===403||e.status===404)){setUnavailable(true);setContext(null);callbacks.current.onEnabledChange?.(false);}else setError(orderError(e));}
+  catch(e){if(e instanceof ApiError&&(e.status===403||e.status===404)){setUnavailable(true);setContext(null);if(staffView)setError(orderError(e));callbacks.current.onEnabledChange?.(false);}else setError(orderError(e));}
  }
- useEffect(()=>{let active=true;void api<Context>(endpoint+'/context').then(c=>{if(active)acceptContext(c);}).catch(e=>{if(!active)return;if(e instanceof ApiError&&(e.status===403||e.status===404)){setUnavailable(true);callbacks.current.onEnabledChange?.(false);}else setError(orderError(e));});return()=>{active=false;callbacks.current.onEnabledChange?.(false);callbacks.current.onPendingChange?.(false);};},[endpoint]);
+ useEffect(()=>{let active=true;void api<Context>(endpoint+'/context').then(c=>{if(active)acceptContext(c);}).catch(e=>{if(!active)return;if(e instanceof ApiError&&(e.status===403||e.status===404)){setUnavailable(true);if(staffView)setError(orderError(e));callbacks.current.onEnabledChange?.(false);}else setError(orderError(e));});return()=>{active=false;callbacks.current.onEnabledChange?.(false);callbacks.current.onPendingChange?.(false);};},[endpoint]);
  useEffect(()=>{if(!pending)return;const guard=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue='';};window.addEventListener('beforeunload',guard);return()=>window.removeEventListener('beforeunload',guard);},[pending]);
  function markPending(value:boolean){setPending(value);callbacks.current.onPendingChange?.(value);}
  function add(e:FormEvent){
@@ -65,7 +68,7 @@ export function OrderComposer({endpoint,products,online,onRefresh,onPendingChang
    const receipt=await post<Receipt>(endpoint+'/rounds',commandRef.current,{'content-type':'application/json','X-CSRF-Token':context.csrfToken});
    commandRef.current=null;markPending(false);setLines([]);
    setContext(c=>c?{...c,expectedVersion:receipt.revision}:c);
-   setNotice('Pedido registrado: '+money(receipt.totalCents)+'.');
+   setNotice('Pedido registrado: '+money(receipt.totalCents)+'.');if(staffView)onRefresh();
   }catch(e){
    const uncertain=wasUncertain||!(e instanceof ApiError)||e.status===0||e.status>=500||e.status===429;
    if(uncertain){setError('Envio não confirmado. Não faça outro pedido igual. Verifique repetindo apenas este envio ou consulte a equipe.');}
@@ -77,11 +80,18 @@ export function OrderComposer({endpoint,products,online,onRefresh,onPendingChang
    }
   }finally{lock.current=false;setBusy(false);}
  }
- if(unavailable&&!pending)return null;
- if(!context)return error?<section className="panel"><p role="alert">{error}</p><button type="button" className="btn secondary small" disabled={!online} onClick={()=>void loadContext()}>Verificar disponibilidade de pedidos</button></section>:null;
+ if(unavailable&&!pending&&!staffView)return null;
+ if(!context)return error?<section className="panel"><p role="alert">{error}</p><button type="button" className="btn secondary small" disabled={!online} onClick={()=>void loadContext()}>Verificar disponibilidade de pedidos</button></section>:staffView?<p role="status">Verificando disponibilidade do lançamento…</p>:null;
  return <section className="panel" aria-label="Novo pedido"><h3>Novo pedido</h3>
   {!online&&<p className="notice warning" role="status">Sem conexão. Novos lançamentos estão bloqueados.</p>}
   {error&&<p className="notice error" role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
+  {staffView&&context.seatCount!==undefined&&<div className="staff-seat-overview">
+   <h4>Consumo por cadeira</h4><p className="hint">Valores brutos dos itens ativos, sem pagamentos ou descontos. Para saldo final, consulte o Caixa.</p>
+   <div className="staff-comanda-seat-grid">{[null,...Array.from({length:context.seatCount},(_,i)=>i+1)].map(n=>{const value=n===null?'':String(n),g=staffConsumption?.groups.find(x=>x.seatNumber===n),items=staffConsumption?.items.filter(x=>x.seatNumber===n)??[];return <div className="staff-seat-card" key={value||'collective'}><button type="button" className="staff-comanda-tile" aria-pressed={seat===value} disabled={pending||busy||!online} onClick={()=>setSeat(value)}><strong>{n===null?'Coletivo':'Cadeira '+n}</strong><span>{staffConsumption?money(g?.grossCents??0):'Consumo não consultado'}</span><small>+ Lançar item</small></button>{items.length>0&&<details><summary>{items.length} lançamento(s)</summary><ul>{items.map(i=><li key={i.id}>{i.quantity}× {i.name} · {money(i.grossCents)}{i.state==='CANCELLED'?' · Cancelado':i.state==='AWAITING_APPROVAL'?' · Aguardando aprovação':''}</li>)}</ul></details>}</div>;})}</div>
+   {staffConsumption&&<p><strong>Total bruto da mesa: {money(staffConsumption.groups.reduce((sum,g)=>sum+g.grossCents,0))}</strong></p>}
+   {staffConsumption?.truncated&&<p className="hint">Listagem limitada a 500 lançamentos; os totais incluem todos os itens ativos.</p>}
+  </div>}
+  {staffView&&!available.length&&<p role="status">Nenhum produto disponível para lançar. Cadastre ou disponibilize itens no cardápio digital.</p>}
   {!pending&&<form onSubmit={add}><fieldset disabled={!online||busy||lines.length>=50}>
    <label>Produto<select aria-label="Produto" value={productId} required onChange={e=>setProductId(e.target.value)}><option value="">Selecione</option>{available.map(p=><option key={p.id} value={p.id}>{p.name} — {money(p.priceCents)}</option>)}</select></label>
    {context.seatCount!==undefined&&<label>Cadeira<select aria-label="Cadeira" value={seat} onChange={e=>setSeat(e.target.value)}><option value="">Consumo coletivo da mesa</option>{Array.from({length:context.seatCount},(_,i)=><option key={i+1} value={i+1}>Cadeira {i+1}</option>)}</select></label>}
