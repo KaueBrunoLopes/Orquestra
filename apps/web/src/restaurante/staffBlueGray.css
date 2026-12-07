@@ -189,3 +189,7 @@
 
 /* UX15: alinhar margem do cabeçalho ao padding desktop de 12px; não mascarar overflow global. */
 .staff-shell-cashier .cash-loyalty .club-member-head{grid-template-columns:minmax(0,1fr) auto;gap:6px}.staff-shell-cashier .cash-loyalty .club-member-head>button{grid-column:2}.staff-shell-cashier .cash-loyalty :is(.club-box,.club-form,.club-search,.club-actions,.club-confirm){min-width:0;max-width:100%}.staff-shell-cashier .cash-loyalty .club-balance{white-space:normal;overflow-wrap:anywhere}
+
+/* UX15: abas do caixa podem encolher e quebrar texto no celular, sem alargar a grade. */
+.staff-shell-cashier .staff-tabs{min-width:0;max-width:100%;box-sizing:border-box;flex-wrap:wrap}.staff-shell-cashier .staff-tabs button{min-width:0;white-space:normal;overflow-wrap:anywhere;flex:1 1 100px}
+@media(max-width:640px){.staff-shell-cashier .staff-tabs{margin-inline:0;gap:3px}.staff-shell-cashier .staff-tabs button{font-size:13px;padding:6px;flex:1 1 90px}}
