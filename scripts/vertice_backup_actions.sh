@@ -9,7 +9,7 @@ test -s "$dump"
 # remote-export: quantidade lida do proprio dump (minimo 30, prefixo conferido depois).
 case "$mode" in
   synthetic) count=15;;
-  remote-export) count="$(python3 -c 'import sqlite3,sys; db=sqlite3.connect(":memory:"); db.executescript(open(sys.argv[1],encoding="utf-8").read()); print(db.execute("SELECT count(*) FROM d1_migrations").fetchone()[0])' "$dump" 2>/dev/null)" || { echo "Dump ilegivel"; exit 1; }
+  remote-export|production-export) count="$(python3 -c 'import sqlite3,sys; db=sqlite3.connect(":memory:"); db.executescript(open(sys.argv[1],encoding="utf-8").read()); print(db.execute("SELECT count(*) FROM d1_migrations").fetchone()[0])' "$dump" 2>/dev/null)" || { echo "Dump ilegivel"; exit 1; }
     [[ "$count" =~ ^[0-9]+$ ]] && test "$count" -ge 30 || { echo "D1 com menos de 30 migracoes; backup recusado"; exit 1; };;
   synthetic-prefix) count="$(find database/migrations -name '*.sql' | wc -l)";;
   *) exit 2;;

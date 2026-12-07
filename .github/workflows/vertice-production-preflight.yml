@@ -1,0 +1,139 @@
+name: Vertice - preflight producao Tomschef
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [chore/homolog-cloudflare]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - run: python3 scripts/vertice_tomschef_profile_test.py
+  profile:
+    if: github.event.sender.login == 'KaueBrunoLopes' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'release/preflight-producao-tomschef-2026-12-07'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Recuperar backup autorizado da homologacao
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BACKUP_PASSPHRASE: ${{ secrets.VERTICE_HOMOLOG_BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "${#BACKUP_PASSPHRASE}" -ge 20
+          mkdir -p "$RUNNER_TEMP/source" "$RUNNER_TEMP/profile"
+          gh run download 47833471898 --repo "$GITHUB_REPOSITORY" --name vertice-homolog-d1-47833471898-1 --dir "$RUNNER_TEMP/source"
+          (cd "$RUNNER_TEMP/source"; sha256sum -c d1.enc.sha256)
+          python3 - "$RUNNER_TEMP/source/restore-report.json" <<'PY'
+          import json,sys
+          r=json.load(open(sys.argv[1]))
+          assert r["ok"] and r["localD1Restore"] and r["database"]=="orquestra-homolog-db"
+          assert r["sourceCommit"]=="1d9a20d40f926cb387fb4098f42f3d6a792e271f"
+          PY
+          node --experimental-strip-types scripts/backup-crypto.ts decrypt "$RUNNER_TEMP/source/d1.enc" "$RUNNER_TEMP/source/dump.sql" >/dev/null
+          python3 scripts/vertice_tomschef_profile.py export "$RUNNER_TEMP/source/dump.sql" "$RUNNER_TEMP/source/profile.json" --summary "$RUNNER_TEMP/profile/summary.json"
+          node --experimental-strip-types scripts/backup-crypto.ts encrypt "$RUNNER_TEMP/source/profile.json" "$RUNNER_TEMP/profile/tomschef.enc" >/dev/null
+          node --experimental-strip-types scripts/backup-crypto.ts decrypt "$RUNNER_TEMP/profile/tomschef.enc" "$RUNNER_TEMP/source/check.json" >/dev/null
+          cmp -s "$RUNNER_TEMP/source/profile.json" "$RUNNER_TEMP/source/check.json"
+          cat "$RUNNER_TEMP/profile/summary.json" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vertice-tomschef-profile-${{ github.run_id }}
+          path: ${{ runner.temp }}/profile/
+          retention-days: 7
+          if-no-files-found: error
+      - name: Limpar temporarios
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/source" "$RUNNER_TEMP/profile"
+  production:
+    if: github.event.sender.login == 'KaueBrunoLopes' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'release/preflight-producao-tomschef-2026-12-07'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: vertice-deploy-producao
+      cancel-in-progress: false
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+      CONFIG: services/api/wrangler.production.toml
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verificar credenciais exclusivas e destino
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.VERTICE_PRODUCTION_BACKUP_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          BACKUP_PASSPHRASE: ${{ secrets.VERTICE_PRODUCTION_BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "Falta VERTICE_PRODUCTION_BACKUP_API_TOKEN"; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "Falta CLOUDFLARE_ACCOUNT_ID"; exit 1; }
+          test "${#BACKUP_PASSPHRASE}" -ge 20 || { echo "Falta VERTICE_PRODUCTION_BACKUP_PASSPHRASE (20+ caracteres)"; exit 1; }
+          grep -Fxq 'name = "vertice-producao"' "$CONFIG"
+          grep -Fxq 'database_name = "vertice-producao-db"' "$CONFIG"
+          grep -Fxq 'database_id = "e784f8aa-5d54-4ee0-b0f3-5711a3335d40"' "$CONFIG"
+          grep -Fxq 'ENVIRONMENT = "production"' "$CONFIG"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - name: Exportar D1 de producao somente leitura
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.VERTICE_PRODUCTION_BACKUP_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          umask 077
+          npx --no-install wrangler d1 export vertice-producao-db --remote --config "$CONFIG" --output "$RUNNER_TEMP/prod.sql" > "$RUNNER_TEMP/prod-export.log" 2>&1 || { echo "Exportacao de producao falhou"; exit 1; }
+          test -s "$RUNNER_TEMP/prod.sql"
+      - name: Cifrar backup de producao e restaurar localmente
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.VERTICE_PRODUCTION_BACKUP_PASSPHRASE }}
+        run: bash scripts/vertice_backup_actions.sh production-export "$RUNNER_TEMP/prod.sql" "$RUNNER_TEMP/prod-evidence"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vertice-producao-d1-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/prod-evidence/d1.enc
+            ${{ runner.temp }}/prod-evidence/d1.enc.sha256
+            ${{ runner.temp }}/prod-evidence/d1.enc.manifest.json
+            ${{ runner.temp }}/prod-evidence/restore-report.json
+          retention-days: 90
+          if-no-files-found: error
+      - name: Ensaiar migracoes e identificar destino Tomschef offline
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.VERTICE_PRODUCTION_BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          umask 077
+          node --experimental-strip-types scripts/backup-crypto.ts decrypt "$RUNNER_TEMP/prod-evidence/d1.enc" "$RUNNER_TEMP/prod.sql" >/dev/null
+          python3 scripts/vertice_rehearse_production_migrations.py "$RUNNER_TEMP/prod.sql" database/migrations "$RUNNER_TEMP/migrations.json"
+          python3 scripts/vertice_tomschef_profile.py destination "$RUNNER_TEMP/prod.sql" "$RUNNER_TEMP/destination.json"
+          cat "$RUNNER_TEMP/migrations.json" "$RUNNER_TEMP/destination.json" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vertice-producao-preflight-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/migrations.json
+            ${{ runner.temp }}/destination.json
+          retention-days: 7
+          if-no-files-found: error
+      - name: Limpar temporarios
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/prod.sql" "$RUNNER_TEMP/prod-export.log" "$RUNNER_TEMP/prod-evidence" "$RUNNER_TEMP/migrations.json" "$RUNNER_TEMP/destination.json"

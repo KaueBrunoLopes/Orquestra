@@ -297,6 +297,9 @@ autorização expressa do Kaue com SHA exato.
 - Link contextual para /equipe em outra aba; o pareamento, PIN, sessão e auditoria atuais permanecem. A lista contextual é filtrada no servidor por permissões efetivas e restaurante do aparelho; o login contextual confere a autorização novamente. Sessão individual já válida pode continuar apenas se autorizada para a área; caso contrário, encerrar o turno e escolher outro funcionário.
 - Nenhuma migração ou credencial nova. Sem mudança de produção; aguardar CI, backup autorizado e publicação em homologação. O proprietário deve ser consultado antes da promoção para produção.
  
+### Preflight de produção e perfil Tomschef (07/12/2026)
+Autorizado iniciar o lançamento, preservando o perfil Tomschef. O workflow `vertice-production-preflight.yml` é somente leitura remota: usa backup autorizado de homologação do UX9, extrai perfil com allowlist e cifra; exporta D1 de produção com credenciais exclusivas, comprova restore local, ensaia migrações offline e verifica destino. Não escreve dados, não ativa módulos, não altera main. Segredos de produção exigidos: VERTICE_PRODUCTION_BACKUP_API_TOKEN e VERTICE_PRODUCTION_BACKUP_PASSPHRASE (20+ caracteres). Não copiar PINs, sessões, dados pessoais, histórico ou identificadores públicos NFC; mapear mesas/categorias ao importar, preservar tags existentes e respeitar gates legais e de equipe. Importação e migração reais só após evidência positiva e plano de execução; backup de produção deve ser recente e revalidado imediatamente antes da escrita.
+
 ## 12. Regras permanentes
 
 - Infraestrutura gratuita; nada contratado sem autorização.
