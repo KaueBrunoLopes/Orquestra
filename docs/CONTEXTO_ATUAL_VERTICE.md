@@ -347,3 +347,6 @@ KDS horizontal por rodada/setor, cartões com detalhes abertos por padrão, modo
 
 ### UX14 — Quantidade individual, KDS imersivo, Clube antes da quitação (07/12/2026)
 Quantidade independente por opção/subopção, reset somente do item enviado. KDS fullscreen dedicado à grade, saída acessível, alertas/retry preservados e fallback CSS. Caixa avançado: Clube aparece antes e depois da quitação, consulta por WhatsApp ou membros identificados na ocupação (seleção explícita se múltiplos), saldo e prévia por valor/visita, crédito somente após quitação e confirmação explícita, referência única. Sem migração; testar SHA exato.
+
+### UX15 — Estação de caixa para computador (07/12/2026)
+Painel dedicado sem limite de largura, quatro áreas lado a lado (fila, consumo, recebimento, Clube) em desktop amplo, rolagem independente e adaptação responsiva. Filtros por status e mesa, consumo por cadeira/coletivo, atalhos de meio de pagamento, cálculo local de troco opcional, saldo projetado, avisos de produção/cancelamentos e consulta às últimas 100 comandas encerradas nas últimas 24 horas (somente leitura e por tenant). Pagamento externo, quitação, regras de autorização e idempotência preservados. Não cria gaveta/turno financeiro ou PDV fiscal. Sem migração; validar SHA antes da promoção.

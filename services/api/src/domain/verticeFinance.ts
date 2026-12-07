@@ -159,3 +159,13 @@ export async function cashIndicators(db:Database,rid:string,days:number,at:strin
  const club=flags?.loyalty_enabled===1?await db.prepare(`SELECT COALESCE(SUM(CASE WHEN kind='EARN' THEN points ELSE 0 END),0) AS pointsEarned,COALESCE(SUM(CASE WHEN kind='REDEEM' THEN 1 ELSE 0 END),0) AS rewardsRedeemed FROM vertice_club_ledger WHERE restaurant_id=? AND occurred_at>=? AND occurred_at<=?`).bind(rid,since,at).first<any>():null;
  return {since,until:at,methods:methods.results,netCents:methods.results.reduce((n,r)=>n+Number(r.netCents),0),...totals,...closures,club};
 }
+
+/** Últimas 24 horas de comandas encerradas, somente leitura, sem identidade do cliente. */
+export async function recentCashChecks(db:Database,rid:string,at:string){
+ const since=new Date(Date.parse(at)-86400000).toISOString();
+ const rows=await db.prepare(`SELECT c.id,c.revision,t.label AS tableLabel,c.closed_at AS closedAt,0 AS balanceCents,
+ COALESCE((SELECT SUM(CASE WHEN e.kind='PAYMENT' THEN e.amount_cents WHEN e.kind='PAYMENT_REVERSAL' THEN -e.amount_cents ELSE 0 END) FROM vertice_financial_entries e WHERE e.restaurant_id=c.restaurant_id AND e.check_id=c.id AND e.kind IN ('PAYMENT','PAYMENT_REVERSAL')),0) AS paidCents
+ FROM vertice_checks c JOIN table_sessions s ON s.restaurant_id=c.restaurant_id AND s.id=c.table_session_id JOIN tables t ON t.restaurant_id=s.restaurant_id AND t.id=s.table_id
+ WHERE c.restaurant_id=? AND c.closed_at>=? AND c.closed_at<=? AND s.closed_at IS NOT NULL ORDER BY c.closed_at DESC,c.id DESC LIMIT 101`).bind(rid,since,at).all();
+ return {checks:rows.results.slice(0,100),truncated:rows.results.length>100};
+}

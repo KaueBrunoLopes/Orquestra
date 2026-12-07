@@ -164,7 +164,7 @@ export function VerticeStaffAccess(){
  const brand=<div className="staff-brand"><img src="/tooru-mark.svg" alt=""/> <span>TOORU</span></div>;
  const themeToggle=<button type="button" className="btn secondary small staff-theme-toggle" aria-pressed={theme==='dark'} onClick={()=>setTheme(t=>t==='dark'?'light':'dark')}>{theme==='dark'?'Modo claro':'Modo escuro'}</button>;
  return <div className="staff-app" data-staff-design="blue-gray" data-staff-theme={theme}>
-  {screen==='session'&&principal?<div className="staff-shell">
+  {screen==='session'&&principal?<div className={'staff-shell'+(operation==='caixa'?' staff-shell-cashier':'')}>
    <header className="staff-topbar">
     {brand}
     <div className="staff-identity"><p className="eyebrow">ORQUESTRA RESTAURANTE · {operation?OPERATION_LABELS[operation]:'EQUIPE'}</p><h1>Olá, {principal.displayName}</h1><p>{roles[principal.role]} · Sessão individual ativa</p></div>

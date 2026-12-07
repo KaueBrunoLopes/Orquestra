@@ -21,6 +21,7 @@ try{
    if(p.endsWith('/staff/club'))return json(200,{programName:'Clube de teste',earnMode:'AMOUNT',pointsPerReal:1,visitPoints:10,validityMonths:12,rulesNote:'',rewards:[],canReverse:false,joinAvailable:true});
    if(p.endsWith('/staff/club/checkout/vck_test'))return json(200,{members:[],credited});
    if(p.endsWith('/finance/indicators'))return json(200,{netCents:paid,discountsCents:0,reversalsCents:0,closedCount:closed?1:0,closedConsumptionCents:1000,methods:[],club:null});
+   if(p.endsWith('/finance/recent'))return json(200,{checks:closed?[{...bill(),closedAt:new Date().toISOString()}]:[],truncated:false});
    if(p.endsWith('/finance/queue'))return json(200,{checks:closed?[]:[bill()]});
    if(p.endsWith('/finance/checks/vck_test'))return json(200,bill());
   }else{
@@ -70,6 +71,11 @@ try{
  assert.equal(await page.locator('.club-checkout-preview').getByText('25 pontos',{exact:true}).count(),1);
  assert.equal(await page.locator('.club-checkout-preview').getByText('+10 pontos',{exact:true}).count(),1);
  assert.equal(await page.getByRole('button',{name:'Lançar pelo valor'}).count(),0);
+ await page.getByRole('button',{name:'Dinheiro',exact:true}).click();
+ await page.getByRole('button',{name:'Receber saldo integral'}).click();
+ await page.getByLabel('Dinheiro entregue (opcional)').fill('20,00');
+ assert.match(await page.locator('.cash-change').innerText(),/R\$\s*10,00/);
+ await page.getByRole('button',{name:'Pix',exact:true}).click();
  await page.getByLabel('Valor em reais').fill('10,00');
  await page.getByLabel('Justificativa').fill('Pagamento de teste');
  assert.equal(await page.getByRole('button',{name:'Fechar conta e liberar mesa'}).isDisabled(),true);
@@ -86,6 +92,8 @@ try{
  assert.equal(credited,true);
  assert.equal(await page.locator('.club-checkout-preview').getByText('35 pontos',{exact:true}).count(),1);
  await page.getByText('Encerrada · rateio registrado para 3 participantes.').waitFor();
+ await page.getByRole('button',{name:'Encerradas',exact:true}).click();
+ await page.locator('.cash-table-card').filter({hasText:'Encerrada'}).waitFor();
  await page.getByRole('tab',{name:'Indicadores'}).click();await page.getByText('Recebimentos líquidos',{exact:true}).waitFor();
  assert.equal(closed,true);assert.equal(paid,1000);assert.equal(printAttempts,2);
  assert.equal(await page.evaluate(()=>localStorage.length+sessionStorage.length),0);
