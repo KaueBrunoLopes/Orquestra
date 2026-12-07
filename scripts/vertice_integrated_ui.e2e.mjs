@@ -5,7 +5,7 @@ try{
  const context=await browser.newContext({viewport:{width:393,height:852}}),page=await context.newPage(),csrf='a'.repeat(64);
  const flow=[{state:'RECEIVED',label:'Recebido'},{state:'IN_PREPARATION',label:'Em preparo'},{state:'READY',label:'Pronto'}];
  let step=0,printAttempts=0,events=[],paid=0,closed=false,commands=[];
- const item=()=>({id:'voi_test',name:'Prato de teste',quantity:1,note:'Sem cebola',state:flow[step].state,step,revision:step+1,flow,stationId:null,stationName:'Fila central',tableId:'tbl_a',tableLabel:'01',seatNumber:null,deliveryEvidence:step===2?'AUTO_ASSUMED':null});
+ const item=()=>({id:'voi_test',roundId:'vrd_test',createdAt:new Date(Date.now()-17*60000).toISOString(),name:'Prato de teste',quantity:1,note:'Sem cebola',state:flow[step].state,step,revision:step+1,flow,stationId:null,stationName:'Fila central',tableId:'tbl_a',tableLabel:'01',seatNumber:null,deliveryEvidence:step===2?'AUTO_ASSUMED':null});
  const ticket=[{id:'voi_test',name:'Prato de teste',quantity:1,note:'Sem cebola',tableLabel:'01',seatNumber:null,cancelled:0,stationName:'Fila central'}];
  const bill=()=>({id:'vck_test',tableLabel:'01',revision:step+paid+(closed?1:0),grossCents:1000,adjustmentsCents:0,paidCents:paid,balanceCents:1000-paid,collectiveCents:1000,seats:[],items:[{id:'voi_test',name:'Prato de teste',quantity:1,state:flow[step].state,seatNumber:null,netCents:1000}],entries:paid?[{id:'vfe_test',kind:'PAYMENT',amountCents:paid,paymentMethod:'PIX',reason:'Pagamento de teste',occurredAt:new Date().toISOString()}]:[],closedAt:closed?new Date().toISOString():null,closure:closed?{participants:3,shares:[334,333,333]}:null});
  await page.addInitScript(()=>{window.print=()=>{window.__printCalled=(window.__printCalled??0)+1;};});
@@ -17,6 +17,7 @@ try{
    if(p.endsWith('/kitchen/queue'))return json(200,{items:[item()],truncated:false});
    if(p.endsWith('/kitchen/salon'))return json(200,{items:step===2?[item()]:[],truncated:false});
    if(p.endsWith('/print/jobs'))return json(200,{jobs:[{id:'vpj_test',roundId:'vrd_test',stationKey:'central',ticketVersion:1,ticket,stale:false,attemptCount:printAttempts,lastAttemptId:printAttempts?'vpa_test':null,events}],profiles:{},truncated:false});
+   if(p.endsWith('/finance/indicators'))return json(200,{netCents:paid,discountsCents:0,reversalsCents:0,closedCount:closed?1:0,closedConsumptionCents:1000,methods:[],club:null});
    if(p.endsWith('/finance/queue'))return json(200,{checks:closed?[]:[bill()]});
    if(p.endsWith('/finance/checks/vck_test'))return json(200,bill());
   }else{
@@ -27,7 +28,7 @@ try{
    if(p.endsWith('/print/attempts/vpa_test/events')){events.push({eventType:body.eventType});return json(201,{ok:true});}
    if(p.endsWith('/finance/checks/vck_test/entries')){
     commands.push(body);assert.equal(body.amountCents,1000);assert.equal(body.paymentMethod,'PIX');
-    if(commands.length===1){paid=1000;return route.abort('failed');}
+    assert.equal(body.closeParticipants,3);if(commands.length===1){paid=1000;closed=true;return route.abort('failed');}
     assert.deepEqual(commands[0],commands[1]);return json(200,{entryId:'vfe_test',revision:step+paid,reused:true});
    }
    if(p.endsWith('/finance/checks/vck_test/close')){assert.equal(paid,1000);assert.equal(step,2);assert.equal(body.participants,3);closed=true;return json(201,{shares:[334,333,333]});}
@@ -38,6 +39,7 @@ try{
  await page.addInitScript(()=>{new MutationObserver(()=>{const ok=document.querySelector('dialog.ui-confirm[open] .ui-confirm-ok');if(ok)ok.click();}).observe(document,{subtree:true,childList:true});});
  await page.goto('http://127.0.0.1:4173/equipe');
  await page.getByRole('heading',{name:'Produção e salão'}).waitFor();
+ await page.locator('.staff-kds-ticket.critical').waitFor();
  await page.getByRole('button',{name:'Avançar: Em preparo'}).click();
  await page.getByRole('button',{name:'Avançar: Pronto'}).click();
  await page.getByText('Pronto · entrega presumida pelo sistema (não confirmação física)',{exact:true}).waitFor();
@@ -55,15 +57,16 @@ try{
  await page.getByLabel('Valor em reais').fill('10,00');
  await page.getByLabel('Justificativa').fill('Pagamento de teste');
  assert.equal(await page.getByRole('button',{name:'Fechar conta e liberar mesa'}).isDisabled(),true);
+ await page.getByLabel('Participantes no consumo coletivo').fill('3');
  await page.getByRole('button',{name:'Registrar lançamento'}).click();
  await page.getByText('Envio não confirmado. Consulte o mesmo lançamento, sem registrar outro pagamento.').waitFor();
  assert.equal(commands.length,1);
  await page.getByRole('button',{name:'Consultar mesmo lançamento'}).click();
  await page.getByText('Operação registrada.',{exact:true}).waitFor();
  assert.equal(commands.length,2);
- await page.getByLabel('Participantes no consumo coletivo').fill('3');
- await page.getByRole('button',{name:'Fechar conta e liberar mesa'}).click();
+ await page.getByText('Mesa liberada',{exact:true}).waitFor();
  await page.getByText('Encerrada · rateio registrado para 3 participantes.').waitFor();
+ await page.getByRole('tab',{name:'Indicadores'}).click();await page.getByText('Recebimentos líquidos',{exact:true}).waitFor();
  assert.equal(closed,true);assert.equal(paid,1000);assert.equal(printAttempts,2);
  assert.equal(await page.evaluate(()=>localStorage.length+sessionStorage.length),0);
  console.log('P7: produção, entrega presumida, impressão manual, falha, reimpressão, pagamento idempotente e encerramento no navegador com API simulada: OK.');

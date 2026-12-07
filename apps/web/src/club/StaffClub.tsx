@@ -23,11 +23,11 @@ const newOp=()=>crypto.randomUUID();
 export type ClubCounterApi={base:string;infoPath:string;headers?:Record<string,string>;onAuthLost?:()=>void};
 const STAFF_API:ClubCounterApi={base:'/vertice/staff/club',infoPath:'/vertice/staff/club'};
 
-export function StaffClub({csrfToken}:{csrfToken:string}){
- return <ClubCounter csrfToken={csrfToken} endpoint={STAFF_API}/>;
+export function StaffClub({csrfToken,settledCheck}:{csrfToken:string;settledCheck?:{id:string;paidCents:number}}){
+ return <ClubCounter csrfToken={csrfToken} endpoint={STAFF_API} settledCheck={settledCheck}/>;
 }
 
-export function ClubCounter({csrfToken,endpoint,embedded}:{csrfToken:string;endpoint:ClubCounterApi;embedded?:boolean}){
+export function ClubCounter({csrfToken,endpoint,embedded,settledCheck}:{csrfToken:string;endpoint:ClubCounterApi;embedded?:boolean;settledCheck?:{id:string;paidCents:number}}){
  const [info,setInfo]=useState<Info|null>(null),[paused,setPaused]=useState(false);
  const [phone,setPhone]=useState(''),[member,setMember]=useState<Member|null>(null),[notFound,setNotFound]=useState<string|null>(null);
  const [newName,setNewName]=useState(''),[consent,setConsent]=useState(false);
@@ -69,11 +69,11 @@ export function ClubCounter({csrfToken,endpoint,embedded}:{csrfToken:string;endp
   setNotFound(null);setMember(r.member);setNotice('Cliente cadastrado no Clube.');
  });};
  const earn=(basis:'AMOUNT'|'VISIT')=>(e?:FormEvent)=>{e?.preventDefault();if(!member)return;
-  const cents=basis==='AMOUNT'?parseMoneyToCents(amount):null;
+  const cents=basis==='AMOUNT'?(settledCheck?settledCheck.paidCents:parseMoneyToCents(amount)):null;
   if(basis==='AMOUNT'&&!cents){setError('Digite o valor da compra, por exemplo 58,90.');return;}
-  const key='earn:'+member.id+':'+basis+':'+(cents??'')+':'+reference.trim();
+  const key='earn:'+member.id+':'+basis+':'+(cents??'')+':'+(settledCheck?.id??reference.trim());
   void run(async()=>{
-   const r=await post<{points:number;replayed:boolean;member:Member}>('/earn',{memberId:member.id,basis,amountCents:cents??undefined,reference:reference.trim()||null,operationId:opFor(key)});
+   const r=await post<{points:number;replayed:boolean;member:Member}>('/earn',{memberId:member.id,basis,amountCents:cents??undefined,reference:settledCheck?.id??(reference.trim()||null),...(settledCheck?{checkId:settledCheck.id}:{}),operationId:opFor(key)});
    setMember(r.member);setAmount('');setReference('');if(history)await loadHistory(r.member.id);
    setNotice(`${pointsLabel(r.points)} lançados para ${r.member.name}. Saldo: ${pointsLabel(r.member.balance)}.`);
   },key);
@@ -130,11 +130,11 @@ export function ClubCounter({csrfToken,endpoint,embedded}:{csrfToken:string;endp
    {member.expiringSoon.points>0&&member.expiringSoon.date&&<p className="notice warning">{pointsLabel(member.expiringSoon.points)} vencem em {dateLabel(member.expiringSoon.date)}.</p>}
    <ClubMessages key={member.id} path={`${endpoint.base}/members/${member.id}/message`} csrfToken={csrfToken} headers={endpoint.headers} onAuthLost={endpoint.onAuthLost} disabled={busy}/>
 
-   <h3>Lançar pontos</h3>
+   <h3>Lançar pontos</h3>{settledCheck&&<p className="hint">Comanda quitada · valor recebido {((settledCheck.paidCents)/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}. Um lançamento por comanda.</p>}
    {canAmount&&<form className="club-form club-row" onSubmit={earn('AMOUNT')}>
-    <label>Valor da compra (R$)<input inputMode="decimal" autoComplete="off" required value={amount} placeholder="58,90" onChange={e=>setAmount(e.target.value)}/></label>
-    <label>Comanda (opcional)<input maxLength={40} value={reference} onChange={e=>setReference(e.target.value)}/></label>
-    <button className="btn" type="submit" disabled={busy||!amount.trim()}>Lançar pelo valor</button>
+    <label>Valor da compra (R$)<input inputMode="decimal" autoComplete="off" required readOnly={!!settledCheck} value={settledCheck?(settledCheck.paidCents/100).toFixed(2):amount} placeholder="58,90" onChange={e=>setAmount(e.target.value)}/></label>
+    {!settledCheck&&<label>Comanda (opcional)<input maxLength={40} value={reference} onChange={e=>setReference(e.target.value)}/></label>}
+    <button className="btn" type="submit" disabled={busy||(settledCheck?settledCheck.paidCents<=0:!amount.trim())}>Lançar pelo valor</button>
    </form>}
    {canVisit&&<button type="button" className="btn secondary" disabled={busy||member.visitedToday} onClick={()=>earn('VISIT')()}>{member.visitedToday?'Visita de hoje já lançada':`Lançar visita (+${pointsLabel(info.visitPoints)})`}</button>}
 

@@ -370,12 +370,14 @@ test('P6: pagamentos parciais, estorno, cancelamento, divisão exata e fechament
  assert.equal(movedBack.status,201,JSON.stringify(movedBack.data));
  s=(await call(path,staff('a'))).data;assert.equal(s.balanceCents,2500);assert.equal(s.collectiveCents,2500);
  assert.equal(s.entries.filter((e:any)=>e.kind==='PAYMENT_REVERSAL').length,2);
- const finalPay=entry('PAYMENT',2500,'fin-pay-2',{paymentMethod:'CASH'});
+ const finalPay=entry('PAYMENT',2500,'fin-pay-2',{paymentMethod:'CASH',closeParticipants:3});
+ assert.equal((await call(path+'/entries',staff('a'),{...finalPay,amountCents:100},csrf)).status,409);
+ assert.equal((await call(path+'/entries',staff('b'),finalPay,csrf)).status,403);
  assert.equal((await call(path+'/entries',staff('a'),finalPay,csrf)).status,201);
  s=(await call(path,staff('a'))).data;assert.equal(s.balanceCents,0);assert.equal(s.paidCents,2500);
- const closing=close();const done=await call(path+'/close',staff('a'),closing,csrf);
- assert.equal(done.status,201,JSON.stringify(done.data));assert.deepEqual(done.data.shares,[834,833,833]);
- assert.equal((await call(path+'/close',staff('a'),closing,csrf)).status,200);
+ assert.deepEqual(s.closure.shares,[834,833,833]);
+ assert.equal((await call(path+'/entries',staff('a'),finalPay,csrf)).status,200);
+ const indicators=await call(base+'indicators?days=1',staff('a'));assert.equal(indicators.status,200);assert.ok(indicators.data.closedCount>=1);assert.ok(indicators.data.methods.some((m:any)=>m.method==='CASH'&&m.netCents>=2500));
  assert.ok((db.prepare("SELECT closed_at FROM table_sessions WHERE id='occ_fin'").get() as any).closed_at);
  assert.equal((await call(path,staff('a'))).data.closure.participants,3);
  assert.throws(()=>db.exec('UPDATE vertice_financial_entries SET amount_cents=0'),/VERTICE_FINANCIAL_IMMUTABLE/);

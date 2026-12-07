@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {isOperationArea,operationAllowed,OPERATION_LABELS,type OperationArea} from '../../../../services/api/src/verticeOperationAreas';
 import {Copy} from 'lucide-react';
-import {StaffFinance} from './StaffFinance';
+import {StaffFinance,CashIndicators} from './StaffFinance';
 import {StaffBasicSettlement} from './StaffBasicSettlement';
 import {StaffPrint,StaffPrintSettings} from './StaffPrint';
 import {StaffKitchen,StaffKitchenSettings} from './StaffKitchen';
@@ -138,7 +138,7 @@ export function VerticeStaffAccess(){
  const [screen,setScreen]=useState<Screen>('loading'),[roster,setRoster]=useState<Roster>([]),[principal,setPrincipal]=useState<Principal|null>(null);
  const [slug,setSlug]=useState(slugFromLink),[code,setCode]=useState(''),[staffId,setStaffId]=useState(''),[pin,setPin]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const [theme,setTheme]=useState<'light'|'dark'>(preferredTheme);
- const [staffTab,setStaffTab]=useState<'atender'|'lancamentos'|'clube'|'gerencia'>('atender');
+ const [staffTab,setStaffTab]=useState<'atender'|'lancamentos'|'indicadores'|'clube'|'gerencia'>('atender');
  const [requestedTable,setRequestedTable]=useState<{id:string}|null>(null);
  const pending=useRef(false);
  const [operation]=useState<OperationArea|null>(()=>{const value=new URLSearchParams(window.location.search).get('area');return isOperationArea(value)?value:null;});
@@ -175,6 +175,7 @@ export function VerticeStaffAccess(){
    {(()=>{
     const csrf=principal.csrfToken;
     const waiterWorkspace=principal.role==='WAITER'&&(!operation||operation==='salao'||operation==='comandas');
+    const cashWorkspace=(!operation&&principal.role==='CASHIER'||operation==='caixa')&&on('billing')&&has('VIEW_BILL');
     const canLaunch=on('orders')&&has('CREATE_ORDER');
     const launchItems=[
      (!operation||operation==='comandas'||waiterWorkspace)&&canLaunch&&<StaffOrders key="orders" requestedTable={requestedTable} onPendingChange={setOrderPending}/>,
@@ -186,11 +187,11 @@ export function VerticeStaffAccess(){
      (!operation||operation==='salao'||waiterWorkspace)&&has('VIEW_TABLES')&&<StaffFloor key="floor" csrfToken={csrf} canOpenOrders={canLaunch&&(waiterWorkspace||!!operationSlug)} restaurantSlug={operationSlug} onOpenOrders={waiterWorkspace?(id)=>{setRequestedTable({id});setStaffTab('lancamentos');window.scrollTo({top:0});}:undefined}/>,
      ...(!waiterWorkspace?launchItems:[]),
      (!operation||operation==='cozinha')&&on('kds')&&(has('VIEW_KDS')||has('VIEW_TABLES'))&&<StaffKitchen key="kitchen" csrfToken={csrf} viewKds={has('VIEW_KDS')} viewSalon={!operation&&has('VIEW_TABLES')} updateKds={has('UPDATE_KDS')}/>,
-     (!operation||operation==='caixa')&&on('billing')&&has('VIEW_BILL')&&<StaffFinance key="finance" csrfToken={csrf} permissions={principal.permissions??[]} managerVerified={principal.role==='MANAGER'} onPendingChange={setFinancePending}/>,
+     (!operation||operation==='caixa')&&on('billing')&&has('VIEW_BILL')&&<StaffFinance key="finance" csrfToken={csrf} permissions={principal.permissions??[]} managerVerified={principal.role==='MANAGER'} onPendingChange={setFinancePending} clubEnabled={clubOn&&(principal.role==='CASHIER'||principal.role==='MANAGER')}/>,
      (!operation||operation==='caixa')&&on('orders')&&has('VIEW_BILL')&&has('REGISTER_PAYMENT')&&<StaffBasicSettlement key="settlement" csrfToken={csrf} onPendingChange={setBasicPending} canAdjust={has('APPLY_REFUND')}/>,
      (!operation||operation==='impressao')&&on('manualPrint')&&(has('PRINT_ORDER')||has('REPRINT_ORDER'))&&<StaffPrint key="print" csrfToken={csrf} canPrint={has('PRINT_ORDER')} canReprint={has('REPRINT_ORDER')}/>
     ].filter(Boolean);
-    const clube=[(!operation||operation==='clube')&&clubOn&&<StaffClub key="club" csrfToken={csrf}/>].filter(Boolean);
+    const clube=[(!operation||operation==='clube'||operation==='caixa'&&!on('billing'))&&clubOn&&!cashWorkspace&&<StaffClub key="club" csrfToken={csrf}/>].filter(Boolean);
     const gerencia=(!operation||operation==='gerencia')?[
      principal.role==='MANAGER'&&<VerticeStaffEditor key="team" mode={{kind:'manager',csrfToken:csrf,selfId:principal.staffId}}/>,
      on('orders')&&has('MANAGE_STAFF')&&<StaffPermissions key="permissions" csrfToken={csrf} onChanged={()=>{void api<Principal>(staffBase+'/me').then(setPrincipal).catch(()=>{});}}/>,
@@ -200,7 +201,7 @@ export function VerticeStaffAccess(){
      on('manualPrint')&&has('CONFIGURE_OPERATION')&&<StaffPrintSettings key="print-settings" csrfToken={csrf}/>
     ].filter(Boolean):[];
     if(!areaAllowed)return <main className="staff-main"><section className="panel staff-empty" role="status"><h2>Acesso não disponível para este funcionário</h2><p>Encerre o turno para selecionar um funcionário autorizado ou solicite à gerência a revisão das permissões.</p></section></main>;
-    const tabs=([['atender',waiterWorkspace?'Mesas e chamados':'Atender',atender],['lancamentos','Lançamentos',waiterWorkspace?launchItems:[]],['clube','Clube',clube],['gerencia','Gerência',gerencia]] as const).filter(t=>t[2].length>0);
+    const tabs=([['atender',waiterWorkspace?'Mesas e chamados':cashWorkspace?'Recebimentos':'Atender',atender],['indicadores','Indicadores',cashWorkspace?[<CashIndicators key="cash-indicators"/>]:[]],['lancamentos','Lançamentos',waiterWorkspace?launchItems:[]],['clube','Clube',clube],['gerencia','Gerência',gerencia]] as const).filter(t=>t[2].length>0);
     const active=tabs.some(t=>t[0]===staffTab)?staffTab:(tabs[0]?.[0]??'atender');
     return <main className="staff-main">
      {error&&<p className="notice error" role="alert">{error}</p>}

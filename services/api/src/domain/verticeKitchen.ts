@@ -9,7 +9,7 @@ const active=`FROM vertice_order_items i JOIN vertice_checks c ON c.restaurant_i
  JOIN vertice_restaurant_modules v ON v.restaurant_id=c.restaurant_id
  WHERE c.closed_at IS NULL AND ts.closed_at IS NULL AND t.status='ACTIVE' AND v.kds_enabled=1 AND v.orders_enabled=1`;
 export async function kitchenSnapshot(db:Database,rid:string,salon=false){
- const rows=await db.prepare(`SELECT i.id,i.product_name AS name,i.quantity,i.note,i.state,i.revision,i.station_id AS stationId,i.station_name AS stationName,
+ const rows=await db.prepare(`SELECT i.id,i.round_id AS roundId,i.product_name AS name,i.quantity,i.note,i.state,i.revision,i.station_id AS stationId,i.station_name AS stationName,
  i.production_flow_json AS flowJson,i.production_step AS step,t.id AS tableId,t.label AS tableLabel,i.seat_number AS seatNumber,
  i.created_at AS createdAt,(SELECT delivery_evidence FROM vertice_delivery_evidence e WHERE e.restaurant_id=i.restaurant_id AND e.item_id=i.id) AS deliveryEvidence
  ${active} AND i.restaurant_id=? AND i.state ${salon?"='READY'":"IN ('RECEIVED','IN_PREPARATION','READY','CANCELLED')"}

@@ -341,3 +341,6 @@ Candidato baseado na produção publicada: Mesas separadas de Comandas, atalho p
 
 ### UX11 — Garçom: Mesas e chamados / Lançamentos (07/12/2026)
 Abas independentes no painel individual do garçom, inclusive nos atalhos de salão/comandas quando permitidos. Atalho de mesa mantém a sessão e o pedido em edição, bloqueando troca de mesa com itens pendentes. Lançamento por categoria real do cardápio, busca sem acentos e seleção rápida de produtos. Sem alteração de permissões, NFC, preços ou migrações. Validação no SHA exato antes de promover.
+
+### UX12–13 — Cozinha e Caixa (07/12/2026)
+KDS horizontal por rodada/setor, cartões com detalhes abertos por padrão, modo compacto e tela cheia, prioridade por minutos (6/11/16), filtros e notas. Caixa visual, recebimentos e indicadores de 24h/7/30d, quitação integral com fechamento no mesmo batch, sem exigir BILL NFC; produção pendente mantém mesa ocupada. Clube integrado após fechamento com valor confirmado no servidor e referência única por comanda (módulo ativo, cliente opcional). Sem migração. Registros externos, não PDV fiscal. Testar SHA exato.
