@@ -49,26 +49,30 @@ export function VerticePublicMenu({tagId,onClose,online,interest}:{tagId:string;
    <div className="vertice-public-body">
     {loading?<p role="status">Carregando produtos…</p>:error?<div className="notice error" role="alert"><p>{error}</p><button type="button" className="btn small" onClick={refresh}><RefreshCcw size={15}/> Tentar novamente</button></div>:!menu?.products.length?
      <div className="vertice-public-empty"><BookOpen size={28}/><p>O restaurante ainda não publicou produtos.</p></div>:
-     menu.categories.map(c=>{
+     <>{/* UX8 (07/12/2026): atalho de categorias preso no topo do cardápio. */}
+     {menu.categories.filter(c=>menu.products.some(p=>p.categoryId===c.id)).length>1&&<nav className="vertice-public-chips" aria-label="Categorias do cardápio">
+      {menu.categories.filter(c=>menu.products.some(p=>p.categoryId===c.id)).map(c=><button type="button" key={c.id} onClick={()=>dialog.current?.querySelector('#vmc-'+CSS.escape(c.id))?.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}>{c.name}</button>)}
+     </nav>}
+     {menu.categories.map(c=>{
       const products=menu.products.filter(p=>p.categoryId===c.id);
       if(!products.length)return null;
-      return <section key={c.id} className="vertice-public-category">
+      return <section key={c.id} className="vertice-public-category" id={'vmc-'+c.id}>
        <h3>{c.name}</h3>
        <div className="vertice-public-products">
         {products.map(p=><article className={'vertice-public-product '+(p.availability==='SOLD_OUT'?'is-sold-out':'')} key={p.id}>
          {p.photoUrl&&<img loading="lazy" alt="" src={p.photoUrl} referrerPolicy="no-referrer"/>}
          <div><h4>{p.name}</h4>{p.description&&<p>{p.description}</p>}
-          <strong>{money(p.priceCents)}</strong>
+          <div className="vertice-public-price-row"><strong>{money(p.priceCents)}</strong>
           {p.availability==='SOLD_OUT'&&<span className="vertice-public-sold-out">Esgotado</span>}
           {interest&&!ordersEnabled&&p.availability==='AVAILABLE'&&(()=>{const id='mp_'+p.id,sent=interest.pendingItems.includes(id);
            return <button type="button" className="vertice-public-interest" disabled={!online||interest.disabled||!!interest.busy||sent}
             aria-label={(sent?'Equipe avisada sobre ':'Tenho interesse em ')+p.name} onClick={()=>interest.onRequest(id)}>
-            {interest.busy===id?'Avisando…':sent?'Equipe avisada':'Tenho interesse'}</button>;})()}
+            {interest.busy===id?'Avisando…':sent?'Equipe avisada':'Tenho interesse'}</button>;})()}</div>
          </div>
         </article>)}
        </div>
       </section>;
-     })
+     })}</>
     }
     {menu&&<OrderComposer endpoint={'/public/tags/'+encodeURIComponent(tagId)+'/vertice/orders'} products={menu.products} online={online} onRefresh={refresh} onPendingChange={setOrderPending} onEnabledChange={setOrdersEnabled}/>}
    </div>

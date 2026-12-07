@@ -288,6 +288,19 @@ async function load(){
   const interval=setInterval(refresh,10_000);
   return()=>{clearInterval(interval);window.removeEventListener('online',connection);window.removeEventListener('offline',connection);document.removeEventListener('visibilitychange',refresh);};
  },[ready]);
+ // UX8 (07/12/2026): "Pedir a Conta" espera 5 s no próprio celular; tocar de novo nesse tempo desfaz. O servidor não muda.
+ const [billCountdown,setBillCountdown]=useState<number|null>(null);
+ useEffect(()=>{
+  if(billCountdown===null)return;
+  if(billCountdown<=0){setBillCountdown(null);void request('BILL');return;}
+  const timer=setTimeout(()=>setBillCountdown(n=>n===null?null:n-1),1000);
+  return()=>clearTimeout(timer);
+ },[billCountdown]);
+ function toggleBill(){
+  if(billCountdown!==null){setBillCountdown(null);return;}
+  if(!ready||!online||busy||!statusKnown||tablePending.BILL)return;
+  setError('');setBillCountdown(5);
+ }
  async function request(type:ServiceType){
   // UI bloqueia preventivamente; D1 continua deduplicando cliques concorrentes.
   if(!ready||!online||busy||!statusKnown||tablePending[type])return;
@@ -428,9 +441,9 @@ async function load(){
         </button>;
         if(action==='BILL')return <button type="button" key={action} className="service-tile client-action client-action-light" data-action="bill"
          disabled={!ready||!online||!!busy||!statusKnown||tablePending.BILL||hasPending('BILL')}
-         onClick={()=>request('BILL')}>
+         onClick={toggleBill} aria-live="polite">
          <span className="client-action-icon"><Receipt size={28} aria-hidden="true"/></span>
-         <span className="client-action-copy"><strong>Pedir a Conta</strong><small>{busy==='BILL'?'Enviando solicitação…':hasPending('BILL')?'Solicitação enviada':tablePending.BILL?'Conta já solicitada por esta mesa':!statusKnown?'Consultando solicitações…':'Solicite o fechamento da sua conta.'}</small></span>
+         <span className="client-action-copy"><strong>{billCountdown!==null?'Desfazer':'Pedir a Conta'}</strong><small>{billCountdown!==null?`Enviando em ${billCountdown} s. Toque para desfazer.`:busy==='BILL'?'Enviando solicitação…':hasPending('BILL')?'Solicitação enviada':tablePending.BILL?'Conta já solicitada por esta mesa':!statusKnown?'Consultando solicitações…':'Solicite o fechamento da sua conta.'}</small></span>
          <ChevronRight size={21} className="client-action-chevron" aria-hidden="true"/>
         </button>;
         if(action==='QUICK'&&restaurant.quickItems?.some(i=>i.featured))return <Fragment key={action}>

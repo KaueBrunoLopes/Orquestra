@@ -37,6 +37,12 @@ export function AdminVerticeModules({restaurantId,active,onSaved}:{restaurantId:
   {error&&<p className="notice error" role="alert">{error}</p>}{notice&&<p className="notice success" role="status">{notice}</p>}
   {!data&&!error&&<p role="status">Carregando recursos…</p>}
   {data&&draft&&<>
+   {/* UX7 (07/12/2026): visão única do que este restaurante tem, contratado ou não. */}
+   <div className="admin-resources-overview" aria-label="Recursos deste restaurante">
+    <strong>Recursos deste restaurante</strong>
+    <p><span className="admin-resources-caption">Contratados com a TOORU:</span> {MODULES.filter(m=>data.modules[m.key]).map(m=>m.label).join(', ')||'nenhum ainda'}.</p>
+    <p><span className="admin-resources-caption">Sempre incluídos</span> (o restaurante liga e ajusta no painel dele): Mesas e chamados, Solicitações rápidas, Campanhas, Informações aos clientes, Botões e avaliação, Satisfação, Fila de espera e Indicadores.</p>
+   </div>
    <div className="setup-chips" aria-label="Pré-requisitos">
     {chip(data.keysReady,'Chaves da equipe configuradas','Chaves da equipe pendentes')}
     {chip(data.managerReady,'Gerente criado','Gerente pendente (Acessos)')}

@@ -30,7 +30,12 @@ try{
  await page.getByLabel('Código de pareamento').fill('ABC123');
  await page.getByRole('button',{name:'Autorizar aparelho'}).click();
  await page.getByRole('heading',{name:'Iniciar turno'}).waitFor();
- await page.getByLabel('Funcionário').selectOption('vst_test');
+ await page.getByRole('group',{name:'Funcionário'}).getByRole('button',{name:/Operador teste/}).click();
+ // Teclado numérico grande (UX7): digita, apaga e limpa sem abrir o teclado do celular.
+ for(const d of ['1','2','9'])await page.locator('.staff-keypad').getByRole('button',{name:d,exact:true,includeHidden:true}).click();
+ await page.locator('.staff-keypad').getByRole('button',{name:'Apagar',includeHidden:true}).click();
+ assert.equal(await page.getByLabel('PIN',{exact:true}).inputValue(),'12');
+ await page.locator('.staff-keypad').getByRole('button',{name:'Limpar',includeHidden:true}).click();
  await page.getByLabel('PIN',{exact:true}).fill('123456');
  await page.getByRole('button',{name:'Entrar',exact:true}).click();
  await page.getByRole('alert').getByText('PIN temporariamente bloqueado.',{exact:false}).waitFor();

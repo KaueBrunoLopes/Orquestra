@@ -72,7 +72,7 @@ test('3.8-A: cliente tem um único acesso contextual sem substituir WAITER/BILL'
  assert.match(client,/className="client-guest-launch"/);
  assert.match(client,/guestOpen&&restaurant.guestInfo&&hasGuestInfo\(restaurant.guestInfo\)/);
  assert.match(client,/onClick=\{\(\)=>request\('WAITER'\)\}/);
- assert.match(client,/onClick=\{\(\)=>request\('BILL'\)\}/);
+ assert.match(client,/onClick=\{toggleBill\}/);
  assert.match(client,/tablePending.WAITER\|\|hasPending\('WAITER'\)/);
  assert.match(client,/tablePending.BILL\|\|hasPending\('BILL'\)/);
  assert.doesNotMatch(client,/Suas solicitações/);

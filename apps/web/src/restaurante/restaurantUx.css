@@ -68,3 +68,8 @@
 .restaurant-portal[data-restaurant-design="blue-gray"] .history-row{font-size:13px;color:var(--ds-text);border-bottom-color:var(--ds-border)}
 .restaurant-portal[data-restaurant-design="blue-gray"] .history-head{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--ds-secondary)}
 @media(max-width:550px){.restaurant-portal[data-restaurant-design="blue-gray"] .history-head{display:none}}
+/* UX7: seções que vêm de módulo contratado levam a etiqueta (só no computador, para o cabeçalho do celular seguir em uma linha). */
+.restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-contracted-tag{display:inline-flex;align-items:center;align-self:center;min-height:22px;padding:0 8px;border-radius:999px;border:1px solid var(--ds-border);background:var(--ds-raised);color:var(--ds-secondary);font-size:11px;font-weight:700;white-space:nowrap}
+@media(max-width:899px){.restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-contracted-tag{display:none}}
+/* Cardápio digital: o link "Editar categoria selecionada" usava a cor principal pura e sumia no modo escuro. */
+.restaurant-portal[data-restaurant-design="blue-gray"][data-restaurant-theme="dark"] .vertice-menu-text-action{color:var(--ds-title)}

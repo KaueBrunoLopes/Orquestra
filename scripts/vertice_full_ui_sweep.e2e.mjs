@@ -70,6 +70,11 @@ run("INSERT INTO satisfaction_responses(id,restaurant_id,client_session_id,table
 run('INSERT INTO restaurant_waitlist_settings(restaurant_id,enabled,public_id,updated_at) VALUES(?,1,?,?)',RID,WL,iso(300));
 run("INSERT INTO waitlist_entries(id,restaurant_id,token_digest,name,party_size,phone,status,created_at) VALUES('wle_demo01',?,?,'Família Exemplo',4,'11999990000','WAITING',?)",RID,sha('wl1'),iso(12));
 run("INSERT INTO waitlist_entries(id,restaurant_id,token_digest,name,party_size,status,created_at,called_at) VALUES('wle_demo02',?,?,'Grupo Teste',2,'CALLED',?,?)",RID,sha('wl2'),iso(25),iso(2));
+// UX7: mais dois chamados recentes da fila para a página pública mostrar a espera estimada (média 20 min).
+run("INSERT INTO waitlist_entries(id,restaurant_id,token_digest,name,party_size,status,created_at,called_at) VALUES('wle_demo03',?,?,'Grupo Três',2,'SEATED',?,?),('wle_demo04',?,?,'Grupo Quatro',3,'SEATED',?,?)",RID,sha('wl3'),iso(60),iso(45),RID,sha('wl4'),iso(90),iso(68));
+// UX8: cardápio com duas categorias para o atalho fixo de categorias.
+run("INSERT INTO vertice_menu_categories(id,restaurant_id,name,position,created_at,updated_at) VALUES('vmc_pratos',?,'Pratos',1,?,?),('vmc_bebidas',?,'Bebidas',2,?,?)",RID,iso(800),iso(800),RID,iso(800),iso(800));
+run("INSERT INTO vertice_menu_products(id,restaurant_id,category_id,name,description,price_cents,position,created_at,updated_at) VALUES('vmp_massa',?,'vmc_pratos','Massa da casa','Molho de tomate fresco e manjericão.',4290,1,?,?),('vmp_risoto',?,'vmc_pratos','Risoto de cogumelos','',5190,2,?,?),('vmp_suco',?,'vmc_bebidas','Suco natural','Laranja ou limão.',1200,1,?,?)",RID,iso(800),iso(800),RID,iso(800),iso(800),RID,iso(800),iso(800));
 run("INSERT INTO vertice_club_settings(restaurant_id,active,program_name,updated_at) VALUES(?,1,'Clube Cantina',?)",RID,iso(600));
 run("INSERT INTO vertice_club_rewards(id,restaurant_id,name,description,points_cost,created_at,updated_at) VALUES('vcr_sobremesa','rst_demo','Sobremesa grátis','Uma sobremesa do dia',100,?,?)",iso(600),iso(600));
 const prot=await protectIdentity(env.CUSTOMER_DATA_KEY,RID,{name:'Ana Exemplo',phone:'+5511988887777'});
@@ -295,6 +300,24 @@ try{
   await noOverflow(page,'NFC clube '+viewport.width);
   if(shots)await page.screenshot({path:`${shots}/nfc-clube-${viewport.width}.png`});
   await page.keyboard.press('Escape');await page.getByRole('dialog',{name:'Clube Cantina'}).waitFor({state:'detached'});
+  // UX8: "Pedir a Conta" espera 5 s e pode ser desfeito sem chegar à equipe.
+  if(viewport.width===360){
+   const bill=page.locator('[data-action="bill"]');
+   await page.waitForFunction(()=>{const b=document.querySelector('[data-action="bill"]');return b&&!b.disabled&&!/Consultando/.test(b.textContent||'');});
+   await bill.click();await bill.getByText('Desfazer',{exact:true}).waitFor();
+   await bill.getByText('Enviando em 4 s. Toque para desfazer.').waitFor();
+   if(shots)await bill.screenshot({path:`${shots}/nfc-desfazer-conta-${viewport.width}.png`});
+   await bill.click();await bill.getByText('Pedir a Conta',{exact:true}).waitFor();
+   await page.waitForTimeout(5000);
+   if((await bill.innerText()).includes('Solicitação enviada'))problems.push('conta enviada mesmo depois de desfazer');
+  }
+  // UX8: cardápio com atalho de categorias preso no topo e "Tenho interesse" ao lado do preço.
+  await page.getByRole('button',{name:/Ver Cardápio/}).first().click();
+  const menuDialog=page.getByRole('dialog',{name:'Explore o cardápio'});await menuDialog.waitFor();
+  await menuDialog.getByRole('navigation',{name:'Categorias do cardápio'}).waitFor();await page.waitForTimeout(500);
+  await noOverflow(page,'NFC cardápio '+viewport.width);
+  if(shots)await page.screenshot({path:`${shots}/nfc-cardapio-${viewport.width}.png`});
+  await menuDialog.getByRole('button',{name:'Fechar cardápio'}).click();await menuDialog.waitFor({state:'detached'});
   // Bebida com quantidade: Cerveja > Pilsen da casa, 3 unidades; tocar de novo soma no mesmo pedido.
   await page.getByRole('button',{name:/Pedir mais uma bebida/}).first().click();
   await page.getByRole('dialog',{name:'Pedir mais uma bebida'}).waitFor();

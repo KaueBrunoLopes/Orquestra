@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState,type CSSProperties} from 'react';
 import {BookOpen,ShieldCheck,LogOut,House,Store,UserRound,PlusCircle,Building2,Nfc,LockKeyhole,Copy,ShieldAlert,RotateCcw,CheckCircle2,BellRing,Receipt,UtensilsCrossed,Eye,ArrowLeft,Sun,Moon,BarChart3,Settings,ChevronDown,ChevronRight,Trash2} from 'lucide-react';
-import {api,post,patch,humanError} from '../shared/api';
+import {api,post,patch,humanError,ApiError} from '../shared/api';
 import {AdminOverview,type AdminOverviewData} from './AdminOverview';
 import {AdminSystemStatus} from './AdminSystemStatus';
 import {AdminCapacityUsage} from './AdminCapacityUsage';
@@ -32,6 +32,7 @@ function initialAdminColorMode():AdminColorMode{
  try{return window.localStorage.getItem(ADMIN_THEME_KEY)==='dark'?'dark':'light';}
  catch{return 'light';}
 }
+const TIMEZONE_VALUES=["America/Sao_Paulo", "America/Campo_Grande", "America/Cuiaba", "America/Manaus", "America/Rio_Branco", "America/Belem", "America/Recife"];
 type Restaurant={id:string;name:string;slug:string;status:'ACTIVE'|'SUSPENDED';timezone:string;menu_url:string|null;logo_url:string|null;cover_url:string|null;primary_color:string;accent_color:string;welcome_message:string;welcome_subtitle:string};
 type Table={id:string;label:string;status:'ACTIVE'|'BLOCKED';access_epoch:number;disabled_at:string|null};
 type Tag={id:string;table_id:string;public_tag_id:string;status:'ACTIVE'|'BLOCKED';retired_at:string|null;disabled_at:string|null;access_epoch:number;url:string|null};
@@ -48,7 +49,7 @@ export function Admin(){
  const [restaurants,setRestaurants]=useState<Restaurant[]>([]),[selected,setSelected]=useState<string>('');
  const [restaurantTab,setRestaurantTab]=useState<RestaurantTab>('brand');
  const [tables,setTables]=useState<Table[]>([]),[tags,setTags]=useState<Tag[]>([]);
- const [name,setName]=useState(''),[slug,setSlug]=useState(''),[creationTz,setCreationTz]=useState('America/Sao_Paulo'),[label,setLabel]=useState('');
+ const [name,setName]=useState(''),[slug,setSlug]=useState(''),[creationTz,setCreationTz]=useState('America/Sao_Paulo'),[label,setLabel]=useState(''),[bulkFrom,setBulkFrom]=useState(1),[bulkTo,setBulkTo]=useState(10);
  const [error,setError]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false);
  const [tooruContactDirty,setTooruContactDirty]=useState(false);
  const [setupRefresh,setSetupRefresh]=useState(0);
@@ -232,6 +233,19 @@ export function Admin(){
   element.querySelector<HTMLElement>('summary')?.focus();
  }
  async function createRestaurant(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');try{const r=await post<{id:string}>('/admin/restaurants',{name,slug,timezone:creationTz});setName('');setSlug('');await refresh();setSelected(r.id);setRestaurantTab('tables');setMessage('Restaurante criado em preparação. Siga a Configuração do restaurante abaixo: mesas, tags NFC, senha e ativação.');}catch(e){setError(humanError(e));}finally{setBusy(false);}}
+ // UX7 (07/12/2026): mesas em lote, numeradas com dois dígitos (01, 02…). As que já existem são puladas, sem erro.
+ async function newTablesBulk(e:React.FormEvent){
+  e.preventDefault();
+  const from=Math.trunc(bulkFrom),to=Math.trunc(bulkTo);
+  if(!Number.isSafeInteger(from)||!Number.isSafeInteger(to)||from<1||to<from||to>999||to-from>=100){setError('Escolha de 1 a 999, com no máximo 100 mesas por vez.');return;}
+  const labels=Array.from({length:to-from+1},(_,i)=>String(from+i).padStart(2,'0'));
+  if(!await askConfirm(`Criar ${labels.length} mesa${labels.length>1?'s':''}, de ${labels[0]} a ${labels[labels.length-1]}? As que já existem serão puladas.`))return;
+  setBusy(true);setError('');setMessage('');let created=0,skipped=0;
+  try{for(const label of labels){try{await post(`/admin/restaurants/${selected}/tables`,{label});created++;}catch(err){if(err instanceof ApiError&&err.code==='TABLE_LABEL_EXISTS')skipped++;else throw err;}}
+   setMessage(`${created} mesa${created===1?'':'s'} criada${created===1?'':'s'}`+(skipped?`; ${skipped} já existia${skipped===1?'':'m'}.`:'.'));}
+  catch(err){setError(humanError(err)+(created?` (${created} criada${created===1?'':'s'} antes do erro)`:''));}
+  finally{await fetchTables(selected);void loadOverview();setBusy(false);}
+ }
  async function newTable(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');setMessage('');try{await post(`/admin/restaurants/${selected}/tables`,{label});setLabel('');await fetchTables(selected);void loadOverview();setMessage('Mesa cadastrada.');}catch(e){setError(humanError(e));}finally{setBusy(false);}}
  async function createTag(tableId:string){if(!await askConfirm('Criar uma nova tag NFC para esta mesa? A URL emitida será permanente.'))return;setBusy(true);try{const r=await post<{url:string}>(`/admin/tables/${tableId}/tags`,{});await fetchTables(selected);setMessage(`URL NFC emitida: ${r.url}`);}catch(e){setError(humanError(e));}finally{setBusy(false);}}
  async function renameTable(table:Table){
@@ -506,15 +520,19 @@ export function Admin(){
    </div>
    <div className="admin-restaurant-pane" role="tabpanel" id="admin-restaurant-panel-tables" aria-labelledby="admin-restaurant-tab-tables" tabIndex={0} hidden={restaurantTab!=='tables'}>
         <section className="panel"><div className="section-heading"><div><p className="eyebrow">IDENTIFICAÇÃO FÍSICA</p><h2>Mesas e tags NFC</h2></div><span className="hint">URLs permanentes — jamais regravar após redefinir acesso</span></div><form className="inline-controls" onSubmit={newTable}><input placeholder="Ex.: 01, Varanda 02" maxLength={30} value={label} onChange={e=>setLabel(e.target.value)} required/><button className="btn small" disabled={busy}><PlusCircle size={16}/> Criar mesa</button></form>
+    <form className="inline-controls admin-bulk-tables" onSubmit={newTablesBulk} aria-label="Criar várias mesas"><span>Criar várias: da</span><input type="number" inputMode="numeric" min={1} max={999} value={bulkFrom} onChange={e=>setBulkFrom(Number(e.target.value))} aria-label="Primeira mesa" required/><span>até a</span><input type="number" inputMode="numeric" min={1} max={999} value={bulkTo} onChange={e=>setBulkTo(Number(e.target.value))} aria-label="Última mesa" required/><button className="btn secondary small" disabled={busy}><PlusCircle size={16}/> Criar mesas</button></form>
     {tables.map(table=><div className="admin-table" key={table.id}>
       <div className="admin-table-title">
        <div><strong>Mesa {table.label}</strong><span className={"status-chip "+(table.status==='ACTIVE'?'attended':'closed')}>{table.disabled_at?'Desativada':table.status==='ACTIVE'?'Ativa':'Bloqueada'}</span></div>
        <div className="tag-actions">
-        <button className="btn secondary small" disabled={busy} onClick={()=>void renameTable(table)}>Renomear</button>
-        <button className="btn secondary small" disabled={busy} onClick={()=>void manageTable(table,table.disabled_at?'enable':'disable')}>{table.disabled_at?'Reativar mesa':'Desativar mesa'}</button>
-        {!table.disabled_at&&<button className="btn secondary small" disabled={busy} onClick={()=>void manageTable(table,table.status==='ACTIVE'?'block':'unblock')}>{table.status==='ACTIVE'?'Bloquear mesa':'Desbloquear mesa'}</button>}
         <button className={'btn small'+(tags.some(t=>t.table_id===table.id&&!t.retired_at)?' secondary':'')} disabled={busy} onClick={()=>void createTag(table.id)}><Nfc size={16}/> Nova tag NFC</button>
-        <button type="button" className="btn secondary small admin-danger-button" disabled={busy} onClick={()=>void deleteTable(table)}><Trash2 size={15}/> Excluir mesa</button>
+        {/* UX7 (07/12/2026): uma ação principal à vista; as demais em "Mais ações". */}
+        <details className="admin-more-actions"><summary className="btn secondary small">Mais ações</summary><div className="admin-more-actions-menu" onClick={e=>{const d=e.currentTarget.closest('details');if(d&&(e.target as HTMLElement).closest('button'))d.open=false;}}>
+         <button className="btn secondary small" disabled={busy} onClick={()=>void renameTable(table)}>Renomear</button>
+         <button className="btn secondary small" disabled={busy} onClick={()=>void manageTable(table,table.disabled_at?'enable':'disable')}>{table.disabled_at?'Reativar mesa':'Desativar mesa'}</button>
+         {!table.disabled_at&&<button className="btn secondary small" disabled={busy} onClick={()=>void manageTable(table,table.status==='ACTIVE'?'block':'unblock')}>{table.status==='ACTIVE'?'Bloquear mesa':'Desbloquear mesa'}</button>}
+         <button type="button" className="btn secondary small admin-danger-button" disabled={busy} onClick={()=>void deleteTable(table)}><Trash2 size={15}/> Excluir mesa</button>
+        </div></details>
        </div>
       </div>
       {tags.filter(t=>t.table_id===table.id).map(tag=><div className="tag-row" key={tag.id}>
@@ -541,8 +559,7 @@ export function Admin(){
     <section className="panel admin-restaurant-settings">
      <p className="eyebrow">CONFIGURAÇÕES OPERACIONAIS</p><h2>Preferências e ativação</h2>
      <p>Fuso horário do restaurante. Alterações são salvas junto com a identidade, sem afetar as URLs NFC.</p>
-     <label>Fuso horário <input value={editTimezone} onChange={e=>setEditTimezone(e.target.value)} list="restaurant-timezones"/><small className="hint">Não altere após começar a registrar chamados mensais.</small></label>
-     <datalist id="restaurant-timezones"><option value="America/Sao_Paulo"/><option value="America/Campo_Grande"/><option value="America/Cuiaba"/><option value="America/Manaus"/><option value="America/Rio_Branco"/><option value="America/Belem"/></datalist>
+     <label>Fuso horário <select value={editTimezone} onChange={e=>setEditTimezone(e.target.value)}><option value="America/Sao_Paulo">Brasília / São Paulo</option><option value="America/Campo_Grande">Mato Grosso do Sul</option><option value="America/Cuiaba">Mato Grosso</option><option value="America/Manaus">Amazonas</option><option value="America/Rio_Branco">Acre</option><option value="America/Belem">Pará</option><option value="America/Recife">Recife</option>{!TIMEZONE_VALUES.includes(editTimezone)&&<option value={editTimezone}>{editTimezone}</option>}</select><small className="hint">Não altere após começar a registrar chamados mensais.</small></label>
      <button type="button" className="btn small" disabled={busy} onClick={()=>void saveRestaurant()}>Salvar configurações</button>
     </section>
         

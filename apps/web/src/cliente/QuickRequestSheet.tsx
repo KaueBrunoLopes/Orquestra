@@ -56,9 +56,9 @@ export function QuickRequestSheet({items,pendingItems,requests,ready,online,busy
       return <button type="button" key={item.id} className={'client-quick-item '+(pending?'is-pending':'')}
        onClick={()=>onRequest(item.id)} disabled={disabled} aria-label={item.label+(drill?' — ver opções':repeat?` — já pedido ${already}, pedir mais ${quantity!.value}`:pending?' — já solicitado por esta mesa':quantity?` — pedir ${quantity.value}`:' — solicitar')}>
        <span className="client-quick-item-icon">{pending?<Clock3 size={20}/>:<GlassWater size={20}/>}</span>
-       <span className="client-quick-item-copy"><strong>{item.label}</strong><small>{
-        drill?(drill===1?'1 opção':drill+' opções'):busy===item.id?'Enviando…':!ready?'Preparando atendimento…':!online?'Sem conexão':repeat?`Já pedido: ${already}. Toque para pedir mais ${quantity!.value}`:pending?ownPending?'Sua solicitação está pendente':'Já solicitado por esta mesa':quantity?(quantity.value>1?`Pedir ${quantity.value}`:'Pedir à equipe'):'Solicitar à equipe'
-       }</small></span>
+       {/* UX8 (07/12/2026): sem a legenda repetida "Solicitar à equipe" em cada item; só aparece quando diz algo novo. */}
+       {(()=>{const caption=drill?(drill===1?'1 opção':drill+' opções'):busy===item.id?'Enviando…':!ready?'Preparando atendimento…':!online?'Sem conexão':repeat?`Já pedido: ${already}. Toque para pedir mais ${quantity!.value}`:pending?ownPending?'Sua solicitação está pendente':'Já solicitado por esta mesa':quantity&&quantity.value>1?`Pedir ${quantity.value}`:'';
+        return <span className="client-quick-item-copy"><strong>{item.label}</strong>{caption&&<small>{caption}</small>}</span>;})()}
        {pending&&!repeat?<Check size={18}/>:<ChevronRight size={18}/>}
       </button>;
      })}

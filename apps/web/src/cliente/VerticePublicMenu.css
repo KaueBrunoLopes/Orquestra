@@ -23,3 +23,11 @@
 .vertice-public-interest{display:inline-flex;align-items:center;margin-top:8px;min-height:40px;padding:0 14px;border:1px solid var(--restaurant-primary,#8b0f14);border-radius:999px;
  background:transparent;color:var(--restaurant-primary,#8b0f14);font:600 14px/1 inherit;cursor:pointer}
 .vertice-public-interest:disabled{opacity:.65;cursor:default}
+/* UX8 (07/12/2026): atalho de categorias preso no topo da lista e "Tenho interesse" menor, ao lado do preço. */
+.vertice-public-chips{position:sticky;top:-20px;z-index:2;display:flex;gap:6px;overflow-x:auto;margin:-20px -24px 14px;padding:12px 24px 10px;background:var(--ds-surface,#F4EDE4);border-bottom:1px solid var(--ds-border,#e4d9cf);scrollbar-width:none}
+.vertice-public-chips::-webkit-scrollbar{display:none}
+.vertice-public-chips button{flex:none;min-height:36px;padding:0 14px;border:1px solid var(--ds-border,#dfd7ce);border-radius:999px;background:var(--ds-surface,#fff);color:var(--ds-title,#3c2f33);font:600 13px/1 inherit;font-family:inherit;cursor:pointer;white-space:nowrap}
+.vertice-public-category{scroll-margin-top:64px}
+.vertice-public-price-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:6px}
+.vertice-public-price-row .vertice-public-interest{margin-top:0;min-height:34px;padding:0 12px;font-size:12px}
+@media(max-width:560px){.vertice-public-chips{margin:-20px -18px 12px;padding:10px 18px 8px}}

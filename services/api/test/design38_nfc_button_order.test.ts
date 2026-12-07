@@ -50,7 +50,7 @@ test('NFC renderiza botões segundo ordem real do DOM sem afetar as ações',()=
  assert.match(client,/if\(action==='MENU'\)return restaurant.menuUrl\?<a/);
  assert.match(client,/if\(action==='QUICK'\)return restaurant.quickItems\?\.length\?<button/);
  assert.match(client,/onClick=\{\(\)=>request\('WAITER'\)\}/);
- assert.match(client,/onClick=\{\(\)=>request\('BILL'\)\}/);
+ assert.match(client,/onClick=\{toggleBill\}/);
  assert.match(client,/onClick=\{\(\)=>setQuickOpen\(true\)\}/);
  assert.match(client,/aria-haspopup="dialog" aria-expanded=\{quickOpen\}/);
  assert.match(client,/className="client-guest-launch" onClick=\{\(\)=>setGuestOpen\(true\)\}/);

@@ -471,6 +471,7 @@ export function Restaurante(){
   {caption:'EQUIPE E CONTA',items:[...(verticeStaffEnabled?[['vertice-staff','Equipe e aparelhos',UsersRound] as const]:[]),['devices','Sessões do painel',LockKeyhole],['settings','Configurações',Settings2]]}
  ];
  const navItems=navGroups.flatMap(g=>g.items);
+ const campaignTables=(data?.tables??[]).map(t=>t.label);
  const tabLabel=navItems.find(([key])=>key===tab)?.[1]??'Painel';
  const navigate=async(key:typeof tab)=>{
      if(tab==='guest-info'&&guestContentDirty&&key!=='guest-info'&&!await askConfirm('Você tem informações públicas não salvas. Descartar e sair desta seção?'))return;
@@ -523,6 +524,7 @@ export function Restaurante(){
       <div className="restaurant-heading-inline">
        <h1 className={tab==='dashboard'?'restaurant-central-title':undefined}>{tab==='dashboard'?<><span className="restaurant-central-prefix">CENTRAL OPERACIONAL / </span>{data?.restaurant||'Restaurante'}</>:tabLabel}</h1>
        {tab!=='dashboard'&&<span className="restaurant-heading-context">CENTRAL OPERACIONAL <span aria-hidden="true">/</span> {data?.restaurant||'Restaurante'}</span>}
+       {(tab==='vertice-menu'||tab==='club'||tab==='vertice-staff')&&<span className="restaurant-contracted-tag" title="Módulo liberado pela TOORU para este restaurante">Contratado com a TOORU</span>}
        {tab==='dashboard'&&<p>Acompanhe mesas e chamados em tempo real.</p>}
       </div>
      </div>
@@ -663,7 +665,7 @@ export function Restaurante(){
    </>)}
   {tab==='guest-info'&&<GuestContentEditor onDirtyChange={setGuestContentDirty}/>}
   {tab==='quick-catalog'&&<QuickCatalogEditor onDirtyChange={setQuickCatalogDirty}/>}
-  {tab==='campaigns'&&<CampaignsEditor onDirtyChange={setCampaignsDirty}/>}
+  {tab==='campaigns'&&<CampaignsEditor onDirtyChange={setCampaignsDirty} tableLabels={campaignTables}/>}
   {tab==='satisfaction'&&<SatisfactionPanel/>}
   {tab==='waitlist'&&<WaitlistPanel/>}
   {tab==='indicators'&&<IndicatorsPanel/>}

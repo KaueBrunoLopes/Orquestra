@@ -68,3 +68,8 @@
 .admin-manager-form .hint{grid-column:1/-1}
 .admin-manager-pairing p{margin:0 0 4px}
 .admin-manager-code{font-size:20px;letter-spacing:.08em;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+/* UX7: resumo dos recursos do restaurante. */
+.admin-resources-overview{display:grid;gap:4px;margin:12px 0 16px;padding:12px 14px;border:1px solid var(--ds-border,#dadee6);border-radius:8px;background:var(--ds-raised,#eef0f4)}
+.admin-resources-overview strong{color:var(--ds-title,#1f2633);font-size:14px}
+.admin-resources-overview p{margin:0;font-size:13px;line-height:1.5}
+.admin-resources-caption{font-weight:700;color:var(--ds-title,#1f2633)}

@@ -143,3 +143,25 @@
 .staff-tabs button:focus-visible{outline:2px solid var(--ds-focus,#2563eb);outline-offset:2px}
 .staff-content[hidden]{display:none}
 @media(max-width:640px){.staff-main{gap:12px}.staff-tabs{margin-inline:-4px}}
+/* UX7: permissões em tabela perfil × permissão. A tabela rola dentro do próprio quadro no celular. */
+.staff-app[data-staff-design="blue-gray"] .staff-perm-matrix-wrap{overflow-x:auto;margin:12px 0;border:1px solid var(--ds-border);border-radius:8px;background:var(--ds-surface)}
+.staff-app[data-staff-design="blue-gray"] .staff-perm-matrix{width:100%;border-collapse:collapse;font-size:13px}
+.staff-app[data-staff-design="blue-gray"] .staff-perm-hint{margin:12px 0 0;font-size:12px;color:var(--ds-secondary)}
+.staff-app[data-staff-design="blue-gray"] .staff-perm-matrix th,.staff-app[data-staff-design="blue-gray"] .staff-perm-matrix td{padding:4px 6px;border-top:1px solid var(--ds-border);text-align:center;white-space:nowrap}
+.staff-app[data-staff-design="blue-gray"] .staff-perm-matrix th[scope="row"]{text-align:left;font-weight:600;color:var(--ds-title);position:sticky;left:0;background:var(--ds-surface);padding-left:12px}
+.staff-app[data-staff-design="blue-gray"] .staff-perm-matrix thead th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--ds-secondary);border-top:0}
+.staff-app[data-staff-design="blue-gray"] .staff-perm-matrix td button{min-width:64px;min-height:40px;border-radius:6px;border:1px solid var(--ds-border);background:var(--ds-raised);color:var(--ds-secondary);font:600 13px/1 inherit;font-family:inherit;cursor:pointer}
+.staff-app[data-staff-design="blue-gray"] .staff-perm-matrix td button.is-on{background:var(--ok-bg);color:var(--ok);border-color:transparent}
+.staff-app[data-staff-design="blue-gray"] .staff-perm-advanced{margin-top:8px}
+.staff-app[data-staff-design="blue-gray"] .staff-perm-advanced summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center;color:var(--ds-title)}
+/* UX7: entrada do turno com o nome em botões e teclado numérico grande. */
+.staff-app[data-staff-design="blue-gray"] .staff-login-step{display:block;font-size:13px;font-weight:700;color:var(--ds-title);margin:4px 0 8px}
+.staff-app[data-staff-design="blue-gray"] .staff-login-names{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;margin-bottom:16px}
+.staff-app[data-staff-design="blue-gray"] .staff-login-names .staff-login-step{grid-column:1 / -1}
+.staff-app[data-staff-design="blue-gray"] .staff-login-names button{display:grid;gap:2px;text-align:left;min-height:56px;padding:8px 12px;border:1px solid var(--ds-border);border-radius:8px;background:var(--ds-surface);color:var(--ds-text);cursor:pointer;font-family:inherit}
+.staff-app[data-staff-design="blue-gray"] .staff-login-names button strong{font-size:15px;color:var(--ds-title);overflow-wrap:anywhere}
+.staff-app[data-staff-design="blue-gray"] .staff-login-names button small{font-size:12px;color:var(--ds-secondary)}
+.staff-app[data-staff-design="blue-gray"] .staff-login-names button.is-on{border-color:var(--brand);box-shadow:inset 0 0 0 1px var(--brand)}
+.staff-app[data-staff-design="blue-gray"] .staff-keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0 16px;max-width:320px}
+.staff-app[data-staff-design="blue-gray"] .staff-keypad button{min-height:56px;border:1px solid var(--ds-border);border-radius:8px;background:var(--ds-raised);color:var(--ds-title);font:600 20px/1 inherit;font-family:inherit;cursor:pointer}
+.staff-app[data-staff-design="blue-gray"] .staff-keypad button:nth-child(10),.staff-app[data-staff-design="blue-gray"] .staff-keypad button:nth-child(12){font-size:14px}

@@ -48,5 +48,6 @@ jobs:
           node scripts/vertice_waitlist_ui.e2e.mjs
           node scripts/vertice_quick_subgroups_ui.e2e.mjs
           node scripts/vertice_indicators_ui.e2e.mjs
+          node scripts/vertice_permissions_ui.e2e.mjs
           # Varredura de todas as telas com a API real (SQLite descartável): layout, contraste, erros e menu.
           node scripts/vertice_full_ui_sweep.e2e.mjs

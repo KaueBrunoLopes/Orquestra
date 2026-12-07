@@ -435,8 +435,13 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    position:entry.status==='WAITING'?Number(entry.ahead)+1:null,calledAt:entry.called_at??null}:null;
   if(m==='GET'&&!queueMatch[2]){
    const waiting=await one(db,`SELECT COUNT(*) AS n FROM waitlist_entries WHERE restaurant_id=? AND status='WAITING'`,place.restaurant_id);
+   // UX7 (07/12/2026): espera média de quem foi chamado nas últimas 3 horas (só um número, sem nomes). Com menos de 3 chamados, não mostra.
+   const paceSince=new Date(Date.parse(now())-3*3600000).toISOString();
+   const pace=await one(db,`SELECT COUNT(*) AS n,AVG((julianday(called_at)-julianday(created_at))*1440) AS avg_wait FROM waitlist_entries
+     WHERE restaurant_id=? AND called_at IS NOT NULL AND called_at>=?`,place.restaurant_id,paceSince);
+   const averageWaitMinutes=Number(pace?.n??0)>=3&&Number.isFinite(Number(pace?.avg_wait))?Math.max(1,Math.round(Number(pace?.avg_wait))):null;
    return json({restaurant:place.name,logoUrl:place.logo_url??null,primaryColor:place.primary_color??null,accentColor:place.accent_color??null,
-    enabled:place.enabled===1,waiting:Number(waiting?.n??0),mine:view(await mine())});
+    enabled:place.enabled===1,waiting:Number(waiting?.n??0),averageWaitMinutes,mine:view(await mine())});
   }
   if(m==='POST'&&queueMatch[2]){
    const entry=await mine();

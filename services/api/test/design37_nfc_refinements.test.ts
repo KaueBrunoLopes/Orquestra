@@ -46,7 +46,7 @@ test('A2: skeleton inicial sem estrutura errada, estados de erro reais, sem list
  assert.ok(client.includes('tablePending.BILL||hasPending'));
  assert.ok(client.includes('serviceStatusMessage(type,tablePending[type],hasPending(type),feedback[type])'));
  assert.ok(client.includes("onClick={()=>request('WAITER')}"));
- assert.ok(client.includes("onClick={()=>request('BILL')}"));
+ assert.ok(client.includes("onClick={toggleBill}"));assert.ok(client.includes("void request('BILL')"));
 });
 test('A2: vidro com fallback CSS, logo TOORU à esquerda e redução de movimento',()=>{
  assert.ok(css.includes('ORQUESTRA 3.7-A2'));

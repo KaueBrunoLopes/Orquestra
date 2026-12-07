@@ -12,16 +12,14 @@ export function BillThankYou({restaurantName,reviewUrl,completed,onReturn,survey
    <span className="client-farewell-spark client-farewell-spark-b"/>
    <span className="client-farewell-spark client-farewell-spark-c"/>
   </div>
-  <div className="client-farewell-symbol" aria-hidden="true"><Heart size={29} strokeWidth={1.9} fill="currentColor"/></div>
-  <span className="client-farewell-kicker">UM MOMENTO ESPECIAL</span>
-  <h2 id="client-farewell-title">Obrigado pela sua presença!</h2>
-  <p className="client-farewell-intro">
-   Foi um prazer receber você. Agradecemos por escolher <strong>{restaurantName}</strong> e fazer parte da nossa história.
-  </p>
-  <div className="client-farewell-account-status" role="status">
-   <span className="client-farewell-status-icon"><Check size={17} strokeWidth={3}/></span>
-   <div><strong>{completed?'Atendimento concluído':'Sua conta foi solicitada!'}</strong>
-    <small>{completed?'Esperamos receber você novamente em breve.':'Nossa equipe recebeu o pedido e dará sequência ao atendimento.'}</small></div>
+  {/* UX8 (07/12/2026): primeiro o que aconteceu ("Conta solicitada"); o agradecimento vem logo abaixo. */}
+  <div className="client-farewell-symbol" aria-hidden="true"><Check size={30} strokeWidth={2.6}/></div>
+  <h2 id="client-farewell-title">{completed?'Atendimento concluído':'Conta solicitada'}</h2>
+  <p className="client-farewell-intro" role="status">{completed?'Esperamos receber você novamente em breve.':'Nossa equipe já recebeu o pedido e vai dar sequência ao atendimento.'}</p>
+  <div className="client-farewell-account-status">
+   <span className="client-farewell-status-icon" aria-hidden="true"><Heart size={17} strokeWidth={2.4} fill="currentColor"/></span>
+   <div><strong>Obrigado pela sua presença!</strong>
+    <small>Foi um prazer receber você. Agradecemos por escolher <b>{restaurantName}</b> e fazer parte da nossa história.</small></div>
   </div>
   {survey&&onSurvey&&<SatisfactionSurvey answered={survey.answered} onSubmit={onSurvey}/>}
   {reviewUrl&&<div className="client-farewell-review">

@@ -84,7 +84,7 @@ test('Fila: fechada por padrão; restaurante abre e ganha link próprio',async()
 });
 test('Fila: cliente entra, vê a posição, é chamado e sai; outro restaurante não enxerga',async()=>{
  const id=(await call(R,portal('a'))).data.publicId as string,Q='/api/v1/public/queue/'+id;
- let r=await call(Q,'');assert.deepEqual(r.data,{restaurant:'Restaurante a',logoUrl:null,primaryColor:'#8B0F14',accentColor:'#F4EDE4',enabled:true,waiting:0,mine:null});
+ let r=await call(Q,'');assert.deepEqual(r.data,{restaurant:'Restaurante a',logoUrl:null,primaryColor:'#8B0F14',accentColor:'#F4EDE4',enabled:true,waiting:0,averageWaitMinutes:null,mine:null});
  assert.equal((await call(Q,'',{name:'A',partySize:2})).status,422);
  r=await call(Q,'',{name:'Ana',partySize:4,phone:'(11) 98888-7777'});assert.equal(r.status,201);
  assert.deepEqual(r.data.mine,{status:'WAITING',name:'Ana',partySize:4,position:1,calledAt:null});
@@ -115,6 +115,20 @@ test('Fila: cliente entra, vê a posição, é chamado e sai; outro restaurante 
  assert.equal((await call(Q,'',{name:'Carla',partySize:2})).status,409);
  await call(R,portal('a'),{enabled:true},'PUT');
 });
+test('Fila: espera estimada só com 3 ou mais chamados nas últimas 3 horas, sem dados pessoais',async()=>{
+ await call(R,portal('b'),{enabled:true},'PUT');
+ const id=(await call(R,portal('b'))).data.publicId as string,Q='/api/v1/public/queue/'+id;
+ const ago=(min:number)=>new Date(Date.now()-min*60000).toISOString();
+ const add=(n:number,joined:number,called:number)=>db.prepare(`INSERT INTO waitlist_entries(id,restaurant_id,token_digest,name,party_size,status,created_at,called_at) VALUES(?,?,?,?,2,'SEATED',?,?)`).run('wle_pace_'+n,'rst_b','d'.repeat(63)+n,'Pessoa '+n,ago(joined),ago(called));
+ add(1,60,50);add(2,40,28);
+ assert.equal((await call(Q,'')).data.averageWaitMinutes,null,'com 2 chamados ainda não estima');
+ add(3,30,16);
+ assert.equal((await call(Q,'')).data.averageWaitMinutes,12,'média de 10, 12 e 14 minutos');
+ add(4,600,590);
+ assert.equal((await call(Q,'')).data.averageWaitMinutes,12,'chamado de mais de 3 horas não entra');
+ const body=JSON.stringify((await call(Q,'')).data);assert.ok(!body.includes('Pessoa'),'sem nomes de outros clientes');
+});
+
 test('Fila: nome e telefone apagados 2 dias depois da entrada',async()=>{
  const old=new Date(Date.now()-3*86400000).toISOString();
  db.prepare(`INSERT INTO waitlist_entries(id,restaurant_id,token_digest,name,party_size,phone,status,created_at) VALUES('wle_antiga01','rst_a','digest-antigo','Antigo',2,'11977776666','WAITING',?)`).run(old);

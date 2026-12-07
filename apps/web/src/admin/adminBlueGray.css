@@ -152,3 +152,13 @@
 .admin-portal[data-ui="blue-gray"] :is(.admin-restaurant-back,.admin-support-text-action){color:var(--ds-text)!important}
 .admin-portal[data-ui="blue-gray"] .brand-preview .client-action-copy strong{color:inherit}
 .admin-portal[data-ui="blue-gray"] .brand-preview .client-action:disabled{opacity:1}
+/* UX7 (07/12/2026): ações da mesa — "Nova tag NFC" à vista, o resto em "Mais ações"; criação de mesas em lote. */
+.admin-portal[data-ui="blue-gray"] .admin-more-actions{position:relative}
+.admin-portal[data-ui="blue-gray"] .admin-more-actions>summary{list-style:none;cursor:pointer}
+.admin-portal[data-ui="blue-gray"] .admin-more-actions>summary::-webkit-details-marker{display:none}
+.admin-portal[data-ui="blue-gray"] .admin-more-actions[open]>summary{background:var(--ds-raised)}
+.admin-portal[data-ui="blue-gray"] .admin-more-actions-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:20;display:grid;gap:6px;min-width:200px;padding:8px;border:1px solid var(--ds-border);border-radius:8px;background:var(--ds-surface);box-shadow:0 12px 32px #10182833}
+.admin-portal[data-ui="blue-gray"] .admin-more-actions-menu .btn{justify-content:flex-start;width:100%}
+.admin-portal[data-ui="blue-gray"] .admin-bulk-tables{margin-top:8px;font-size:13px;color:var(--ds-secondary)}
+.admin-portal[data-ui="blue-gray"] .admin-bulk-tables input{width:88px}
+@media(max-width:640px){.admin-portal[data-ui="blue-gray"] .admin-more-actions-menu{position:static;margin-top:6px;box-shadow:none}}

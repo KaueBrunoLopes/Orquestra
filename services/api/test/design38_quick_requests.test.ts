@@ -88,7 +88,7 @@ test('3.8-B: NFC e painel mantêm botão principal, modal de mesa e feedback',()
  assert.match(client,/quickStatusKnown/);
  assert.match(client,/makeIdempotency\(\)/);
  assert.match(client,/onClick=\{\(\)=>request\('WAITER'\)\}/);
- assert.match(client,/onClick=\{\(\)=>request\('BILL'\)\}/);
+ assert.match(client,/onClick=\{toggleBill\}/);
  assert.doesNotMatch(client,/Suas solicitações/);
  assert.match(sheet,/role="dialog" aria-modal="true"/);
  assert.match(sheet,/pendingItems.includes\(item.id\)/);
