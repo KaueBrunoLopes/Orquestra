@@ -355,7 +355,7 @@ try{
   await page.getByRole('dialog',{name:'Pedir mais uma bebida'}).waitFor();
   await page.getByRole('button',{name:'Cerveja — ver opções'}).click();
   const beer=page.getByRole('dialog',{name:'Cerveja'});await beer.waitFor();
-  await beer.getByRole('button',{name:'Aumentar quantidade'}).click();await beer.getByRole('button',{name:'Aumentar quantidade'}).click();
+  await beer.getByRole('button',{name:'Aumentar quantidade de Pilsen da casa',exact:true}).click();await beer.getByRole('button',{name:'Aumentar quantidade de Pilsen da casa',exact:true}).click();
   // A mesa 01 é a mesma nos dois tamanhos de tela: o segundo passa já com o pedido do primeiro e soma.
   const firstRound=viewport.width===360,before=firstRound?0:4;
   if(shots)await page.screenshot({path:`${shots}/nfc-quantidade-escolha-${viewport.width}.png`});
