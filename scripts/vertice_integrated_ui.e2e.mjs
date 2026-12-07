@@ -95,6 +95,18 @@ try{
  await page.getByRole('button',{name:'Encerradas',exact:true}).click();
  await page.locator('.cash-table-card').filter({hasText:'Encerrada'}).waitFor();
  await page.getByRole('tab',{name:'Indicadores'}).click();await page.getByText('Recebimentos líquidos',{exact:true}).waitFor();
+ // Desktop dedicado: quatro colunas reais, histórico reaberto e sem overflow horizontal.
+ await page.setViewportSize({width:1440,height:900});
+ await page.goto('http://127.0.0.1:4173/equipe?restaurante=rest-teste&area=caixa');
+ await page.locator('.staff-shell-cashier .cash-workstation').waitFor();
+ await page.getByRole('button',{name:'Encerradas',exact:true}).click();
+ await page.locator('.cash-table-card').filter({hasText:'Encerrada'}).click();
+ await page.locator('.cash-workspace-grid .cash-loyalty').waitFor();
+ assert.equal(await page.locator('.cash-workspace-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),4);
+ const bounds=await page.locator('.cash-workspace-grid .cash-pane').evaluateAll(els=>els.map(e=>({left:e.getBoundingClientRect().left,top:e.getBoundingClientRect().top,right:e.getBoundingClientRect().right})));
+ assert.equal(bounds.length,4);assert.ok(bounds.every(b=>Math.abs(b.top-bounds[0].top)<2&&b.right<=1440));
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+
  assert.equal(closed,true);assert.equal(paid,1000);assert.equal(printAttempts,2);
  assert.equal(await page.evaluate(()=>localStorage.length+sessionStorage.length),0);
  console.log('P7: produção, entrega presumida, impressão manual, falha, reimpressão, pagamento idempotente e encerramento no navegador com API simulada: OK.');
