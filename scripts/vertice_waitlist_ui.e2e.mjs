@@ -44,8 +44,8 @@ try{
   await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
   await page.getByRole('heading',{name:'Sua mesa está pronta!'}).waitFor();
   if(shots&&width===390)await page.screenshot({path:`${shots}/fila-chamado-390.png`,fullPage:true});
-  page.once('dialog',d=>d.accept());
   await page.getByRole('button',{name:'Sair da fila'}).click();
+  await page.getByRole('dialog',{name:'Confirmação'}).getByRole('button',{name:'Confirmar'}).click();
   await page.getByText('Você saiu da fila.',{exact:false}).waitFor();
   await context.close();
  }
@@ -91,8 +91,8 @@ try{
   if(shots){await page.waitForTimeout(400);await page.screenshot({path:`${shots}/restaurante-fila-1440.png`,fullPage:true});}
   await page.locator('.restaurant-waitlist-list li',{hasText:'Ana Fictícia'}).getByRole('button',{name:'Sentou'}).click();
   await page.locator('.restaurant-waitlist-list li',{hasText:'Ana Fictícia'}).waitFor({state:'detached'});
-  page.once('dialog',d=>d.accept());
   await page.getByRole('button',{name:'Remover Bruno Fictício'}).click();
+  await page.getByRole('dialog',{name:'Confirmação'}).getByRole('button',{name:'Confirmar'}).click();
   await page.getByText('Ninguém esperando.').waitFor();
   assert.deepEqual(actions,[['wle_ana','call'],['wle_ana','seat'],['wle_bruno','remove']]);
   await page.setViewportSize({width:390,height:844});

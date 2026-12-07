@@ -3,6 +3,7 @@ import {BellRing,Check,Copy,MessageCircle,Printer,UserX,UsersRound} from 'lucide
 import {api,post,humanError} from '../shared/api';
 import {qrMatrix,qrSvgPath} from '../shared/qr';
 import './waitlistPanel.css';
+import {askConfirm} from '../shared/confirmDialog';
 
 /** Fila de espera (E7, 06/12/2026): liga/desliga, QR próprio para a porta e lista com Chamar / Sentou / Remover.
  *  Atualiza a cada 15 s. Nome e telefone somem sozinhos 2 dias depois da entrada. */
@@ -23,7 +24,7 @@ export function WaitlistPanel(){
  }
  async function act(entry:Entry,action:'call'|'seat'|'remove'){
   if(busy)return;
-  if(action==='remove'&&!window.confirm(`Remover ${entry.name} da fila?`))return;
+  if(action==='remove'&&!await askConfirm(`Remover ${entry.name} da fila?`))return;
   setBusy(entry.id+action);setError('');setMessage('');
   try{await post(`/restaurant/waitlist/${encodeURIComponent(entry.id)}/${action}`,{});await load();}
   catch(e){setError(humanError(e));await load();}finally{setBusy(null);}

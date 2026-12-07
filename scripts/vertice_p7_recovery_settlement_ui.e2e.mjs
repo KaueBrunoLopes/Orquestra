@@ -67,7 +67,7 @@ try{
   }
   return json(404,{error:{code:'NOT_FOUND'}});
  });
- p2.on('dialog',d=>d.accept());await p2.goto(url);
+ await p2.addInitScript(()=>{new MutationObserver(()=>{const ok=document.querySelector('dialog.ui-confirm[open] .ui-confirm-ok');if(ok)ok.click();}).observe(document,{subtree:true,childList:true});});await p2.goto(url);
  const basic=p2.getByRole('region',{name:'Encerramento simplificado'});
  await basic.getByLabel('Mesa para encerramento').selectOption('occ_test');
  await basic.getByLabel('Meio externo').selectOption('PIX');
@@ -97,7 +97,7 @@ try{
   }
   return json(404,{error:{code:'NOT_FOUND'}});
  });
- p3.on('dialog',d=>d.accept());await p3.goto(url);
+ await p3.addInitScript(()=>{new MutationObserver(()=>{const ok=document.querySelector('dialog.ui-confirm[open] .ui-confirm-ok');if(ok)ok.click();}).observe(document,{subtree:true,childList:true});});await p3.goto(url);
  const b3=p3.getByRole('region',{name:'Encerramento simplificado'});
  await b3.getByLabel('Mesa para encerramento').selectOption('occ_adj');
  const discount=b3.getByRole('button',{name:'Descontar'});

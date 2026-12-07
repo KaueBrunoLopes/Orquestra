@@ -59,7 +59,7 @@ test('cards compactos conservam status sem texto visual, e mesmo modal de atende
  assert.match(ui,/currentRequests\.length\?currentRequests\.map/);
  assert.match(ui,/onClick=\{\(\)=>setSelectedTableId\(t\.id\)\}/);
  assert.match(ui,/onClick=\{\(\)=>void complete\(r\.id\)\}/);
- assert.match(ui,/if\(item\?\.type==='BILL'&&!confirm\(/);
+ assert.match(ui,/if\(item\?\.type==='BILL'&&!await askConfirm\(/);
  assert.match(css,/\.restaurant-portal \.restaurant-table-grid\[data-density="compact"\]/);
  assert.match(css,/height:64px;min-height:64px/);
  assert.match(css,/\.restaurant-portal \.restaurant-compact-content/);

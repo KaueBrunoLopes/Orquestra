@@ -46,7 +46,7 @@ export function VerticeMenuEditor(){
   if(e instanceof ApiError&&e.status===409){
    setError('Os dados foram modificados em outro dispositivo. Recarregue antes de salvar novamente.');
   }else if(e instanceof ApiError&&e.status===422){
-   setError('Revise os campos. Valores, nomes e links HTTPS precisam estar dentro dos limites.');
+   setError('Revise os campos. Confira valores, nomes e links (devem começar com https://).');
   }else setError(humanError(e));
  };
  const addCategory=async(e:FormEvent)=>{
@@ -107,7 +107,7 @@ export function VerticeMenuEditor(){
     <p>As alterações salvas aparecem imediatamente. Produtos esgotados permanecem visíveis, mas não podem receber novos pedidos.</p></div>
    <button type="button" className="btn secondary small" disabled={busy||savingProduct} onClick={()=>void load()}><RefreshCcw size={16}/> Recarregar</button>
   </header>
-  <p className="vertice-menu-explanation"><ShieldAlert size={17}/> Este cardápio é independente das solicitações rápidas e do link de cardápio externo. Fotos são URLs HTTPS; o upload será tratado na integração de armazenamento.</p>
+  <p className="vertice-menu-explanation"><ShieldAlert size={17}/> Este cardápio é separado das Solicitações rápidas e do link de cardápio externo. Para pôr foto num prato, cole o link da imagem (começando com https://).</p>
   {error&&<p className="notice error" role="alert">{error}</p>}
   {notice&&<p className="notice success" role="status"><Check size={16}/>{notice}</p>}
   <div className="vertice-menu-layout">
@@ -154,7 +154,7 @@ export function VerticeMenuEditor(){
       <label>Disponibilidade<select value={productForm.availability} onChange={e=>setProductForm(p=>({...p,availability:e.target.value as Product['availability']}))}>
        <option value="AVAILABLE">Disponível</option><option value="SOLD_OUT">Esgotado</option>{editingProduct&&<option value="ARCHIVED">Arquivado</option>}</select></label>
       <label className="vertice-menu-span">Descrição<textarea maxLength={800} rows={3} value={productForm.description} onChange={e=>setProductForm(p=>({...p,description:e.target.value}))}/></label>
-      <label className="vertice-menu-span">Imagem HTTPS (opcional)<input inputMode="url" placeholder="https://..." value={productForm.photoUrl} onChange={e=>setProductForm(p=>({...p,photoUrl:e.target.value}))}/></label>
+      <label className="vertice-menu-span">Link da foto (opcional)<input inputMode="url" placeholder="https://..." value={productForm.photoUrl} onChange={e=>setProductForm(p=>({...p,photoUrl:e.target.value}))}/></label>
      </div>
      <div className="vertice-menu-actions"><button className="btn" disabled={savingProduct||!productForm.categoryId}><Save size={17}/>{savingProduct?'Salvando…':editingProduct?'Salvar alterações':'Adicionar produto'}</button>
       {editingProduct&&<button className="btn secondary" type="button" onClick={resetProduct}>Cancelar edição</button>}</div>

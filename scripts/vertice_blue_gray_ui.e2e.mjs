@@ -64,8 +64,10 @@ try{
  await page.getByRole('button',{name:'Confortável',exact:true}).click();
  await page.waitForFunction(()=>document.querySelector('.restaurant-table-grid')?.getAttribute('data-density')==='comfortable');
  assert.equal(density,'COMFORTABLE');
- page.on('dialog',d=>d.accept());
  await page.locator('.restaurant-call-item.bill').getByRole('button',{name:'Atender chamado'}).click();
+ // Confirmação no padrão Blue Gray (UX6), não mais a janela do navegador.
+ const confirmBox=page.getByRole('dialog',{name:'Confirmação'});await confirmBox.waitFor();
+ await confirmBox.getByRole('button',{name:'Confirmar'}).click();
  await page.getByText('Solicitação de conta atendida. A mesa permanece ocupada até o fechamento financeiro.',{exact:true}).waitFor();
  assert.ok(mutations.every(p=>p.endsWith('/restaurant/settings')||p.endsWith('/requests/req_bill/complete')));
  console.log('Blue Gray: viewport 320–1600, tema, marca, navegação, densidade, drawer, Escape/foco e ação BILL com API simulada OK.');

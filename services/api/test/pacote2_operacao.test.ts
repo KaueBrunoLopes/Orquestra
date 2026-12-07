@@ -49,7 +49,7 @@ test('segredos da alteração de senha são limpos em todos os caminhos, sem per
  assert.match(clear,/setConfirmPassword\(''\)/);
  const handler=app.slice(app.indexOf('async function changePassword(e:React.FormEvent)'),app.indexOf('async function saveSettings('));
  assert.match(handler,/if\(newPassword!==confirmPassword\)\{\s*clearPasswordFields\(\);/);
- assert.match(handler,/if\(!confirm\([^\n]+\)\)\{\s*clearPasswordFields\(\);return;/);
+ assert.match(handler,/if\(!await askConfirm\([^\n]+\)\)\{\s*clearPasswordFields\(\);return;/);
  assert.match(handler,/finally\{\s*[\s\S]*?clearPasswordFields\(\);setBusy\(false\);/);
  assert.match(app,/if\(key!=='settings'\)clearPasswordFields\(\)/);
  assert.match(app,/async function logout\(\)\{[\s\S]*?finally\{clearPasswordFields\(\)/);

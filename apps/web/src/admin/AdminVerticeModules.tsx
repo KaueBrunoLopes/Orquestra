@@ -3,6 +3,7 @@ import {CheckCircle2,CircleAlert,Lock} from 'lucide-react';
 import {api,humanError} from '../shared/api';
 import {MODULES,blockedReason,changeSummary,toggleModule,validDependencies,type ModuleFlags,type ModulesSnapshot} from './verticeModules';
 import './adminSetup.css';
+import {askConfirm} from '../shared/confirmDialog';
 
 /** Recursos contratados — Vértice. UX 05/12/2026: cartões por módulo, dependências marcadas
  * automaticamente e motivo do bloqueio ao lado de cada um. Regras e auditoria seguem no servidor. */
@@ -22,7 +23,7 @@ export function AdminVerticeModules({restaurantId,active,onSaved}:{restaurantId:
  const blockedOn=data&&draft?MODULES.filter(m=>!data.modules[m.key]&&draft[m.key]&&blockedReason(data,m.key)):[];
  async function save(){
   if(!active||!data||!draft||!changed||!dependencies||reason.trim().length<5||lock.current||!navigator.onLine)return;
-  if(!window.confirm('Confirmar alteração dos recursos contratados deste restaurante? Nenhuma cobrança é gerada.'))return;
+  if(!await askConfirm('Confirmar alteração dos recursos contratados deste restaurante? Nenhuma cobrança é gerada.'))return;
   lock.current=true;setBusy(true);setError('');setNotice('');
   try{const saved=await api<ModulesSnapshot>(path,{method:'PATCH',headers:{'X-CSRF-Token':data.csrfToken},body:JSON.stringify({modules:draft,revision:data.revision,reason:reason.trim()})});setData(saved);setDraft(saved.modules);setReason('');setNotice('Recursos atualizados.');onSaved?.();}
   catch(e){setError(humanError(e));}

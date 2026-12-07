@@ -3,6 +3,7 @@ import {BellRing,Clock3,UsersRound,Utensils} from 'lucide-react';
 import {api,post,humanError,ApiError} from '../shared/api';
 import '../shared/blueGray.css';
 import './fila.css';
+import {askConfirm} from '../shared/confirmDialog';
 
 /** Fila de espera (E7, 06/12/2026): página aberta pelo QR na porta do restaurante. Sem aplicativo nem login:
  *  o celular guarda só um cookie da própria entrada. Nome e telefone ficam no máximo 2 dias. */
@@ -36,7 +37,7 @@ export function Fila({publicId}:{publicId:string}){
   catch(err){setError(humanError(err));}finally{setBusy(false);}
  }
  async function leave(){
-  if(busy||!window.confirm('Sair da fila? Você perde o seu lugar.'))return;
+  if(busy||!await askConfirm('Sair da fila? Você perde o seu lugar.'))return;
   setBusy(true);setError('');
   try{await post(path+'/leave',{});await load();}catch(err){setError(humanError(err));}finally{setBusy(false);}
  }

@@ -22,6 +22,7 @@ import '../shared/blueGray.css';
 import './adminBlueGray.css';
 import '../cliente/clienteBlueGray.css';
 import '../cliente/clientGlass.css';
+import {askConfirm} from '../shared/confirmDialog';
 
 type AdminColorMode='light'|'dark';
 type AdminSection='home'|'analytics'|'settings';
@@ -93,10 +94,10 @@ export function Admin(){
   editWelcome!==(current.welcome_message||'Como podemos ajudar?')||
   editWelcomeSubtitle!==(current.welcome_subtitle??'Acesse nosso cardápio, chame o garçom ou peça a conta com facilidade.')
  );
- function selectRestaurant(id:string):boolean{
+ async function selectRestaurant(id:string):Promise<boolean>{
   if(id===selected)return true;
-  if(selected&&hasUnsavedEdits&&!confirm('Há alterações ainda não salvas neste restaurante. Sair e descartar essas alterações?'))return false;
-  if(!selected&&id&&tooruContactDirty&&!confirm('Há alterações do botão Fale conosco ainda não salvas. Descartar e sair?'))return false;
+  if(selected&&hasUnsavedEdits&&!await askConfirm('Há alterações ainda não salvas neste restaurante. Sair e descartar essas alterações?'))return false;
+  if(!selected&&id&&tooruContactDirty&&!await askConfirm('Há alterações do botão Fale conosco ainda não salvas. Descartar e sair?'))return false;
   if(tooruContactDirty&&id)setTooruContactDirty(false);
   tablesRequest.current++;
   setTables([]);setTags([]);setHasOperationalAccount(false);
@@ -104,24 +105,24 @@ export function Admin(){
   setError('');setMessage('');setCredential('');
   return true;
  }
- function openAdminSection(next:AdminSection){
-  if(selected&&!selectRestaurant(''))return;
+ async function openAdminSection(next:AdminSection){
+  if(selected&&!await selectRestaurant(''))return;
   if(!selected&&adminSection==='settings'&&next!=='settings'&&tooruContactDirty){
-   if(!confirm('Há alterações do contato TOORU ainda não salvas. Descartar e sair de Configurações?'))return;
+   if(!await askConfirm('Há alterações do contato TOORU ainda não salvas. Descartar e sair de Configurações?'))return;
    setTooruContactDirty(false);
   }
   setAdminSection(next);
   if(next==='home'&&adminSection!=='home')void loadOverview();
  }
- function openAuditPage(){
-  if(selected&&!selectRestaurant(''))return;
-  if(adminSection==='settings'&&tooruContactDirty&&!confirm('Há alterações não salvas no contato TOORU. Descartar e abrir a auditoria?'))return;
+ async function openAuditPage(){
+  if(selected&&!await selectRestaurant(''))return;
+  if(adminSection==='settings'&&tooruContactDirty&&!await askConfirm('Há alterações não salvas no contato TOORU. Descartar e abrir a auditoria?'))return;
   if(adminSection==='settings')setTooruContactDirty(false);
   setAdminSection('analytics');
   window.requestAnimationFrame(()=>openAdminDetail(auditDetailsRef));
  }
- function openRecoveryPage(){
-  if(selected&&!selectRestaurant(''))return;
+ async function openRecoveryPage(){
+  if(selected&&!await selectRestaurant(''))return;
   setAdminSection('settings');
   window.requestAnimationFrame(()=>openAdminDetail(recoveryDetailsRef));
  }
@@ -200,7 +201,7 @@ export function Admin(){
  async function enterMfa(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');try{await post('/admin/auth/mfa/verify',{code});setCode('');await refresh();}catch(e){setError(humanError(e));}finally{setBusy(false);}}
  async function logout(){try{await post('/admin/auth/logout',{});}finally{recentRequest.current++;setRecentEvents([]);setRecentLoaded(false);setRecentLoading(false);setRecentError('');overviewRequest.current++;setOverview(null);setOverviewLoading(false);setOverviewError('');auditRequest.current++;setAuditRows([]);setAuditLoaded(false);setAuditMore(false);setLogged('password');setRestaurants([]);setRecoveryCodes([]);setAdminSection('home');setRestaurantsExpanded(false);}}
  async function rotateRecoveryCodes(e:React.FormEvent){
-  e.preventDefault();if(!confirm('Invalidar TODOS os códigos de recuperação anteriores e gerar novos?'))return;
+  e.preventDefault();if(!await askConfirm('Invalidar TODOS os códigos de recuperação anteriores e gerar novos?'))return;
   setBusy(true);setError('');setRecoveryCodes([]);
   try{const r=await post<{codes:string[]}>('/admin/auth/recovery-codes',{totpCode:recoveryTotp});setRecoveryTotp('');setRecoveryCodes(r.codes);setMessage('Novos códigos de recuperação emitidos. Salve em um local seguro.');}
   catch(e){setError(humanError(e));}finally{setBusy(false);}
@@ -232,7 +233,7 @@ export function Admin(){
  }
  async function createRestaurant(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');try{const r=await post<{id:string}>('/admin/restaurants',{name,slug,timezone:creationTz});setName('');setSlug('');await refresh();setSelected(r.id);setRestaurantTab('tables');setMessage('Restaurante criado em preparação. Siga a Configuração do restaurante abaixo: mesas, tags NFC, senha e ativação.');}catch(e){setError(humanError(e));}finally{setBusy(false);}}
  async function newTable(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');setMessage('');try{await post(`/admin/restaurants/${selected}/tables`,{label});setLabel('');await fetchTables(selected);void loadOverview();setMessage('Mesa cadastrada.');}catch(e){setError(humanError(e));}finally{setBusy(false);}}
- async function createTag(tableId:string){if(!confirm('Criar uma nova tag NFC para esta mesa? A URL emitida será permanente.'))return;setBusy(true);try{const r=await post<{url:string}>(`/admin/tables/${tableId}/tags`,{});await fetchTables(selected);setMessage(`URL NFC emitida: ${r.url}`);}catch(e){setError(humanError(e));}finally{setBusy(false);}}
+ async function createTag(tableId:string){if(!await askConfirm('Criar uma nova tag NFC para esta mesa? A URL emitida será permanente.'))return;setBusy(true);try{const r=await post<{url:string}>(`/admin/tables/${tableId}/tags`,{});await fetchTables(selected);setMessage(`URL NFC emitida: ${r.url}`);}catch(e){setError(humanError(e));}finally{setBusy(false);}}
  async function renameTable(table:Table){
   const value=window.prompt('Nova identificação da mesa (até 30 caracteres):',table.label);
   if(value===null||value.trim()===table.label)return;
@@ -247,7 +248,7 @@ export function Admin(){
    disable:'DESATIVAR esta mesa, encerrar ocupação e chamados pendentes, sem excluir histórico ou tags?',
    enable:'Reativar esta mesa? Tags retiradas ou bloqueadas individualmente não serão reativadas.'
   };
-  if(!confirm(descriptions[action]))return;
+  if(!await askConfirm(descriptions[action]))return;
   setBusy(true);setError('');
   try{await post('/admin/tables/'+table.id+'/'+action,{});await fetchTables(selected);void loadOverview();setMessage('Operação da mesa concluída sem alterar URLs NFC.');}
   catch(e){setError(humanError(e));}finally{setBusy(false);}
@@ -256,7 +257,7 @@ export function Admin(){
   const typed=window.prompt('Para excluir esta mesa e retirar definitivamente suas tags NFC, digite exatamente sua identificação: '+table.label);
   if(typed===null)return;
   if(typed!==table.label){setError('Confirmação incorreta. Digite a identificação exata da mesa.');return;}
-  if(!window.confirm('EXCLUIR a Mesa '+table.label+' da gestão ativa? Ocupações e solicitações pendentes serão encerradas, histórico preservado e URLs NFC antigas inutilizáveis. Não é possível reativar.'))return;
+  if(!await askConfirm('EXCLUIR a Mesa '+table.label+' da gestão ativa? Ocupações e solicitações pendentes serão encerradas, histórico preservado e URLs NFC antigas inutilizáveis. Não é possível reativar.'))return;
   setBusy(true);setError('');setMessage('');
   try{
    await api('/admin/tables/'+table.id,{method:'DELETE',body:JSON.stringify({intent:'ARCHIVE_TABLE',confirmLabel:table.label})});
@@ -270,13 +271,13 @@ export function Admin(){
    :action==='unblock'
    ?'Reativar SOMENTE esta tag NFC? O bloqueio global da mesa, se existir, continuará.'
    :'Revogar somente o acesso desta tag NFC, sem mudar sua URL nem afetar as demais tags?';
-  if(!confirm(explanation))return;
+  if(!await askConfirm(explanation))return;
   setBusy(true);setError('');
   try{await post('/admin/tags/'+tag.id+'/'+action,{});await fetchTables(selected);setMessage('Operação individual da tag concluída. URL permanente preservada.');}
   catch(e){setError(humanError(e));}finally{setBusy(false);}
  }
  async function replaceTag(tag:Tag){
-  if(!confirm('Substituir DEFINITIVAMENTE esta tag NFC? O endereço antigo ficará inutilizável e uma NOVA URL será emitida. Esta ação não pode ser desfeita.'))return;
+  if(!await askConfirm('Substituir DEFINITIVAMENTE esta tag NFC? O endereço antigo ficará inutilizável e uma NOVA URL será emitida. Esta ação não pode ser desfeita.'))return;
   setBusy(true);setError('');
   try{
    const result=await post<{url:string;newTagId:string}>('/admin/tags/'+tag.id+'/replace',{});
@@ -284,16 +285,16 @@ export function Admin(){
    setMessage('Tag antiga retirada definitivamente. Nova URL NFC: '+result.url);
   }catch(e){setError(humanError(e));}finally{setBusy(false);}
  }
- async function resetCredential(){if(!confirm('Gerar uma nova senha? Isso encerra todas as sessões operacionais existentes.'))return;setBusy(true);try{const r=await post<{temporaryPassword:string}>(`/admin/restaurants/${selected}/credentials/reset`,{});setCredential(r.temporaryPassword);setHasOperationalAccount(true);}catch(e){setError(humanError(e));}finally{setBusy(false);}}
+ async function resetCredential(){if(!await askConfirm('Gerar uma nova senha? Isso encerra todas as sessões operacionais existentes.'))return;setBusy(true);try{const r=await post<{temporaryPassword:string}>(`/admin/restaurants/${selected}/credentials/reset`,{});setCredential(r.temporaryPassword);setHasOperationalAccount(true);}catch(e){setError(humanError(e));}finally{setBusy(false);}}
  async function saveRestaurant(){if(!current)return;setBusy(true);setError('');try{await patch(`/admin/restaurants/${selected}`,{name:editName,timezone:editTimezone,menuUrl:editMenu||null,logoUrl:editLogo||null,coverUrl:editCover||null,primaryColor:editPrimary,accentColor:editAccent,welcomeMessage:editWelcome,welcomeSubtitle:editWelcomeSubtitle});await refresh();setRestaurants(previous=>previous.map(item=>item.id===selected?{...item,name:editName,timezone:editTimezone,menu_url:editMenu||null,logo_url:editLogo||null,cover_url:editCover||null,primary_color:editPrimary,accent_color:editAccent,welcome_message:editWelcome.trim(),welcome_subtitle:editWelcomeSubtitle.trim()}:item));setMessage('Personalização salva. A pré-visualização foi atualizada.');}catch(e){setError(humanError(e));}finally{setBusy(false);}}
- async function setStatus(next:'ACTIVE'|'SUSPENDED'){if(!current||!confirm(next==='ACTIVE'?'Ativar este restaurante para atendimento?':'Suspender este restaurante, ENCERRAR sessões operacionais e chamados pendentes e impedir novos acessos? Cadastros e URLs permanecem.'))return;setBusy(true);setError('');try{await patch(`/admin/restaurants/${selected}`,{status:next});await refresh();setRestaurants(previous=>previous.map(item=>item.id===selected?{...item,status:next}:item));setMessage(next==='ACTIVE'?'Restaurante ativado.':'Restaurante suspenso.');}catch(e){setError(humanError(e));}finally{setBusy(false);}}
+ async function setStatus(next:'ACTIVE'|'SUSPENDED'){if(!current||!await askConfirm(next==='ACTIVE'?'Ativar este restaurante para atendimento?':'Suspender este restaurante, ENCERRAR sessões operacionais e chamados pendentes e impedir novos acessos? Cadastros e URLs permanecem.'))return;setBusy(true);setError('');try{await patch(`/admin/restaurants/${selected}`,{status:next});await refresh();setRestaurants(previous=>previous.map(item=>item.id===selected?{...item,status:next}:item));setMessage(next==='ACTIVE'?'Restaurante ativado.':'Restaurante suspenso.');}catch(e){setError(humanError(e));}finally{setBusy(false);}}
  async function deleteRestaurant(){
   if(!current)return;
   const id=current.id,name=current.name,slug=current.slug;
   const typed=window.prompt('Para excluir o estabelecimento "'+name+'", digite exatamente o identificador: '+slug);
   if(typed===null)return;
   if(typed!==slug){setError('Confirmação incorreta. Digite o identificador exato do restaurante.');return;}
-  if(!window.confirm('EXCLUIR "'+name+'" da gestão ativa? Todas as sessões serão revogadas, mesas e NFC inutilizados e pendências encerradas. O histórico será preservado. Não é possível reativar.'))return;
+  if(!await askConfirm('EXCLUIR "'+name+'" da gestão ativa? Todas as sessões serão revogadas, mesas e NFC inutilizados e pendências encerradas. O histórico será preservado. Não é possível reativar.'))return;
   setBusy(true);setError('');setMessage('');
   try{
    await api('/admin/restaurants/'+id,{method:'DELETE',body:JSON.stringify({intent:'ARCHIVE_RESTAURANT',confirmSlug:slug})});
@@ -319,7 +320,7 @@ export function Admin(){
      <House size={19}/> Gestão de restaurantes</button>
     <button type="button" className={!selected&&adminSection==='analytics'?'active':''}
      aria-current={!selected&&adminSection==='analytics'?'page':undefined} onClick={()=>openAdminSection('analytics')}>
-     <BarChart3 size={19}/> System Analytics</button>
+     <BarChart3 size={19}/> Uso da plataforma</button>
     <button type="button" className={!selected&&adminSection==='settings'?'active':''}
      aria-current={!selected&&adminSection==='settings'?'page':undefined} onClick={()=>openAdminSection('settings')}>
      <Settings size={19}/> Configurações</button>
@@ -346,7 +347,7 @@ export function Admin(){
    <header className="admin-topbar">
     <div className="admin-heading">
      <h1>{selected?'Gerenciar restaurante':adminSection==='home'?'Gestão de restaurantes':
-      adminSection==='analytics'?'System Analytics':'Configurações'}</h1>
+      adminSection==='analytics'?'Uso da plataforma':'Configurações'}</h1>
      <p>{selected?'Marca, mesas, segurança e operação':adminSection==='home'?'Indicadores e estabelecimentos':
       adminSection==='analytics'?'Saúde da plataforma, consumo e auditoria':'Administração da TOORU e suporte'}</p>
     </div>
@@ -377,11 +378,11 @@ export function Admin(){
     onSelect={(restaurant:CatalogRestaurant)=>{
      // Um restaurante fora do limite da sidebar de 200 também precisa poder ser gerenciado.
      setRestaurants(previous=>previous.some(r=>r.id===restaurant.id)?previous:[...previous,restaurant]);
-     selectRestaurant(restaurant.id);
+     void selectRestaurant(restaurant.id);
     }}/>
     <section className="panel admin-home-registration" id="admin-create-restaurant"><div className="eyebrow">NOVO ESTABELECIMENTO</div><h2>Cadastrar restaurante</h2><form onSubmit={createRestaurant}><label>Nome do restaurante<input value={name} onChange={e=>setName(e.target.value)} required placeholder="Ex.: Restaurante do Centro"/></label><label>Identificador de acesso<input value={slug} onChange={e=>setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g,''))} required placeholder="restaurante-centro"/></label><label>Fuso horário do estabelecimento<select value={creationTz} onChange={e=>setCreationTz(e.target.value)}><option value="America/Sao_Paulo">Brasília / São Paulo</option><option value="America/Campo_Grande">Mato Grosso do Sul</option><option value="America/Cuiaba">Mato Grosso</option><option value="America/Manaus">Amazonas</option><option value="America/Rio_Branco">Acre</option><option value="America/Belem">Pará</option><option value="America/Recife">Recife</option></select></label><p className="hint">O restaurante será criado suspenso para configuração antes da ativação.</p><button disabled={busy} className="btn"><PlusCircle size={17}/> Criar em preparação</button></form></section>
    </section>}
-   {!selected&&adminSection==='analytics'&&<section className="admin-page admin-page-analytics" aria-label="System Analytics">
+   {!selected&&adminSection==='analytics'&&<section className="admin-page admin-page-analytics" aria-label="Uso da plataforma">
     <div className="admin-analytics-columns">
      <AdminSystemStatus/>
      <AdminRecentActivity events={recentEvents} loading={recentLoading} loaded={recentLoaded}

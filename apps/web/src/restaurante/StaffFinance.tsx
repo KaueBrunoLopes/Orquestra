@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {api,post,ApiError,humanError,makeIdempotency} from '../shared/api';
+import {askConfirm} from '../shared/confirmDialog';
 type Check={id:string;revision:number;tableLabel:string;balanceCents:number};
 type Entry={id:string;kind:string;amountCents:number;paymentMethod:string|null;reason:string;occurredAt:string;relatedEntryId:string|null};
 type Item={id:string;name:string;state:string;quantity:number;seatNumber:number|null;netCents:number};
@@ -29,11 +30,11 @@ export function StaffFinance({csrfToken,permissions,managerVerified,onPendingCha
   if(lock.current||!navigator.onLine||!bill)return;
   if(!pending.current){
    const key=makeIdempotency(),n=Number(participants);
-   if(close){if(!canPay||bill.balanceCents!==0||bill.items.some(i=>!['READY','CANCELLED'].includes(i.state))||!Number.isSafeInteger(n)||n<1||n>1000)return;if(!window.confirm('Confirmar quitação e liberar a mesa? Esta operação encerra a ocupação.'))return;
+   if(close){if(!canPay||bill.balanceCents!==0||bill.items.some(i=>!['READY','CANCELLED'].includes(i.state))||!Number.isSafeInteger(n)||n<1||n>1000)return;if(!await askConfirm('Confirmar quitação e liberar a mesa? Esta operação encerra a ocupação.'))return;
     pending.current={path:base+'checks/'+bill.id+'/close',body:{expectedRevision:bill.revision,participants:n,idempotencyKey:key}};
    }else{
     const value=cents(amount);if(!value||reason.trim().length<2||!options.includes(kind))return;
-    if(!window.confirm('Registrar '+labels[kind].toLowerCase()+' de '+money(value)+'? O histórico será preservado.'))return;
+    if(!await askConfirm('Registrar '+labels[kind].toLowerCase()+' de '+money(value)+'? O histórico será preservado.'))return;
     pending.current={path:base+'checks/'+bill.id+'/entries',body:{kind,amountCents:value,reason:reason.trim(),expectedRevision:bill.revision,idempotencyKey:key,...(kind==='PAYMENT'?{paymentMethod:method,seatNumber:seat?Number(seat):null}:{}),...(['ITEM_DISCOUNT','CANCEL_ADJUSTMENT'].includes(kind)?{itemId:item}:{}),...(kind==='PAYMENT_REVERSAL'?{relatedEntryId:related}:{})}};
    }
   }

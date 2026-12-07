@@ -43,7 +43,7 @@ test('3.7-B1: mapa de mesas à esquerda, coluna de chamados à direita e cartõe
  assert.match(ui,/waitTimeLabel\(r\.created_at,clockMs\+serverOffsetMs\.current\)/);
 });
 test('3.7-B1: atendimento e liberação continuam na mesma API com confirmação de contas',()=>{
- assert.match(ui,/if\(item\?\.type==='BILL'&&!confirm\(/);
+ assert.match(ui,/if\(item\?\.type==='BILL'&&!await askConfirm\(/);
  assert.match(ui,/\/restaurant\/requests\/\$\{id\}\/complete/);
  assert.match(ui,/await refresh\(\);setSelectedTableId\(null\)/);
  assert.match(ui,/disabled=\{busy\|\|!data\} onClick=\{\(\)=>void releaseAllTables\(\)\}/);

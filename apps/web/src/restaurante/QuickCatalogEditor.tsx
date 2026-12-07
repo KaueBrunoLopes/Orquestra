@@ -3,6 +3,7 @@ import {ArrowDown,ArrowUp,Check,Plus,RefreshCcw,Trash2} from 'lucide-react';
 import {api,ApiError,humanError} from '../shared/api';
 import {CALL_SECTORS,DEFAULT_SLA,SECTOR_LABEL,type CallSector} from '../shared/calls';
 import './callRouting.css';
+import {askConfirm} from '../shared/confirmDialog';
 
 export type QuickItem={id:string;label:string;enabled:boolean;featured?:boolean;options?:string[];suboptions?:string[][];sector?:CallSector;slaMinutes?:number;urgent?:boolean;
  /** Só na tela: subgrupo de cada opção pelo nome dela, para não se perder enquanto a pessoa digita as opções. */
@@ -50,7 +51,7 @@ export function QuickCatalogEditor({onDirtyChange}:{onDirtyChange:(dirty:boolean
   return()=>{mounted=false;};
  },[]);
  const load=async()=>{
-  if(dirty&&!window.confirm('Descartar alterações não salvas e carregar o catálogo atual?'))return;
+  if(dirty&&!await askConfirm('Descartar alterações não salvas e carregar o catálogo atual?'))return;
   setLoading(true);setError('');setMessage('');
   try{const r=await api<QuickCatalogResponse>('/restaurant/quick-catalog');setItems(toEditor(r.items));setSaved(r.items);setVersion(r.version);}
   catch(e){setError(humanError(e));}

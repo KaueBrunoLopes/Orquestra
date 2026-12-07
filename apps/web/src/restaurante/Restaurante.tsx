@@ -27,6 +27,7 @@ import './restaurantUx.css';
 import '../shared/blueGray.css';
 import {SECTOR_LABEL,isLate,lateMinutes,routingOf,sortCalls} from '../shared/calls';
 import './callRouting.css';
+import {askConfirm} from '../shared/confirmDialog';
 type RestaurantColorMode='light'|'dark';
 const RESTAURANT_COLOR_MODE_KEY='orquestra.restaurant.color-mode';
 /** Preferência local do dispositivo, distinta de identidade visual e configurações do restaurante. */
@@ -367,7 +368,7 @@ export function Restaurante(){
  async function logout(){try{await post('/auth/logout',{});}finally{clearPasswordFields();setActionNotice(null);authGeneration.current++;snapshot.current=null;setAuth(false);setData(null);}}
  async function complete(id:string){
   const item=data?.pendingRequests.find(r=>r.id===id);
-  if(item?.type==='BILL'&&!confirm('Confirmar atendimento da conta? Sem comanda ativa, concluir a conta libera a mesa, encerra os outros chamados pendentes e invalida os acessos NFC anteriores. No modo de pedidos, a mesa só é liberada após fechamento no caixa.'))return;
+  if(item?.type==='BILL'&&!await askConfirm('Confirmar atendimento da conta? Sem comanda ativa, concluir a conta libera a mesa, encerra os outros chamados pendentes e invalida os acessos NFC anteriores. No modo de pedidos, a mesa só é liberada após fechamento no caixa.'))return;
   setBusy(true);setError('');setActionNotice(null);
   try{
    const endpoint=item?.type==='QUICK'?`/restaurant/quick-requests/${id}/complete`:`/restaurant/requests/${id}/complete`;
@@ -386,14 +387,14 @@ export function Restaurante(){
   }catch(e){setError(humanError(e)+(done?` (${done} de ${ids.length} já atendidos)`:''));}
   finally{await refresh().catch(()=>{});setBusy(false);}
  }
- async function release(table:Table){const reason=window.prompt(`Motivo da liberação manual da mesa ${table.label}:`,'Atendimento encerrado pela equipe');if(!reason)return;if(!confirm('Liberar a mesa e encerrar TODOS os chamados pendentes?'))return;setBusy(true);setActionNotice(null);try{await post(`/restaurant/tables/${table.id}/release`,{reason});await refresh();showActionNotice(`Mesa ${table.label} liberada. Chamados pendentes encerrados e acessos NFC anteriores invalidados.`);}catch(e){setError(humanError(e));}finally{setBusy(false);}}
+ async function release(table:Table){const reason=window.prompt(`Motivo da liberação manual da mesa ${table.label}:`,'Atendimento encerrado pela equipe');if(!reason)return;if(!await askConfirm('Liberar a mesa e encerrar TODOS os chamados pendentes?'))return;setBusy(true);setActionNotice(null);try{await post(`/restaurant/tables/${table.id}/release`,{reason});await refresh();showActionNotice(`Mesa ${table.label} liberada. Chamados pendentes encerrados e acessos NFC anteriores invalidados.`);}catch(e){setError(humanError(e));}finally{setBusy(false);}}
  async function releaseAllTables(){
   if(busy)return;
   const count=data?.tables.filter(t=>!!t.occupancy_id).length||0;
   setError('');setActionNotice(null);
   if(!count){showActionNotice('Não há mesas ocupadas para liberar.');return;}
-  if(!window.confirm(`1/2 — Deseja liberar TODAS as ${count} mesas ocupadas deste restaurante?`))return;
-  if(!window.confirm('2/2 — ATENÇÃO: esta ação ENCERRARÁ todos os chamados pendentes e INVALIDARÁ as sessões NFC dessas mesas. Confirmar a liberação de TODAS as mesas?'))return;
+  if(!await askConfirm(`1/2 — Deseja liberar TODAS as ${count} mesas ocupadas deste restaurante?`))return;
+  if(!await askConfirm('2/2 — ATENÇÃO: esta ação ENCERRARÁ todos os chamados pendentes e INVALIDARÁ as sessões NFC dessas mesas. Confirmar a liberação de TODAS as mesas?'))return;
   setBusy(true);
   try{
    const result=await post<{released:number;tableReleased:boolean}>('/restaurant/tables/release-all',{confirmation:'RELEASE_ALL_TABLES'});
@@ -404,7 +405,7 @@ export function Restaurante(){
  async function loadHistory(){try{const r=await api<{requests:any[]}>(`/restaurant/history?month=${month}`);setHistory(r.requests);setError('');}catch(e){setHistory([]);setError(humanError(e));}}
  async function loadSessions(){try{const r=await api<{sessions:any[];currentSessionId:string}>('/restaurant/sessions');setSessions(r.sessions);setCurrentSession(r.currentSessionId);}catch(e){setError(humanError(e));}}
  async function revokeSession(id:string){
-  if(!confirm(id===currentSession?'Encerrar a sessão deste dispositivo?':'Encerrar o acesso deste dispositivo?'))return;
+  if(!await askConfirm(id===currentSession?'Encerrar a sessão deste dispositivo?':'Encerrar o acesso deste dispositivo?'))return;
   setBusy(true);setError('');
   try{
    await api(`/restaurant/sessions/${id}`,{method:'DELETE'});
@@ -413,7 +414,7 @@ export function Restaurante(){
   }catch(e){setError(humanError(e));}finally{setBusy(false);}
  }
  async function revokeOtherSessions(){
-  if(!confirm('Encerrar todas as outras sessões operacionais? Este dispositivo permanecerá conectado.'))return;
+  if(!await askConfirm('Encerrar todas as outras sessões operacionais? Este dispositivo permanecerá conectado.'))return;
   setBusy(true);setError('');
   try{await post('/restaurant/sessions/revoke-others',{});await loadSessions();}
   catch(e){setError(humanError(e));}finally{setBusy(false);}
@@ -423,7 +424,7 @@ export function Restaurante(){
   if(newPassword!==confirmPassword){
    clearPasswordFields();setError('A confirmação da nova senha não confere.');return;
   }
-  if(!confirm('Alterar a senha e encerrar TODAS as sessões operacionais, inclusive esta?')){
+  if(!await askConfirm('Alterar a senha e encerrar TODAS as sessões operacionais, inclusive esta?')){
    clearPasswordFields();return;
   }
   setBusy(true);setError('');
@@ -471,11 +472,11 @@ export function Restaurante(){
  ];
  const navItems=navGroups.flatMap(g=>g.items);
  const tabLabel=navItems.find(([key])=>key===tab)?.[1]??'Painel';
- const navigate=(key:typeof tab)=>{
-     if(tab==='guest-info'&&guestContentDirty&&key!=='guest-info'&&!window.confirm('Você tem informações públicas não salvas. Descartar e sair desta seção?'))return;
-     if(tab==='quick-catalog'&&quickCatalogDirty&&key!=='quick-catalog'&&!window.confirm('Você tem alterações não salvas no catálogo. Descartar e sair desta seção?'))return;
-     if(tab==='campaigns'&&campaignsDirty&&key!=='campaigns'&&!window.confirm('Você tem campanhas não salvas. Descartar e sair desta seção?'))return;
-     if(tab==='client-page'&&(nfcOrderDirty||googleReviewDirty)&&key!=='client-page'&&!window.confirm('Você tem alterações de configuração não salvas. Descartar e sair desta seção?'))return;
+ const navigate=async(key:typeof tab)=>{
+     if(tab==='guest-info'&&guestContentDirty&&key!=='guest-info'&&!await askConfirm('Você tem informações públicas não salvas. Descartar e sair desta seção?'))return;
+     if(tab==='quick-catalog'&&quickCatalogDirty&&key!=='quick-catalog'&&!await askConfirm('Você tem alterações não salvas no catálogo. Descartar e sair desta seção?'))return;
+     if(tab==='campaigns'&&campaignsDirty&&key!=='campaigns'&&!await askConfirm('Você tem campanhas não salvas. Descartar e sair desta seção?'))return;
+     if(tab==='client-page'&&(nfcOrderDirty||googleReviewDirty)&&key!=='client-page'&&!await askConfirm('Você tem alterações de configuração não salvas. Descartar e sair desta seção?'))return;
      if(key!=='settings')clearPasswordFields();
      setTab(key);setSelectedTableId(null);
      if(key==='history')void loadHistory();if(key==='devices')void loadSessions();
@@ -514,7 +515,7 @@ export function Restaurante(){
     <button type="button" className="logout restaurant-logout" aria-label="Sair" title="Sair" onClick={()=>void logout()}><LogOut size={19}/><span className="restaurant-nav-label">Sair</span></button>
    </div>
   </aside>
-  <main className="portal-main restaurant-shell">
+  <main className="portal-main restaurant-shell" data-tab={tab}>
    <header className="restaurant-topbar">
     <div className="restaurant-title-row">
      <button type="button" className="restaurant-menu-trigger" onClick={()=>setSidebarCollapsed(v=>!v)} aria-controls="restaurant-navigation" aria-expanded={!sidebarCollapsed} aria-label={sidebarCollapsed?'Abrir menu':'Recolher menu'}>{sidebarCollapsed?<PanelLeftOpen size={21}/>:<PanelLeftClose size={21}/>}</button>
@@ -670,7 +671,7 @@ export function Restaurante(){
    {tab==='vertice-staff'&&verticeStaffEnabled&&<VerticeStaffEditor/>}
    {tab==='club'&&clubEnabled&&<RestaurantClub/>}
   {tab==='customers'&&<RestaurantCustomers/>}
-  {tab==='history'&&<section className="panel"><div className="eyebrow">CONSULTA MENSAL</div><h2>Histórico de chamados</h2><p>Os chamados encerrados de um mês ficam disponíveis até o dia 4 do mês seguinte. O expurgo começa no dia 5.</p><div className="inline-controls"><input type="month" value={month} onChange={e=>setMonth(e.target.value)}/><button className="btn small" onClick={()=>void loadHistory()}>Consultar</button><a className="btn secondary small" href={`/api/v1/restaurant/history/export.csv?month=${month}`}><Download size={16}/> Exportar CSV</a></div><div className="history-list">{history.map(r=><div className="history-row" key={r.id_chamado}><span>Mesa {r.mesa}</span><span>{r.tipo==='BILL'?'Conta':r.tipo==='QUICK'?'Rápido · '+r.item:'Garçom'}</span><span>{r.status==='ATTENDED'?'Atendido':'Encerrado'}</span><span>{localized(r.criado_em)}</span></div>)}{!history.length&&<p className="hint">Nenhum registro nesta consulta.</p>}</div></section>}
+  {tab==='history'&&<section className="panel"><div className="eyebrow">CONSULTA MENSAL</div><h2>Histórico de chamados</h2><p>Os chamados de um mês ficam aqui até o dia 4 do mês seguinte e são apagados a partir do dia 5. Exporte a planilha antes, se quiser guardar.</p><div className="inline-controls"><input type="month" value={month} onChange={e=>setMonth(e.target.value)}/><button className="btn small" onClick={()=>void loadHistory()}>Consultar</button><a className="btn secondary small" href={`/api/v1/restaurant/history/export.csv?month=${month}`}><Download size={16}/> Exportar planilha</a></div><div className="history-list" role="table" aria-label="Chamados do mês">{history.length>0&&<div className="history-row history-head" role="row"><span role="columnheader">Mesa</span><span role="columnheader">Chamado</span><span role="columnheader">Situação</span><span role="columnheader">Data e hora</span></div>}{history.map(r=><div className="history-row" role="row" key={r.id_chamado}><span role="cell">Mesa {r.mesa}</span><span role="cell">{r.tipo==='BILL'?'Conta':r.tipo==='QUICK'?'Rápido · '+r.item:'Garçom'}</span><span role="cell">{r.status==='ATTENDED'?'Atendido':'Encerrado'}</span><span role="cell">{new Date(r.criado_em).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})} · {localized(r.criado_em)}</span></div>)}{!history.length&&<p className="hint">Nenhum registro nesta consulta.</p>}</div></section>}
   {tab==='client-page'&&<><NfcButtonOrderEditor onDirtyChange={setNfcOrderDirty}/><GoogleReviewEditor onDirtyChange={setGoogleReviewDirty}/></>}
   {tab==='settings'&&<><section className="panel restaurant-table-preferences">
     <div className="eyebrow">VISUALIZAÇÃO DO SALÃO</div><h2>Tamanho dos cartões</h2>

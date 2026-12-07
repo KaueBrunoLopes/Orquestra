@@ -2,6 +2,7 @@ import {useEffect,useState,type FormEvent} from 'react';
 import {Check,ExternalLink,MessageSquareHeart,RefreshCcw,ShieldCheck} from 'lucide-react';
 import {api,ApiError,humanError} from '../shared/api';
 import {safeGoogleReviewUrl,type GoogleReviewSettings} from '../../../../services/api/src/googleReview';
+import {askConfirm} from '../shared/confirmDialog';
 
 type GoogleReviewResponse={settings:GoogleReviewSettings;version:number};
 const empty=():GoogleReviewSettings=>({enabled:false,url:''});
@@ -31,7 +32,7 @@ export function GoogleReviewEditor({onDirtyChange}:{onDirtyChange:(dirty:boolean
   return()=>{active=false;};
  },[]);
  const reload=async()=>{
-  if(dirty&&!window.confirm('Descartar o link de avaliação não salvo e recarregar?'))return;
+  if(dirty&&!await askConfirm('Descartar o link de avaliação não salvo e recarregar?'))return;
   setLoading(true);setError('');setMessage('');
   try{const result=await api<GoogleReviewResponse>('/restaurant/google-review');setDraft(result.settings);setSaved(result.settings);setVersion(result.version);}
   catch(e){setError(humanError(e));}finally{setLoading(false);}
@@ -45,7 +46,7 @@ export function GoogleReviewEditor({onDirtyChange}:{onDirtyChange:(dirty:boolean
    setMessage('Preferência salva. O convite só poderá aparecer após a equipe concluir a conta.');
   }catch(e){
    if(e instanceof ApiError&&e.code==='GOOGLE_REVIEW_CONFLICT')setError('Outro dispositivo alterou o convite. Recarregue para verificar antes de salvar.');
-   else if(e instanceof ApiError&&e.code==='INVALID_GOOGLE_REVIEW_SETTINGS')setError('Informe um link HTTPS oficial de avaliação do Google e confirme a opção de exibição.');
+   else if(e instanceof ApiError&&e.code==='INVALID_GOOGLE_REVIEW_SETTINGS')setError('Informe o link oficial de avaliação do Google (começando com https://) e confirme a opção de exibição.');
    else setError(humanError(e));
   }finally{setSaving(false);}
  };

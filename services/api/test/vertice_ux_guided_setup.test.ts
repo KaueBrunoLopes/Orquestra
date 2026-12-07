@@ -53,7 +53,7 @@ test('Gerente sem autenticador (05/12/2026): TOORU cria no Admin e o gerente cad
  assert.match(routes,/s\.mfa_verified=1 AND a\.status='ACTIVE'/);
  assert.match(routes,/if\(!input\|\|admin&&input\.role!=='MANAGER'\)h\.fail\(422,'INVALID_STAFF'\)/);
  // /equipe: gerente vê o cadastro da equipe; nada de MFA nem de ferramentas desligadas.
- assert.match(staff,/principal\.role==='MANAGER'&&<VerticeStaffEditor mode=\{\{kind:'manager'/);
+ assert.match(staff,/principal\.role==='MANAGER'&&<VerticeStaffEditor (?:key="team" )?mode=\{\{kind:'manager'/);
  for(const gone of ['ManagerMfa','ModuleNotice','Ferramentas ainda desligadas','Autenticação reforçada','StaffSetupGuide'])assert.ok(!staff.includes(gone),gone);
  for(const gated of ["on('orders')&&has('CREATE_ORDER')","on('kds')&&(has('VIEW_KDS')","on('billing')&&has('VIEW_BILL')","on('manualPrint')&&(has('PRINT_ORDER')"])assert.ok(staff.includes(gated),gated);
  assert.match(staff,/id="vertice-staff-new"/);assert.match(staff,/id="vertice-staff-pair"/);

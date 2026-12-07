@@ -34,5 +34,5 @@ test('conta, garçom, liberação manual e em massa usam o mesmo aviso temporár
  assert.match(view,/clearPasswordFields\(\);setActionNotice\(null\);authGeneration\.current\+\+/);
  // Falhas operacionais devem continuar visíveis, sem desaparecer com o sucesso.
  assert.match(view,/error&&<div className="notice error" role="alert">/);
- assert.match(view,/if\(item\?\.type==='BILL'&&!confirm\(/);
+ assert.match(view,/if\(item\?\.type==='BILL'&&!await askConfirm\(/);
 });

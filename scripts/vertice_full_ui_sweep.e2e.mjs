@@ -211,6 +211,25 @@ try{
   if(!/2 pedidos da mesa/.test(groupText)||!groupText.includes('3× Cerveja: Pilsen da casa')||!groupText.includes('Gelo e limão')||!/Atender todos \(2\)/.test(groupText))problems.push('card agrupado da mesa errado em '+tag+': '+groupText.replace(/\s+/g,' '));
   if(await page.locator('.restaurant-call-item').count()!==3)problems.push(`esperava 3 cards de chamado (conta, garçom, mesa 05) em ${tag}, veio ${await page.locator('.restaurant-call-item').count()}`);
   if(shots){await groupCard.scrollIntoViewIfNeeded();await groupCard.screenshot({path:`${shots}/chamados-agrupados-${tag}.png`});}
+  // UX6: alteração pendente prende a barra de salvar ao pé da tela; sair pede confirmação Blue Gray (não a do navegador).
+  const menuOpen=async()=>{if(viewport.width<900){await page.getByRole('button',{name:'Mais seções'}).click();await page.locator('.restaurant-sidebar').waitFor({state:'visible'});}};
+  await menuOpen();await page.locator('.restaurant-sidebar nav').getByRole('button',{name:'Solicitações rápidas',exact:true}).click();
+  const footer=page.locator('.restaurant-guest-form-footer');await footer.waitFor();
+  if(await footer.evaluate(el=>getComputedStyle(el).position)!=='static')problems.push('barra de salvar presa sem alteração pendente em '+tag);
+  await page.locator('.restaurant-quick-routing').first().getByText('Urgente').click();
+  if(await footer.evaluate(el=>getComputedStyle(el).position)!=='sticky')problems.push('barra de salvar não ficou presa com alteração pendente em '+tag);
+  if(shots)await page.screenshot({path:`${shots}/salvar-pendente-${tag}.png`});
+  page.once('dialog',d=>{problems.push('janela nativa do navegador em '+tag);void d.dismiss();});
+  await menuOpen();await page.locator('.restaurant-sidebar nav').getByRole('button',{name:'Histórico',exact:true}).click();
+  const confirmBox=page.getByRole('dialog',{name:'Confirmação'});await confirmBox.waitFor();await page.waitForTimeout(200);
+  await noOverflow(page,'confirmação '+tag);
+  if(shots)await page.screenshot({path:`${shots}/confirmacao-${tag}.png`});
+  await confirmBox.getByRole('button',{name:'Cancelar'}).click();await confirmBox.waitFor({state:'detached'});
+  if(viewport.width<900&&await page.locator('.restaurant-sidebar').isVisible()){await page.locator('.restaurant-mobile-backdrop').click({position:{x:viewport.width-10,y:viewport.height/2}});await page.locator('.restaurant-sidebar').waitFor({state:'hidden'});}
+  await page.locator('h1',{hasText:'Solicitações rápidas'}).waitFor();
+  await menuOpen();await page.locator('.restaurant-sidebar nav').getByRole('button',{name:'Histórico',exact:true}).click();
+  await confirmBox.getByRole('button',{name:'Confirmar'}).click();
+  await page.getByRole('heading',{name:'Histórico de chamados'}).waitFor();
   if(viewport.width<900){await page.getByRole('button',{name:'Mais seções'}).click();await page.locator('.restaurant-sidebar').waitFor({state:'visible'});}
   // Link do /equipe para mandar aos funcionários.
   await page.locator('.restaurant-sidebar nav').getByRole('button',{name:'Equipe e aparelhos',exact:true}).click();

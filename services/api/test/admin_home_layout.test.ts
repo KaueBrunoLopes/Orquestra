@@ -37,7 +37,7 @@ test('Admin: três telas realmente separadas, sem blocos cruzados ou duplicados'
 test('Admin: sidebar com três opções e restaurantes recolhidos por padrão',()=>{
  for(const key of ['home','analytics','settings'])
   assert.match(admin,new RegExp("adminSection==='"+key+"'"));
- for(const label of ['Gestão de restaurantes','System Analytics','Configurações'])
+ for(const label of ['Gestão de restaurantes','Uso da plataforma','Configurações'])
   assert.ok(admin.includes(label+'</button>'),label);
  assert.match(admin,/const \[restaurantsExpanded,setRestaurantsExpanded\]=useState\(false\)/);
  assert.match(admin,/className=\{'admin-restaurants-disclosure '/);

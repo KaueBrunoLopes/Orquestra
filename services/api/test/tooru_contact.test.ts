@@ -84,7 +84,7 @@ test('Admin: editor global no início, evita sair com alterações e não impõe
  assert.match(admin,/import \{AdminTooruContactEditor\} from '\.\/AdminTooruContactEditor'/);
  assert.match(admin,/!selected&&adminSection==='settings'/);
  assert.match(admin,/<AdminTooruContactEditor onDirtyChange=\{setTooruContactDirty\}\/>/);
- assert.match(admin,/tooruContactDirty&&!confirm/);
+ assert.match(admin,/tooruContactDirty&&!await askConfirm/);
  assert.match(editor,/\/admin\/tooru-contact/);
  assert.match(editor,/TOORU_CONTACT_CONFLICT/);
  assert.match(editor,/body:JSON\.stringify\(\{settings:\{enabled:draft\.enabled,url:draft\.url\.trim\(\)\},version\}\)/);

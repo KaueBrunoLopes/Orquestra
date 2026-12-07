@@ -2,6 +2,7 @@ import {useEffect,useState,type FormEvent} from 'react';
 import {Check,Megaphone,Plus,RefreshCcw,Trash2} from 'lucide-react';
 import {api,humanError} from '../shared/api';
 import './campaignsEditor.css';
+import {askConfirm} from '../shared/confirmDialog';
 
 /** Campanhas da página do cliente (E6, 06/12/2026): aparecem no NFC só nos dias, horários e mesas escolhidos.
  * "Quero aproveitar" avisa a equipe como um chamado; o restaurante aplica a oferta no próprio caixa. */
@@ -22,7 +23,7 @@ export function CampaignsEditor({onDirtyChange}:{onDirtyChange:(dirty:boolean)=>
  useEffect(()=>()=>onDirtyChange(false),[onDirtyChange]);
  const apply=(r:Response)=>{setItems(r.campaigns);setSaved(r.campaigns);setVersion(r.version);setCounts(r.interestThisMonth||{});setTablesText(Object.fromEntries(r.campaigns.map(c=>[c.id,c.tables.join(', ')])));};
  const load=async()=>{
-  if(dirty&&!window.confirm('Descartar alterações não salvas e carregar as campanhas atuais?'))return;
+  if(dirty&&!await askConfirm('Descartar alterações não salvas e carregar as campanhas atuais?'))return;
   setLoading(true);setError('');setMessage('');
   try{apply(await api<Response>('/restaurant/campaigns'));}catch(e){setError(humanError(e));}finally{setLoading(false);}
  };

@@ -34,7 +34,8 @@ try{
   }
   return json(404,{error:{code:'NOT_FOUND'}});
  });
- page.on('dialog',dialog=>dialog.accept());
+ // Aceita as confirmações Blue Gray (UX6) como antes aceitava as do navegador.
+ await page.addInitScript(()=>{new MutationObserver(()=>{const ok=document.querySelector('dialog.ui-confirm[open] .ui-confirm-ok');if(ok)ok.click();}).observe(document,{subtree:true,childList:true});});
  await page.goto('http://127.0.0.1:4173/equipe');
  await page.getByRole('heading',{name:'Produção e salão'}).waitFor();
  await page.getByRole('button',{name:'Avançar: Em preparo'}).click();

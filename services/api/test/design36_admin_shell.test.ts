@@ -13,7 +13,7 @@ test('3.6-A1: estrutura acessível do Admin com tela inicial, estabelecimento e 
  assert.match(admin,/SOLUÇÕES EMPRESARIAIS/);
  assert.match(admin,/className="admin-topbar"/);
  assert.match(admin,/adminSection==='home'\?'Gestão de restaurantes'/);
- assert.match(admin,/adminSection==='analytics'\?'System Analytics'/);
+ assert.match(admin,/adminSection==='analytics'\?'Uso da plataforma'/);
  assert.match(admin,/className="admin-content"/);
  assert.match(admin,/className=\{!selected&&adminSection==='home'\?'active':''\}/);
  assert.match(admin,/onClick=\{\(\)=>openAdminSection\('home'\)\}/);

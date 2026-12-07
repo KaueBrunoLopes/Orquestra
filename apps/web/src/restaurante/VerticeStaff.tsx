@@ -13,6 +13,7 @@ import {StaffClub} from '../club/StaffClub';
 import './staffBlueGray.css';
 import './restaurantSetup.css';
 import {api,post,ApiError,humanError} from '../shared/api';
+import {askConfirm} from '../shared/confirmDialog';
 
 type Role='WAITER'|'KITCHEN'|'CASHIER'|'MANAGER';
 const roles:Record<Role,string>={WAITER:'Garçom',KITCHEN:'Cozinha',CASHIER:'Caixa',MANAGER:'Gerência'};
@@ -104,14 +105,14 @@ export function VerticeStaffEditor({mode={kind:'portal'}}:{mode?:StaffEditorMode
     <div className="inline-controls">
      <button className="btn secondary small" disabled={busy} onClick={()=>{setEdit({...m});setReset(null);setNewPin('');}}>Editar</button>
      <button className="btn secondary small" disabled={busy} onClick={()=>{setReset(m);setEdit(null);setNewPin('');}}>Redefinir PIN</button>
-     {m.id!==selfId&&<button className="btn secondary small" disabled={busy} onClick={()=>{const status=m.status==='ACTIVE'?'DISABLED':'ACTIVE';if(!window.confirm(status==='DISABLED'?'Desativar funcionário e encerrar seus turnos?':'Reativar funcionário?'))return;void run(async()=>{await mutate(paths.staff+'/'+m.id,{revision:m.revision,status},'PATCH');setEdit(null);setReset(null);setNewPin('');await load();});}}>{m.status==='ACTIVE'?'Desativar':'Reativar'}</button>}
+     {m.id!==selfId&&<button className="btn secondary small" disabled={busy} onClick={async()=>{const status=m.status==='ACTIVE'?'DISABLED':'ACTIVE';if(!await askConfirm(status==='DISABLED'?'Desativar funcionário e encerrar seus turnos?':'Reativar funcionário?'))return;void run(async()=>{await mutate(paths.staff+'/'+m.id,{revision:m.revision,status},'PATCH');setEdit(null);setReset(null);setNewPin('');await load();});}}>{m.status==='ACTIVE'?'Desativar':'Reativar'}</button>}
     </div></article>)}
    {edit&&<form onSubmit={e=>{e.preventDefault();void run(async()=>{await mutate(paths.staff+'/'+edit.id,{revision:edit.revision,displayName:edit.displayName,...(edit.id===selfId?{}:{role:edit.role})},'PATCH');setEdit(null);await load();});}}><fieldset disabled={busy}>
     <legend>Editar {edit.displayName}</legend><label>Nome<input required minLength={2} maxLength={80} value={edit.displayName} onChange={e=>setEdit({...edit,displayName:e.target.value})}/></label>
     {edit.id!==selfId&&<label>Perfil<select value={edit.role} onChange={e=>setEdit({...edit,role:e.target.value as Role})}>{Object.entries(roles).map(([key,value])=><option key={key} value={key}>{value}</option>)}</select></label>}
     <button className="btn" type="submit">Salvar</button> <button className="btn secondary" type="button" onClick={()=>setEdit(null)}>Cancelar</button>
    </fieldset></form>}
-   {reset&&<form onSubmit={e=>{e.preventDefault();if(!window.confirm('Redefinir PIN e encerrar os turnos anteriores?'))return;void run(async()=>{try{await mutate(paths.staff+'/'+reset.id+'/pin',{pin:newPin,revision:reset.revision});setReset(null);}finally{setNewPin('');}await load();});}}><fieldset disabled={busy}>
+   {reset&&<form onSubmit={async e=>{e.preventDefault();if(!await askConfirm('Redefinir PIN e encerrar os turnos anteriores?'))return;void run(async()=>{try{await mutate(paths.staff+'/'+reset.id+'/pin',{pin:newPin,revision:reset.revision});setReset(null);}finally{setNewPin('');}await load();});}}><fieldset disabled={busy}>
     <legend>Redefinir PIN de {reset.displayName}</legend><label>Novo PIN<input {...pinProps} value={newPin} onChange={e=>setNewPin(e.target.value)}/></label>
     <button className="btn" type="submit">Redefinir</button> <button className="btn secondary" type="button" onClick={()=>{setReset(null);setNewPin('');}}>Cancelar</button>
    </fieldset></form>}
@@ -121,7 +122,7 @@ export function VerticeStaffEditor({mode={kind:'portal'}}:{mode?:StaffEditorMode
   </section>
   {data&&<section className="panel"><h2>Aparelhos autorizados</h2>
    {!data.devices.length&&<p>Nenhum aparelho autorizado.</p>}
-   {data.devices.map(d=><article key={d.id} className="vertice-staff-row"><strong>{d.label}</strong><p>{d.status==='AUTHORIZED'?'Autorizado':'Revogado'}</p>{d.status==='AUTHORIZED'&&<button className="btn secondary small" disabled={busy} onClick={()=>{if(window.confirm('Revogar aparelho e encerrar suas sessões?'))void run(async()=>{await mutate(paths.device+d.id+'/revoke',{});await load();});}}>Revogar aparelho</button>}</article>)}
+   {data.devices.map(d=><article key={d.id} className="vertice-staff-row"><strong>{d.label}</strong><p>{d.status==='AUTHORIZED'?'Autorizado':'Revogado'}</p>{d.status==='AUTHORIZED'&&<button className="btn secondary small" disabled={busy} onClick={async()=>{if(await askConfirm('Revogar aparelho e encerrar suas sessões?'))void run(async()=>{await mutate(paths.device+d.id+'/revoke',{});await load();});}}>Revogar aparelho</button>}</article>)}
   </section>}
  </div>;
 }
@@ -159,7 +160,7 @@ export function VerticeStaffAccess(){
    <header className="staff-topbar">
     {brand}
     <div className="staff-identity"><p className="eyebrow">ORQUESTRA RESTAURANTE · EQUIPE</p><h1>Olá, {principal.displayName}</h1><p>{roles[principal.role]} · Sessão individual ativa</p></div>
-    <div className="staff-actions">{themeToggle}<button className="btn" disabled={busy} onClick={()=>void run(async()=>{if((orderPending||financePending||basicPending)&&!window.confirm('Há uma operação não confirmada. Consulte a equipe antes de repetir. Encerrar mesmo assim?'))return;await post(staffBase+'/logout',{},{'content-type':'application/json','X-CSRF-Token':principal.csrfToken});await resolve();})}>Encerrar turno</button></div>
+    <div className="staff-actions">{themeToggle}<button className="btn" disabled={busy} onClick={()=>void run(async()=>{if((orderPending||financePending||basicPending)&&!await askConfirm('Há uma operação não confirmada. Consulte a equipe antes de repetir. Encerrar mesmo assim?'))return;await post(staffBase+'/logout',{},{'content-type':'application/json','X-CSRF-Token':principal.csrfToken});await resolve();})}>Encerrar turno</button></div>
    </header>
    {/* Análise de UX de 07/12/2026: em vez de um rolo único, três abas. "Atender" abre primeiro; as abas
        escondidas continuam montadas (hidden) para não perder operação pendente nem estado do formulário. */}

@@ -80,7 +80,7 @@ test('3.8-B: encerramento conta, suspensões, liberação e retenção também e
  assert.match(api,/const quickRows=await all\(db/);
  assert.match(api,/\['mesa','tipo','criado_em','status','encerrado_em','duracao_segundos','motivo_encerramento','id_chamado','item'\]/);
  assert.match(restaurant,/item\?\.type==='QUICK'\?`\/restaurant\/quick-requests/);
- assert.match(restaurant,/if\(item\?\.type==='BILL'&&!confirm/);
+ assert.match(restaurant,/if\(item\?\.type==='BILL'&&!await askConfirm/);
 });
 test('3.8-B: NFC e painel mantêm botão principal, modal de mesa e feedback',()=>{
  assert.match(client,/quickItems\?:QuickPublicItem\[\]/);

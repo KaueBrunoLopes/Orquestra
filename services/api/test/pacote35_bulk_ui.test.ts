@@ -9,8 +9,8 @@ test('P3.5: duplo OK obrigatório e cancelamento não chegam à API',()=>{
  const end=ui.indexOf('async function loadHistory()',start);
  assert.ok(start>0&&end>start);
  const handler=ui.slice(start,end);
- const confirmOne=handler.indexOf("if(!window.confirm(`1/2");
- const confirmTwo=handler.indexOf("if(!window.confirm('2/2");
+ const confirmOne=handler.indexOf("if(!await askConfirm(`1/2");
+ const confirmTwo=handler.indexOf("if(!await askConfirm('2/2");
  const post=handler.indexOf("await post<{released:number;tableReleased:boolean}>('/restaurant/tables/release-all'");
  assert.ok(confirmOne>=0&&confirmTwo>confirmOne&&post>confirmTwo);
  assert.match(handler,/\)\)return;/);

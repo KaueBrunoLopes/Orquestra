@@ -1,6 +1,7 @@
 import {useEffect,useState,type FormEvent} from 'react';
 import {Check,Globe2,Info,Link2,RefreshCcw,ShieldAlert,Sparkles,Wifi} from 'lucide-react';
 import {api,ApiError,humanError} from '../shared/api';
+import {askConfirm} from '../shared/confirmDialog';
 
 type TextField={enabled:boolean;text:string};
 type SocialField={enabled:boolean;url:string};
@@ -45,7 +46,7 @@ export function GuestContentEditor({onDirtyChange}:{onDirtyChange:(dirty:boolean
   return()=>window.removeEventListener('beforeunload',warn);
  },[dirty]);
  const load=async(allowDiscard=false)=>{
-  if(!allowDiscard&&dirty&&!window.confirm('Descartar as alterações não salvas e carregar os dados atuais?'))return;
+  if(!allowDiscard&&dirty&&!await askConfirm('Descartar as alterações não salvas e carregar os dados atuais?'))return;
   setLoading(true);setError('');setMessage('');
   try{
    const result=await api<GuestContentResponse>('/restaurant/guest-content');
@@ -80,7 +81,7 @@ export function GuestContentEditor({onDirtyChange}:{onDirtyChange:(dirty:boolean
    if(e instanceof ApiError&&e.code==='GUEST_CONTENT_CONFLICT'){
     setError('Outro dispositivo atualizou este conteúdo. Recarregue para conferir a versão mais recente antes de salvar novamente.');
    }else if(e instanceof ApiError&&e.code==='INVALID_GUEST_CONTENT'){
-    setError('Revise os campos ativos. Informe o texto ou URL HTTPS correspondente e use links oficiais das redes sociais.');
+    setError('Revise os campos ligados. Preencha o texto ou o link (começando com https://) e use links oficiais das redes sociais.');
    }else setError(humanError(e));
   }finally{setSaving(false);}
  };
@@ -94,7 +95,7 @@ export function GuestContentEditor({onDirtyChange}:{onDirtyChange:(dirty:boolean
    <button type="button" className="btn secondary small" disabled={saving} onClick={()=>void load()}><RefreshCcw size={15}/> Recarregar</button>
   </div>
   <div className="restaurant-guest-security"><ShieldAlert size={20}/>
-   <span>Estes dados ficam acessíveis a qualquer pessoa com a URL pública da tag. Use apenas a rede Wi-Fi de visitantes; não informe senhas de redes internas nem informações confidenciais.</span>
+   <span>Estes dados ficam acessíveis a qualquer pessoa que abrir a página da mesa. Use apenas a rede Wi-Fi de visitantes; não informe senhas de redes internas nem informações confidenciais.</span>
   </div>
   {error&&<div className="notice error" role="alert">{error}</div>}
   {message&&<div className="notice success" role="status"><Check size={18}/>{message}</div>}
@@ -112,7 +113,7 @@ export function GuestContentEditor({onDirtyChange}:{onDirtyChange:(dirty:boolean
    <section className="restaurant-guest-card">
     <div className="restaurant-guest-card-title"><Wifi size={20}/><h3>Wi-Fi de visitantes</h3></div>
     <label className="toggle"><input type="checkbox" checked={draft.wifi.enabled} onChange={e=>toggleWifi(e.target.checked)}/> Mostrar informações de Wi-Fi</label>
-    <label>Nome da rede (SSID)<input maxLength={64} value={draft.wifi.ssid} placeholder="Ex.: Restaurante_Visitantes" onChange={e=>setWifi('ssid',e.target.value)}/></label>
+    <label>Nome da rede Wi-Fi<input maxLength={64} value={draft.wifi.ssid} placeholder="Ex.: Restaurante_Visitantes" onChange={e=>setWifi('ssid',e.target.value)}/></label>
     <label>Senha da rede de visitantes (opcional)<input maxLength={63} autoComplete="off" value={draft.wifi.password??''} placeholder="Ex.: bemvindo2026" onChange={e=>setWifi('password',e.target.value)}/></label>
     <p className="hint">O cliente vê a senha no botão Wi-Fi e copia com um toque. Use só a senha da rede de visitantes.</p>
     <label>Instruções ao visitante<textarea rows={2} maxLength={220} value={draft.wifi.note} placeholder="Ex.: Solicite a senha de convidados à equipe" onChange={e=>setWifi('note',e.target.value)}/></label>
@@ -129,11 +130,11 @@ export function GuestContentEditor({onDirtyChange}:{onDirtyChange:(dirty:boolean
   </div>
   <section className="restaurant-guest-card restaurant-guest-social-panel">
    <div className="restaurant-guest-card-title"><Globe2 size={20}/><h3>Redes sociais e site</h3></div>
-   <p>Adicione os links completos. Somente links HTTPS oficiais e habilitados aparecerão no celular.</p>
+   <p>Adicione os links completos. Somente links oficiais (começando com https://) e habilitados aparecerão no celular.</p>
    <div className="restaurant-guest-social-grid">
     {socials.map(([key,label,placeholder])=><div className="restaurant-guest-social-row" key={key}>
       <label className="toggle"><input type="checkbox" checked={draft.social[key].enabled} onChange={e=>toggleSocial(key,e.target.checked)}/> {label}</label>
-      <label>Link HTTPS<input inputMode="url" maxLength={500} value={draft.social[key].url} placeholder={placeholder} onChange={e=>setSocial(key,e.target.value)}/></label>
+      <label>Link<input inputMode="url" maxLength={500} value={draft.social[key].url} placeholder={placeholder} onChange={e=>setSocial(key,e.target.value)}/></label>
 
     </div>)}
    </div>

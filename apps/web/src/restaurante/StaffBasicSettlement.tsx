@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {api,post,ApiError,humanError,makeIdempotency} from '../shared/api';
+import {askConfirm} from '../shared/confirmDialog';
 type Cancelled={id:string;productName:string;quantity:number;chargedCents:number};
 type Occupancy={occupancyId:string;tableId:string;tableLabel:string;revision:number;balanceCents:number;pendingItems:number;checkId?:string|null;cancelledItems?:Cancelled[]};
 type Queue={billing:boolean;occupancies:Occupancy[]};
@@ -21,7 +22,7 @@ export function StaffBasicSettlement({csrfToken,onPendingChange,canAdjust=false}
  // Item cancelado continua cobrado até caixa ou gerente registrar o ajuste (decisão de 02/12/2026; sem MFA de gerente desde 05/12/2026).
  async function adjust(item:Cancelled){
   if(lock.current||!navigator.onLine||!selected?.checkId||reason.trim().length<2)return;
-  if(!window.confirm('Descontar '+money(item.chargedCents)+' de '+item.productName+' cancelado?'))return;
+  if(!await askConfirm('Descontar '+money(item.chargedCents)+' de '+item.productName+' cancelado?'))return;
   lock.current=true;setBusy(true);setError('');setNotice('');
   try{
    await post(base+'adjust',{checkId:selected.checkId,kind:'CANCEL_ADJUSTMENT',itemId:item.id,amountCents:item.chargedCents,reason:reason.trim(),expectedRevision:selected.revision,idempotencyKey:makeIdempotency()},{'X-CSRF-Token':csrfToken});
@@ -33,7 +34,7 @@ export function StaffBasicSettlement({csrfToken,onPendingChange,canAdjust=false}
   if(lock.current||!navigator.onLine)return;
   if(!pending.current){
    if(!selected||selected.pendingItems||selected.balanceCents<0||selected.balanceCents>0&&!method)return;
-   if(!window.confirm(selected.balanceCents>0?'Confirmar recebimento integral externo de '+money(selected.balanceCents)+' e liberar a mesa?':'Confirmar atendimento sem saldo e liberar a mesa?'))return;
+   if(!await askConfirm(selected.balanceCents>0?'Confirmar recebimento integral externo de '+money(selected.balanceCents)+' e liberar a mesa?':'Confirmar atendimento sem saldo e liberar a mesa?'))return;
    pending.current={occupancyId:selected.occupancyId,tableId:selected.tableId,expectedRevision:selected.revision,amountCents:selected.balanceCents,paymentMethod:selected.balanceCents?method:null,idempotencyKey:makeIdempotency()};
   }
   lock.current=true;setBusy(true);setError('');setNotice('');

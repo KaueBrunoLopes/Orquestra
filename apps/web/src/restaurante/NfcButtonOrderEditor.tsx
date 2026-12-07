@@ -2,6 +2,7 @@ import {useEffect,useState,type FormEvent} from 'react';
 import {ArrowDown,ArrowUp,BellRing,BookOpen,Check,ClipboardList,Receipt,RefreshCcw,RotateCcw} from 'lucide-react';
 import {api,ApiError,humanError} from '../shared/api';
 import {DEFAULT_NFC_BUTTON_ORDER,type NfcButtonId} from '../../../../services/api/src/nfcButtonOrder';
+import {askConfirm} from '../shared/confirmDialog';
 
 type OrderResponse={order:NfcButtonId[];version:number};
 const LABELS:Record<NfcButtonId,string>={MENU:'Ver Cardápio',WAITER:'Chamar Garçom',BILL:'Pedir a Conta',QUICK:'Solicitações rápidas'};
@@ -31,7 +32,7 @@ export function NfcButtonOrderEditor({onDirtyChange}:{onDirtyChange:(dirty:boole
   return()=>{mounted=false;};
  },[]);
  const reload=async()=>{
-  if(dirty&&!window.confirm('Descartar a ordem não salva e carregar a configuração atual?'))return;
+  if(dirty&&!await askConfirm('Descartar a ordem não salva e carregar a configuração atual?'))return;
   setLoading(true);setError('');setMessage('');
   try{const r=await api<OrderResponse>('/restaurant/nfc-button-order');setDraft(r.order);setSaved(r.order);setVersion(r.version);}
   catch(e){setError(humanError(e));}
