@@ -105,7 +105,7 @@ try{
  assert.equal(await page.locator('.cash-workspace-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),4);
  const bounds=await page.locator('.cash-workspace-grid .cash-pane').evaluateAll(els=>els.map(e=>({left:e.getBoundingClientRect().left,top:e.getBoundingClientRect().top,right:e.getBoundingClientRect().right})));
  assert.equal(bounds.length,4);assert.ok(bounds.every(b=>Math.abs(b.top-bounds[0].top)<2&&b.right<=1440));
- assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ for(const width of [1440,1280,1024,900,393]){await page.setViewportSize({width,height:900});await page.waitForFunction(w=>innerWidth===w,width);const layout=await page.evaluate(()=>({width:innerWidth,scrollWidth:document.documentElement.scrollWidth,overflow:[...document.querySelectorAll('.staff-shell-cashier, .staff-shell-cashier *')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&(r.right>innerWidth+1||r.left< -1)&&!e.closest('.cash-pane-scroll');}).slice(0,12).map(e=>({tag:e.tagName,cls:String(e.className),left:e.getBoundingClientRect().left,right:e.getBoundingClientRect().right}))}));assert.ok(layout.scrollWidth<=layout.width+1,JSON.stringify(layout));}
 
  assert.equal(closed,true);assert.equal(paid,1000);assert.equal(printAttempts,2);
  assert.equal(await page.evaluate(()=>localStorage.length+sessionStorage.length),0);
