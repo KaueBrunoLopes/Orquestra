@@ -133,3 +133,13 @@
 .staff-link-box code{display:block;overflow-wrap:anywhere;font-size:13px;color:var(--ds-title);background:none;padding:0}
 .staff-link-box small{font-size:12px;color:var(--ds-text)}
 .staff-link-box .hint{flex-basis:100%;margin:0}
+/* Abas do turno (análise de UX de 07/12/2026): Atender, Clube e Gerência. */
+.staff-main{display:grid;gap:16px;min-width:0}
+.staff-main>.notice{margin:0}
+.staff-tabs{display:flex;gap:4px;padding:4px;background:var(--ds-surface);border:1px solid var(--ds-border);border-radius:8px;box-shadow:0 2px 8px #1018280f}
+.staff-tabs button{flex:1 1 0;min-height:44px;border:0;border-radius:6px;background:transparent;color:var(--ds-text);font:600 15px/20px Inter,system-ui,sans-serif;padding:8px 12px}
+.staff-tabs button:hover{background:var(--ds-raised);color:var(--ds-title)}
+.staff-tabs button.active{background:var(--brand);color:var(--on-brand)}
+.staff-tabs button:focus-visible{outline:2px solid var(--ds-focus,#2563eb);outline-offset:2px}
+.staff-content[hidden]{display:none}
+@media(max-width:640px){.staff-main{gap:12px}.staff-tabs{margin-inline:-4px}}

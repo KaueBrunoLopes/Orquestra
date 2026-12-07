@@ -136,9 +136,10 @@ export function VerticeStaffAccess(){
  const [screen,setScreen]=useState<Screen>('loading'),[roster,setRoster]=useState<Roster>([]),[principal,setPrincipal]=useState<Principal|null>(null);
  const [slug,setSlug]=useState(slugFromLink),[code,setCode]=useState(''),[staffId,setStaffId]=useState(''),[pin,setPin]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const [theme,setTheme]=useState<'light'|'dark'>(preferredTheme);
+ const [staffTab,setStaffTab]=useState<'atender'|'clube'|'gerencia'>('atender');
  const pending=useRef(false);
  async function resolve(){
-  setPrincipal(null);setPin('');setStaffId('');setRoster([]);setScreen('loading');
+  setPrincipal(null);setPin('');setStaffId('');setRoster([]);setScreen('loading');setStaffTab('atender');
   try{setPrincipal(await api<Principal>(staffBase+'/me'));setScreen('session');return;}catch(e){if(!(e instanceof ApiError)||e.status!==401){setScreen(e instanceof ApiError&&e.status===404?'unavailable':'error');throw e;}}
   try{setRoster((await api<{staff:Roster}>(staffBase+'/roster')).staff);setScreen('login');}catch(e){if(e instanceof ApiError&&e.status===401){setScreen('pair');return;}setScreen(e instanceof ApiError&&e.status===404?'unavailable':'error');throw e;}
  }
@@ -160,24 +161,40 @@ export function VerticeStaffAccess(){
     <div className="staff-identity"><p className="eyebrow">ORQUESTRA RESTAURANTE · EQUIPE</p><h1>Olá, {principal.displayName}</h1><p>{roles[principal.role]} · Sessão individual ativa</p></div>
     <div className="staff-actions">{themeToggle}<button className="btn" disabled={busy} onClick={()=>void run(async()=>{if((orderPending||financePending||basicPending)&&!window.confirm('Há uma operação não confirmada. Consulte a equipe antes de repetir. Encerrar mesmo assim?'))return;await post(staffBase+'/logout',{},{'content-type':'application/json','X-CSRF-Token':principal.csrfToken});await resolve();})}>Encerrar turno</button></div>
    </header>
-   <main className="staff-content">
-    {error&&<p className="notice error" role="alert">{error}</p>}
-    {clubOn&&<StaffClub csrfToken={principal.csrfToken}/>}
-    {principal.role==='MANAGER'&&<VerticeStaffEditor mode={{kind:'manager',csrfToken:principal.csrfToken,selfId:principal.staffId}}/>}
-    {has('VIEW_TABLES')&&<StaffFloor csrfToken={principal.csrfToken}/>}
-    {on('orders')&&(has('APPROVE_NFC')||has('CANCEL_PREPARATION'))&&<StaffOrderActions csrfToken={principal.csrfToken}/>}
-    {on('orders')&&has('CREATE_ORDER')&&<StaffOrders onPendingChange={setOrderPending}/>}
-    {on('kds')&&(has('VIEW_KDS')||has('VIEW_TABLES'))&&<StaffKitchen csrfToken={principal.csrfToken} viewKds={has('VIEW_KDS')} viewSalon={has('VIEW_TABLES')} updateKds={has('UPDATE_KDS')}/>}
-    {on('orders')&&has('TRANSFER_ITEMS')&&<StaffTransfers csrfToken={principal.csrfToken}/>}
-    {on('billing')&&has('VIEW_BILL')&&<StaffFinance csrfToken={principal.csrfToken} permissions={principal.permissions??[]} managerVerified={principal.role==='MANAGER'} onPendingChange={setFinancePending}/>}
-    {on('orders')&&has('VIEW_BILL')&&has('REGISTER_PAYMENT')&&<StaffBasicSettlement csrfToken={principal.csrfToken} onPendingChange={setBasicPending} canAdjust={has('APPLY_REFUND')}/>}
-    {on('manualPrint')&&(has('PRINT_ORDER')||has('REPRINT_ORDER'))&&<StaffPrint csrfToken={principal.csrfToken} canPrint={has('PRINT_ORDER')} canReprint={has('REPRINT_ORDER')}/>}
-    {on('orders')&&has('MANAGE_STAFF')&&<StaffPermissions csrfToken={principal.csrfToken} onChanged={()=>{void api<Principal>(staffBase+'/me').then(setPrincipal).catch(()=>{});}}/>}
-    {on('orders')&&has('CONFIGURE_OPERATION')&&<><StaffSeats csrfToken={principal.csrfToken}/><StaffOrderSettings/></>}
-    {on('kds')&&has('CONFIGURE_OPERATION')&&<StaffKitchenSettings csrfToken={principal.csrfToken}/>}
-    {on('manualPrint')&&has('CONFIGURE_OPERATION')&&<StaffPrintSettings csrfToken={principal.csrfToken}/>}
-    {nothingToShow&&<section className="panel staff-empty" role="status"><h2>Turno iniciado</h2><p>Nenhuma tarefa para o seu perfil no momento.</p></section>}
-   </main>
+   {/* Análise de UX de 07/12/2026: em vez de um rolo único, três abas. "Atender" abre primeiro; as abas
+       escondidas continuam montadas (hidden) para não perder operação pendente nem estado do formulário. */}
+   {(()=>{
+    const csrf=principal.csrfToken;
+    const atender=[
+     has('VIEW_TABLES')&&<StaffFloor key="floor" csrfToken={csrf}/>,
+     on('orders')&&(has('APPROVE_NFC')||has('CANCEL_PREPARATION'))&&<StaffOrderActions key="approve" csrfToken={csrf}/>,
+     on('orders')&&has('CREATE_ORDER')&&<StaffOrders key="orders" onPendingChange={setOrderPending}/>,
+     on('kds')&&(has('VIEW_KDS')||has('VIEW_TABLES'))&&<StaffKitchen key="kitchen" csrfToken={csrf} viewKds={has('VIEW_KDS')} viewSalon={has('VIEW_TABLES')} updateKds={has('UPDATE_KDS')}/>,
+     on('orders')&&has('TRANSFER_ITEMS')&&<StaffTransfers key="transfers" csrfToken={csrf}/>,
+     on('billing')&&has('VIEW_BILL')&&<StaffFinance key="finance" csrfToken={csrf} permissions={principal.permissions??[]} managerVerified={principal.role==='MANAGER'} onPendingChange={setFinancePending}/>,
+     on('orders')&&has('VIEW_BILL')&&has('REGISTER_PAYMENT')&&<StaffBasicSettlement key="settlement" csrfToken={csrf} onPendingChange={setBasicPending} canAdjust={has('APPLY_REFUND')}/>,
+     on('manualPrint')&&(has('PRINT_ORDER')||has('REPRINT_ORDER'))&&<StaffPrint key="print" csrfToken={csrf} canPrint={has('PRINT_ORDER')} canReprint={has('REPRINT_ORDER')}/>
+    ].filter(Boolean);
+    const clube=[clubOn&&<StaffClub key="club" csrfToken={csrf}/>].filter(Boolean);
+    const gerencia=[
+     principal.role==='MANAGER'&&<VerticeStaffEditor key="team" mode={{kind:'manager',csrfToken:csrf,selfId:principal.staffId}}/>,
+     on('orders')&&has('MANAGE_STAFF')&&<StaffPermissions key="permissions" csrfToken={csrf} onChanged={()=>{void api<Principal>(staffBase+'/me').then(setPrincipal).catch(()=>{});}}/>,
+     on('orders')&&has('CONFIGURE_OPERATION')&&<StaffSeats key="seats" csrfToken={csrf}/>,
+     on('orders')&&has('CONFIGURE_OPERATION')&&<StaffOrderSettings key="order-settings"/>,
+     on('kds')&&has('CONFIGURE_OPERATION')&&<StaffKitchenSettings key="kitchen-settings" csrfToken={csrf}/>,
+     on('manualPrint')&&has('CONFIGURE_OPERATION')&&<StaffPrintSettings key="print-settings" csrfToken={csrf}/>
+    ].filter(Boolean);
+    const tabs=([['atender','Atender',atender],['clube','Clube',clube],['gerencia','Gerência',gerencia]] as const).filter(t=>t[2].length>0);
+    const active=tabs.some(t=>t[0]===staffTab)?staffTab:(tabs[0]?.[0]??'atender');
+    return <main className="staff-main">
+     {error&&<p className="notice error" role="alert">{error}</p>}
+     {tabs.length>1&&<div className="staff-tabs" role="tablist" aria-label="Áreas do turno">
+      {tabs.map(([id,label])=><button type="button" role="tab" key={id} id={'staff-tab-'+id} aria-controls={'staff-panel-'+id} aria-selected={active===id} className={active===id?'active':''} onClick={()=>{setStaffTab(id);window.scrollTo({top:0});}}>{label}</button>)}
+     </div>}
+     {tabs.map(([id,,items])=><div key={id} id={'staff-panel-'+id} role={tabs.length>1?'tabpanel':undefined} aria-labelledby={tabs.length>1?'staff-tab-'+id:undefined} className="staff-content" hidden={active!==id}>{items}</div>)}
+     {nothingToShow&&<div className="staff-content"><section className="panel staff-empty" role="status"><h2>Turno iniciado</h2><p>Nenhuma tarefa para o seu perfil no momento.</p></section></div>}
+    </main>;
+   })()}
   </div>:<div className="staff-auth"><main className="staff-auth-card">{brand}<p className="eyebrow">ORQUESTRA RESTAURANTE · EQUIPE</p>
    {error&&<p className="notice error" role="alert">{error}</p>}
    {screen==='loading'&&<p role="status">Verificando acesso…</p>}
