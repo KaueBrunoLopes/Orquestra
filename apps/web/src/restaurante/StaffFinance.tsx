@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {api,post,ApiError,humanError,makeIdempotency} from '../shared/api';
+import {useStaffStream} from '../shared/useStaffStream';
 import {StaffClub} from '../club/StaffClub';
 import {askConfirm} from '../shared/confirmDialog';
 type Check={id:string;revision:number;tableLabel:string;balanceCents:number;requestedBill?:number};
@@ -25,6 +26,7 @@ export function StaffFinance({csrfToken,permissions,managerVerified,onPendingCha
   catch(e){if(version!==loadVersion.current)return;if(e instanceof ApiError&&[403,404].includes(e.status)){setChecks(null);setBill(null);}else setError(humanError(e));}
  }
  useEffect(()=>{void load();return()=>{loadVersion.current++;};},[]);
+ useStaffStream(!!checks,()=>{if(!lock.current&&!pending.current)void load();});
  useEffect(()=>{onPendingChange(uncertain);return()=>onPendingChange(false);},[uncertain]);
  useEffect(()=>{if(!uncertain)return;const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue='';};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[uncertain]);
  async function execute(close=false){
@@ -44,7 +46,7 @@ export function StaffFinance({csrfToken,permissions,managerVerified,onPendingCha
   catch(e){if(uncertain||!(e instanceof ApiError)||e.status===0||e.status>=500||e.status===429){setUncertain(true);setError('Envio não confirmado. Consulte o mesmo lançamento, sem registrar outro pagamento.');}else{pending.current=null;setUncertain(false);setError(e.code==='FINANCE_PENDING'?'Há saldo ou produção pendente.':e.code==='FINANCE_CONFLICT'?'Confira o saldo e a versão antes de tentar novamente.':humanError(e));await load(bill.id);}}
   finally{lock.current=false;setBusy(false);}
  }
- if(!checks&&!error)return null;
+ if(!checks&&!error)return <section className="staff-cashier"><h2>Contas e caixa</h2><p role="status">Carregando contas ou módulo indisponível.</p><button type="button" className="btn secondary" onClick={()=>void load()}>Atualizar contas</button></section>;
  const n=Number(participants),validN=Number.isSafeInteger(n)&&n>=1&&n<=1000,preview=bill&&validN?Array.from({length:n},(_,i)=>Math.floor(bill.collectiveCents/n)+(i<bill.collectiveCents%n?1:0)):[];
  const selectCheck=(id:string)=>{setSelected(id);setBill(null);setItem('');setRelated('');setSeat('');setAmount('');setReason('');setParticipants('1');void load(id);};
  return <section className="staff-cashier"><h2>Contas e caixa</h2><p>Registros de pagamentos externos. O sistema não processa transações bancárias.</p>

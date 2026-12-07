@@ -66,7 +66,7 @@ export async function financialEntry(db:Database,p:StaffPrincipal,checkId:string
  const fingerprint=await digest(JSON.stringify([checkId,kind,amount,item,seat,method,related,reason,rev,...(auto?[x.closeParticipants]:[])]));
  async function replay(){
   const row=await db.prepare('SELECT id,actor_staff_id,fingerprint,result_revision FROM vertice_financial_entries WHERE restaurant_id=? AND idempotency_key=?').bind(rid,x.idempotencyKey).first<any>();
-  return !row?null:row.actor_staff_id===p.staffId&&row.fingerprint===fingerprint?{ok:true as const,reused:true,entryId:row.id,revision:row.result_revision}:fail('IDEMPOTENCY_CONFLICT');
+  return !row?null:row.actor_staff_id===p.staffId&&row.fingerprint===fingerprint?{ok:true as const,reused:true,entryId:row.id,revision:row.result_revision+(auto?1:0)}:fail('IDEMPOTENCY_CONFLICT');
  }
  const previous=await replay();if(previous)return previous;
  const balance=`COALESCE((SELECT SUM(signed_cents) FROM vertice_financial_effects WHERE restaurant_id=c.restaurant_id AND check_id=c.id),0)`;
@@ -87,7 +87,7 @@ export async function financialEntry(db:Database,p:StaffPrincipal,checkId:string
  AND (?<>'WRITE_OFF' OR EXISTS(SELECT 1 FROM vertice_staff_members m JOIN vertice_staff_sessions ms ON ms.restaurant_id=m.restaurant_id AND ms.staff_id=m.id WHERE m.restaurant_id=c.restaurant_id AND m.id=? AND m.role='MANAGER' AND ms.id=?))
  AND ${more}${autoGuard}`).bind(id,item,p.staffId,kind,amount,kind==='PAYMENT_REVERSAL'?related:seat,method,related,reason,x.idempotencyKey,fingerprint,rev+1,at,rid,checkId,rev,...guard.args,x.idempotencyKey,kind,p.staffId,p.sessionId,...extra,...(auto?[amount,closureKey]:[])),
  db.prepare(`UPDATE vertice_checks SET revision=revision+1 WHERE restaurant_id=? AND id=? AND ${exists}`).bind(rid,checkId,rid,id),
- ...newEvent(db,rid,'sync.required',{reason:'VERTICE_FINANCIAL_CHANGED'},at,exists,[rid,id]),
+ ...(!auto?newEvent(db,rid,'sync.required',{reason:'VERTICE_FINANCIAL_CHANGED'},at,exists,[rid,id]):[]),
  ...(auto?[
  db.prepare(`INSERT INTO vertice_financial_closures(id,restaurant_id,check_id,actor_staff_id,idempotency_key,fingerprint,result_revision,participants,collective_cents,total_cents,closed_at)
  SELECT ?,c.restaurant_id,c.id,?,?,?,?,?,
@@ -106,7 +106,7 @@ export async function financialEntry(db:Database,p:StaffPrincipal,checkId:string
  SELECT '${i?'qev':'rev'}_'||lower(hex(randomblob(16))),restaurant_id,id,'CLOSED',?,'STAFF',? FROM ${table} WHERE restaurant_id=? AND table_session_id=${occ} AND status='CLOSED' AND closed_at=? AND close_reason='BILL_COMPLETED' AND ${closedExists}`).bind(at,p.staffId,rid,rid,checkId,at,rid,closureId)
  ]),
  db.prepare(`UPDATE client_sessions SET revoked_at=? WHERE restaurant_id=? AND table_session_id=${occ} AND revoked_at IS NULL AND ${closedExists}`).bind(at,rid,rid,checkId,rid,closureId),
- ...newEvent(db,rid,'sync.required',{reason:'VERTICE_FINANCIAL_CLOSED'},at,exists,[rid,closureId])
+ ...newEvent(db,rid,'sync.required',{reason:'VERTICE_FINANCIAL_CLOSED'},at,closedExists,[rid,closureId])
  ]:[])
  ]);
  if(Number(rs[0]?.meta?.changes??0)!==1)return (await replay())??fail('FINANCE_CONFLICT');

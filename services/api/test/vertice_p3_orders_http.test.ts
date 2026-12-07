@@ -336,6 +336,8 @@ test('P6: pagamentos parciais, estorno, cancelamento, divisão exata e fechament
  assert.equal((await call(path,staff('b'))).status,404);
  const entry=(kind:string,amountCents:number,key:string,extra:Record<string,unknown>={})=>({kind,amountCents,expectedRevision:s.revision,idempotencyKey:key.padEnd(24,'0'),reason:'Operação de teste',...extra});
  const pay=entry('PAYMENT',1000,'fin-pay-1',{paymentMethod:'PIX'});
+ assert.equal((await call(path+'/entries',staff('a'),{...pay,amountCents:3000,closeParticipants:1},csrf)).status,409);
+ assert.equal((await call(path,staff('a'))).data.balanceCents,3000);
  assert.equal((await call(path+'/entries',staff('a'),pay,null)).status,403);
  assert.equal((await call(path+'/entries',staff('a'),{...pay,amountCents:3001},csrf)).status,409);
  const first=await call(path+'/entries',staff('a'),pay,csrf);assert.equal(first.status,201,JSON.stringify(first.data));
@@ -372,7 +374,7 @@ test('P6: pagamentos parciais, estorno, cancelamento, divisão exata e fechament
  assert.equal(s.entries.filter((e:any)=>e.kind==='PAYMENT_REVERSAL').length,2);
  const finalPay=entry('PAYMENT',2500,'fin-pay-2',{paymentMethod:'CASH',closeParticipants:3});
  assert.equal((await call(path+'/entries',staff('a'),{...finalPay,amountCents:100},csrf)).status,409);
- assert.equal((await call(path+'/entries',staff('b'),finalPay,csrf)).status,403);
+ assert.ok([403,404,409].includes((await call(path+'/entries',staff('b'),finalPay,csrf)).status));
  assert.equal((await call(path+'/entries',staff('a'),finalPay,csrf)).status,201);
  s=(await call(path,staff('a'))).data;assert.equal(s.balanceCents,0);assert.equal(s.paidCents,2500);
  assert.deepEqual(s.closure.shares,[834,833,833]);

@@ -32,7 +32,7 @@ export function StaffKitchenSettings({csrfToken}:{csrfToken:string}){
 }
 export function StaffKitchen({csrfToken,viewKds,viewSalon,updateKds}:{csrfToken:string;viewKds:boolean;viewSalon:boolean;updateKds:boolean}){
  const [queue,setQueue]=useState<Snapshot|null>(null),[salon,setSalon]=useState<Snapshot|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[uncertain,setUncertain]=useState(false),[station,setStation]=useState('all'),[online,setOnline]=useState(navigator.onLine);
- const [clock,setClock]=useState(Date.now()),[compact,setCompact]=useState(false),[expanded,setExpanded]=useState<Record<string,boolean>>({}),[filter,setFilter]=useState('active');
+ const [clock,setClock]=useState(Date.now()),[compact,setCompact]=useState(false),[expanded,setExpanded]=useState<Record<string,boolean>>({}),[filter,setFilter]=useState('all');
  const board=useRef<HTMLElement|null>(null);
  useEffect(()=>{const timer=window.setInterval(()=>setClock(Date.now()),15000);return()=>window.clearInterval(timer);},[]);
  const command=useRef<{id:string;body:{expectedRevision:number;idempotencyKey:string}}|null>(null),lock=useRef(false),loadVersion=useRef(0);

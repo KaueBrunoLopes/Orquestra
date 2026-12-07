@@ -354,3 +354,29 @@ test('Clube no painel do restaurante: lançar, trocar e desfazer só com o PIN i
  assert.equal((await call(D,portal('b'))).data.error.code,'VERTICE_CLUB_DESK_UNAVAILABLE');
  db.prepare('UPDATE vertice_restaurant_modules SET staff_enabled=1 WHERE restaurant_id=?').run('rst_b');
 });
+
+
+test('UX13: pontos do caixa usam a comanda quitada e valor do servidor; uma vez por comanda',async()=>{
+ const rid='rst_b',cookie=staff('b','m'),csrf=staffCsrf('b','m');
+ db.exec("UPDATE vertice_restaurant_modules SET menu_enabled=1,orders_enabled=1,kds_enabled=1,billing_enabled=1,loyalty_enabled=1 WHERE restaurant_id='rst_b'");
+ db.prepare("INSERT OR REPLACE INTO vertice_order_settings(restaurant_id,order_mode,nfc_needs_approval,updated_at) VALUES(?,'BOTH',0,?)").run(rid,at);
+ const cid='vmc_22222222-2222-4222-8222-222222222222',pid='vmp_22222222-2222-4222-8222-222222222222';
+ db.prepare("INSERT INTO vertice_menu_categories(id,restaurant_id,name,created_at,updated_at) VALUES(?,?,'Pratos',?,?)").run(cid,rid,at,at);
+ db.prepare("INSERT INTO vertice_menu_products(id,restaurant_id,category_id,name,price_cents,created_at,updated_at) VALUES(?,?,?,'Prato',2000,?,?)").run(pid,rid,cid,at,at);
+ db.prepare("INSERT INTO tables(id,restaurant_id,label,created_at) VALUES('tbl_cash',?,'Caixa',?)").run(rid,at);
+ db.prepare("INSERT INTO table_sessions(id,restaurant_id,table_id,opened_at) VALUES('occ_cash',?,'tbl_cash',?)").run(rid,at);
+ const member=await call(S+'/members',cookie,{name:'Cliente caixa',phone:'11999998888',consent:true},csrf);assert.equal(member.status,201,JSON.stringify(member.data));
+ const orderPath='/api/v1/vertice/orders/tables/tbl_cash';const oc=await call(orderPath+'/context',cookie);assert.equal(oc.status,200,JSON.stringify(oc.data));
+ const ord=await call(orderPath+'/rounds',cookie,{idempotencyKey:op(),expectedVersion:0,occupancyRef:oc.data.occupancyRef,items:[{productId:pid,productRevision:1,quantity:1,seatNumber:1,note:''}]},csrf);assert.equal(ord.status,201,JSON.stringify(ord.data));
+ const checkId=ord.data.checkId,earn={memberId:member.data.member.id,basis:'AMOUNT',amountCents:999999,reference:checkId,checkId,operationId:op()};
+ assert.equal((await call(S+'/earn',cookie,earn,csrf)).status,409);
+ const kitchen='/api/v1/vertice/kitchen/',q=await call(kitchen+'queue',cookie);assert.equal(q.status,200,JSON.stringify(q.data));const it=q.data.items.find((x:any)=>x.tableId==='tbl_cash');
+ for(let i=0;i<it.flow.length-1;i++){const r=await call(kitchen+'items/'+it.id+'/advance',cookie,{expectedRevision:it.revision+i,idempotencyKey:op()},csrf);assert.equal(r.status,201,JSON.stringify(r.data));}
+ const finance='/api/v1/vertice/finance/checks/'+checkId,bill=await call(finance,cookie);assert.equal(bill.data.balanceCents,2000);
+ const pay=await call(finance+'/entries',cookie,{kind:'PAYMENT',amountCents:2000,reason:'Recebimento externo',paymentMethod:'PIX',expectedRevision:bill.data.revision,idempotencyKey:op(),closeParticipants:1},csrf);assert.equal(pay.status,201,JSON.stringify(pay.data));
+ const r=await call(S+'/earn',cookie,earn,csrf);assert.equal(r.status,201,JSON.stringify(r.data));assert.equal(r.data.points,20);
+ assert.equal((await call(S+'/earn',cookie,earn,csrf)).status,200);
+ assert.equal((await call(S+'/earn',cookie,{...earn,operationId:op()},csrf)).data.error.code,'CLUB_REFERENCE_USED');
+ assert.equal(count("SELECT count(*) AS n FROM vertice_club_ledger WHERE restaurant_id=? AND reference=?",rid,checkId),1);
+ assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
+});

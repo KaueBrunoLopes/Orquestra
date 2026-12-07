@@ -295,12 +295,12 @@ async function clubOperations(req:Request,sub:string,m:string,db:Database,env:En
   const operationId=normalizeOperationId(body.operationId);
   if(!operationId)return h.fail(422,'CLUB_OPERATION_INVALID','Operação inválida. Atualize a tela.');
   const replay=await existingOperation(db,h,ctx.restaurantId,operationId);
-  if(replay)return h.json({replayed:true,points:Number(replay.points),member:await staffMemberView(db,h,env,ctx,replay.member_id,nowIso)});
+  if(replay){if(replay.member_id!==body.memberId||replay.kind!=='EARN')return h.fail(409,'CLUB_CONFLICT');return h.json({replayed:true,points:Number(replay.points),member:await staffMemberView(db,h,env,ctx,replay.member_id,nowIso)});}
   const {member,entries,state}=await loadMember(db,h,ctx.restaurantId,body.memberId);
   let reference=normalizeReference(body.reference);
   if(body.checkId!==undefined||typeof reference==='string'&&/^vck_[a-f0-9-]{36}$/.test(reference)){
    if(!['CASHIER','MANAGER'].includes(who.role)||typeof body.checkId!=='string'||!/^vck_[a-f0-9-]{36}$/.test(body.checkId)||reference!==body.checkId)return h.fail(422,'CLUB_REFERENCE_INVALID');
-   const paid=await h.one(db,`SELECT COALESCE(SUM(CASE WHEN e.kind='PAYMENT' THEN e.amount_cents WHEN e.kind='PAYMENT_REVERSAL' THEN -e.amount_cents ELSE 0 END),0) AS paidCents FROM vertice_financial_closures f LEFT JOIN vertice_financial_entries e ON e.restaurant_id=f.restaurant_id AND e.check_id=f.check_id WHERE f.restaurant_id=? AND f.check_id=? GROUP BY f.id`,ctx.restaurantId,body.checkId);
+   const paid=await h.one(db,`SELECT COALESCE(SUM(CASE WHEN e.kind='PAYMENT' THEN e.amount_cents WHEN e.kind='PAYMENT_REVERSAL' THEN -e.amount_cents ELSE 0 END),0) AS paidCents FROM vertice_financial_closures f JOIN vertice_checks c ON c.restaurant_id=f.restaurant_id AND c.id=f.check_id AND c.closed_at IS NOT NULL JOIN table_sessions ts ON ts.restaurant_id=c.restaurant_id AND ts.id=c.table_session_id AND ts.closed_at IS NOT NULL LEFT JOIN vertice_financial_entries e ON e.restaurant_id=f.restaurant_id AND e.check_id=f.check_id WHERE f.restaurant_id=? AND f.check_id=? GROUP BY f.id`,ctx.restaurantId,body.checkId);
    if(!paid||Number(paid.paidCents)<=0)return h.fail(409,'CLUB_REFERENCE_INVALID','Comanda sem recebimento confirmado.');
    if(body.basis==='AMOUNT')body.amountCents=Number(paid.paidCents);
    reference=body.checkId;
