@@ -1,4 +1,5 @@
-import {useEffect,useRef,useState,type FormEvent} from 'react';
+import {useContext,useEffect,useRef,useState,type FormEvent} from 'react';
+import {ClientStartupRevealed} from './ClientStartupGate';
 import {Check,ShieldCheck,UserRound,X} from 'lucide-react';
 import './CustomerIdentificationSheet.css';
 
