@@ -84,7 +84,7 @@ test('3.8-B: encerramento conta, suspensões, liberação e retenção também e
 });
 test('3.8-B: NFC e painel mantêm botão principal, modal de mesa e feedback',()=>{
  assert.match(client,/quickItems\?:QuickPublicItem\[\]/);
- assert.match(client,/className="service-tile client-action client-action-light"\s+disabled=\{!ready\} onClick=\{\(\)=>setQuickOpen\(true\)\}/);
+ assert.match(client,/className="service-tile client-action client-action-light"\s+disabled=\{!interactive\} onClick=\{\(\)=>setQuickOpen\(true\)\}/);
  assert.match(client,/quickStatusKnown/);
  assert.match(client,/makeIdempotency\(\)/);
  assert.match(client,/onClick=\{\(\)=>request\('WAITER'\)\}/);

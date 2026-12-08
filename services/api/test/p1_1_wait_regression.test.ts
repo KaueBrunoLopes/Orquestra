@@ -53,8 +53,9 @@ test('recuperação NFC não conserva abertura eternamente em andamento',()=>{
 test('garçom e conta têm bloqueio visual independente em toda tag após conhecer estado da mesa',()=>{
  const client=readFileSync(new URL('../../../apps/web/src/cliente/Cliente.tsx',import.meta.url),'utf8');
  const source=readFileSync(new URL('../src/index.ts',import.meta.url),'utf8');
- assert.match(client,/disabled=\{!ready\|\|!online\|\|!!busy\|\|!statusKnown\|\|tablePending\.WAITER\|\|hasPending\('WAITER'\)\}/);
- assert.match(client,/disabled=\{!ready\|\|!online\|\|!!busy\|\|!statusKnown\|\|tablePending\.BILL\|\|hasPending\('BILL'\)\}/);
+ assert.match(client,/const interactive=ready&&!initialLoading&&!closed&&!unavailable;/);
+ assert.match(client,/disabled=\{!interactive\|\|!online\|\|!!busy\|\|!statusKnown\|\|tablePending\.WAITER\|\|hasPending\('WAITER'\)\}/);
+ assert.match(client,/disabled=\{!interactive\|\|!online\|\|!!busy\|\|!statusKnown\|\|tablePending\.BILL\|\|hasPending\('BILL'\)\}/);
  assert.match(client,/if\(!ready\|\|!online\|\|busy\|\|!statusKnown\|\|tablePending\[type\]\)return/);
  assert.match(client,/setInterval\(refresh,10_000\)/);
  assert.match(source,/WHERE restaurant_id=\? AND table_session_id=\? AND status='PENDING' AND type IN \('WAITER','BILL'\)/);

@@ -33,7 +33,9 @@ test('A2: subtítulo NFC independente, validado e persistido somente pelo admini
 });
 test('A2: skeleton inicial sem estrutura errada, estados de erro reais, sem lista de solicitações',()=>{
  assert.ok(client.includes('const [initialLoading,setInitialLoading]=useState(true)'));
- assert.ok(client.includes('if(initialLoading)return'));
+ assert.ok(client.includes('if(initialLoading&&!restaurant)return'));
+ assert.ok(client.includes('const interactive=ready&&!initialLoading&&!closed&&!unavailable;'));
+ assert.ok(client.includes('Conectando à sua mesa…'));
  assert.ok(client.includes('role="status" aria-live="polite" aria-label="Preparando atendimento do restaurante"'));
  assert.ok(client.includes('setInitialLoading(false)'));
  assert.ok(client.includes("if(!restaurant)return"));

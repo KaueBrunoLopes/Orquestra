@@ -6,20 +6,20 @@ for(const [label,engine,options] of [['Chrome Android',chromium,devices['Pixel 7
  const browser=await engine.launch({headless:true});
  try{
   const context=await browser.newContext({...options,reducedMotion:'reduce'}),page=await context.newPage();
-  let mode='ok',loads=0;
+  let mode='ok',loads=0,openGate=null,statusGate=null,openCount=0,requestCount=0;
   const diagnostics=[];
   page.on('pageerror',e=>diagnostics.push('pageerror: '+e.message));
   page.on('requestfailed',r=>diagnostics.push('requestfailed: '+new URL(r.url()).pathname+' '+r.failure()?.errorText));
   page.on('response',r=>{if(r.status()>=400)diagnostics.push('HTTP '+r.status()+' '+new URL(r.url()).pathname);});
   await page.route(/^https?:\/\/(?!127\.0\.0\.1)/,route=>route.abort());
   await page.route('**/nfc-test-cover.svg',route=>{loads++;return mode==='broken'?route.fulfill({status:404,body:'not found'}):route.fulfill({status:200,contentType:'image/svg+xml',headers:{'cache-control':'no-store'},body:svg});});
-  await page.route('**/api/v1/**',route=>{
+  await page.route('**/api/v1/**',async route=>{
    const p=new URL(route.request().url()).pathname;
    const json=(data,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
    if(p==='/api/v1/public/tags/tag_demo')return json({restaurant:'Restaurante Fictício',logoUrl:null,coverUrl:mode==='none'?null:cover,menuUrl:null,table:'07',primaryColor:'#8b0f14',accentColor:'#f4ede4',welcomeMessage:'Bem-vindo',welcomeSubtitle:'',buttonOrder:['MENU','WAITER','QUICK','BILL'],nativeMenuEnabled:false,quickItems:[{id:'qi_water',label:'Água'}],guestInfo:{wifi:null,hours:null,accessibility:null,notice:null,social:{}},campaigns:[]});
-   if(p.endsWith('/open'))return json({ok:true});
+   if(p.endsWith('/open')){openCount++;if(openGate)await openGate;return mode==='blocked'?json({error:{code:'TABLE_BLOCKED'}},409):json({ok:true});}
    if(p.endsWith('/quick-requests'))return json({requests:[],pendingItems:[]});
-   if(p.endsWith('/requests'))return json({requests:[],tablePending:{WAITER:false,BILL:false}});
+   if(p.endsWith('/requests')){requestCount++;if(statusGate)await statusGate;return json({requests:[],tablePending:{WAITER:false,BILL:false}});}
    return json({error:{code:'NOT_AVAILABLE'}},404);
   });
   const pixel=async()=>{
@@ -30,6 +30,37 @@ for(const [label,engine,options] of [['Chrome Android',chromium,devices['Pixel 7
     const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0);return Array.from(ctx.getImageData(5,100,1,1).data);
    },shot.toString('base64'));
   };
+  // UX19: gates controlados, sem depender de tempo artificial ou latência da máquina.
+  let releaseOpen,releaseStatus;
+  openGate=new Promise(resolve=>{releaseOpen=resolve;});
+  statusGate=new Promise(resolve=>{releaseStatus=resolve;});
+  const waiter=page.locator('[data-action="waiter"]'),bill=page.locator('[data-action="bill"]');
+  try{
+   await page.goto(app+'/t/tag_demo/n');
+   await page.getByRole('heading',{name:'Bem-vindo'}).waitFor();
+   await page.waitForFunction(()=>{const i=document.querySelector('.client-cover-image');return i?.complete&&i.naturalWidth>0;});
+   await page.getByText('Conectando à sua mesa…',{exact:true}).waitFor();
+   assert.equal(await waiter.isDisabled(),true,label+' garçom antes da sessão');
+   assert.equal(await bill.isDisabled(),true,label+' conta antes da sessão');
+   assert.equal(await page.getByRole('button',{name:/Solicitações rápidas/}).isDisabled(),true,label+' rápidos antes da sessão');
+   assert.equal(requestCount,0,label+' consulta de chamados antes da sessão');
+   const statusRequest=page.waitForRequest(r=>new URL(r.url()).pathname.endsWith('/requests'));
+   releaseOpen();openGate=null;
+   await statusRequest;
+   assert.equal(await waiter.isDisabled(),true,label+' garçom antes da consulta de estado');
+   assert.equal(await bill.isDisabled(),true,label+' conta antes da consulta de estado');
+   assert.equal(await page.getByRole('button',{name:/Solicitações rápidas/}).isDisabled(),true,label+' rápidos antes da consulta');
+   releaseStatus();statusGate=null;
+   await page.waitForFunction(()=>!document.querySelector('[data-action="waiter"]')?.disabled);
+   assert.equal(await bill.isEnabled(),true,label+' conta após consulta');
+   assert.equal(openCount,1,label+' abertura única');
+   assert.equal(await page.getByText('Conectando à sua mesa…',{exact:true}).count(),0);
+  }finally{releaseOpen();releaseStatus();openGate=null;statusGate=null;}
+  mode='blocked';await page.reload();
+  await page.getByRole('heading',{name:'Mesa indisponível'}).waitFor();
+  assert.equal(await waiter.count(),0,label+' bloqueio não libera chamados');
+  assert.equal(await bill.count(),0,label+' bloqueio não libera conta');
+  mode='ok';
   for(const suffix of ['/n','/q','']){
    await page.goto(app+'/t/tag_demo'+suffix);
    try{await page.waitForFunction(()=>{const i=document.querySelector('.client-cover-image');return i?.complete&&i.naturalWidth>0;});}catch(e){console.error(label+' '+suffix+' '+(await page.locator('body').innerText()).slice(0,500),diagnostics.slice(-15));throw e;}
