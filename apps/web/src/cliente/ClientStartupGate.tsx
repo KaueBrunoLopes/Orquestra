@@ -73,7 +73,7 @@ export function ClientStartupGate({info,initialLoading,onOmit,children}:{info:Pu
  },[revealed]);
  return <>
   {info&&<div ref={content} className="client-startup-content" data-preparing={!revealed} data-revealed={revealed} data-font-fallback={fontFallback} inert={!revealed} aria-hidden={!revealed||undefined}><ClientStartupRevealed.Provider value={revealed}>{children}</ClientStartupRevealed.Provider></div>}
-  {!revealed&&<div className="client-startup-screen" style={{'--restaurant-primary':info?.primaryColor||'#8b0f14'} as CSSProperties} role="status" aria-live="polite" aria-label="Preparando atendimento do restaurante">
+  {!revealed&&<div className="client-startup-screen" data-ui="blue-gray" data-ui-theme="light" style={{'--restaurant-primary':info?.primaryColor||'#8b0f14'} as CSSProperties} role="status" aria-live="polite" aria-label="Preparando atendimento do restaurante">
    <div className="client-startup-inner">
     <SplashBrand key={info?.logoUrl??info?.restaurant??'initial'} info={info}/>
     <h1 className="client-startup-name">{info?.restaurant||'Orquestra Restaurante'}</h1>
