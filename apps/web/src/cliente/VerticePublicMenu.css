@@ -31,3 +31,12 @@
 .vertice-public-price-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:6px}
 .vertice-public-price-row .vertice-public-interest{margin-top:0;min-height:34px;padding:0 12px;font-size:12px}
 @media(max-width:560px){.vertice-public-chips{margin:-20px -18px 12px;padding:10px 18px 8px}}
+
+/* MENU-P1A: busca local, escopo público; sem mudanças no compositor. */
+.client-app[data-ui="blue-gray"] .vertice-public-search{display:flex;align-items:center;gap:8px;min-width:0;padding:0 10px;margin:0 0 16px;background:var(--ds-surface);border:1px solid var(--ds-border);border-radius:10px;color:var(--ds-secondary)}
+.client-app[data-ui="blue-gray"] .vertice-public-search input{flex:1;min-width:0;width:100%;padding:8px 0;border:0;background:transparent;box-shadow:none;font-size:16px}
+.client-app[data-ui="blue-gray"] .vertice-public-search:focus-within{outline:2px solid var(--ds-focus);outline-offset:2px}
+.vertice-public-search>svg{flex:none}.vertice-public-search button{display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;background:none;border:0;color:inherit;cursor:pointer}
+.vertice-public-search-results{font-size:12px;margin:0 0 12px}
+/* A barra sticky mantém sua posição, mas sem margem negativa sobre o campo de pesquisa. */
+.vertice-public-search~.vertice-public-chips{margin-top:0}

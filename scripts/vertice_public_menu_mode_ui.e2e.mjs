@@ -4,7 +4,7 @@ const app='http://127.0.0.1:4173',url='https://example.com/cardapio';
 const browser=await chromium.launch({headless:true});
 try{
  const ctx=await browser.newContext({viewport:{width:390,height:844}}),page=await ctx.newPage();
- let native=false,external=null;
+ let native=false,external=null,menuGets=0,orderPosts=0;
  await page.route('**/api/v1/**',route=>{
   const p=new URL(route.request().url()).pathname;
   const json=(data,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
@@ -13,7 +13,10 @@ try{
   if(p.endsWith('/quick-requests'))return json({requests:[],pendingItems:[]});
   if(p.endsWith('/requests'))return json({requests:[],tablePending:{WAITER:false,BILL:false}});
   if(p.endsWith('/menu-view'))return json({recorded:true});
-  if(p.endsWith('/vertice/menu'))return json({categories:[],products:[]});
+  if(p.endsWith('/vertice/menu')){menuGets++;return json({categories:[{id:'lanches',name:'Lanches',position:0},{id:'bebidas',name:'Bebidas',position:1}],products:[
+   {id:'vmp_burger',categoryId:'lanches',name:'Hambúrguer da casa',description:'Pão, queijo e cebola',priceCents:2990,photoUrl:null,availability:'AVAILABLE',position:0,revision:1},
+   {id:'vmp_suco',categoryId:'bebidas',name:'Suco de maçã',description:'Bebida natural',priceCents:900,photoUrl:null,availability:'SOLD_OUT',position:0,revision:1}]});}
+  if(p.endsWith('/vertice/orders/rounds'))orderPosts++;
   return json({error:{code:'NOT_AVAILABLE'}},404);
  });
  for(const [n,e] of [[false,url],[true,null],[true,url],[false,null]]){
@@ -24,6 +27,28 @@ try{
   if(e){assert.equal(await links.getAttribute('href'),url);assert.equal(await links.getAttribute('target'),'_blank');}
   if(n&&e){assert.match(await buttons.innerText(),/Cardápio Orquestra/);assert.match(await links.innerText(),/Cardápio externo/);}
   assert.equal(await page.getByRole('button',{name:/Pedir a Conta/}).count(),1);
+  if(n){
+   await buttons.click();
+   const sheet=page.getByRole('dialog',{name:'Explore o cardápio'});
+   await sheet.getByRole('heading',{name:'Hambúrguer da casa'}).waitFor();
+   const search=sheet.getByRole('searchbox',{name:'Buscar no cardápio'});
+   const rows=sheet.locator('.vertice-public-product'),before=menuGets;
+   assert.equal(await rows.count(),2);
+   await search.fill('hamburguer cebola');
+   assert.equal(await rows.count(),1);await sheet.getByRole('heading',{name:'Hambúrguer da casa'}).waitFor();
+   await search.fill('bebidas');
+   assert.equal(await rows.count(),1);await sheet.getByRole('heading',{name:'Suco de maçã'}).waitFor();
+   await sheet.getByText('Esgotado').waitFor();
+   await search.fill('maca');assert.equal(await rows.count(),1);
+   await search.fill('inexistente');await sheet.getByText('Nenhum produto encontrado.').waitFor();assert.equal(await rows.count(),0);
+   await sheet.getByRole('button',{name:'Limpar busca do cardápio'}).click();assert.equal(await rows.count(),2);
+   assert.equal(menuGets,before,'busca nao consulta API');
+   assert.equal(orderPosts,0,'busca nao registra pedido');
+   assert.equal(await sheet.getByRole('button',{name:'Confirmar pedido'}).count(),0);
+   assert.ok(await sheet.locator('.vertice-public-body').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'sem overflow');
+   await sheet.getByRole('button',{name:'Fechar cardápio'}).click();
+   await sheet.waitFor({state:'detached'});
+  }
  }
  await ctx.close();console.log('UX17: quatro modos no DOM mobile, link externo e atendimento preservados');
 }finally{await browser.close();}

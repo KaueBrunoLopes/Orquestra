@@ -1,5 +1,5 @@
-import {useEffect,useRef,useState} from 'react';
-import {BookOpen,RefreshCcw,X} from 'lucide-react';
+import {useEffect,useMemo,useRef,useState} from 'react';
+import {BookOpen,RefreshCcw,Search,X} from 'lucide-react';
 import {OrderComposer} from '../shared/OrderComposer';
 import {api,humanError} from '../shared/api';
 import './VerticePublicMenu.css';
@@ -8,12 +8,24 @@ type Category={id:string;name:string;position:number};
 type Product={id:string;categoryId:string;name:string;description:string;priceCents:number;
  photoUrl:string|null;availability:'AVAILABLE'|'SOLD_OUT';position:number;revision:number};
 type MenuResponse={categories:Category[];products:Product[]};
+const normalizeSearch=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR').trim();
 const money=(cents:number)=>Number(cents/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 /** Cardápio consultivo por padrão; pedidos apenas após autorização/contexto do servidor. */
 /** E6 (06/12/2026): sem pedidos pelo celular, cada produto disponível tem "Tenho interesse", que avisa a equipe (chamado `mp_<produto>`). */
 type Interest={pendingItems:string[];busy:string|null;disabled:boolean;onRequest:(itemId:string)=>void};
 export function VerticePublicMenu({tagId,onClose,online,interest}:{tagId:string;onClose:()=>void;online:boolean;interest?:Interest}){
  const [menu,setMenu]=useState<MenuResponse|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(true);
+ const [query,setQuery]=useState('');
+ const grouped=useMemo(()=>{
+  const q=normalizeSearch(query),words=q.split(/\s+/).filter(Boolean);
+  const groups=new Map<string,Product[]>();
+  const names=new Map(menu?.categories.map(c=>[c.id,c.name])||[]);
+  for(const p of menu?.products||[]){
+   const text=normalizeSearch([p.name,p.description,names.get(p.categoryId)||''].join(' '));
+   if(words.every(w=>text.includes(w))){const list=groups.get(p.categoryId)||[];list.push(p);groups.set(p.categoryId,list);}
+  }
+  return (menu?.categories||[]).flatMap(c=>{const products=groups.get(c.id)||[];return products.length?[{category:c,products}]:[];});
+ },[menu,query]);
  const [orderPending,setOrderPending]=useState(false),[ordersEnabled,setOrdersEnabled]=useState(false);
  const pendingRef=useRef(false);pendingRef.current=orderPending;
  const requestClose=()=>{if(!pendingRef.current)onClose();};
@@ -39,7 +51,7 @@ export function VerticePublicMenu({tagId,onClose,online,interest}:{tagId:string;
   document.addEventListener('keydown',onKey);
   return()=>{document.removeEventListener('keydown',onKey);before?.focus();};
  },[onClose]);
- useEffect(()=>{refresh();},[tagId]);
+ useEffect(()=>{setQuery('');refresh();},[tagId]);
  return <div className="vertice-public-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)requestClose();}}>
   <section className="vertice-public-dialog" ref={dialog} role="dialog" aria-modal="true" aria-labelledby="vertice-menu-title">
    <header className="vertice-public-header">
@@ -49,13 +61,15 @@ export function VerticePublicMenu({tagId,onClose,online,interest}:{tagId:string;
    <div className="vertice-public-body">
     {loading?<p role="status">Carregando produtos…</p>:error?<div className="notice error" role="alert"><p>{error}</p><button type="button" className="btn small" onClick={refresh}><RefreshCcw size={15}/> Tentar novamente</button></div>:!menu?.products.length?
      <div className="vertice-public-empty"><BookOpen size={28}/><p>O restaurante ainda não publicou produtos.</p></div>:
-     <>{/* UX8 (07/12/2026): atalho de categorias preso no topo do cardápio. */}
-     {menu.categories.filter(c=>menu.products.some(p=>p.categoryId===c.id)).length>1&&<nav className="vertice-public-chips" aria-label="Categorias do cardápio">
-      {menu.categories.filter(c=>menu.products.some(p=>p.categoryId===c.id)).map(c=><button type="button" key={c.id} onClick={()=>dialog.current?.querySelector('#vmc-'+CSS.escape(c.id))?.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}>{c.name}</button>)}
+     <>{/* MENU-P1A: busca local apenas no catálogo. O compositor mantém o catálogo integral e seu rascunho. */}
+     <div className="vertice-public-search"><Search size={19} aria-hidden="true"/><input type="search" aria-label="Buscar no cardápio" placeholder="Buscar produto ou categoria" value={query} onChange={e=>setQuery(e.target.value)}/>{query&&<button type="button" aria-label="Limpar busca do cardápio" onClick={()=>setQuery('')}><X size={18}/></button>}</div>
+     {query.trim()&&<p className="vertice-public-search-results" role="status">{grouped.reduce((n,g)=>n+g.products.length,0)} produto(s) encontrado(s)</p>}
+     {!grouped.length&&<div className="vertice-public-empty"><Search size={26} aria-hidden="true"/><p>Nenhum produto encontrado.</p><button type="button" className="btn secondary small" onClick={()=>setQuery('')}>Ver todos os produtos</button></div>}
+     {/* UX8 (07/12/2026): atalho de categorias preso no topo do cardápio. */}
+     {grouped.length>1&&<nav className="vertice-public-chips" aria-label="Categorias do cardápio">
+      {grouped.map(({category:c})=><button type="button" key={c.id} onClick={()=>dialog.current?.querySelector('#vmc-'+CSS.escape(c.id))?.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}>{c.name}</button>)}
      </nav>}
-     {menu.categories.map(c=>{
-      const products=menu.products.filter(p=>p.categoryId===c.id);
-      if(!products.length)return null;
+     {grouped.map(({category:c,products})=>{
       return <section key={c.id} className="vertice-public-category" id={'vmc-'+c.id}>
        <h3>{c.name}</h3>
        <div className="vertice-public-products">
