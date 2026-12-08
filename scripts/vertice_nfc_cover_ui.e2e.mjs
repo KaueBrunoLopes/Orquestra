@@ -6,7 +6,7 @@ for(const [label,engine,options] of [['Chrome Android',chromium,devices['Pixel 7
  const browser=await engine.launch({headless:true});
  try{
   const context=await browser.newContext({...options,reducedMotion:'reduce'}),page=await context.newPage();
-  let mode='ok',loads=0,coverGate=null,quickGate=null;
+  let mode='ok',loads=0,coverGate=null,quickGate=null,quickPosts=0;
   const diagnostics=[];
   page.on('pageerror',e=>diagnostics.push('pageerror: '+e.message));
   page.on('requestfailed',r=>diagnostics.push('requestfailed: '+new URL(r.url()).pathname+' '+r.failure()?.errorText));
@@ -16,9 +16,9 @@ for(const [label,engine,options] of [['Chrome Android',chromium,devices['Pixel 7
   await page.route('**/api/v1/**',async route=>{
    const p=new URL(route.request().url()).pathname;
    const json=(data,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
-   if(p==='/api/v1/public/tags/tag_demo')return json({restaurant:'Restaurante Fictício',logoUrl:null,coverUrl:mode==='none'?null:cover,menuUrl:null,table:'07',primaryColor:'#8b0f14',accentColor:'#f4ede4',welcomeMessage:'Bem-vindo',welcomeSubtitle:'',buttonOrder:['MENU','WAITER','QUICK','BILL'],nativeMenuEnabled:false,quickItems:[{id:'qi_water',label:'Água'}],guestInfo:{wifi:null,hours:null,accessibility:null,notice:null,social:{}},campaigns:[]});
+   if(p==='/api/v1/public/tags/tag_demo')return json({restaurant:'Restaurante Fictício',logoUrl:null,coverUrl:mode==='none'?null:cover,menuUrl:null,table:'07',primaryColor:'#8b0f14',accentColor:'#f4ede4',welcomeMessage:'Bem-vindo',welcomeSubtitle:'',buttonOrder:['MENU','WAITER','QUICK','BILL'],nativeMenuEnabled:false,quickItems:[{id:'qi_water',label:'Água'},{id:'qi_drinks',label:'Mais uma bebida',featured:true,options:['Refrigerante','Suco'],suboptions:[['Cola','Guaraná'],[]]}],guestInfo:{wifi:null,hours:null,accessibility:null,notice:null,social:{}},campaigns:[]});
    if(p.endsWith('/open'))return json({ok:true});
-   if(p.endsWith('/quick-requests')){if(quickGate)await quickGate;return json({requests:[],pendingItems:[]});}
+   if(p.endsWith('/quick-requests')){if(route.request().method()==='POST')quickPosts++;if(quickGate)await quickGate;return json({requests:[],pendingItems:[]});}
    if(p.endsWith('/requests'))return json({requests:[],tablePending:{WAITER:false,BILL:false}});
    return json({error:{code:'NOT_AVAILABLE'}},404);
   });
@@ -64,9 +64,34 @@ for(const [label,engine,options] of [['Chrome Android',chromium,devices['Pixel 7
   assert.ok(Math.abs((await page.locator('.client-cover-image').boundingBox()).y)<2,label+' capa moveu');
   const scrolled=await pixel();assert.ok(scrolled[1]>90&&scrolled[1]>scrolled[0]*2,label+' capa invisível após rolagem: '+scrolled);
   await page.evaluate(()=>scrollTo(0,0));
+  // UX21: testar com animações do aparelho HABILITADAS, sem ocultar regressão.
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  const dialog=page.getByRole('dialog');
+  async function assertInstantDialog(){
+   await dialog.waitFor();
+   const properties=await dialog.evaluate(el=>{
+    const nodes=[el,el.parentElement,...el.querySelectorAll('.client-guest-titlebar,.client-guest-body,.client-quick-items,.client-quick-row,.client-quick-item')];
+    return nodes.map(n=>{const s=getComputedStyle(n);return {animation:s.animationName,delay:s.animationDelay,transition:s.transitionDuration,blur:s.backdropFilter||s.webkitBackdropFilter||'none'};});
+   });
+   assert.ok(properties.every(p=>p.animation==='none'&&p.transition.split(',').every(t=>parseFloat(t)===0)&&p.blur==='none'),label+' painel ainda animado: '+JSON.stringify(properties));
+  }
   await page.getByRole('button',{name:/Solicitações rápidas/}).click();
-  await page.getByRole('dialog').waitFor();
-  await page.getByRole('dialog').getByRole('button',{name:/^Fechar/}).click();
+  await assertInstantDialog();
+  await dialog.getByRole('button',{name:/^Fechar/}).click();
+  await dialog.waitFor({state:'detached'});
+  await page.getByRole('button',{name:/Mais uma bebida/}).click();
+  await assertInstantDialog();
+  await dialog.getByRole('button',{name:/Refrigerante — ver opções/}).click();
+  await dialog.getByRole('heading',{name:'Refrigerante',exact:true}).waitFor();
+  await assertInstantDialog();
+  await dialog.getByRole('button',{name:'Aumentar quantidade de Cola'}).click();
+  assert.equal(await dialog.getByRole('button',{name:/Cola — pedir 2/}).count(),1);
+  assert.equal(quickPosts,0,label+' abrir/navegar/selecionar quantidade não pode enviar pedido');
+  await dialog.getByRole('button',{name:/^Fechar/}).click();
+  await dialog.getByRole('heading',{name:'Mais uma bebida',exact:true}).waitFor();
+  await dialog.getByRole('button',{name:/^Fechar/}).click();
+  await dialog.waitFor({state:'detached'});
+  await page.emulateMedia({reducedMotion:'reduce'});
   mode='broken';loads=0;await page.reload();
   await page.getByRole('heading',{name:'Bem-vindo'}).waitFor();
   await page.waitForFunction(()=>!document.querySelector('.client-cover-image'));
