@@ -45,8 +45,8 @@ CI/PR -> backup autorizado -> homolog -> produção aprovada
 | ID | Prioridade | Ação / evidência | Aceite |
 |---|---|---|---|
 | REF-00 | P1 | Contexto canônico, README e retomada; arquivar snapshot histórico | PR documental, referências verificáveis, nenhuma alteração operacional |
-| REF-01 | P1 alta | SEC01 #177, 10 commits exclusivos, 33 atrás da UX21; CI/navegador antigos verdes, backup real não realizado | Reintegrar em base atual, CI/navegador/backup novo, teste recuperação/rotação físico; sem enfraquecer MFA |
-| REF-02 | P1 | Verificação remota autenticada/tenant/WS revogado, Access/WAF/analytics, DR separado. Manifesto de lançamento antigo não é prova recente | Evidência escopada e riscos aceitos, sem restore na base ativa |
+| REF-01 | P1 alta | SEC01 publicada pelo #181; configuração informada pelo proprietário | Confirmar novo login independente, guarda e contagem dos códigos; sem enfraquecer MFA |
+| REF-02 | P1 | [Auditoria operacional e candidato](REF02_SEGURANCA_OPERACIONAL.md): revogação de WS revalidada após mutações; publicação e verificação remota pendentes | Evidência escopada e riscos aceitos, sem restore na base ativa |
 | REF-03 | P1 | Inventário de contratos API/rotas, esquema, índices, estados, dependências, owners, dados e autorização | Mapa por módulo; matriz de permissão; teste por contrato e efeito |
 | REF-04 | P1 | Medir latência física NFC e menus UX20/UX21, queries/polling, fontes/imagens, uso D1/DO | Baseline cold/warm p50/p95, tempo toque→interação, nenhuma regressão, budget respeitado |
 | REF-05 | P2 | Extrair fatias coesas de index.ts e rotas grandes; manter Worker único | Paridade de rotas/status/efeitos, testes HTTP reais + SQL + tenant e ordenação |
@@ -58,14 +58,14 @@ CI/PR -> backup autorizado -> homolog -> produção aprovada
 | REF-11 | P2 | E2E real local incremental a partir de #162 (1 commit exclusivo, 65 atrás), reconciliar com suite atual | Cobertura nova demonstrada; não copiar baseline antiga ou duplicar suíte |
 | REF-12 | P3 | Organizar nomenclatura pública/interna e índice de documentos, processo de manutenção | Uma entrada, decisões versionadas e histórico separado, sem renomear recursos |
 
-Prioridades não são prova de vulnerabilidade. P0 reservado a falha demonstrada grave de segurança/dados/financeiro/acesso; não houve varredura suficiente para afirmar ausência de P0. Começar REF-01 e REF-02 antes de refatoração grande; REF-03/04 dão dados para REF-05–10. Um candidato operacional por vez. REF-00 é este PR.
+Prioridades não são prova de vulnerabilidade. P0 reservado a falha demonstrada grave de segurança/dados/financeiro/acesso; não houve varredura suficiente para afirmar ausência de P0. Começar REF-01 e REF-02 antes de refatoração grande; REF-03/04 dão dados para REF-05–10. Um candidato operacional por vez. REF-00 e REF-01 foram publicados no #181; REF-02 está em candidato.
 
 ## 4. Limpeza: o que é candidato, não autorização
 
 | Candidato | Diagnóstico | Tratamento |
 |---|---|---|
 | PR #176 UX19 | Superado por UX20; branch aberta, não publicada | Não promover; fechar com registro e autorização de limpeza |
-| PR #177 SEC01 | Necessário; base divergente, não publicado | Preservar delta, reintegrar/testar; não fechar antes de substituto |
+| PR #177 SEC01 | Integrado e publicado pelo #181, estado do checkpoint anterior superado | Preservar histórico; conferir ancestralidade antes de limpeza |
 | PR #162 fullstack | Testes antigos com scripts/fullstack, piloto modificado | Comparar cobertura atual; incorporar somente lacunas |
 | 26 branches | Muitos nomes de releases/UX/threads/snapshots; não provada ancestralidade de cada uma | Inventário merged/unmerged, proteger main/homolog/snapshot, autorização antes de apagar |
 | MFA da equipe `auth/staffMfa*` | Contexto anterior registra rotas legadas sem efeito na permissão desde 05/12 | Auditar contratos, dados antigos e usos; deprecar se necessário; nunca remover MFA admin/colunas/migrations aplicadas |

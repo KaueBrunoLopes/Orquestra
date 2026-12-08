@@ -6,7 +6,7 @@ Copie o texto abaixo para iniciar nova conversa:
 
 Assuma a continuidade do Orquestra Restaurante, da TOORU (Vértice é nome técnico interno), no repositório privado `KaueBrunoLopes/Orquestra`. Não confunda com Revendas nem reinicie o projeto.
 
-Leia primeiro `docs/CONTEXTO_ATUAL_VERTICE.md`, `docs/ARQUITETURA_E_REFINAMENTO.md`, `docs/PROMPT_MESTRE_REFINAMENTO.md` e o runbook. Consulte as decisões de produto aprovadas, histórico e especificações somente quando relevantes. Verifique as branches, SHA, PRs e runs reais antes de agir. Checkpoint UX21 em produção e homolog; SEC01 #177 ainda independente em base antiga, UX19 #176 superada, #162 testes complementares a avaliar. Não repetir release Tomschef ou provisionamento.
+Leia primeiro `docs/CONTEXTO_ATUAL_VERTICE.md`, `docs/ARQUITETURA_E_REFINAMENTO.md`, `docs/PROMPT_MESTRE_REFINAMENTO.md` e o runbook. Consulte as decisões de produto aprovadas, histórico e especificações somente quando relevantes. Verifique as branches, SHA, PRs e runs reais antes de agir. Checkpoint UX21 + SEC01 + REF-00 em produção e homolog (PR #181), REF-02 em candidato: consulte docs/REF02_SEGURANCA_OPERACIONAL.md. #177 e #180 incorporados; UX19 #176 superada; #162 testes complementares a avaliar. Não repetir release Tomschef ou provisionamento.
 
 Execute o backlog REF na ordem de prioridade, por pequenas fatias reversíveis; objetivo é manutenção e estabilidade, não adicionar funcionalidades ou reescrever. Use o prompt mestre como instrução completa. Mensagens curtas com evidência e próximo passo; não simule resultados. Preserve dados, URLs NFC, contrato de API, regras financeiras, isolamento, MFA TOORU, permissões e UX20/UX21.
 

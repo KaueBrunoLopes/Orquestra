@@ -79,14 +79,18 @@ class SecurityDb implements Database{
  async batch(){throw new Error('4.1-C batch não esperado');}
 }
 function fixture(db=new SecurityDb(),key?:string){
- const env:Env={DB:db,ROOMS:{idFromName:()=>'',get:()=>({fetch:async()=>new Response(null)})},
+ const socketCalls:Array<{room:unknown;path:string;body:unknown}>=[];
+ const tasks:Promise<unknown>[]=[];
+ const env:Env={DB:db,ROOMS:{idFromName:(name:string)=>name,get:(room:unknown)=>({fetch:async(input,init)=>{
+  const request=new Request(input,init);socketCalls.push({room,path:new URL(request.url).pathname,body:await request.json()});return new Response(null);
+ }})},
   APP_ORIGIN:ORIGIN,ENVIRONMENT:'homologation',ADMIN_ENCRYPTION_KEY:key};
- const ctx={waitUntil:()=>{}};
+ const ctx={waitUntil:(p:Promise<unknown>)=>{tasks.push(p);}};
  const post=(path:string,payload:Record<string,unknown>,headers:Record<string,string>={})=>
   worker.fetch(new Request(ORIGIN+'/api/v1'+path,{method:'POST',headers:{
    origin:ORIGIN,'content-type':'application/json',...headers
   },body:JSON.stringify(payload)}),env,ctx);
- return {db,post};
+ return {db,post,socketCalls,tasks};
 }
 async function errorCode(r:Response){
  return (await r.json() as {error?:{code:string}}).error?.code;
@@ -166,7 +170,7 @@ test('4.1-C: cookie seguro no login de restaurante; logout revoga e rejeita repl
  const db=new SecurityDb(),password='Senha-forte-padrao-2026!';
  db.operatorAccount={id:'acc_a',restaurant_id:'rst_a',slug:'rest-a',status:'ACTIVE',
   password_hash:await hashPassword(password)};
- const {post}=fixture(db);
+ const {post,socketCalls,tasks}=fixture(db);
  const login=await post('/auth/login',{restaurantSlug:'rest-a',password});
  assert.equal(login.status,200);
  const setCookie=login.headers.get('set-cookie')||'';
@@ -184,6 +188,8 @@ test('4.1-C: cookie seguro no login de restaurante; logout revoga e rejeita repl
  const replay=await post('/auth/logout',{}, {cookie:'tooru_rest='+token});
  assert.equal(replay.status,401);
  assert.equal(await errorCode(replay),'AUTH_EXPIRED');
+ await Promise.all(tasks);
+ assert.deepEqual(socketCalls,[{room:'rst_a',path:'/revalidate',body:{restaurantId:'rst_a'}}], 'revogacao confirmada notifica apenas o tenant correto; replay nao notifica');
 });
 
 test('4.1-C: Admin recebe cookie HttpOnly/Secure de 10 min e MFA pendente',async()=>{

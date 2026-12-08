@@ -10,7 +10,7 @@ Projeto: Orquestra Restaurante (TOORU); Vértice é nome interno. Repositório p
 
 Antes de editar: leia README, CONTEXTO_ATUAL_VERTICE, ARQUITETURA_E_REFINAMENTO, RUNBOOK_OPERACAO_RECUPERACAO_VERTICE, documento-mestre de decisões, requisitos, especificações, política Free-first, workflows, package manifests, TOML, migrations e testes relacionados. Confira refs main/homolog, SHA publicado, PRs, runs, artefatos e mudanças não integradas. Contexto versionado é mapa, não evidência de runtime. Em divergência, código e logs provam comportamento, decisões aprovadas provam intenção; registre conflitos e não escolha silenciosamente uma regra de negócio nova.
 
-Baseline inicial auditada 08/12/2026: UX21 `ee24175ffc0639d701a8fe7c1c3d74e50361e1ad`, produção run 48070942760, homolog run 48070226415. Revalidar antes de trabalhar. SEC01 PR #177 tem alteração independente importante de MFA, base anterior divergente; não promover o SHA antigo. UX19 #176 é superado por UX20. PR #162 é prova complementar antiga: auditar o delta antes de reaproveitar. Não repetir importação Tomschef nem provisionamento inicial.
+Baseline histórica inicial auditada 08/12/2026: UX21 `ee24175ffc0639d701a8fe7c1c3d74e50361e1ad`, produção run 48070942760, homolog run 48070226415. Revalidar antes de trabalhar. SEC01 #177 e REF-00 #180 já foram integradas e publicadas pelo #181 (SHA 0e99219f7203c5297706c9aded0b44927c6ff3b9); não promover SHAs antigos. Consultar REF02_SEGURANCA_OPERACIONAL.md para andamento. UX19 #176 é superado por UX20. PR #162 é prova complementar antiga: auditar o delta antes de reaproveitar. Não repetir importação Tomschef nem provisionamento inicial.
 
 ## 3. Regras inegociáveis
 

@@ -2,24 +2,24 @@
 
 **TOORU | Vértice é o nome técnico interno | Revisão 08/12/2026.**
 
-Leia este arquivo primeiro. Estado factual no checkpoint UX21; revalidar SHA e runs no GitHub antes de trabalhar. Este documento é a entrada viva do projeto, não uma segunda especificação de produto. O contexto anterior foi preservado integralmente em [histórico até UX21](historico/CONTEXTO_VERTICE_ATE_UX21_2026-12-08.md). Decisões aprovadas continuam válidas, salvo substituição expressa posterior. Em conflito, usar evidência do runtime para estado técnico e decisão aprovada para regra de negócio; registrar inconsistências. Não usar apêndices antigos como status atual.
+Leia este arquivo primeiro. Estado factual no checkpoint UX21 + SEC01 + REF-00; revalidar SHA e runs no GitHub antes de trabalhar. Este documento é a entrada viva do projeto, não uma segunda especificação de produto. O contexto anterior foi preservado integralmente em [histórico até UX21](historico/CONTEXTO_VERTICE_ATE_UX21_2026-12-08.md). Decisões aprovadas continuam válidas, salvo substituição expressa posterior. Em conflito, usar evidência do runtime para estado técnico e decisão aprovada para regra de negócio; registrar inconsistências. Não usar apêndices antigos como status atual.
 
 ## 1. Checkpoint verificável
 
 | Item | Estado no momento da auditoria |
 |---|---|
-| Homologação | UX21, SHA `ee24175ffc0639d701a8fe7c1c3d74e50361e1ad`, [deploy 48070226415](https://github.com/KaueBrunoLopes/Orquestra/actions/runs/48070226415) success |
-| Produção | Mesmo SHA UX21, [deploy 48070942760](https://github.com/KaueBrunoLopes/Orquestra/actions/runs/48070942760) success (build, Worker, health anônimo e rotas protegidas) |
-| Validação | [CI 48069038449](https://github.com/KaueBrunoLopes/Orquestra/actions/runs/48069038449), [navegador 48069038573](https://github.com/KaueBrunoLopes/Orquestra/actions/runs/48069038573), [CI main 48070942842](https://github.com/KaueBrunoLopes/Orquestra/actions/runs/48070942842) success |
+| Homologação | SEC01 + UX21 + REF-00, SHA `0e99219f7203c5297706c9aded0b44927c6ff3b9`, [deploy 48075546887](https://github.com/KaueBrunoLopes/Orquestra/actions/runs/48075546887) success |
+| Produção | Mesmo SHA SEC01 + UX21 + REF-00, [deploy 48076277191](https://github.com/KaueBrunoLopes/Orquestra/actions/runs/48076277191) success (build, Worker, health anônimo e rotas protegidas) |
+| Validação | [CI 48073492642](https://github.com/KaueBrunoLopes/Orquestra/actions/runs/48073492642), [navegador 48073492646](https://github.com/KaueBrunoLopes/Orquestra/actions/runs/48073492646), [CI main 48076277196](https://github.com/KaueBrunoLopes/Orquestra/actions/runs/48076277196) success |
 | D1 | 37 migrations versionadas, 0001–0037; homolog migrações aplicadas pelo workflow, produção checagem sem pendências no deploy UX21 (backup/migração 0037 skipped por não serem necessários) |
-| Backup real homolog | [48070054701](https://github.com/KaueBrunoLopes/Orquestra/actions/runs/48070054701), restore local OK e artefato 16171367137, vinculado ao SHA UX21; não é backup de produção nem autoriza outro SHA |
+| Backup real homolog | [48073565856](https://github.com/KaueBrunoLopes/Orquestra/actions/runs/48073565856), restore local OK, artefato 16174946219, vinculado ao SHA SEC01; não é backup de produção nem autoriza outro SHA |
 | UX20 | Publicada em produção pelo run 48067741605; splash sincronizado, fallback e retry |
 | UX21 | Publicada; menus internos sem animação e atraso de fechamento, UX20 preservada; teste físico e métricas pendentes |
-| SEC01 | Integrada em candidato único sobre UX21 + REF-00, na branch `integration/sec01-ref00-ux21-2026-12-08`; PR #177 original substituído para promoção. Não publicada até confirmação do deploy. Novos CI/browser e backup real obrigatórios |
+| SEC01 | Publicada em ambos ambientes no PR #181. Proprietário informou conclusão da reconfiguração do autenticador após emitir novo código emergencial autorizado. Novo login independente e contagem de códigos não verificados nesta auditoria |
 | PR #176 | UX19 progressiva superada pela UX20; não promover |
 | PR #162 | Testes fullstack antigos, avaliar cobertura incremental antes de incorporar |
 | Comercial | Produção já existe e recebe releases autorizados individualmente. Não confundir publicação técnica com confirmação de clientes ativos, certificação comercial, LGPD ou aceite integral de todos os módulos |
-| Refinamento | REF-00 (#180) incorporada ao candidato único SEC01; ver [auditoria e backlog](ARQUITETURA_E_REFINAMENTO.md) e [prompt mestre](PROMPT_MESTRE_REFINAMENTO.md) |
+| Refinamento | REF-00 publicada com SEC01; REF-02 em candidato separado (não publicado); [relatório REF-02](REF02_SEGURANCA_OPERACIONAL.md); ver [auditoria e backlog](ARQUITETURA_E_REFINAMENTO.md) e [prompt mestre](PROMPT_MESTRE_REFINAMENTO.md) |
 
 O release Tomschef 07/12 foi executado de forma isolada (run 47840346231), importou perfil novo inicialmente suspenso; ativação posterior não foi verificada nesta auditoria. Não reexecutar importação. Migração 0037 entrou antes da UX18, UX20 e UX21. Não reabrir provisionamento.
 
@@ -68,7 +68,7 @@ Fonte: [documento-mestre congelado](VERTICE_DOCUMENTO_MESTRE_APROVADO_2026-11-24
 
 [Política permanente](VERTICE_PADRAO_SEGURANCA_REVENDAS.md). Guardas de tenant, sessão, permissão e CSRF/Origin, cookies HttpOnly/Secure fora de dev, no-store, throttling, revogação, idempotência, criptografia e auditoria. D1 queries por tenant. Sem expor dados reais em CI, logs ou chat. Gestor de equipe usa PIN/aparelho pareado; TOORU Admin com senha e TOTP. Não alterar regra de MFA nem rodar scripts de reset homolog em produção.
 
-SEC01 é prioridade de refinamento, não disponível na UX21. O incidente de INVALID_MFA_CODE foi recuperado via procedimento autorizado de código de uso único; causa raiz não foi comprovada. SEC01 integrada ao candidato corrente: gestão em Admin > Configurações, contagem de códigos disponíveis, rotação TOTP mediante senha e prova do fator anterior (ou recuperação válida para troca de autenticador), validação do novo TOTP antes da troca, 10 códigos de uso único exibidos uma vez, revogação de outras sessões e auditoria. Sem migração ou troca de chave global. Confirmar CI/browser e teste físico de recuperação; salvar códigos fora do navegador antes de sair da tela. Não alegar que evita toda futura perda de acesso. WAF/Access, HTTP/WS remoto autenticado, fechamento imediato de WS revogado, métricas reais, restore remoto isolado, rollback remoto e testes físicos ainda exigem evidências. Não classificar gates skipped/locais como remotos aprovados.
+SEC01 foi publicada sobre UX21 e a configuração foi confirmada pelo proprietário (relato). O incidente de INVALID_MFA_CODE foi recuperado via procedimento autorizado de código de uso único; causa raiz não foi comprovada. SEC01 disponível em produção: gestão em Admin > Configurações, contagem de códigos disponíveis, rotação TOTP mediante senha e prova do fator anterior (ou recuperação válida para troca de autenticador), validação do novo TOTP antes da troca, 10 códigos de uso único exibidos uma vez, revogação de outras sessões e auditoria. Sem migração ou troca de chave global. CI/browser e deploy passaram; confirmar novo login independente e dez códigos disponíveis; salvar códigos fora do navegador antes de sair da tela. Não alegar que evita toda futura perda de acesso. WAF/Access, HTTP/WS remoto autenticado, fechamento imediato de WS revogado, métricas reais, restore remoto isolado, rollback remoto e testes físicos ainda exigem evidências. Não classificar gates skipped/locais como remotos aprovados.
 
 ## 6. Segredos e variáveis (apenas nomes, nunca valores)
 
@@ -99,8 +99,8 @@ Distinguir regressão UI, API/Worker, dado e incidente de segurança. Congelar m
 
 ## 11. Próximos passos — modo refinamento
 
-1. [REF-01] SEC01 integrada em candidato único; validar SHA exato, backup, homologação, produção e MFA/recuperação física; não promover #177 ou #180 separadamente.
-2. [REF-02/03] Auditar segurança operacional, matriz contratos/permissões/rotas, D1 e dependências. Resolver P0 demonstrado antes de refactor; confirmação remota controlada.
+1. [REF-01] SEC01 publicada e configuração informada pelo proprietário; confirmar novo login independente e guarda/contagem dos códigos. Não promover #177 ou #180 separadamente.
+2. [REF-02] Correção de revogação WebSocket implementada em candidato, aguarda CI/browser, backup e publicação. Auditoria Cloudflare read-only será acionada em homolog pelo commit de auditoria; teste remoto autenticado, WAF/Access produção e recuperação isolada permanecem pendentes. [REF-03] Inventário contratos/permissões/rotas, D1 e dependências depois da avaliação de REF-02.
 3. [REF-04] Medir performance NFC/QR, menus, rede e Cloudflare; teste físico.
 4. [REF-05–11] Refatorar verticalmente index.ts, telas e CSS, simplificar dependências e CI somente com equivalência; paginação/SQL mediante métricas, cobertura E2E incremental; classificar código/branches/variáveis legadas antes de excluir.
 5. Concluir critérios de manutenção no [prompt mestre](PROMPT_MESTRE_REFINAMENTO.md).
@@ -113,6 +113,7 @@ Free-first; atenção a 70% e análise de upgrade a 85% conforme ops/free-first-
 
 ## 13. Índice
 
+- [Auditoria REF-02](REF02_SEGURANCA_OPERACIONAL.md)
 - [Auditoria de arquitetura e backlog REF](ARQUITETURA_E_REFINAMENTO.md)
 - [Prompt mestre de refinamento](PROMPT_MESTRE_REFINAMENTO.md)
 - [Prompt de retomada](PROMPT_RETOMADA_VERTICE.md)
