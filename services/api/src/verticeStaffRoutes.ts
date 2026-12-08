@@ -30,6 +30,8 @@ export type StaffHelpers={
  digest:(value:string)=>Promise<string>;
  randomToken:()=>string;
  cookies:(req:Request)=>Record<string,string>;
+ /** Após revogação confirmada, solicita ao Hub a revalidação sem transmitir eventos. */
+ notifyRevocation?:(rid:string)=>void;
 };
 export const STAFF_SESSION_COOKIE='tooru_staff';
 export const STAFF_DEVICE_COOKIE='tooru_vdev';
@@ -287,6 +289,7 @@ export async function handleVerticeStaffRoute(req:Request,url:URL,db:Database,en
    db.prepare('UPDATE vertice_staff_sessions SET revoked_at=? WHERE id=? AND restaurant_id=? AND revoked_at IS NULL').bind(at,p.sessionId,p.restaurantId),
    audit(db,p.restaurantId,'STAFF',p.staffId,'STAFF_LOGOUT','SESSION',p.sessionId,at)
   ]);
+  h.notifyRevocation?.(p.restaurantId);
   const response=new Response(null,{status:204});
   response.headers.append('Set-Cookie',staffCookie(env,STAFF_SESSION_COOKIE,'',0));
   return response;
@@ -397,6 +400,7 @@ async function runTeamOp(req:Request,db:Database,env:Env,h:StaffHelpers,op:TeamO
     .bind(at,rid,id,...proof.args,id,rid,next,patch.role!==undefined?1:0)
   ]);
   if(!changed(rs[proof.statements.length]))h.fail(409,'STAFF_REVISION_CONFLICT');
+  if(changed(rs[proof.statements.length+1]))h.notifyRevocation?.(rid);
   return h.json(await h.one(db,'SELECT id,display_name AS displayName,role,status,revision FROM vertice_staff_members WHERE id=? AND restaurant_id=?',id,rid));
  }
  if(op.op==='pin'&&op.id){
@@ -416,6 +420,7 @@ async function runTeamOp(req:Request,db:Database,env:Env,h:StaffHelpers,op:TeamO
     .bind(at,rid,id,...proof.args)
   ]);
   if(!changed(rs[proof.statements.length]))h.fail(409,'STAFF_REVISION_CONFLICT');
+  h.notifyRevocation?.(rid);
   return h.json({id,revision:next});
  }
  if(op.op==='pair'){
@@ -444,6 +449,7 @@ async function runTeamOp(req:Request,db:Database,env:Env,h:StaffHelpers,op:TeamO
    db.prepare(`UPDATE vertice_staff_sessions SET revoked_at=? WHERE restaurant_id=? AND device_id=? AND revoked_at IS NULL AND ${proof.sql}`).bind(at,rid,id,...proof.args)
   ]);
   if(!changed(rs[proof.statements.length]))h.fail(404,'DEVICE_NOT_ACTIVE');
+  h.notifyRevocation?.(rid);
   return new Response(null,{status:204});
  }
  return h.fail(405,'METHOD_NOT_ALLOWED');

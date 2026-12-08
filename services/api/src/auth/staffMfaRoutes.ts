@@ -114,6 +114,7 @@ export async function handleStaffMfa(req:Request,path:string,db:Database,env:Env
    audit('STAFF_MFA_ROTATED',nonce,'factor')
   ]);
   if(!changed(rs[0]))h.fail(409,'STAFF_MFA_ROTATION_CONFLICT');
+  h.notifyRevocation?.(rid);
   return h.json({verified:true,recoveryCodes:recovery.codes});
  }
  if(action!=='verify'&&action!=='recover')h.fail(404,'NOT_FOUND');

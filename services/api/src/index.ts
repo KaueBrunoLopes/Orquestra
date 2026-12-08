@@ -1,5 +1,5 @@
 import {originAllowed} from './auth/requestSecurity';
-import {RestaurantHub} from './hub';
+import {RestaurantHub,revalidateRestaurantSockets} from './hub';
 import {getCapacitySnapshot} from './platformCapacity';
 import {BodyReadError,parseBoundedJson} from './body';
 import {ADMIN_OVERVIEW_SQL,adminOverviewDayWindow,overviewCounts} from './adminOverview';
@@ -170,6 +170,8 @@ function closeTableStatements(db:Database,restaurantId:string,tableId:string,rea
 async function route(req:Request,env:Env,ctx:ExecutionContextLike){
  const url=new URL(req.url),p=url.pathname,m=req.method,db=env.DB;
  checkOrigin(req,env);
+ // Revalidação best-effort em background, após a gravação. D1 continua sendo a autoridade.
+ const notifyRevocation=(rid:string)=>ctx.waitUntil(revalidateRestaurantSockets(env,rid));
  // X-Forwarded-For é informável pelo cliente e não pode contornar os limites de tentativa.
  // Sem IP atribuído pela borda Cloudflare, usar bucket conservador comum.
  const ip=req.headers.get('cf-connecting-ip')||'unknown';
@@ -184,7 +186,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
  if(club)return club;
  // P2: equipe individual (PIN + aparelho pareado), módulo staff OFF por padrão; sem efeito no legado.
  const verticeStaff=await handleVerticeStaffRoute(req,url,db,env,{
-   restaurantAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies
+   restaurantAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies,notifyRevocation
  });
  if(verticeStaff)return verticeStaff;
  const finance=await handleVerticeFinanceRoute(req,url,db,{restaurantAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies,newEvent,notify:(rid:string)=>ctx.waitUntil(drainEvents(env,rid))});
@@ -195,7 +197,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
  if(kitchen)return kitchen;
  const staffCalls=await handleVerticeStaffCalls(req,url,db,{restaurantAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies,newEvent,notify:(rid:string)=>ctx.waitUntil(drainEvents(env,rid))});
  if(staffCalls)return staffCalls;
- const controls=await handleVerticeOperationControls(req,url,db,{restaurantAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies,newEvent,notify:(rid:string)=>ctx.waitUntil(drainEvents(env,rid))});
+ const controls=await handleVerticeOperationControls(req,url,db,{restaurantAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies,newEvent,notifyRevocation,notify:(rid:string)=>ctx.waitUntil(drainEvents(env,rid))});
  if(controls)return controls;
  const verticeOrder=await handleVerticeOrderRoute(req,url,db,{restaurantAuth,clientAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies,newEvent,notify:(rid:string)=>ctx.waitUntil(drainEvents(env,rid))});
  if(verticeOrder)return verticeOrder;
@@ -607,6 +609,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
  }
  if(m==='POST'&&p==='/api/v1/auth/logout'){
   const auth=await restaurantAuth(req,db);await exec(db,'UPDATE auth_sessions SET revoked_at=? WHERE id=?',now(),auth.id);
+  notifyRevocation(auth.restaurant_id);
   return withCookie(new Response(null,{status:204}),noCookie(env,'tooru_rest'));
  }
  if(m==='GET'&&p==='/api/v1/restaurant/sessions'){
@@ -624,6 +627,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
     'EXISTS(SELECT 1 FROM auth_sessions WHERE id=? AND restaurant_id=? AND revoked_at=?)',[target,auth.restaurant_id,at])
   ]);
   if(!changes(results[0]))fail(404,'SESSION_NOT_ACTIVE');
+  notifyRevocation(auth.restaurant_id);
   ctx.waitUntil(drainEvents(env,auth.restaurant_id));
   const response=new Response(null,{status:204});
   return target===auth.id?withCookie(response,noCookie(env,'tooru_rest')):response;
@@ -638,7 +642,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    ...newEvent(db,auth.restaurant_id,'sync.required',{reason:'OTHER_SESSIONS_REVOKED'},at,
      'EXISTS(SELECT 1 FROM auth_sessions WHERE restaurant_id=? AND id<>? AND revoked_at=?)',[auth.restaurant_id,auth.id,at])
   ]);
-  if(changes(results[0]))ctx.waitUntil(drainEvents(env,auth.restaurant_id));
+  if(changes(results[0])){notifyRevocation(auth.restaurant_id);ctx.waitUntil(drainEvents(env,auth.restaurant_id));}
   return json({revoked:changes(results[0]),currentSessionPreserved:true});
  }
  if(m==='POST'&&p==='/api/v1/restaurant/password'){
@@ -665,6 +669,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
      [account.id,auth.restaurant_id,newHash,newVersion])
   ]);
   if(!changes(results[0]))fail(409,'PASSWORD_UPDATE_CONFLICT');
+  notifyRevocation(auth.restaurant_id);
   ctx.waitUntil(drainEvents(env,auth.restaurant_id));
   return withCookie(json({saved:true,reauthenticate:true,sessionsRevoked:true}),noCookie(env,'tooru_rest'));
  }
@@ -1181,11 +1186,11 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    const modulePath=p.match(/^\/api\/v1\/admin\/restaurants\/(rst_[A-Za-z0-9_-]{1,100})\/vertice\/modules$/);
    // 05/12/2026: a TOORU cria o acesso da gerência (nome + PIN) e o código do primeiro aparelho.
    const teamPath=p.match(/^\/api\/v1\/admin\/restaurants\/(rst_[A-Za-z0-9_-]{1,100})\/vertice(\/team(?:\/vst_[a-f0-9-]{16,64}(?:\/pin)?)?|\/pairings)$/);
-   if(teamPath)return handleAdminVerticeTeam(req,teamPath[1],teamPath[2],db,env,{id:admin.id,admin_id:admin.admin_id},{restaurantAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies});
+   if(teamPath)return handleAdminVerticeTeam(req,teamPath[1],teamPath[2],db,env,{id:admin.id,admin_id:admin.admin_id},{restaurantAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies,notifyRevocation});
    // 06/12/2026: tema da página do cliente sugerido por IA a partir da logo.
    const themePath=p.match(/^\/api\/v1\/admin\/restaurants\/(rst_[A-Za-z0-9_-]{1,100})\/client-theme(\/suggestions)?$/);
    if(themePath)return handleAdminClientTheme(req,themePath[1],themePath[2]??'',db,env,{id:admin.id,admin_id:admin.admin_id},{one,readBody,fail,json,now,digest,cookies,throttle});
-   if(modulePath)return handleAdminModules(req,modulePath[1],db,env,{id:admin.id,admin_id:admin.admin_id},{one,readBody,fail,json,now,digest,cookies,newEvent,notify:rid=>ctx.waitUntil(drainEvents(env,rid))});
+   if(modulePath)return handleAdminModules(req,modulePath[1],db,env,{id:admin.id,admin_id:admin.admin_id},{one,readBody,fail,json,now,digest,cookies,newEvent,notifyRevocation,notify:rid=>ctx.waitUntil(drainEvents(env,rid))});
 
    // SEC01: adminAuth com MFA e verificação de Origin já executados.
    if(m==='GET'&&p==='/api/v1/admin/auth/security'){
@@ -1404,6 +1409,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
          .bind(randomId('aud_'),id,'ADMIN',admin.admin_id,'RESTAURANT_ARCHIVED','RESTAURANT',id,at,JSON.stringify({slug:target.slug,name:target.name,method:'logical_archive'}),id,at)
      ]);
      if(!changes(results[0]))fail(409,'RESTAURANT_STATE_CONFLICT');
+     notifyRevocation(id);
      ctx.waitUntil(drainEvents(env,id));
      return json({archived:true,historyPreserved:true,nfcRetired:true});
    }
@@ -1457,7 +1463,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
      updates.push(db.prepare("INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at) VALUES(?,?,?,?,?,?,?,?)")
        .bind(randomId('aud_'),id,'ADMIN',admin.admin_id,suspending?'RESTAURANT_SUSPENDED':r.status==='SUSPENDED'&&status==='ACTIVE'?'RESTAURANT_REACTIVATED':'RESTAURANT_UPDATED','RESTAURANT',id,at));
      await db.batch(updates);
-     if(suspending)ctx.waitUntil(drainEvents(env,id));
+     if(suspending){notifyRevocation(id);ctx.waitUntil(drainEvents(env,id));}
      return json({saved:true,sessionsRevoked:suspending});
    }
    matched=p.match(/^\/api\/v1\/admin\/restaurants\/(rst_[a-f0-9-]+)\/credentials\/reset$/);
@@ -1471,6 +1477,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
        db.prepare('UPDATE auth_sessions SET revoked_at=? WHERE restaurant_id=? AND revoked_at IS NULL').bind(at,matched[1]),
        db.prepare('INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at) VALUES(?,?,?,?,?,?,?,?)').bind(randomId('aud_'),matched[1],'ADMIN',admin.admin_id,'CREDENTIALS_RESET','RESTAURANT',matched[1],at)
      ]);
+     notifyRevocation(matched[1]);
      return json({temporaryPassword:tempPassword,displayOnce:true});
    }
    matched=p.match(/^\/api\/v1\/admin\/restaurants\/(rst_[a-f0-9-]+)\/tables$/);

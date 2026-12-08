@@ -21,7 +21,8 @@ export class RestaurantHub {
       (pair[1] as WebSocket & {serializeAttachment(value:unknown):void}).serializeAttachment({sessionId:sid,restaurantId:rid,kind:request.headers.get('x-session-kind')==='staff'?'staff':'portal'});
       return new Response(null,{status:101,webSocket:pair[0]} as ResponseInit);
     }
-    if(url.pathname==='/broadcast'&&request.method==='POST') {
+    if((url.pathname==='/broadcast'||url.pathname==='/revalidate')&&request.method==='POST') {
+      const revalidateOnly=url.pathname==='/revalidate';
       const event=await request.text();let parsed:Record<string,unknown>;
       try{parsed=JSON.parse(event) as Record<string,unknown>;}catch{return new Response('Invalid event',{status:400});}
       const restaurantId=parsed && typeof parsed==='object' ? parsed.restaurantId : undefined;
@@ -68,7 +69,8 @@ export class RestaurantHub {
       for(const {socket,sessionId,staff} of validSockets){
         try{
           if(!(staff?staffAllowed:allowed).has(sessionId)){socket.close(1008,'Sessão expirada');continue;}
-          socket.send(staff?staffEvent:event);sent++;
+          // Revalidação explícita após revogação: não transmite dados nem versão fictícia.
+          if(!revalidateOnly){socket.send(staff?staffEvent:event);sent++;}
         }catch{try{socket.close(1011,'Reconnect required');}catch{}}
       }
       return Response.json({delivered:sent});
@@ -79,4 +81,14 @@ export class RestaurantHub {
     if(message==='ping')ws.send('pong');
   }
   webSocketError(ws:WebSocket){try{ws.close(1011,'connection error');}catch{}}
+}
+
+// Chamado apenas pelo Worker, após a mutação autorizada e confirmada no D1.
+// Falha de transporte não desfaz a revogação: HTTP e broadcasts seguem revalidando no D1.
+export async function revalidateRestaurantSockets(env:Env,restaurantId:string):Promise<void>{
+ try{
+  const room=env.ROOMS.get(env.ROOMS.idFromName(restaurantId));
+  const response=await room.fetch('https://internal/revalidate',{method:'POST',body:JSON.stringify({restaurantId})});
+  if(!response.ok)throw Error('revalidation unavailable');
+ }catch{console.warn('WS revocation notification unavailable');}
 }

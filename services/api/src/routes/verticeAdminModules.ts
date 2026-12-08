@@ -10,7 +10,7 @@ import {randomId} from '../crypto';
 type Helpers={one:(db:Database,sql:string,...args:unknown[])=>Promise<Record<string,any>|null>;readBody:(req:Request)=>Promise<any>;
  fail:(status:number,code:string)=>never;json:(data:unknown,status?:number)=>Response;now:()=>string;
  digest:(s:string)=>Promise<string>;cookies:(req:Request)=>Record<string,string>;
- newEvent:(db:Database,rid:string,type:string,payload:unknown,at:string,predicate?:string,args?:unknown[])=>Prepared[];notify:(rid:string)=>void};
+ newEvent:(db:Database,rid:string,type:string,payload:unknown,at:string,predicate?:string,args?:unknown[])=>Prepared[];notify:(rid:string)=>void;notifyRevocation?:(rid:string)=>void};
 const cols=['menu_enabled','orders_enabled','staff_enabled','kds_enabled','billing_enabled','manual_print_enabled','loyalty_enabled'] as const;
 function rawFlags(row:Record<string,any>|null):ModuleFlags{
  return Object.fromEntries(VERTICE_MODULES.map((key,i)=>[key,row?.[cols[i]]===1])) as ModuleFlags;
@@ -79,6 +79,7 @@ export async function handleAdminModules(req:Request,rid:string,db:Database,env:
   ...h.newEvent(db,rid,'sync.required',{reason:'VERTICE_MODULES_CHANGED'},at,proof,proofArgs)
  ]);
  if(Number(results[1]?.meta?.changes??0)!==1)return h.fail(409,'MODULE_REVISION_CONFLICT');
+ if(!next.staff)h.notifyRevocation?.(rid);
  h.notify(rid);
  return h.json({...response,modules:next,revision:revision+1});
 }
