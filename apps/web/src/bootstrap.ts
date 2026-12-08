@@ -27,7 +27,7 @@ function showInitialSplash(){
  const logo=document.createElement('div');logo.className='client-startup-logo';logo.setAttribute('aria-hidden','true');const mark=document.createElement('span');mark.className='client-startup-initial';mark.textContent='O';logo.append(mark);
  const name=document.createElement('p');name.className='client-startup-name';name.textContent='Orquestra Restaurante';
  const text=document.createElement('p');text.className='client-startup-copy';text.textContent='Preparando sua experiência…';
- const track=document.createElement('span');track.className='client-startup-track';track.setAttribute('aria-hidden','true');inner.append(name,text,track);screen.append(inner);root.replaceChildren(screen);
+ const track=document.createElement('span');track.className='client-startup-track';track.setAttribute('aria-hidden','true');inner.append(logo,name,text,track);screen.append(inner);root.replaceChildren(screen);
  // Falha de import ou conexão muito lenta: nunca deixar uma espera sem saída.
  window.setTimeout(()=>{if(document.getElementById('client-boot-splash')===screen)showBootError();},12000);
 }
