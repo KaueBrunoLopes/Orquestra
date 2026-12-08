@@ -2,10 +2,11 @@
 
 SaaS modular de atendimento NFC/QR e operação de restaurantes. Vértice é o nome interno; nomes técnicos e domínio das placas permanecem estáveis.
 
-**Comece por [contexto vigente](docs/CONTEXTO_ATUAL_VERTICE.md).** Checkpoint 08/12/2026: UX21 + SEC01 + REF-00 publicada em homologação e produção no SHA `0e99219f7203c5297706c9aded0b44927c6ff3b9` ([deploy produção](https://github.com/KaueBrunoLopes/Orquestra/actions/runs/48076277191)). Revalidar refs e runs; estado de cada restaurante não é inferido do deploy.
+**Comece por [contexto vigente](docs/CONTEXTO_ATUAL_VERTICE.md).** Checkpoint 08/12/2026: REF-02 + SEC01 + UX21 + REF-00 publicadas em homologação e produção no SHA `1d9333bdf61e42fd17bb80a8b7c1b14893b62e85` ([deploy produção](https://github.com/KaueBrunoLopes/Orquestra/actions/runs/48085300569)). Revalidar refs e runs; estado de cada restaurante não é inferido do deploy.
 
 ## Documentação
 
+- [REF-03 — inventário de arquitetura](docs/REF03_INVENTARIO_ARQUITETURA.md)
 - [REF-02 — segurança operacional](docs/REF02_SEGURANCA_OPERACIONAL.md)
 - [Auditoria de arquitetura e plano de refinamento](docs/ARQUITETURA_E_REFINAMENTO.md)
 - [Prompt mestre de refinamento](docs/PROMPT_MESTRE_REFINAMENTO.md) e [retomada](docs/PROMPT_RETOMADA_VERTICE.md)
@@ -45,4 +46,4 @@ Local: http://localhost:8787 (/restaurante, /admin, /equipe). Os IDs do wrangler
 
 Criar PR de trabalho para homolog, preservar contratos/segurança e atualizar docs; aprovação CI/browser no SHA exato, backup real autorizado via etiqueta do proprietário, fast-forward homolog, smoke e autorização separada de produção. Até PRs documentais seguem o fluxo; push em main/homolog dispara deploy. Não executar provisionamento, importação, reset, rollback, migração remota ou exclusão por rotina. Ver seção 7 do contexto. Primeira criação de admin em ambiente novo: procedimento controlado `scripts/provision-admin.mjs` e runbook, nunca repetir em produção.
 
-**Refinamento:** SEC01 publicada, REF-02 em candidato de segurança operacional, UX19 superada, validação física e métricas de UX21 pendentes. Não iniciar reescrita ou novos módulos durante estabilização.
+**Refinamento:** SEC01 publicada, REF-02 publicada com pendências remotas, REF-03 documental sem mudanças operacionais, UX19 superada, validação física e métricas de UX21 pendentes. Não iniciar reescrita ou novos módulos durante estabilização.

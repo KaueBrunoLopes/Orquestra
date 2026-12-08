@@ -31,3 +31,8 @@
 5. Publicação somente pelo fluxo existente; REF-02 não pode ser marcado integralmente concluído até evidências remotas ou aceite formal do risco residual. Nenhum P0 demonstrado nesta revisão seletiva; não afirmar ausência de P0 no sistema inteiro.
 
 Próximo: REF-03 inventário detalhado após validar candidato e classificar pendências. Ações remotas que exigem proprietário ou credenciais permanecem bloqueadas.
+
+
+## Evidência posterior — publicação 08/12/2026
+
+REF-02 publicada em homologação 48083875477 e produção 48085300569; CI main 48085300787 success. Backup real 48079435110 segunda execução, artefato 16178011927; navegador 48079157791 segunda execução success após timeout de NFC Firefox, causa não comprovada. Auditoria 48083875429 executou GET: token ativo, nomes das chaves admin/customer/staff presentes (valores não verificados), Access não confirmado, WAF não legível, MFA e zone WAF não verificados. Flag legal true consta nos dois TOMLs como var, não tratar ausência da lista de secrets como ausência da var. Deploy R05: Workers 1,8%, D1 leituras 1,5%, gravações 2,5% no snapshot; Time Travel consultável e histórico Worker disponível. Gate de auditoria continua BLOCKED_PENDING_EVIDENCE; sem teste WS autenticado/DR remoto. Nenhum restore em D1 ativo. O fechamento do socket depende de notificação best-effort. Ver [REF-03](REF03_INVENTARIO_ARQUITETURA.md).

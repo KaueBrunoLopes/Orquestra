@@ -46,8 +46,8 @@ CI/PR -> backup autorizado -> homolog -> produção aprovada
 |---|---|---|---|
 | REF-00 | P1 | Contexto canônico, README e retomada; arquivar snapshot histórico | PR documental, referências verificáveis, nenhuma alteração operacional |
 | REF-01 | P1 alta | SEC01 publicada pelo #181; configuração informada pelo proprietário | Confirmar novo login independente, guarda e contagem dos códigos; sem enfraquecer MFA |
-| REF-02 | P1 | [Auditoria operacional e candidato](REF02_SEGURANCA_OPERACIONAL.md): revogação de WS revalidada após mutações; publicação e verificação remota pendentes | Evidência escopada e riscos aceitos, sem restore na base ativa |
-| REF-03 | P1 | Inventário de contratos API/rotas, esquema, índices, estados, dependências, owners, dados e autorização | Mapa por módulo; matriz de permissão; teste por contrato e efeito |
+| REF-02 | P1 | Publicada; auditoria homolog realizada, Access/WAF/WS autenticado/DR independente pendentes | Evidência escopada e riscos aceitos, sem restore na base ativa |
+| REF-03 | P1 | [Inventário documental](REF03_INVENTARIO_ARQUITETURA.md) da baseline REF-02, rotas agrupadas, matriz de papéis, migrations e candidatos; nenhuma limpeza | Detalhar contratos e dependências da fatia antes de refatorar |
 | REF-04 | P1 | Medir latência física NFC e menus UX20/UX21, queries/polling, fontes/imagens, uso D1/DO | Baseline cold/warm p50/p95, tempo toque→interação, nenhuma regressão, budget respeitado |
 | REF-05 | P2 | Extrair fatias coesas de index.ts e rotas grandes; manter Worker único | Paridade de rotas/status/efeitos, testes HTTP reais + SQL + tenant e ordenação |
 | REF-06 | P2 | Extrair hooks/componentes de Admin, Restaurante, Cliente sem refazer UX | Menos responsabilidades por arquivo, lifecycle e foco estáveis; testes de quatro perfis |
@@ -58,7 +58,7 @@ CI/PR -> backup autorizado -> homolog -> produção aprovada
 | REF-11 | P2 | E2E real local incremental a partir de #162 (1 commit exclusivo, 65 atrás), reconciliar com suite atual | Cobertura nova demonstrada; não copiar baseline antiga ou duplicar suíte |
 | REF-12 | P3 | Organizar nomenclatura pública/interna e índice de documentos, processo de manutenção | Uma entrada, decisões versionadas e histórico separado, sem renomear recursos |
 
-Prioridades não são prova de vulnerabilidade. P0 reservado a falha demonstrada grave de segurança/dados/financeiro/acesso; não houve varredura suficiente para afirmar ausência de P0. Começar REF-01 e REF-02 antes de refatoração grande; REF-03/04 dão dados para REF-05–10. Um candidato operacional por vez. REF-00 e REF-01 foram publicados no #181; REF-02 está em candidato.
+Prioridades não são prova de vulnerabilidade. P0 reservado a falha demonstrada grave de segurança/dados/financeiro/acesso; não houve varredura suficiente para afirmar ausência de P0. Começar REF-01 e REF-02 antes de refatoração grande; REF-03/04 dão dados para REF-05–10. Um candidato operacional por vez. REF-00 e REF-01 foram publicados no #181; REF-02 publicada; REF-03 documental elaborada.
 
 ## 4. Limpeza: o que é candidato, não autorização
 
