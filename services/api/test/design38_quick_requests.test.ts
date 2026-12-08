@@ -91,7 +91,9 @@ test('3.8-B: NFC e painel mantêm botão principal, modal de mesa e feedback',()
  assert.match(client,/onClick=\{toggleBill\}/);
  assert.doesNotMatch(client,/Suas solicitações/);
  assert.match(sheet,/role="dialog" aria-modal="true"/);
- assert.match(sheet,/pendingItems.includes\(item.id\)/);
+ assert.match(sheet,/new Set\(pendingItems\)/);
+ assert.match(sheet,/pendingSet.has\(item.id\)/);
+ assert.match(sheet,/ownPendingSet.has\(item.id\)/);
  assert.match(sheet,/ownPending/);
  assert.match(restaurant,/\['quick-catalog','Solicitações rápidas',BellRing\]/);
  assert.match(restaurant,/className="restaurant-quick-call-label"/);
