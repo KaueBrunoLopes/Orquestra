@@ -36,6 +36,7 @@ try{
    page.on('response',res=>{const p=new URL(res.url()).pathname;if(p.startsWith('/api/')||res.status()>=400||res.request().isNavigationRequest())events.push(res.status()+' '+p);});
    const response=await page.goto(origin+'/t/tag_ux22_fixture_000000000000000000000000',{waitUntil:'domcontentloaded',timeout:35000});
    console.log('Navigation',response?.status(),new URL(page.url()).origin,new URL(page.url()).pathname);
+   if(new URL(page.url()).origin!==origin)throw Error('Remote capture requires Cloudflare Access; no bypass attempted');
    await page.locator('.client-startup-content[data-revealed="true"]').waitFor({timeout:30000});
    await page.locator('.client-action-club').click({timeout:10000});
    const sheet=page.getByRole('dialog');
@@ -43,6 +44,11 @@ try{
    await sheet.getByRole('button',{name:'Ver pontos'}).click();
    await sheet.locator('.club-sheet-balance').getByText('180 pontos').waitFor();
    assert.equal(await sheet.locator('.club-sheet-next h3').innerText(),'Bebida cortesia');
+   assert.equal(await sheet.locator('.club-sheet-next [role=progressbar]').getAttribute('aria-valuenow'),'90');
+   assert.equal(await sheet.locator('[data-reward-state="available"]').count(),1);
+   assert.equal(await sheet.locator('[data-reward-state="locked"]').count(),2);
+   assert.ok(await sheet.locator('.client-guest-body').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'sem rolagem horizontal');
+   console.log('UX22 visual DOM aprovado:',name,'180/200, 90%, 1 disponível, 2 bloqueadas');
    await sheet.screenshot({path:'ux22-prints/'+prefix+name+'-saldo.png',animations:'disabled'});
    await sheet.locator('.club-sheet-rewards').evaluate(el=>el.scrollIntoView({block:'start'}));
    await sheet.screenshot({path:'ux22-prints/'+prefix+name+'-recompensas.png',animations:'disabled'});
