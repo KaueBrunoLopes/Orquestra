@@ -364,3 +364,6 @@ Imagem real object-fit:cover, camada fixa zero e prévia compartilhada. Mantém 
 
 ### UX17 — Tipo de cardápio público por restaurante (07/12/2026)
 Admin > Marca, cardápio e boas-vindas: externo, Orquestra, ambos ou desativado. AUTO preserva comportamento anterior até escolha explícita. Migração aditiva 0037; não altera módulos internos, URLs NFC ou links salvos. API pública filtra disponibilidade e endpoint de catálogo. Externo/ambos exige link HTTPS; nativo aparece somente se módulo habilitado. Produção exige backup próprio e aplicação da migração antes do deploy; não reexecutar importação Tomschef.
+
+### UX18 — Performance pública mobile
+Medição do build UX17 (deploy 47962215365): JS 723,46 kB / gzip 210,40 kB; CSS 366,68 kB / gzip 59,89 kB. Bootstrap por rota carrega somente módulos públicos no NFC/QR e inicia GET de metadados em paralelo; POST /open continua condicionado à página visível e GET de status mantém o bloqueio dos chamados. Sem cache de dados, alterações de schema, CSP, aparência, imagens ou regras de acesso. Capa recebe prioridade alta; atualização idêntica não rerenderiza tema, e scroll agrupa leituras antes das escritas. Gate de tamanho e suite de navegador sobre build real (Vite preview). Latência de aparelho/rede e peso das imagens externas requerem medição em dispositivo real; não prometer tempo absoluto.

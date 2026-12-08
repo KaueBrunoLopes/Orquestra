@@ -9,6 +9,6 @@ export function ClientCover({src}:{src:string|null|undefined}){
  },[failed,attempt]);
  if(!src||failed)return null;
  return <div className="client-experience-backdrop" aria-hidden="true">
-  <img key={attempt} className="client-cover-image" src={src} alt="" loading="eager" decoding="async" referrerPolicy="no-referrer" draggable={false} onError={()=>setFailed(true)}/>
+  <img key={attempt} className="client-cover-image" src={src} alt="" loading="eager" fetchPriority="high" decoding="async" referrerPolicy="no-referrer" draggable={false} onError={()=>setFailed(true)}/>
  </div>;
 }

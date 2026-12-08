@@ -25,10 +25,14 @@ jobs:
       - name: Instalar ferramenta de teste isolada (mesma versao Revendas)
         run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.65.1
       - run: npx --no-install playwright install --with-deps chromium webkit firefox
-      - name: Testar navegador apenas local com API simulada
+      - name: Build real e limite de bytes da pagina publica
+        run: |
+          npm run build -w apps/web
+          node scripts/vertice_client_bundle_budget.mjs
+      - name: Testar build de producao local com API simulada
         run: |
           set -euo pipefail
-          npm exec -w apps/web -- vite --host 127.0.0.1 --port 4173 --strictPort > "$RUNNER_TEMP/vertice-vite.log" 2>&1 &
+          npm exec -w apps/web -- vite preview --host 127.0.0.1 --port 4173 --strictPort > "$RUNNER_TEMP/vertice-vite.log" 2>&1 &
           server=$!
           trap 'kill "$server" 2>/dev/null || true' EXIT
           for i in $(seq 1 30); do

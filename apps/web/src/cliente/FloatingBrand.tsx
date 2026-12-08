@@ -34,9 +34,11 @@ export function useFadeUnderBrand(active:boolean){
    if(!brand)return;
    // Posição final do logo pequeno (offset não sofre a transformação da animação de entrada).
    const band=(brand as HTMLElement).offsetTop+(brand as HTMLElement).offsetHeight;
-   for(const node of nodes()){
-    const fade=fadeForTop(node.getBoundingClientRect().top,band);
-    node.style.opacity=fade===1?'':String(fade);
+   // Ler todas as posições antes de escrever estilos: evita layout síncrono repetido no scroll.
+   const fades=nodes().map(node=>({node,fade:fadeForTop(node.getBoundingClientRect().top,band)}));
+   for(const {node,fade} of fades){
+    const opacity=fade===1?'':String(fade);
+    if(node.style.opacity!==opacity)node.style.opacity=opacity;
    }
   };
   const schedule=()=>{if(!frame)frame=requestAnimationFrame(update);};

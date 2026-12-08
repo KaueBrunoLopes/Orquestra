@@ -27,7 +27,7 @@ import {DEFAULT_NFC_BUTTON_ORDER,normalizeNfcButtonOrder,type NfcButtonId} from 
 import {safeGoogleReviewUrl} from '../../../../services/api/src/googleReview';
 import {safeTooruContactUrl} from '../../../../services/api/src/tooruContact';
 
-type PublicInfo={restaurant:string;logoUrl:string|null;coverUrl:string|null;menuUrl:string|null;table:string;primaryColor:string;accentColor:string;welcomeMessage:string;welcomeSubtitle:string;guestInfo?:PublicGuestInfo;quickItems?:QuickPublicItem[];buttonOrder?:NfcButtonId[];tooruContactUrl?:string|null;identificationEnabled?:boolean;nativeMenuEnabled?:boolean;clubName?:string|null;theme?:ClientTheme|null;campaigns?:PublicCampaign[]};
+export type PublicInfo={restaurant:string;logoUrl:string|null;coverUrl:string|null;menuUrl:string|null;table:string;primaryColor:string;accentColor:string;welcomeMessage:string;welcomeSubtitle:string;guestInfo?:PublicGuestInfo;quickItems?:QuickPublicItem[];buttonOrder?:NfcButtonId[];tooruContactUrl?:string|null;identificationEnabled?:boolean;nativeMenuEnabled?:boolean;clubName?:string|null;theme?:ClientTheme|null;campaigns?:PublicCampaign[]};
 type MyRequest={id:string;type:ServiceType;status:'PENDING'|'ATTENDED'|'CLOSED'};
 type TablePending=Record<ServiceType,boolean>;
 
@@ -41,7 +41,7 @@ function ClientIdentity({name,logoUrl}:{name:string;logoUrl:string|null}){
    :<span className="client-experience-wordmark">{name}</span>}
  </div>;
 }
-export function Cliente({publicTagId}:{publicTagId:string}){
+export function Cliente({publicTagId,initialInfo}:{publicTagId:string;initialInfo?:Promise<PublicInfo>}){
  // Pedido do proprietário (06/12/2026): a página do cliente segue sempre as cores do restaurante,
  // sem acompanhar o modo claro/escuro do celular.
  const colorScheme='light';
@@ -58,6 +58,13 @@ export function Cliente({publicTagId}:{publicTagId:string}){
  const billThanksDismissed=useRef(false);
  const identityEnabledRef=useRef(false),identityChecked=useRef(false),identityChecking=useRef(false);
  const [restaurant,setRestaurant]=useState<PublicInfo|null>(null);
+ const metadataSignature=useRef('');
+ function applyMetadata(info:PublicInfo){
+  // O GET continua sem cache e os controles de autorização são reavaliados em cada sincronização.
+  // Evita remontar cálculos de tema e decoração quando o conteúdo não mudou.
+  const signature=JSON.stringify(info);
+  if(metadataSignature.current!==signature){metadataSignature.current=signature;setRestaurant(info);}
+ }
  // Tema sugerido por IA e aplicado no Admin (06/12/2026): fonte carregada uma vez; só aparência.
  useThemeFont(restaurant?.theme);
  const [requests,setRequests]=useState<MyRequest[]>([]);
@@ -218,11 +225,11 @@ async function load(){
   (async()=>{
     try{
       // Previews usam apenas GET; o POST ocorre automaticamente na página visível.
-      const info=await api<PublicInfo>(`/public/tags/${encodeURIComponent(publicTagId)}`);
+      const info=await (initialInfo??api<PublicInfo>(`/public/tags/${encodeURIComponent(publicTagId)}`));
       if(!mounted)return;
       quickCatalogRef.current=info.quickItems||[];interestRef.current=!!info.nativeMenuEnabled||!!info.campaigns?.some(c=>c.interest);
       identityEnabledRef.current=!!info.identificationEnabled;
-      setRestaurant(info);metadataReady=true;await openWhenVisible();
+      applyMetadata(info);metadataReady=true;await openWhenVisible();
     }catch(e){
      if(mounted){
       if(e instanceof ApiError&&e.code==='TABLE_BLOCKED'){blockedRef.current=true;setUnavailable(true);}
@@ -244,7 +251,7 @@ async function load(){
     quickCatalogRef.current=info.quickItems||[];interestRef.current=!!info.nativeMenuEnabled||!!info.campaigns?.some(c=>c.interest);
     identityEnabledRef.current=!!info.identificationEnabled;
     if(!identityEnabledRef.current)setIdentityOpen(false);
-    setRestaurant(info);
+    applyMetadata(info);
     if(identityEnabledRef.current&&!opening.current&&!closedRef.current&&!blockedRef.current)void checkIdentification();
     if(blockedRef.current&&!closedRef.current&&!opening.current){
      // O bloqueio revogou a sessão anterior. Somente após confirmar a reativação
