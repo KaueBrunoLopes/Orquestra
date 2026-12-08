@@ -252,7 +252,7 @@ async function load(){
     identityEnabledRef.current=!!info.identificationEnabled;
     if(!identityEnabledRef.current)setIdentityOpen(false);
     applyMetadata(info);
-    if(identityEnabledRef.current&&!opening.current&&!closedRef.current&&!blockedRef.current)void checkIdentification();
+    if(identityEnabledRef.current&&sessionGeneration.current>0&&!opening.current&&!closedRef.current&&!blockedRef.current)void checkIdentification();
     if(blockedRef.current&&!closedRef.current&&!opening.current){
      // O bloqueio revogou a sessão anterior. Somente após confirmar a reativação
      // iniciamos outra sessão; nunca fazemos isso após a liberação normal da mesa.
@@ -362,7 +362,10 @@ async function load(){
  const theme={'--restaurant-primary':restaurant?.primaryColor||'#8B0F14','--restaurant-accent':restaurant?.accentColor||'#F4EDE4'} as CSSProperties;
  const restaurantName=restaurant?.restaurant||'Restaurante';
  const themed=themeRootProps(restaurant?.theme,!!restaurant?.coverUrl);
- if(initialLoading)return <div className="client-app client-experience client-loading" data-ui="blue-gray" data-ui-theme={colorScheme} role="status" aria-live="polite" aria-label="Preparando atendimento do restaurante">
+ // UX19: a marca e a capa não dependem do POST /open nem da consulta de chamados.
+ // Nenhuma ação que depende da sessão é liberada durante a inicialização.
+ const interactive=ready&&!initialLoading&&!closed&&!unavailable;
+ if(initialLoading&&!restaurant)return <div className="client-app client-experience client-loading" data-ui="blue-gray" data-ui-theme={colorScheme} role="status" aria-live="polite" aria-label="Preparando atendimento do restaurante">
   <div className="client-experience-overlay" aria-hidden="true"/>
   <div className="client-experience-surface">
    <div className="client-skeleton client-skeleton-logo" aria-hidden="true"/>
@@ -402,6 +405,8 @@ async function load(){
      <h1 id="client-welcome">{restaurant?.welcomeMessage||'Como podemos ajudar?'}</h1>
      {restaurant.welcomeSubtitle?.trim()&&<p className="client-experience-lead">{restaurant.welcomeSubtitle}</p>}
     </section>}
+    {initialLoading&&online&&!unavailable&&!closed&&<div className="notice client-experience-notice" role="status" aria-live="polite">Conectando à sua mesa…</div>}
+    {!initialLoading&&!ready&&!unavailable&&!closed&&error&&<button type="button" className="client-action client-action-light" onClick={()=>window.location.reload()}>Tentar novamente</button>}
     {!online&&<div className="notice warning client-experience-notice" role="status"><WifiOff size={18}/> Sem internet. Aguarde a reconexão antes de solicitar.</div>}
     {error&&<div className="notice error client-experience-notice" role="alert">{error}</div>}
     {identityNotice&&<div className="notice success client-experience-notice" role="status">{identityNotice}</div>}
@@ -411,7 +416,7 @@ async function load(){
      <>
       {(!!restaurant.campaigns?.length||!!restaurant.guestInfo?.highlight)&&<div className="client-hero" ref={setHeroNode}>
        {!!restaurant.campaigns?.length&&<ClientCampaigns campaigns={restaurant.campaigns} pendingItems={quickPending} busy={busy}
-         disabled={!ready||!online||!quickStatusKnown} onInterest={id=>void requestInterest(id)}/>}
+         disabled={!interactive||!online||!quickStatusKnown} onInterest={id=>void requestInterest(id)}/>}
        {restaurant.guestInfo?.highlight&&<section className="client-highlight" aria-labelledby="client-highlight-title">
         {restaurant.guestInfo.highlight.photoUrl&&<HighlightPhoto key={restaurant.guestInfo.highlight.photoUrl} src={restaurant.guestInfo.highlight.photoUrl}/>}
         <span className="client-highlight-kicker">DESTAQUE DA CASA</span>
@@ -423,31 +428,31 @@ async function load(){
       <div className="client-experience-actions" aria-label="Opções de atendimento">
        {buttonOrder.map(action=>{
         if(action==='MENU')return <Fragment key={action}>{restaurant.nativeMenuEnabled&&<button type="button"
-          className="menu-link client-action client-action-light" data-action="menu" disabled={!ready}
+          className="menu-link client-action client-action-light" data-action="menu" disabled={!interactive}
           onClick={()=>{
            setNativeMenuOpen(true);
-           if(ready&&online)void post(`/public/tags/${encodeURIComponent(publicTagId)}/menu-view`,{}).catch(()=>{});
+           if(interactive&&online)void post(`/public/tags/${encodeURIComponent(publicTagId)}/menu-view`,{}).catch(()=>{});
           }} aria-haspopup="dialog" aria-expanded={nativeMenuOpen}>
           <span className="client-action-icon"><BookOpen size={28} aria-hidden="true"/></span>
           <span className="client-action-copy"><strong>{restaurant.menuUrl?'Cardápio Orquestra':'Ver Cardápio'}</strong><small>Veja nossos produtos e disponibilidade.</small></span>
           <ChevronRight size={18} className="client-action-chevron" aria-hidden="true"/>
          </button>}
-         {restaurant.menuUrl&&<a className="menu-link client-action client-action-light" data-action="menu" href={restaurant.menuUrl}
+         {restaurant.menuUrl&&<a className="menu-link client-action client-action-light" data-action="menu" href={initialLoading?undefined:restaurant.menuUrl} aria-disabled={initialLoading||undefined} tabIndex={initialLoading?-1:undefined}
          target="_blank" rel="noopener noreferrer"
-         onClick={()=>{if(ready&&online)void post(`/public/tags/${encodeURIComponent(publicTagId)}/menu-view`,{}).catch(()=>{/* cardápio continua disponível mesmo se o registro de atividade falhar */});}}>
+         onClick={event=>{if(initialLoading){event.preventDefault();return;}if(interactive&&online)void post(`/public/tags/${encodeURIComponent(publicTagId)}/menu-view`,{}).catch(()=>{/* cardápio continua disponível mesmo se o registro de atividade falhar */});}}>
          <span className="client-action-icon"><BookOpen size={28} aria-hidden="true"/></span>
          <span className="client-action-copy"><strong>{restaurant.nativeMenuEnabled?'Cardápio externo':'Ver Cardápio'}</strong><small>Conheça nossos pratos, bebidas e sobremesas.</small></span>
          <ExternalLink size={18} className="client-action-chevron" aria-hidden="true"/>
         </a>}</Fragment>;
         if(action==='WAITER')return <button type="button" key={action} className="service-tile client-action client-action-primary" data-action="waiter"
-         disabled={!ready||!online||!!busy||!statusKnown||tablePending.WAITER||hasPending('WAITER')}
+         disabled={!interactive||!online||!!busy||!statusKnown||tablePending.WAITER||hasPending('WAITER')}
          onClick={()=>request('WAITER')}>
          <span className="client-action-icon"><BellRing size={28} aria-hidden="true"/></span>
          <span className="client-action-copy"><strong>Chamar Garçom</strong><small>{busy==='WAITER'?'Enviando solicitação…':hasPending('WAITER')?'Solicitação enviada':tablePending.WAITER?'Garçom já solicitado por esta mesa':!statusKnown?'Consultando solicitações…':'Solicite atendimento na sua mesa.'}</small></span>
          <ChevronRight size={21} className="client-action-chevron" aria-hidden="true"/>
         </button>;
         if(action==='BILL')return <button type="button" key={action} className="service-tile client-action client-action-light" data-action="bill"
-         disabled={!ready||!online||!!busy||!statusKnown||tablePending.BILL||hasPending('BILL')}
+         disabled={!interactive||!online||!!busy||!statusKnown||tablePending.BILL||hasPending('BILL')}
          onClick={toggleBill} aria-live="polite">
          <span className="client-action-icon"><Receipt size={28} aria-hidden="true"/></span>
          <span className="client-action-copy"><strong>{billCountdown!==null?'Desfazer':'Pedir a Conta'}</strong><small>{billCountdown!==null?`Enviando em ${billCountdown} s. Toque para desfazer.`:busy==='BILL'?'Enviando solicitação…':hasPending('BILL')?'Solicitação enviada':tablePending.BILL?'Conta já solicitada por esta mesa':!statusKnown?'Consultando solicitações…':'Solicite o fechamento da sua conta.'}</small></span>
@@ -456,26 +461,26 @@ async function load(){
         if(action==='QUICK'&&restaurant.quickItems?.some(i=>i.featured))return <Fragment key={action}>
          {restaurant.quickItems.filter(i=>i.featured).map(item=>item.options?.length
           ?<button type="button" key={item.id} className="service-tile client-action client-action-light client-action-featured"
-           disabled={!ready} onClick={()=>{setSubFor(null);setOptionsFor(item.id);}} aria-haspopup="dialog" aria-expanded={optionsFor===item.id}>
+           disabled={!interactive} onClick={()=>{setSubFor(null);setOptionsFor(item.id);}} aria-haspopup="dialog" aria-expanded={optionsFor===item.id}>
            <span className="client-action-icon"><CupSoda size={28} aria-hidden="true"/></span>
            <span className="client-action-copy"><strong>{item.label}</strong><small>{quickPending.some(id=>id.startsWith(item.id+'.o'))?'Solicitação enviada. Toque para ver as opções.':'Escolha a opção e a equipe traz para você.'}</small></span>
            <ChevronRight size={21} className="client-action-chevron" aria-hidden="true"/>
           </button>
           :<button type="button" key={item.id} className="service-tile client-action client-action-light client-action-featured"
-          disabled={!ready||!online||!!busy||!quickStatusKnown||quickPending.includes(item.id)} onClick={()=>void requestQuick(item.id)}>
+          disabled={!interactive||!online||!!busy||!quickStatusKnown||quickPending.includes(item.id)} onClick={()=>void requestQuick(item.id)}>
           <span className="client-action-icon"><CupSoda size={28} aria-hidden="true"/></span>
           <span className="client-action-copy"><strong>{item.label}</strong><small>{busy===item.id?'Enviando solicitação…':quickPending.includes(item.id)?'Solicitação enviada':!quickStatusKnown?'Consultando solicitações…':'Toque e a equipe traz para você.'}</small></span>
           <ChevronRight size={21} className="client-action-chevron" aria-hidden="true"/>
          </button>)}
          {restaurant.quickItems.some(i=>!i.featured)&&<button type="button" className="service-tile client-action client-action-light"
-          disabled={!ready} onClick={()=>setQuickOpen(true)} aria-haspopup="dialog" aria-expanded={quickOpen}>
+          disabled={!interactive} onClick={()=>setQuickOpen(true)} aria-haspopup="dialog" aria-expanded={quickOpen}>
           <span className="client-action-icon"><ClipboardList size={28} aria-hidden="true"/></span>
           <span className="client-action-copy"><strong>Solicitações rápidas</strong><small>Peça água, guardanapos e outros itens à equipe.</small></span>
           <ChevronRight size={21} className="client-action-chevron" aria-hidden="true"/>
          </button>}
         </Fragment>;
         if(action==='QUICK')return restaurant.quickItems?.length?<button type="button" key={action} className="service-tile client-action client-action-light"
-         disabled={!ready} onClick={()=>setQuickOpen(true)}
+         disabled={!interactive} onClick={()=>setQuickOpen(true)}
          aria-haspopup="dialog" aria-expanded={quickOpen}>
          <span className="client-action-icon"><ClipboardList size={28} aria-hidden="true"/></span>
          <span className="client-action-copy"><strong>Solicitações rápidas</strong><small>Peça água, guardanapos e outros itens à equipe.</small></span>
@@ -483,7 +488,7 @@ async function load(){
         </button>:null;
         return null;
        })}
-       {restaurant.clubName&&<button type="button" className="service-tile client-action client-action-light client-action-club" disabled={!ready}
+       {restaurant.clubName&&<button type="button" className="service-tile client-action client-action-light client-action-club" disabled={!interactive}
         onClick={()=>setClubOpen(true)} aria-haspopup="dialog" aria-expanded={clubOpen}>
         <span className="client-action-icon"><Gift size={28} aria-hidden="true"/></span>
         <span className="client-action-copy"><strong>{restaurant.clubName}</strong><small>Veja seus pontos e recompensas.</small></span>
@@ -491,7 +496,7 @@ async function load(){
        </button>}
       </div>
       {/* Fim da página: Wi-Fi e Informações lado a lado (pedido do proprietário, 06/12/2026). */}
-      {ready&&(restaurant.guestInfo?.wifi||hasOtherGuestInfo(restaurant.guestInfo))&&<div className={'client-bottom-row'+(restaurant.guestInfo?.wifi&&hasOtherGuestInfo(restaurant.guestInfo)?'':' is-single')}>
+      {interactive&&(restaurant.guestInfo?.wifi||hasOtherGuestInfo(restaurant.guestInfo))&&<div className={'client-bottom-row'+(restaurant.guestInfo?.wifi&&hasOtherGuestInfo(restaurant.guestInfo)?'':' is-single')}>
        {restaurant.guestInfo?.wifi&&<button type="button" className="client-guest-launch client-wifi-launch" onClick={()=>setWifiOpen(true)}
         aria-haspopup="dialog" aria-expanded={wifiOpen}>
         <span className="client-bottom-icon"><Wifi size={22} aria-hidden="true"/></span>
@@ -503,21 +508,21 @@ async function load(){
         <span className="client-bottom-copy"><strong>Informações</strong><small>e redes sociais</small></span>
        </button>}
       </div>}
-      {ready&&requests.some(r=>r.type==='BILL'&&r.status==='PENDING')&&<button type="button" className="client-farewell-reopen" onClick={()=>{billThanksDismissed.current=false;setBillThankYouOpen(true);}}>Rever agradecimento e avaliação</button>}
-      {ready&&statusKnown&&(['WAITER','BILL'] as const).filter(type=>tablePending[type]).map(type=>
+      {interactive&&requests.some(r=>r.type==='BILL'&&r.status==='PENDING')&&<button type="button" className="client-farewell-reopen" onClick={()=>{billThanksDismissed.current=false;setBillThankYouOpen(true);}}>Rever agradecimento e avaliação</button>}
+      {interactive&&statusKnown&&(['WAITER','BILL'] as const).filter(type=>tablePending[type]).map(type=>
        <div className="notice success client-experience-notice" role="status" key={type}>
         {serviceStatusMessage(type,tablePending[type],hasPending(type),feedback[type])}
        </div>)}
      </>}
 
    </main>
-   {identityOpen&&!closed&&!unavailable&&<CustomerIdentificationSheet restaurant={restaurantName} online={online} busy={identityBusy} error={identityError} onIdentify={submitIdentification} onSkip={skipIdentification}/>}
+   {identityOpen&&interactive&&!closed&&!unavailable&&<CustomerIdentificationSheet restaurant={restaurantName} online={online} busy={identityBusy} error={identityError} onIdentify={submitIdentification} onSkip={skipIdentification}/>}
    {guestOpen&&restaurant.guestInfo&&hasGuestInfo(restaurant.guestInfo)&&!closed&&!unavailable&&<GuestInfoSheet info={restaurant.guestInfo} onClose={closeGuestInfo} hideWifi/>}
    {wifiOpen&&restaurant.guestInfo?.wifi&&!closed&&!unavailable&&<WifiSheet wifi={restaurant.guestInfo.wifi} onClose={closeWifi}/>}
-   {quickOpen&&restaurant.quickItems?.length&&ready&&!closed&&!unavailable&&<QuickRequestSheet items={restaurant.quickItems.filter(i=>!(i.featured&&i.options?.length))}
+   {quickOpen&&restaurant.quickItems?.length&&interactive&&!closed&&!unavailable&&<QuickRequestSheet items={restaurant.quickItems.filter(i=>!(i.featured&&i.options?.length))}
     pendingItems={quickPending} requests={quickRequests} ready={quickStatusKnown} online={online} busy={busy}
     onRequest={id=>void requestQuick(id)} onClose={closeQuickRequests}/>}
-   {(()=>{const item=optionsFor&&ready&&!closed&&!unavailable?restaurant.quickItems?.find(i=>i.id===optionsFor&&i.featured&&i.options?.length):undefined;
+   {(()=>{const item=optionsFor&&interactive&&!closed&&!unavailable?restaurant.quickItems?.find(i=>i.id===optionsFor&&i.featured&&i.options?.length):undefined;
     if(!item?.options)return null;const opts=item.options,subs=(i:number)=>item.suboptions?.[i]??[];
     if(subFor!==null&&subs(subFor).length){const list=subs(subFor),option=opts[subFor];
      return <QuickRequestSheet key={'sub-'+subFor} title={option} kicker="ESCOLHA O ITEM" intro="Escolha a quantidade de cada item e toque no item para enviar à equipe."
@@ -528,9 +533,9 @@ async function load(){
      items={opts.map((label,i)=>({id:quickOptionId(item.id,i),label,drill:subs(i).length}))} pendingItems={quickPending} requests={quickRequests} quantity={{values:quickQty,set:(id,n)=>setQuickQty(prev=>({...prev,[id]:n}))}} pendingQuantities={pendingQuantities}
      ready={quickStatusKnown} online={online} busy={busy} onClose={closeQuickOptions}
      onRequest={id=>{const i=opts.findIndex((_,n)=>quickOptionId(item.id,n)===id);if(i<0)return;if(subs(i).length)setSubFor(i);else void requestQuick(item.id,opts[i]);}}/>;})()}
-    {clubOpen&&restaurant.clubName&&ready&&!closed&&!unavailable&&<ClubSheet tagId={publicTagId} online={online} onClose={closeClub}/>}
-    {nativeMenuOpen&&restaurant.nativeMenuEnabled&&ready&&!closed&&!unavailable&&<VerticePublicMenu tagId={publicTagId} onClose={closeNativeMenu} online={online}
-     interest={{pendingItems:quickPending,busy,disabled:!ready||!quickStatusKnown,onRequest:id=>void requestInterest(id)}}/>}
+    {clubOpen&&restaurant.clubName&&interactive&&!closed&&!unavailable&&<ClubSheet tagId={publicTagId} online={online} onClose={closeClub}/>}
+    {nativeMenuOpen&&restaurant.nativeMenuEnabled&&interactive&&!closed&&!unavailable&&<VerticePublicMenu tagId={publicTagId} onClose={closeNativeMenu} online={online}
+     interest={{pendingItems:quickPending,busy,disabled:!interactive||!quickStatusKnown,onRequest:id=>void requestInterest(id)}}/>}
    <footer className="client-footer client-experience-footer">
     <div className="client-footer-brand"><img src="/tooru-mark.svg" alt="" width={27} height={27}/><span>Orquestra Restaurante, uma experiência criada pela <strong>TOORU</strong></span></div>
     {restaurant.tooruContactUrl&&safeTooruContactUrl(restaurant.tooruContactUrl)&&<a className="client-tooru-contact" href={restaurant.tooruContactUrl}
