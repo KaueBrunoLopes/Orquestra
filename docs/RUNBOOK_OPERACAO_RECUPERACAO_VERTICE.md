@@ -1,15 +1,17 @@
-# Runbook de operação e recuperação — Vértice
+# Runbook de operação e recuperação — Orquestra Restaurante
 
-**Revisão 03/12/2026.** Publicação, backup e rollback do dia a dia estão nas seções 7 a 9 de
-[CONTEXTO_ATUAL_VERTICE.md](CONTEXTO_ATUAL_VERTICE.md). Este arquivo guarda o procedimento de incidente.
+**Revisão 08/12/2026, checkpoint UX21.** Veja as seções 7–9 do [contexto vigente](CONTEXTO_ATUAL_VERTICE.md) para deploy, backup e rollback. Use [auditoria e backlog](ARQUITETURA_E_REFINAMENTO.md) para evidências e pendências. O restante deste arquivo é histórico de procedimentos; estados de aprovação, caminhos antigos e formato GPG não são vigentes.
 
-- Backup: formato TOORUBK1 (padrão Revendas), disparado pela etiqueta `vertice-backup-homolog` do proprietário no
-  PR candidato; artefato privado de 90 dias (`d1.enc`, `d1.enc.manifest.json`, `d1.enc.sha256`, `restore-report.json`).
-  Baixe uma cópia independente e guarde a frase separadamente. Secrets: `VERTICE_HOMOLOG_BACKUP_API_TOKEN`,
-  `VERTICE_HOMOLOG_BACKUP_PASSPHRASE`, `CLOUDFLARE_ACCOUNT_ID` (não reutilizar os do Revendas).
-- O backup antigo de 15 migrações (run 46925531425) e o formato GPG não são mais aceitos.
+## Procedimento operacional vigente
 
-## Runbook anterior (histórico; formato GPG substituído para novas execuções)
+- Release UX21: homolog 48070226415, produção 48070942760. Verificar SHA corrente antes de incidente; não reexecutar importação Tomschef nem bootstrap.
+- Backup real homolog: etiqueta vertice-backup-homolog aplicada pelo proprietário ao PR, CI/navegador do SHA exato, exportação cifrada TOORUBK1, restore D1 local e hash. Artefato privado 90 dias, gate válido 24h, cópia independente e frase separada no cofre. Backup mais recente no checkpoint: 48070054701. Não serve para produção. Exceção de migração 0037 já contemplou backup próprio; novos schemas precisam plano próprio. Não exportar dados reais para CI fora do workflow autorizado.
+- MFA Admin: se INVALID_MFA_CODE, preservar sessão válida, verificar relógio automático, ambiente/conta e código novo; respeitar rate limit. Usar código de recuperação existente de forma privada. Não desligar MFA, não manipular sessão, não rodar reset-admin-mfa-homolog em produção nem trocar ADMIN_ENCRYPTION_KEY global. Se não houver fatores ou sessão, proprietário autorizado deve seguir recuperação controlada no ambiente correto, gerar código de uso único com entropia criptográfica e armazenar somente hash via procedimento revisado; não transmitir valores pelo chat/GitHub. Incidente anterior recuperado; causa não comprovada. SEC01 ainda não publicada: reintegrar, validar e somente então usar nova gestão. Não confundir gerente (PIN/aparelho) e Admin (MFA).
+- Falha de deploy: não repetir cegamente; conferir job, SHA, destino, backup, migração e health. Corrigir em candidato novo, revalidar. Se Worker já foi publicado e smoke falhou, classificar incidente, não assumir versão anterior. Não fazer force/rollback/migration down automaticamente.
+- Incidente de isolamento, corrupção ou financeiro: congelar mutações e publicação, preservar evidências sanitizadas, informar responsável, plano de contenção/reversão compatível. Restore apenas em base independente autorizada; conferir integridade, FK, tenant, ocupação, ledger, tags, RPO/RTO. Não alterar base ativa.
+- Evidência remota autenticada, WAF/Access e rollback/restore separado permanecem pendentes. Não declarar aprovação com CI local, simulação ou run skipped. Nenhum valor de secret, PIN ou código de recuperação deve ser registrado.
+
+## Runbook anterior (histórico de 21/11/2026; não é status vigente)
 
 # VÉRTICE / ORQUESTRA — Runbook de estabilidade e recuperação pré-lançamento
 
