@@ -1,4 +1,5 @@
-import {useEffect,useRef,useState,type ReactNode,type CSSProperties} from 'react';
+import {createContext,useEffect,useRef,useState,type ReactNode,type CSSProperties} from 'react';
+export const ClientStartupRevealed=createContext(true);
 import type {PublicInfo} from './Cliente';
 import {THEME_FONTS} from '../../../../services/api/src/clientTheme';
 import './clientStartup.css';
