@@ -355,3 +355,6 @@ Painel dedicado sem limite de largura, quatro áreas lado a lado (fila, consumo,
 
 ### UX16 — Central de Operações apenas no menu lateral (07/12/2026)
 Removido exclusivamente o card duplicado de Mesas e chamados no painel do restaurante. Entrada no menu lateral, módulos contratados e tela da Central preservados. Varredura de UI verifica ausência do card e funcionamento dos atalhos da Central em desktop e mobile. Sem migração.
+
+### UX16 — Paridade funcional de produção (07/12/2026)
+Proprietário solicitou explicitamente liberar a identificação de clientes e o Clube, e manter produção funcionalmente equivalente à homologação. Configuração versionada inclui CUSTOMER_IDENTITY_LEGAL_APPROVED=true e binding Workers AI AI; preserva chave de dados, configurações individuais, permissões, consentimento e retenção existentes. Não constitui parecer jurídico. Gate estático compara todos os campos dos dois TOML exceto destinos e identificadores que devem permanecer isolados. Secrets não são copiados nem girados. Analytics opcional exige credencial própria; não confirmado em produção. Validar no Worker publicado e nos painéis autenticados antes de declarar conclusão comercial. Sem migrações. Inclui remoção do card duplicado UX16.
