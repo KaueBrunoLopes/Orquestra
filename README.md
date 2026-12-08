@@ -48,3 +48,7 @@ Local: http://localhost:8787 (/restaurante, /admin, /equipe). Os IDs do wrangler
 Criar PR de trabalho para homolog, preservar contratos/segurança e atualizar docs; aprovação CI/browser no SHA exato, backup real autorizado via etiqueta do proprietário, fast-forward homolog, smoke e autorização separada de produção. Até PRs documentais seguem o fluxo; push em main/homolog dispara deploy. Não executar provisionamento, importação, reset, rollback, migração remota ou exclusão por rotina. Ver seção 7 do contexto. Primeira criação de admin em ambiente novo: procedimento controlado `scripts/provision-admin.mjs` e runbook, nunca repetir em produção.
 
 **Refinamento:** SEC01 publicada, REF-02 publicada com pendências remotas, REF-03 documental sem mudanças operacionais, UX19 superada, validação física e métricas de UX21 pendentes. Não iniciar reescrita ou novos módulos durante estabilização.
+
+
+### Cardápio digital — missão 08/12/2026
+[Auditoria MENU-P0 e planejamento](docs/MENU_P0_AUDITORIA_E_PLANO.md) · [benchmark MenuDino](docs/benchmark-cardapio-menudino/README.md) · [pedidos diretos](docs/benchmark-cardapio-menudino/DECISAO-PEDIDOS-DIRETOS.md).

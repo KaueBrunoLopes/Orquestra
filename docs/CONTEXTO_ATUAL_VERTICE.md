@@ -2,24 +2,24 @@
 
 **TOORU | Vértice é o nome técnico interno | Revisão 08/12/2026.**
 
-Leia este arquivo primeiro. Estado factual no checkpoint REF-03/04A publicado; UX22 candidato de design do Clube; revalidar SHA e runs no GitHub antes de trabalhar. Este documento é a entrada viva do projeto, não uma segunda especificação de produto. O contexto anterior foi preservado integralmente em [histórico até UX21](historico/CONTEXTO_VERTICE_ATE_UX21_2026-12-08.md). Decisões aprovadas continuam válidas, salvo substituição expressa posterior. Em conflito, usar evidência do runtime para estado técnico e decisão aprovada para regra de negócio; registrar inconsistências. Não usar apêndices antigos como status atual.
+Leia este arquivo primeiro. Estado factual no checkpoint UX22 publicado em homolog e produção; novo cardápio MENU-P0/P1 em planejamento/candidato; revalidar SHA e runs no GitHub antes de trabalhar. Este documento é a entrada viva do projeto, não uma segunda especificação de produto. O contexto anterior foi preservado integralmente em [histórico até UX21](historico/CONTEXTO_VERTICE_ATE_UX21_2026-12-08.md). Decisões aprovadas continuam válidas, salvo substituição expressa posterior. Em conflito, usar evidência do runtime para estado técnico e decisão aprovada para regra de negócio; registrar inconsistências. Não usar apêndices antigos como status atual.
 
 ## 1. Checkpoint verificável
 
 | Item | Estado no momento da auditoria |
 |---|---|
-| Homologação | REF-03 + REF-04A + REF-02 + SEC01 + UX21, SHA `ab7cd7381c9d3fc304bf15e990134e62fa0fb049`, deploy 48092078486 success |
-| Produção | Mesmo SHA, deploy 48092898705 e CI 48092899171 success |
-| Validação | CI 48079157565, navegador 48079157791 (segunda execução), CI main 48085300787 success |
+| Homologação | UX22, SHA `3c27af3e171833b2b510b35b9068d0642400f4d3`, deploy 48142020639 success |
+| Produção | Mesmo SHA UX22, deploy 48147055687 terceira tentativa success; CI main 48147055704 success |
+| Validação | UX22: CI PR 48140192333, navegador 48140191695, CI corretivo 48143865371 tentativa 2, CI main 48147055704 success |
 | D1 | 37 migrations versionadas, 0001–0037; homolog migrações aplicadas pelo workflow, produção checagem sem pendências no deploy UX21 (backup/migração 0037 skipped por não serem necessários) |
-| Backup real homolog | 48079435110 (segunda execução), restore local OK e artefato 16178011927, vinculado a REF-02; não autoriza outro SHA nem é backup produção |
+| Backup real homolog | UX22: 48140393489, restore local OK, artefato 16204352316, vinculado exclusivamente ao SHA UX22; não autoriza outro SHA nem é backup produção |
 | UX20 | Publicada em produção pelo run 48067741605; splash sincronizado, fallback e retry |
 | UX21 | Publicada; menus internos sem animação e atraso de fechamento, UX20 preservada; teste físico e métricas pendentes |
 | SEC01 | Publicada em ambos ambientes no PR #181. Proprietário informou conclusão da reconfiguração do autenticador após emitir novo código emergencial autorizado. Novo login independente e contagem de códigos não verificados nesta auditoria |
 | PR #176 | UX19 progressiva superada pela UX20; não promover |
 | PR #162 | Testes fullstack antigos, avaliar cobertura incremental antes de incorporar |
 | Comercial | Produção já existe e recebe releases autorizados individualmente. Não confundir publicação técnica com confirmação de clientes ativos, certificação comercial, LGPD ou aceite integral de todos os módulos |
-| Refinamento | REF-00/01/02/03/04A publicadas; REF-04B Safari adiada por decisão do proprietário; UX22 design Clube em candidato; REF-05 pendente |
+| Refinamento | REF-00/01/02/03/04A publicadas; REF-04B Safari adiada por decisão do proprietário; UX22 publicada; novo projeto MENU-P0/P1 prioritário por decisão do proprietário, REF-05 permanece pendente |
 
 O release Tomschef 07/12 foi executado de forma isolada (run 47840346231), importou perfil novo inicialmente suspenso; ativação posterior não foi verificada nesta auditoria. Não reexecutar importação. Migração 0037 entrou antes da UX18, UX20 e UX21. Não reabrir provisionamento.
 
@@ -61,7 +61,7 @@ Fonte: [documento-mestre congelado](VERTICE_DOCUMENTO_MESTRE_APROVADO_2026-11-24
 - Cancelamento de preparo não perdoa cobrança; desconto/estorno só autorizado; entrega READY é presumida, não prova física. Ledger imutável, centavos, snapshots, transações, reconciliação, permissão e auditoria.
 - Offline bloqueia mutações; nenhuma fila offline. D1 é verdade e WebSocket/outbox sincroniza, reconexão reconsulta.
 - Clube: saldo e regras por restaurante, registro e resgate autorizados, créditos após quitação/confirmados, referência única; identificação opcional com base/consentimento conforme fluxo. Não criar cadastro obrigatório na placa.
-- Fora do escopo: PDV fiscal, TEF, integração Pix/cartão, estoque, delivery, combos/adicionais e impressão automática.
+- Fora do escopo do núcleo publicado: PDV fiscal, TEF, integração Pix/cartão, estoque, delivery, combos/adicionais e impressão automática. Nova missão de 08/12 inclui planejar extensões aditivas de variações/complementos/combos/promoções do cardápio em homologação, não altera contratos vigentes nem autoriza ativação comercial.
 - UI: Blue Gray, cores do restaurante e configurações aprovadas. NFC claro na versão UX21; Admin/restaurante/equipe modos conforme telas vigentes. UX20 splash com logo, sessão e recursos essenciais antes de revelar, min 450 ms, mídia/fontes fallback após 5 s, retry por demora; não prometer abertura instantânea. UX21 menus sem animação e blur, fechamento síncrono; Cardápio/Clube consultam sob demanda. Preservar foco/teclado/feedback.
 
 ## 5. Segurança
@@ -123,3 +123,8 @@ Free-first; atenção a 70% e análise de upgrade a 85% conforme ops/free-first-
 - [Segurança](VERTICE_PADRAO_SEGURANCA_REVENDAS.md), [auditoria anterior](ETAPAS_17_18_AUDITORIA_E_PLANO_LIBERACAO_VERTICE.md)
 - [Histórico até UX21](historico/CONTEXTO_VERTICE_ATE_UX21_2026-12-08.md), [histórico anterior](historico/), [spec original v1.2](spec_v1_2/)
 - ops/launch-evidence42d.json (manifesto histórico, não atualizar como aprovado sem nova evidência), ops/vertice-pilot-simulation-evidence.json (simulação), workflows e logs GitHub.
+
+
+## Nova missão — Cardápio digital (08/12/2026)
+
+[Auditoria e plano MENU-P0](MENU_P0_AUDITORIA_E_PLANO.md), [benchmark](benchmark-cardapio-menudino/README.md), [decisão de pedidos diretos](benchmark-cardapio-menudino/DECISAO-PEDIDOS-DIRETOS.md) prevalece sobre hipótese consultiva. Preservar NFC coletivo e a fonte única de pedidos; não ativar flags existentes. Segurança de autorização presencial e evidência visual direta são gates explícitos. A nova missão autoriza desenvolvimento/homologação com gates, não produção. Separar fases e não publicar candidato enquanto os requisitos aplicáveis não estiverem comprovados.
