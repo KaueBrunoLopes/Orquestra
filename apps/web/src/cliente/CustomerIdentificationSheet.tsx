@@ -25,7 +25,7 @@ export function CustomerIdentificationSheet({restaurant,onIdentify,onSkip,busy,e
   nameRef.current?.focus();
   document.addEventListener('keydown',onKey);
   return()=>{document.removeEventListener('keydown',onKey);previous?.focus();};
- },[onSkip]);
+ },[onSkip,revealed]);
  const submit=(e:FormEvent)=>{
   e.preventDefault();
   if(busy||!online)return;
