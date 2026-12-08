@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createMfaSetup,readMfaSetup,encryptAdminTotp} from '../src/adminMfaSetup.ts';
+import {decryptTotp} from '../src/crypto.ts';
+
+const key=Buffer.alloc(32,11).toString('base64url');
+const scope={sessionId:'synthetic-session',adminId:'synthetic-admin',currentCiphertext:'synthetic-revision'};
+const at=Date.parse('2026-12-08T12:00:00Z');
+test('SEC01 desafio expira e é vinculado à conta, sessão e segredo atual',async()=>{
+ const setup=await createMfaSetup(key,scope,at);
+ assert.match(setup.secret,/^[A-Z2-7]{32}$/);
+ assert.equal(await readMfaSetup(key,scope,setup.challenge,at+1000),setup.secret);
+ assert.equal(await readMfaSetup(key,{...scope,sessionId:'other'},setup.challenge,at+1000),null);
+ assert.equal(await readMfaSetup(key,{...scope,adminId:'other'},setup.challenge,at+1000),null);
+ assert.equal(await readMfaSetup(key,{...scope,currentCiphertext:'changed'},setup.challenge,at+1000),null);
+ assert.equal(await readMfaSetup(key,scope,setup.challenge,at+600000),null);
+ assert.equal(await readMfaSetup(key,scope,setup.challenge.replace(/^\d+/,String(at+500000)),at+1000),null);
+ assert.equal(await readMfaSetup(Buffer.alloc(32,12).toString('base64url'),scope,setup.challenge,at+1000),null);
+ const cipher=await encryptAdminTotp(setup.secret,key);
+ assert.equal(await decryptTotp(cipher,key),setup.secret);
+ assert.notEqual(await encryptAdminTotp(setup.secret,key),cipher);
+ const second=await createMfaSetup(key,scope,at);
+ assert.notEqual(second.secret,setup.secret);
+});
+test('SEC01 mantém MFA obrigatório e não permite reutilizar código consumido em outra sessão',()=>{
+ const src=readFileSync(new URL('../src/index.ts',import.meta.url),'utf8');
+ const start=src.indexOf("if(m==='POST'&&p==='/api/v1/admin/auth/security/rotate')");
+ const end=src.indexOf("if(m==='POST'&&p==='/api/v1/admin/auth/security/revoke-others')",start);
+ const rotate=src.slice(start,end);
+ assert.ok(start>src.indexOf('const admin=await adminAuth(req,db);'));
+ assert.match(rotate,/verifyPassword\(password,account.password_hash\)/);
+ assert.match(rotate,/verifyTotp\(secret,String\(body.newCode/);
+ assert.match(rotate,/used_at IS NULL OR \(used_at IS NOT NULL AND used_by_session_id=\?\)/);
+ assert.match(rotate,/proofArgs=\[codeDigest,admin.id\]/);
+ assert.match(rotate,/a.totp_secret_enc=\? AND a.totp_last_step=\?/);
+ assert.match(rotate,/s.mfa_verified=1 AND s.revoked_at IS NULL AND s.expires_at>\?/);
+ assert.match(rotate,/const results=await db.batch\(statements\)/);
+ assert.match(rotate,/DELETE FROM admin_recovery_codes WHERE admin_id=\?/);
+ assert.match(rotate,/UPDATE admin_sessions SET revoked_at=\? WHERE admin_id=\? AND id<>\?/);
+});
