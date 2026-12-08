@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {DEFAULT_BRAND,validWelcomeSubtitle} from '../src/branding.ts';
 
 const client=readFileSync(new URL('../../../apps/web/src/cliente/Cliente.tsx',import.meta.url),'utf8');
+const startup=readFileSync(new URL('../../../apps/web/src/cliente/ClientStartupGate.tsx',import.meta.url),'utf8');
 const admin=readFileSync(new URL('../../../apps/web/src/admin/Admin.tsx',import.meta.url),'utf8');
 const api=readFileSync(new URL('../src/index.ts',import.meta.url),'utf8');
 const catalog=readFileSync(new URL('../src/adminCatalog.ts',import.meta.url),'utf8');
@@ -31,10 +32,14 @@ test('A2: subtítulo NFC independente, validado e persistido somente pelo admini
  assert.ok(api.includes('welcome_message=?,welcome_subtitle=?'));
  assert.ok(api.includes('welcomeSubtitle:tag.welcome_subtitle'));
 });
-test('A2: skeleton inicial sem estrutura errada, estados de erro reais, sem lista de solicitações',()=>{
+test('UX20: abertura sincronizada inerte, estados de erro reais, sem lista de solicitações',()=>{
  assert.ok(client.includes('const [initialLoading,setInitialLoading]=useState(true)'));
- assert.ok(client.includes('if(initialLoading)return'));
- assert.ok(client.includes('role="status" aria-live="polite" aria-label="Preparando atendimento do restaurante"'));
+ assert.ok(client.includes('if(initialLoading&&!restaurant)return <ClientStartupGate'));
+ assert.ok(startup.includes('inert={!revealed}'));
+ assert.ok(startup.includes('aria-hidden={!revealed||undefined}'));
+ assert.ok(startup.includes('img.decode()'));
+ assert.ok(client.includes('await Promise.all([loadQuick(),checkIdentification()])'));
+ assert.ok(startup.includes('role="status" aria-live="polite" aria-label="Preparando atendimento do restaurante"'));
  assert.ok(client.includes('setInitialLoading(false)'));
  assert.ok(client.includes("if(!restaurant)return"));
  assert.ok(client.includes('window.location.reload()'));
