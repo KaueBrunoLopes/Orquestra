@@ -1,4 +1,4 @@
-import {decodeBase64Url} from './crypto';
+import {decodeBase64Url} from './crypto.ts';
 
 /** SEC01: segredo provisório gerado no servidor, vinculado à sessão e à revisão
  * do fator atual; não é persistido nem permite autenticação até confirmação. */
