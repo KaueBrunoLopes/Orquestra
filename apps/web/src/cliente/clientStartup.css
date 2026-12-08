@@ -10,6 +10,7 @@
 .client-startup-track::after{content:"";display:block;width:43%;height:100%;border-radius:99px;background:#51494b;animation:client-startup-slide 1.2s ease-in-out infinite}
 @keyframes client-startup-slide{0%{transform:translateX(-100%)}100%{transform:translateX(235%)}}
 .client-startup-retry{border:0;border-radius:12px;background:#302a2b;color:#fff;padding:12px 20px;font:650 14px/1.2 system-ui,sans-serif;cursor:pointer}
+body:has(.client-startup-screen){overflow:hidden}
 .client-startup-content[data-preparing="true"]{visibility:hidden;pointer-events:none}
 .client-startup-content[data-font-fallback="true"] :is(.client-experience,.client-experience h1,.client-experience h2,.client-experience strong,.client-experience .client-experience-wordmark,.client-experience .client-table-chip,.client-experience .client-action-copy strong){font-family:system-ui,-apple-system,sans-serif!important;--ds-font:system-ui,-apple-system,sans-serif}
 .client-startup-content img[data-startup-omit]{display:none!important}
