@@ -1,14 +1,16 @@
 import {chromium,devices} from 'playwright';
 import assert from 'node:assert/strict';
 import {mkdirSync} from 'node:fs';
-const origin='https://orquestra-homolog.kauenegeko.workers.dev';
-const tag='/api/v1/public/tags/tag_ux22_fixture';
+const origin=process.env.EVIDENCE_ORIGIN||'https://orquestra-homolog.kauenegeko.workers.dev';
+const prefix=process.env.EVIDENCE_ORIGIN?'local-exact-sha-':'homolog-';
+const tag='/api/v1/public/tags/tag_ux22_fixture_000000000000000000000000';
 const rewards=[{id:'r1',name:'Batata frita',description:'Porção individual',pointsCost:150},{id:'r2',name:'Bebida cortesia',description:'Bebida da casa',pointsCost:200},{id:'r3',name:'Combo especial',description:'',pointsCost:350}];
 mkdirSync('ux22-prints',{recursive:true});
 const browser=await chromium.launch({headless:true});
 try{
  for(const [name,primary,accent] of [['hamburgueria','#c33a15','#ffe3bf'],['azul','#0f4c81','#e6f0ff']]){
   const context=await browser.newContext({...devices['Pixel 7'],reducedMotion:'reduce',serviceWorkers:'block'});
+  let page;const events=[];
   try{
    // Frontend real servido por homolog; todas as chamadas API interceptadas.
    // Nunca usar tag, cookies, clientes ou saldo real. Sem POST remoto.
@@ -28,17 +30,26 @@ try{
     if(m!=='GET'&&m!=='HEAD')return route.abort();
     return route.continue();
    });
-   const page=await context.newPage();
-   await page.goto(origin+'/t/tag_ux22_fixture',{waitUntil:'domcontentloaded'});
-   await page.getByRole('button',{name:/Clube de benefícios/i}).click({timeout:25000});
+   page=await context.newPage();
+   page.on('pageerror',e=>events.push('pageerror: '+e.message.slice(0,300)));
+   page.on('requestfailed',req=>events.push('failed: '+new URL(req.url()).pathname+' '+req.failure()?.errorText));
+   page.on('response',res=>{const p=new URL(res.url()).pathname;if(p.startsWith('/api/')||res.status()>=400||res.request().isNavigationRequest())events.push(res.status()+' '+p);});
+   const response=await page.goto(origin+'/t/tag_ux22_fixture_000000000000000000000000',{waitUntil:'domcontentloaded',timeout:35000});
+   console.log('Navigation',response?.status(),new URL(page.url()).origin,new URL(page.url()).pathname);
+   await page.locator('.client-startup-content[data-revealed="true"]').waitFor({timeout:30000});
+   await page.locator('.client-action-club').click({timeout:10000});
    const sheet=page.getByRole('dialog');
    await sheet.getByLabel('Seu WhatsApp').fill('11 90000-0000');
    await sheet.getByRole('button',{name:'Ver pontos'}).click();
    await sheet.locator('.club-sheet-balance').getByText('180 pontos').waitFor();
    assert.equal(await sheet.locator('.club-sheet-next h3').innerText(),'Bebida cortesia');
-   await sheet.screenshot({path:'ux22-prints/'+name+'-saldo.png',animations:'disabled'});
-   await sheet.locator('.club-sheet-rewards').scrollIntoViewIfNeeded();
-   await sheet.screenshot({path:'ux22-prints/'+name+'-recompensas.png',animations:'disabled'});
+   await sheet.screenshot({path:'ux22-prints/'+prefix+name+'-saldo.png',animations:'disabled'});
+   await sheet.locator('.club-sheet-rewards').evaluate(el=>el.scrollIntoView({block:'start'}));
+   await sheet.screenshot({path:'ux22-prints/'+prefix+name+'-recompensas.png',animations:'disabled'});
+  }catch(e){
+   console.log('Capture failed',name,events.slice(-35).join('\n'));
+   if(page){console.log('Visible text:',(await page.locator('body').innerText().catch(()=>'' )).slice(0,1600));await page.screenshot({path:'ux22-prints/'+prefix+name+'-diagnostico.png'}).catch(()=>{});}
+   throw e;
   }finally{await context.close();}
  }
 }finally{await browser.close();}

@@ -17,8 +17,20 @@ jobs:
           node-version: '22'
       - run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.65.1
       - run: npx --no-install playwright install --with-deps chromium
-      - run: node scripts/evidence_ux22_homolog.mjs
+      - name: Capturar homolog remoto
+        id: remote
+        continue-on-error: true
+        run: node scripts/evidence_ux22_homolog.mjs
+      - name: Alternativa local do SHA publicado (somente se remoto falhar)
+        if: steps.remote.outcome == 'failure'
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build -w apps/web
+          npm exec -w apps/web -- vite preview --host 127.0.0.1 --port 4173 --strictPort > /tmp/ux22-preview.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4173/ >/dev/null && break; sleep 1; done
+          EVIDENCE_ORIGIN=http://127.0.0.1:4173 node scripts/evidence_ux22_homolog.mjs
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: UX22-prints-homolog-dados-ficticios
           path: ux22-prints/
