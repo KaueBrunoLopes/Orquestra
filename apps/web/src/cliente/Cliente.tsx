@@ -522,7 +522,7 @@ async function load(){
      items={opts.map((label,i)=>({id:quickOptionId(item.id,i),label,drill:subs(i).length}))} pendingItems={quickPending} requests={quickRequests} quantity={{values:quickQty,set:(id,n)=>setQuickQty(prev=>({...prev,[id]:n}))}} pendingQuantities={pendingQuantities}
      ready={quickStatusKnown} online={online} busy={busy} onClose={closeQuickOptions}
      onRequest={id=>{const i=opts.findIndex((_,n)=>quickOptionId(item.id,n)===id);if(i<0)return;if(subs(i).length)setSubFor(i);else void requestQuick(item.id,opts[i]);}}/>;})()}
-    {clubOpen&&restaurant.clubName&&ready&&!closed&&!unavailable&&<ClubSheet tagId={publicTagId} online={online} onClose={closeClub}/>}
+    {clubOpen&&restaurant.clubName&&ready&&!closed&&!unavailable&&<ClubSheet tagId={publicTagId} online={online} onClose={closeClub} primaryColor={restaurant.primaryColor}/>}
     {nativeMenuOpen&&restaurant.nativeMenuEnabled&&ready&&!closed&&!unavailable&&<VerticePublicMenu tagId={publicTagId} onClose={closeNativeMenu} online={online}
      interest={{pendingItems:quickPending,busy,disabled:!ready||!quickStatusKnown,onRequest:id=>void requestInterest(id)}}/>}
    <footer className="client-footer client-experience-footer">

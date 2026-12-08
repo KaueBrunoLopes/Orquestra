@@ -44,3 +44,8 @@ Usar mesa de teste autorizada em homolog e smartphone Android/iPhone reais. Não
 ## Gate e próximos passos
 
 REF-04A medidor + documentação implementados; execução CI e leitura do artefato pendentes. REF-04B baseline física/remota e otimizações comprovadas pendentes. Não publicar runtime apenas para coletar medição: candidato de scripts/docs pode seguir fluxo normal quando autorizado ou integrar próxima fatia. Se CI falhar, diagnosticar; não remover gates existentes. REF-05 só extrair fatias com contratos e baseline de não regressão; nenhuma limpeza efetiva nesta fase. Pendências REF-02 (WAF, Access, WS autenticado, DR independente) continuam abertas.
+
+
+## Decisão posterior — 08/12/2026
+
+REF-04A aprovada e publicada: browser 48089195953, 80 visitas; homolog 48092078486, prod 48092898705, CI main 48092899171 success. SHA ab7cd7381c9d3fc304bf15e990134e62fa0fb049. Proprietário adiou investigação específica Safari (REF-04B); não desabilitar testes WebKit nem alegar ganho físico. [Evidência](https://github.com/KaueBrunoLopes/Orquestra/pull/184#issuecomment-7521484973). REF-05 permanece pendente. UX22 é uma melhoria visual pontual independente.

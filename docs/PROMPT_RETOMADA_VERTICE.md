@@ -13,3 +13,6 @@ Execute o backlog REF na ordem de prioridade, por pequenas fatias reversíveis; 
 Crie PR draft na base homolog vigente, atualize contexto e documentação, valide CI/browser no SHA exato e siga backup real por etiqueta do proprietário. Sem push em homolog/main sem aprovação; sem force, exclusões, alterações de dados reais, credenciais ou planos sem autorização. A produção só recebe o mesmo SHA homologado e autorizado. Não peça segredos pelo chat.
 
 Primeiro relatório: estado real, risco prioritário, plano do próximo pacote e critérios de aceite. Continue da última evidência confirmada.
+
+
+Checkpoint posterior 08/12/2026: REF-03/04A publicadas em ambos ambientes no SHA ab7cd7381c9d3fc304bf15e990134e62fa0fb049; REF-04B Safari adiada (cobertura mantida), REF-05 pendente. UX22 Clube gamificado em candidato, somente NFC. Consultar docs/UX22_CLUBE_GAMIFICADO.md e gates atuais antes de promover.

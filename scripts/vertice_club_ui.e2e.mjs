@@ -113,10 +113,11 @@ try{
  // ---------- NFC ----------
  for(const [width,scheme] of [[320,'light'],[390,'dark']]){
   const context=await browser.newContext({viewport:{width,height:820},colorScheme:scheme}),page=await context.newPage(),sent=[];
+  const primary=width===320?'#0f4c81':'#f8c64d',accent=width===320?'#e6f0ff':'#ffede0';
   await page.route('**/api/v1/**',async route=>{
    const req=route.request(),p=new URL(req.url()).pathname,m=req.method();
    const json=(status,data)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
-   if(p==='/api/v1/public/tags/tag_demo')return json(200,{restaurant:'Restaurante Fictício',logoUrl:null,coverUrl:null,menuUrl:null,table:'07',primaryColor:'#0f4c81',accentColor:'#e6f0ff',welcomeMessage:'Bem-vindo',welcomeSubtitle:'',buttonOrder:['MENU','WAITER','QUICK','BILL'],clubName:'Clube Sabor Fictício',
+   if(p==='/api/v1/public/tags/tag_demo')return json(200,{restaurant:'Restaurante Fictício',logoUrl:null,coverUrl:null,menuUrl:null,table:'07',primaryColor:primary,accentColor:accent,welcomeMessage:'Bem-vindo',welcomeSubtitle:'',buttonOrder:['MENU','WAITER','QUICK','BILL'],clubName:'Clube Sabor Fictício',
     guestInfo:{wifi:null,hours:null,accessibility:null,notice:null,social:{},highlight:{title:'Experimente nosso combo especial',subtitle:'Burger + fritas + bebida',photoUrl:PHOTO}},
     quickItems:[{id:'qi_drink',label:'Pedir mais uma bebida',featured:true,options:DRINK_OPTS},{id:'qi_water',label:'Água'}]});
    if(p.endsWith('/quick-requests')&&m==='GET')return json(200,{requests:[],pendingItems:sent.filter(b=>b.itemId).map(b=>b.option?`${b.itemId}.o${DRINK_OPTS.indexOf(b.option)+1}`:b.itemId)});
@@ -125,6 +126,7 @@ try{
    if(p.endsWith('/requests'))return json(200,{requests:[],tablePending:{WAITER:false,BILL:false}});
    if(p.endsWith('/club')&&m==='GET')return json(200,{...rules,rulesVersion:1,rewards,joinAvailable:true});
    if(p.endsWith('/club/balance')){const b=req.postDataJSON();sent.push(b);
+    if(b.phone.replace(/\D/g,'').endsWith('7777'))return json(200,{member:true,balance:500,expiringSoon:{points:0,date:null},redeemedToday:true,history:[]});
     if(b.phone.replace(/\D/g,'').endsWith('4321'))return json(200,{member:true,balance:125,expiringSoon:{points:20,date:later(12)},redeemedToday:false,
      history:[{kind:'EARN',label:'Pontos ganhos',delta:80,occurredAt:new Date().toISOString(),rewardName:null,expiresAt:later(365)}]});
     return json(200,{member:false,joinAvailable:true});}
@@ -167,17 +169,35 @@ try{
   await page.getByRole('button',{name:/Clube Sabor Fictício/}).click();
   const sheet=page.getByRole('dialog',{name:'Clube Sabor Fictício'});
   await sheet.getByText('Ganhe 1 ponto a cada R$ 1,00 gasto ou 10 pontos por visita').waitFor();
+  assert.equal(await sheet.locator('.club-sheet-balance').count(),0);
+  assert.equal(await sheet.locator('[data-reward-state="unknown"]').count(),2);
   await sheet.getByLabel('Seu WhatsApp').fill('11 90000-4321');
   await sheet.getByRole('button',{name:'Ver pontos'}).click();
   await sheet.locator('.club-sheet-balance').getByText('125 pontos').waitFor();
   await sheet.getByText('Você já pode trocar: peça à equipe.').waitFor();
   await sheet.getByText('Faltam 275 pontos.').waitFor();
   await sheet.getByText('20 pontos vencem em').waitFor();
+  assert.equal(await sheet.locator('.club-sheet-next h3').innerText(),'Prato executivo');
+  assert.equal(await sheet.locator('.club-sheet-next [role=progressbar]').getAttribute('aria-valuenow'),'31');
+  assert.equal(await sheet.locator('[data-reward-state="available"]').count(),1);
+  assert.equal(await sheet.locator('[data-reward-state="locked"]').count(),1);
+  assert.equal(await sheet.locator('.club-sheet-latest b').innerText(),'+80 pontos');
+  const colors=await sheet.locator('.club-sheet-balance').evaluate(el=>({background:getComputedStyle(el).backgroundColor,foreground:getComputedStyle(el.querySelector('strong')).color}));
+  assert.equal(colors.background,width===320?'rgb(15, 76, 129)':'rgb(248, 198, 77)');
+  assert.equal(colors.foreground,width===320?'rgb(255, 255, 255)':'rgb(0, 0, 0)');
+  assert.ok(await sheet.locator('.client-guest-body').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'sem overflow interno');
   // Sem nome nem telefone na tela de saldo; nada guardado no aparelho.
   assert.equal(await sheet.getByText('Ana').count(),0);
   assert.equal(await page.evaluate(()=>JSON.stringify(localStorage)+JSON.stringify(sessionStorage)).then(s=>s.includes('4321')),false);
   await noOverflow(page,'nfc '+width);
   if(shots)await page.screenshot({path:`${shots}/nfc-clube-saldo-${scheme}-${width}.png`,fullPage:true});
+  await sheet.getByLabel('Seu WhatsApp').fill('11 90000-7777');
+  await sheet.getByRole('button',{name:'Ver pontos'}).click();
+  await sheet.locator('.club-sheet-balance').getByText('500 pontos').waitFor();
+  await sheet.getByText('Você já trocou uma recompensa hoje. Volte amanhã para a próxima.').waitFor();
+  assert.equal(await sheet.locator('[data-reward-state="available"]').count(),0);
+  assert.equal(await sheet.locator('[data-reward-state="tomorrow"]').count(),2);
+  assert.equal(await sheet.locator('.club-sheet-next [role=progressbar]').count(),0);
   await sheet.getByLabel('Seu WhatsApp').fill('11 90000-0000');
   await sheet.getByRole('button',{name:'Ver pontos'}).click();
   await sheet.getByText('Esse número ainda não está no Clube').waitFor();
@@ -188,10 +208,13 @@ try{
   await sheet.locator('.club-sheet-check input').check();
   await sheet.getByRole('button',{name:'Entrar no Clube'}).click();
   await sheet.locator('.club-sheet-balance').getByText('0 pontos').waitFor();
+  assert.equal(await sheet.locator('.club-sheet-next h3').innerText(),'Sobremesa grátis');
+  assert.equal(await sheet.locator('.club-sheet-next [role=progressbar]').getAttribute('aria-valuenow'),'0');
+  assert.equal(await sheet.locator('[data-reward-state="locked"]').count(),2);
   if(shots)await page.screenshot({path:`${shots}/nfc-clube-cadastro-${scheme}-${width}.png`,fullPage:true});
   await page.keyboard.press('Escape');
   await sheet.waitFor({state:'detached'});
-  assert.equal(sent.filter(b=>b.phone).length,2);
+  assert.equal(sent.filter(b=>b.phone).length,3);
   await context.close();
  }
 

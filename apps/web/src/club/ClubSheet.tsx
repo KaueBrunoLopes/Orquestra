@@ -1,5 +1,5 @@
-import {useEffect,useRef,useState,type FormEvent} from 'react';
-import {Gift,Search,UserPlus,X} from 'lucide-react';
+import {useEffect,useRef,useState,type FormEvent,type CSSProperties} from 'react';
+import {Gift,Search,UserPlus,X,Star,Sparkles,LockKeyhole,CheckCircle2,Clock3} from 'lucide-react';
 import {api,post,ApiError,humanError} from '../shared/api';
 import {clubErrorText,clubRulesText,dateLabel,earnSummary,phoneDigitsOk,phoneForInput,pointsLabel,type ClubReward,type ClubRules} from './clubText';
 import './club.css';
@@ -15,7 +15,18 @@ function message(e:unknown){
  return humanError(e);
 }
 
-export function ClubSheet({tagId,online,onClose}:{tagId:string;online:boolean;onClose:()=>void}){
+// A cor principal vem da mesma configuração usada pela página NFC. Escolher
+// preto/branco pelo contraste WCAG mantém texto legível inclusive em marcas claras.
+function brandForeground(color:string){
+ if(!/^#[0-9a-f]{6}$/i.test(color))return '#fff';
+ const rgb=[1,3,5].map(i=>parseInt(color.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
+ return .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2]>.179?'#000':'#fff';
+}
+function rewardProgress(balance:number,cost:number){
+ return cost>0?Math.max(0,Math.min(100,Math.floor(balance/cost*100))):100;
+}
+
+export function ClubSheet({tagId,online,onClose,primaryColor}:{tagId:string;online:boolean;onClose:()=>void;primaryColor:string}){
  const base=`/public/tags/${encodeURIComponent(tagId)}/club`;
  const [info,setInfo]=useState<Info|null>(null),[phone,setPhone]=useState(''),[name,setName]=useState(''),[accept,setAccept]=useState(false);
  const [result,setResult]=useState<Balance|null>(null),[notMember,setNotMember]=useState(false),[showRules,setShowRules]=useState(false);
@@ -58,8 +69,11 @@ export function ClubSheet({tagId,online,onClose}:{tagId:string;online:boolean;on
   setNotMember(false);setResult(r);
  });};
  const balance=result?.balance??0;
+ const nextReward=result&&info?info.rewards.reduce<ClubReward|null>((next,r)=>r.pointsCost>balance&&(!next||r.pointsCost<next.pointsCost)?r:next,null):null;
+ const allAvailable=!!result&&!!info?.rewards.length&&!nextReward;
+ const latest=result?.history[0];
  return <div className="client-guest-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}>
-  <section ref={dialog} role="dialog" aria-modal="true" aria-labelledby="club-sheet-title" className="client-guest-sheet club-sheet">
+  <section ref={dialog} role="dialog" aria-modal="true" aria-labelledby="club-sheet-title" className="client-guest-sheet club-sheet" style={{'--club-on-brand':brandForeground(primaryColor)} as CSSProperties}>
    <div className="client-guest-titlebar">
     <div><span className="client-guest-kicker">CLUBE DE BENEFÍCIOS</span><h2 id="club-sheet-title">{info?.programName||'Clube de Benefícios'}</h2></div>
     <button type="button" ref={closeRef} className="client-guest-close" onClick={onClose} aria-label="Fechar Clube de Benefícios"><X size={21}/></button>
@@ -68,7 +82,7 @@ export function ClubSheet({tagId,online,onClose}:{tagId:string;online:boolean;on
     {error&&<p className="club-sheet-error" role="alert">{error}</p>}
     {!info&&!error&&<p role="status">Carregando…</p>}
     {info&&<>
-     <p className="club-sheet-lead"><Gift size={18} aria-hidden="true"/> Ganhe {earnSummary(info)} e troque por recompensas.</p>
+     <p className="club-sheet-lead"><span className="club-sheet-lead-icon"><Gift size={20} aria-hidden="true"/></span><span>Ganhe {earnSummary(info)} e troque por recompensas.</span></p>
      <form className="club-sheet-form" onSubmit={check}>
       <label htmlFor="club-phone">Seu WhatsApp</label>
       <div className="club-sheet-inline">
@@ -77,11 +91,26 @@ export function ClubSheet({tagId,online,onClose}:{tagId:string;online:boolean;on
        <button type="submit" className="club-sheet-primary" disabled={busy||!online||!phoneDigitsOk(phone)}><Search size={17}/> Ver pontos</button>
       </div>
      </form>
-     {result&&<section className="club-sheet-balance" aria-live="polite">
-      <span>Seu saldo</span><strong>{pointsLabel(balance)}</strong>
-      {result.expiringSoon.points>0&&result.expiringSoon.date&&<p className="club-sheet-warn">{pointsLabel(result.expiringSoon.points)} vencem em {dateLabel(result.expiringSoon.date)}. Use antes!</p>}
-      {result.redeemedToday&&<p>Você já trocou uma recompensa hoje. Volte amanhã para a próxima.</p>}
-     </section>}
+     {result&&<div className="club-sheet-journey" aria-live="polite">
+      <section className="club-sheet-balance">
+       <span className="club-sheet-medal" aria-hidden="true"><Star size={29} strokeWidth={1.8}/><Sparkles size={15} className="club-sheet-medal-spark"/></span>
+       <div className="club-sheet-balance-copy"><span>Seus pontos</span><strong>{pointsLabel(balance)}</strong><small>Seu saldo disponível</small></div>
+      </section>
+      {nextReward&&<section className="club-sheet-next">
+       <span className="club-sheet-reward-icon" aria-hidden="true"><Gift size={25}/></span>
+       <div className="club-sheet-next-copy">
+        <span className="club-sheet-eyebrow">PRÓXIMA RECOMPENSA</span>
+        <h3>{nextReward.name}</h3>
+        <p>Faltam <strong>{pointsLabel(nextReward.pointsCost-balance)}</strong></p>
+       </div>
+       <div className="club-sheet-progress" role="progressbar" aria-label={'Progresso da próxima recompensa: '+nextReward.name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={rewardProgress(balance,nextReward.pointsCost)}><i style={{width:rewardProgress(balance,nextReward.pointsCost)+'%'}}/></div>
+       <div className="club-sheet-progress-caption"><span>{rewardProgress(balance,nextReward.pointsCost)>=80?'Quase lá!':'Seu progresso'}</span><span>{balance.toLocaleString('pt-BR')} / {nextReward.pointsCost.toLocaleString('pt-BR')} pontos</span></div>
+      </section>}
+      {allAvailable&&<section className="club-sheet-next club-sheet-all"><span className="club-sheet-reward-icon"><CheckCircle2 size={25} aria-hidden="true"/></span><div className="club-sheet-next-copy"><h3>{result.redeemedToday?'Recompensas alcançadas':'Você alcançou todas as recompensas!'}</h3><p>{result.redeemedToday?'Volte amanhã para trocar.':'Escolha uma recompensa e peça à equipe.'}</p></div></section>}
+      {result.expiringSoon.points>0&&result.expiringSoon.date&&<p className="club-sheet-warn club-sheet-notice"><Clock3 size={18} aria-hidden="true"/><span>{pointsLabel(result.expiringSoon.points)} vencem em {dateLabel(result.expiringSoon.date)}. Use antes!</span></p>}
+      {result.redeemedToday&&<p className="club-sheet-notice"><CheckCircle2 size={18} aria-hidden="true"/><span>Você já trocou uma recompensa hoje. Volte amanhã para a próxima.</span></p>}
+      {latest&&latest.kind==='EARN'&&latest.delta>0&&<div className="club-sheet-latest"><span className="club-sheet-reward-icon"><Sparkles size={20} aria-hidden="true"/></span><div><strong>Último ganho</strong><small>{dateLabel(latest.occurredAt)}</small></div><b>+{pointsLabel(latest.delta)}</b></div>}
+     </div>}
      {notMember&&<section className="client-guest-section">
       <h3>Esse número ainda não está no Clube</h3>
       {info.joinAvailable?<form className="club-sheet-form" onSubmit={join}>
@@ -94,12 +123,17 @@ export function ClubSheet({tagId,online,onClose}:{tagId:string;online:boolean;on
      </section>}
      {!!info.rewards.length&&<section className="client-guest-section">
       <h3>Recompensas</h3>
-      <ul className="club-sheet-rewards">{info.rewards.map(r=>{const pct=result?Math.min(100,Math.round(balance/r.pointsCost*100)):0;return <li key={r.id}>
-       <div><strong>{r.name}</strong>{r.description&&<small>{r.description}</small>}</div>
-       <span>{pointsLabel(r.pointsCost)}</span>
-       {result&&<div className="club-sheet-progress" role="progressbar" aria-label={'Progresso para '+r.name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><i style={{width:pct+'%'}}/></div>}
-       {result&&<small>{balance>=r.pointsCost?'Você já pode trocar: peça à equipe.':`Faltam ${pointsLabel(r.pointsCost-balance)}.`}</small>}
-      </li>;})}</ul>
+      <ul className="club-sheet-rewards">{info.rewards.map(r=>{
+       const enough=!!result&&balance>=r.pointsCost,available=enough&&!result?.redeemedToday;
+       const state=!result?'unknown':available?'available':enough?'tomorrow':'locked';
+       const pct=result?rewardProgress(balance,r.pointsCost):0;
+       return <li key={r.id} data-reward-state={state}>
+        <span className="club-sheet-reward-icon" aria-hidden="true">{state==='locked'?<LockKeyhole size={22}/>:<Gift size={23}/>}</span>
+        <div className="club-sheet-reward-copy"><strong>{r.name}</strong>{r.description&&<small>{r.description}</small>}<span className="club-sheet-cost">{pointsLabel(r.pointsCost)}</span></div>
+        {result&&<span className="club-sheet-status">{available?<CheckCircle2 size={14} aria-hidden="true"/>:enough?<Clock3 size={14} aria-hidden="true"/>:<LockKeyhole size={14} aria-hidden="true"/>}{available?'Disponível':enough?'Amanhã':'Bloqueado'}</span>}
+        {result&&<div className="club-sheet-progress" role="progressbar" aria-label={'Progresso para '+r.name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><i style={{width:pct+'%'}}/></div>}
+        {result&&<small>{available?'Você já pode trocar: peça à equipe.':enough?'Limite de hoje atingido.':`Faltam ${pointsLabel(r.pointsCost-balance)}.`}</small>}
+       </li>;})}</ul>
       <p className="club-sheet-note">Para trocar, peça à equipe. Você recebe um código pelo WhatsApp e informa ao atendente.</p>
      </section>}
      {result&&!!result.history.length&&<section className="client-guest-section">
