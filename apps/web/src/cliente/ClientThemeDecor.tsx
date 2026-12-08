@@ -59,6 +59,7 @@ export function useThemeFont(theme:ClientTheme|null|undefined){
   if(document.getElementById(id))return;
   const link=document.createElement('link');
   link.id=id;link.rel='stylesheet';link.href=themeFontHref(font);
+  link.dataset.fontStatus='pending';link.addEventListener('load',()=>{link.dataset.fontStatus='loaded';},{once:true});link.addEventListener('error',()=>{link.dataset.fontStatus='error';},{once:true});
   document.head.appendChild(link);
  },[font]);
 }
