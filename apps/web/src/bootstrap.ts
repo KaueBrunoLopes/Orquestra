@@ -22,7 +22,7 @@ if(path.startsWith('/t/')){
 }
 function showInitialSplash(){
  const root=document.getElementById('root');if(!root)return;
- const screen=document.createElement('div');screen.className='client-startup-screen';screen.id='client-boot-splash';screen.setAttribute('role','status');screen.setAttribute('aria-label','Preparando atendimento do restaurante');
+ const screen=document.createElement('div');screen.className='client-startup-screen';screen.id='client-boot-splash';screen.dataset.ui='blue-gray';screen.dataset.uiTheme='light';screen.setAttribute('role','status');screen.setAttribute('aria-label','Preparando atendimento do restaurante');
  const inner=document.createElement('div');inner.className='client-startup-inner';
  const logo=document.createElement('div');logo.className='client-startup-logo';logo.setAttribute('aria-hidden','true');const mark=document.createElement('span');mark.className='client-startup-initial';mark.textContent='O';logo.append(mark);
  const name=document.createElement('p');name.className='client-startup-name';name.textContent='Orquestra Restaurante';
