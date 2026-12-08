@@ -12,6 +12,7 @@ import {AdminSetupGuide} from './AdminSetupGuide';
 import {AdminRestaurantTabs,type RestaurantTab} from './AdminRestaurantTabs';
 import {AdminRestaurantAudit} from './AdminRestaurantAudit';
 import {AdminTooruContactEditor} from './AdminTooruContactEditor';
+import {AdminAccountSecurity} from './AdminAccountSecurity';
 import {AdminThemeSuggestions} from './AdminThemeSuggestions';
 import {ClientThemeDecor,themeRootProps,useThemeFont} from '../cliente/ClientThemeDecor';
 import {ClientCover} from '../cliente/ClientCover';
@@ -56,7 +57,6 @@ export function Admin(){
  const [tooruContactDirty,setTooruContactDirty]=useState(false);
  const [setupRefresh,setSetupRefresh]=useState(0);
  const [credential,setCredential]=useState('');
- const [recoveryTotp,setRecoveryTotp]=useState(''),[recoveryCodes,setRecoveryCodes]=useState<string[]>([]);
  const [editName,setEditName]=useState(''),[editTimezone,setEditTimezone]=useState('America/Sao_Paulo');
  const [editMenuMode,setEditMenuMode]=useState<PublicMenuMode>('AUTO');
  const [editMenu,setEditMenu]=useState(''),[editLogo,setEditLogo]=useState(''),[editCover,setEditCover]=useState('');
@@ -203,13 +203,7 @@ export function Admin(){
  }
  async function enterPassword(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');try{await post('/admin/auth/login',{email,password});setPassword('');setLogged('mfa');}catch(e){setError(humanError(e));}finally{setBusy(false);}}
  async function enterMfa(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');try{await post('/admin/auth/mfa/verify',{code});setCode('');await refresh();}catch(e){setError(humanError(e));}finally{setBusy(false);}}
- async function logout(){try{await post('/admin/auth/logout',{});}finally{recentRequest.current++;setRecentEvents([]);setRecentLoaded(false);setRecentLoading(false);setRecentError('');overviewRequest.current++;setOverview(null);setOverviewLoading(false);setOverviewError('');auditRequest.current++;setAuditRows([]);setAuditLoaded(false);setAuditMore(false);setLogged('password');setRestaurants([]);setRecoveryCodes([]);setAdminSection('home');setRestaurantsExpanded(false);}}
- async function rotateRecoveryCodes(e:React.FormEvent){
-  e.preventDefault();if(!await askConfirm('Invalidar TODOS os códigos de recuperação anteriores e gerar novos?'))return;
-  setBusy(true);setError('');setRecoveryCodes([]);
-  try{const r=await post<{codes:string[]}>('/admin/auth/recovery-codes',{totpCode:recoveryTotp});setRecoveryTotp('');setRecoveryCodes(r.codes);setMessage('Novos códigos de recuperação emitidos. Salve em um local seguro.');}
-  catch(e){setError(humanError(e));}finally{setBusy(false);}
- }
+ async function logout(){try{await post('/admin/auth/logout',{});}finally{recentRequest.current++;setRecentEvents([]);setRecentLoaded(false);setRecentLoading(false);setRecentError('');overviewRequest.current++;setOverview(null);setOverviewLoading(false);setOverviewError('');auditRequest.current++;setAuditRows([]);setAuditLoaded(false);setAuditMore(false);setLogged('password');setRestaurants([]);setAdminSection('home');setRestaurantsExpanded(false);}}
  async function loadAudit(page=0){
   const requestId=++auditRequest.current;
   setAuditLoading(true);setError('');
@@ -443,11 +437,8 @@ export function Admin(){
     <button className="btn secondary small" disabled={auditLoading||!auditMore} onClick={()=>void loadAudit(auditPage+1)}>Próxima</button>
    </div>
   </details>
-  <details id="admin-recovery-details" ref={recoveryDetailsRef} className="panel admin-support-details admin-global-tools" hidden={!!selected||adminSection!=='settings'} style={{marginBottom:20}}><summary>Segurança da conta TOORU — códigos de recuperação</summary>
-    <p>Se perder o autenticador, um código de recuperação pode substituir o TOTP no login. Gerar novos códigos invalida os antigos. Guarde-os offline.</p>
-    <form onSubmit={rotateRecoveryCodes}><label>Código atual do autenticador (6 dígitos)<input inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={recoveryTotp} onChange={e=>setRecoveryTotp(e.target.value)} required/></label>
-    <button className="btn secondary small" disabled={busy}>Substituir códigos de recuperação</button></form>
-    {recoveryCodes.length>0&&<div className="credential"><strong>Códigos exibidos apenas agora</strong><pre style={{whiteSpace:'pre-wrap',userSelect:'all'}}>{recoveryCodes.join('\n')}</pre><button className="text-button" onClick={()=>void navigator.clipboard.writeText(recoveryCodes.join('\n'))}><Copy size={16}/> Copiar</button><button className="text-button" onClick={()=>setRecoveryCodes([])}>Ocultar códigos</button></div>}
+  <details id="admin-recovery-details" ref={recoveryDetailsRef} className="panel admin-support-details admin-global-tools" hidden={!!selected||adminSection!=='settings'} style={{marginBottom:20}}><summary>Segurança da conta TOORU — autenticador e recuperação</summary>
+    {!selected&&adminSection==='settings'&&<AdminAccountSecurity/>}
   </details>
   {selected&&
    <><section className="admin-restaurant-hero" aria-labelledby="admin-restaurant-title">
