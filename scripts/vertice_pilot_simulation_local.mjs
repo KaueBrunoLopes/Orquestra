@@ -302,7 +302,7 @@ try{
  const wctx=await phone.get(sp+'context');eq(wctx.status,200,'Garçom abre a comanda da Mesa 02');eq(wctx.data.seatCount,4,'Comanda mostra 4 cadeiras configuradas');
  const wr=(k,items,v=wctx.data.expectedVersion)=>({idempotencyKey:key(k),expectedVersion:v,occupancyRef:wctx.data.occupancyRef,items});
  eq((await phone.post(sp+'rounds',wr('seat-bad',[item('Massa Teste',1,7)]),{'x-csrf-token':waiterMe.csrfToken})).status,422,'Cadeira inexistente (7 de 4) recusada');
- const race=await Promise.all([phone.post(sp+'rounds',wr('race-a',[item('Prato Executivo Teste',1,1)]),{'x-csrf-token':waiterMe.csrfToken}),phone.post(sp+'rounds',wr('race-b',[item('Massa Teste',1,2)]),{'x-csrf-token':waiterMe.csrfToken})]);
+ const race=await Promise.all([phone.post(sp+'rounds',wr('race-a',[item('Prato Executivo Teste',1,1)]),{'x-csrf-token':waiterMe.csrfToken}),phone.post(sp+'rounds',wr('race-b',[item('Prato Executivo Teste',1,1)]),{'x-csrf-token':waiterMe.csrfToken})]);
  ok(race.map(x=>x.status).sort().join()==='201,409','Duas rodadas concorrentes sobre a mesma versão: uma entra, a outra pede atualização',race.map(x=>[x.status,x.code]));
  const w2ctx=await phone.get(sp+'context');
  const second=await phone.post(sp+'rounds',{idempotencyKey:key('round-2'),expectedVersion:w2ctx.data.expectedVersion,occupancyRef:w2ctx.data.occupancyRef,items:[item('Massa Teste',1,2),item('Suco Teste',1,3)]},{'x-csrf-token':waiterMe.csrfToken});
@@ -331,7 +331,8 @@ try{
  eq((await phone.get(tp)).status,200,'Garçom autorizado passa a ver transferências');
  let tv=(await phone.get(tp)).data;
  const src=tv.tables.find(t=>t.id===T('02').tid),dst=tv.tables.find(t=>t.id===T('03').tid);
- const pratoItem=tv.items.find(i=>i.origin==='WAITER'&&i.state!=='CANCELLED'&&(i.productName==='Prato Executivo Teste'||i.name==='Prato Executivo Teste'))??tv.items.find(i=>i.origin==='WAITER'&&i.state!=='CANCELLED');
+ const pratoItem=tv.items.find(i=>i.origin==='WAITER'&&i.state!=='CANCELLED'&&(i.productName==='Prato Executivo Teste'||i.name==='Prato Executivo Teste'));
+ ok(pratoItem,'Prato Executivo vencedor da concorrência disponível para transferência');
  const moveItem={kind:'ITEM',sourceCheckId:src.checkId,destinationTableId:T('03').tid,destinationOccupancyId:dst.occupancyId,sourceRevision:src.revision,destinationRevision:dst.revision,sourceSeat:null,destinationSeat:1,itemId:pratoItem.id,idempotencyKey:key('transfer-item'),reason:'Cliente mudou de mesa (teste)'};
  const nfcItem=tv.items.find(i=>i.origin==='NFC');
  eq((await phone.post(tp,{...moveItem,itemId:nfcItem.id},{'x-csrf-token':waiterMe.csrfToken})).status,409,'Item pedido por NFC não é transferido individualmente para outra mesa');

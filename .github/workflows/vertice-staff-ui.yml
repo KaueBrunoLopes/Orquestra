@@ -36,6 +36,7 @@ jobs:
             sleep 1
           done
           curl -fsS http://127.0.0.1:4173/equipe >/dev/null
+          node scripts/vertice_public_menu_mode_ui.e2e.mjs
           node scripts/vertice_nfc_cover_ui.e2e.mjs
           node scripts/vertice_staff_ui.e2e.mjs
           node scripts/vertice_staff_floor_ui.e2e.mjs
