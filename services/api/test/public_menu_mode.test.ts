@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {publicMenuSelection,publicNativeMenuAllowed,validPublicMenuMode} from '../src/publicMenuMode';
+import {publicMenuSelection,publicNativeMenuAllowed,validPublicMenuMode} from '../src/publicMenuMode.ts';
 const url='https://example.com/menu';
 test('UX17: escolha explícita e compatibilidade com restaurantes antigos',()=>{
  for(const [mode,native,external] of [['AUTO',true,null],['EXTERNAL',false,url],['NATIVE',true,null],['BOTH',true,url],['OFF',false,null]] as const){

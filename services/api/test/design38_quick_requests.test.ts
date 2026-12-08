@@ -106,7 +106,7 @@ test('3.8-B: solicitações rápidas aparecem como quarto cartão principal com 
  assert.ok(start>=0&&end>start);
  const actions=client.slice(start,end);
  assert.match(actions,/buttonOrder\.map\(action=>\{/);
- assert.match(actions,/if\(action==='MENU'\)return restaurant.menuUrl\?<a/);
+ assert.match(actions,/\{restaurant\.menuUrl&&<a className="menu-link client-action client-action-light"/);
  assert.match(actions,/if\(action==='WAITER'\)return <button/);
  assert.match(actions,/if\(action==='BILL'\)return <button/);
  assert.match(actions,/if\(action==='QUICK'\)return restaurant.quickItems\?\.length\?<button/);
