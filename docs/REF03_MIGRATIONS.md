@@ -24,3 +24,13 @@ Baseline 1d9333bdf61e42fd17bb80a8b7c1b14893b62e85. Declarações nomeadas nos SQ
 | 0018_vertice_staff_auth.sql | vertice_device_pairings, vertice_staff_audit | vertice_staff_members | 2 | 0 |
 | 0019_vertice_manager_mfa.sql | vertice_staff_mfa, vertice_staff_mfa_recovery | vertice_staff_sessions | 0 | 0 |
 | 0020_vertice_checks.sql | vertice_order_settings, vertice_checks, vertice_check_rounds, vertice_order_items | — | 2 | 6 |
+| 0021_vertice_order_events.sql | vertice_order_events | — | 2 | 2 |
+| 0022_vertice_operation_controls.sql | vertice_permission_events | — | 0 | 5 |
+| 0023_vertice_transfers.sql | vertice_transfer_commands, vertice_transfer_lines | — | 0 | 5 |
+| 0024_vertice_kds.sql | vertice_kds_configs, vertice_kds_transitions, vertice_delivery_evidence | vertice_order_items | 1 | 7 |
+| 0025_vertice_manual_print.sql | vertice_print_configs, vertice_print_jobs, vertice_print_attempts, vertice_print_attempt_events | — | 3 | 8 |
+| 0026_vertice_finance.sql | vertice_financial_entries, vertice_financial_closures | — | 4 | 10 |
+| 0027_vertice_basic_settlement.sql | — | vertice_financial_closures | 0 | 0 |
+| 0028_vertice_occupancy_close_guard.sql | — | — | 0 | 1 |
+| 0029_vertice_staff_mfa_rotation.sql | vertice_staff_mfa_rotations | — | 0 | 0 |
+| 0030_vertice_transfer_reconciliation.sql | — | — | 0 | 1 |
