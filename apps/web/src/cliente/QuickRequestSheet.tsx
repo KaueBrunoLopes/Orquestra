@@ -1,4 +1,4 @@
-import {useEffect,useRef} from 'react';
+import {useEffect,useMemo,useRef} from 'react';
 import {Check,ChevronRight,Clock3,GlassWater,Info,Minus,Plus,X} from 'lucide-react';
 
 export type QuickPublicItem={id:string;label:string;featured?:boolean;options?:string[];suboptions?:string[][]};
@@ -19,6 +19,8 @@ export function QuickRequestSheet({items,pendingItems,requests,ready,online,busy
  title?:string;kicker?:string;intro?:string;
 }){
  const dialog=useRef<HTMLElement>(null),closeRef=useRef<HTMLButtonElement>(null);
+ const pendingSet=useMemo(()=>new Set(pendingItems),[pendingItems]);
+ const ownPendingSet=useMemo(()=>new Set(requests.filter(r=>r.status==='PENDING').map(r=>r.itemId)),[requests]);
  useEffect(()=>{
   const previous=document.activeElement instanceof HTMLElement?document.activeElement:null;
   const onKey=(e:KeyboardEvent)=>{
@@ -43,7 +45,7 @@ export function QuickRequestSheet({items,pendingItems,requests,ready,online,busy
     <p className="client-quick-intro"><Info size={15}/> {intro}</p>
     <div className="client-quick-items">
      {items.map(item=>{
-      const drill=item.drill??0,pending=!drill&&pendingItems.includes(item.id),ownPending=requests.some(r=>r.itemId===item.id&&r.status==='PENDING');
+      const drill=item.drill??0,pending=!drill&&pendingSet.has(item.id),ownPending=ownPendingSet.has(item.id);
       // Com quantidade, um item já pedido continua tocável: soma no mesmo pedido da mesa.
       const repeat=!!quantity&&pending,already=pendingQuantities[item.id]??1,qty=quantity?.values[item.id]??1;
       const disabled=!ready||!online||!!busy||pending&&!repeat;
