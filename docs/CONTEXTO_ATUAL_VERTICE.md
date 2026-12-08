@@ -15,11 +15,11 @@ Leia este arquivo primeiro. Estado factual no checkpoint UX21; revalidar SHA e r
 | Backup real homolog | [48070054701](https://github.com/KaueBrunoLopes/Orquestra/actions/runs/48070054701), restore local OK e artefato 16171367137, vinculado ao SHA UX21; não é backup de produção nem autoriza outro SHA |
 | UX20 | Publicada em produção pelo run 48067741605; splash sincronizado, fallback e retry |
 | UX21 | Publicada; menus internos sem animação e atraso de fechamento, UX20 preservada; teste físico e métricas pendentes |
-| SEC01 | PR #177 draft, SHA `9b97bd5dad3a09fd23cb3fff21dd4dd3d2a9c3d4`, CI e browser aprovados na base antiga, 33 commits atrás da UX21; não publicada; reintegrar com novos testes e backup |
+| SEC01 | Integrada em candidato único sobre UX21 + REF-00, na branch `integration/sec01-ref00-ux21-2026-12-08`; PR #177 original substituído para promoção. Não publicada até confirmação do deploy. Novos CI/browser e backup real obrigatórios |
 | PR #176 | UX19 progressiva superada pela UX20; não promover |
 | PR #162 | Testes fullstack antigos, avaliar cobertura incremental antes de incorporar |
 | Comercial | Produção já existe e recebe releases autorizados individualmente. Não confundir publicação técnica com confirmação de clientes ativos, certificação comercial, LGPD ou aceite integral de todos os módulos |
-| Refinamento | PR documental separado, sem mudança operacional; ver [auditoria e backlog](ARQUITETURA_E_REFINAMENTO.md) e [prompt mestre](PROMPT_MESTRE_REFINAMENTO.md) |
+| Refinamento | REF-00 (#180) incorporada ao candidato único SEC01; ver [auditoria e backlog](ARQUITETURA_E_REFINAMENTO.md) e [prompt mestre](PROMPT_MESTRE_REFINAMENTO.md) |
 
 O release Tomschef 07/12 foi executado de forma isolada (run 47840346231), importou perfil novo inicialmente suspenso; ativação posterior não foi verificada nesta auditoria. Não reexecutar importação. Migração 0037 entrou antes da UX18, UX20 e UX21. Não reabrir provisionamento.
 
@@ -68,7 +68,7 @@ Fonte: [documento-mestre congelado](VERTICE_DOCUMENTO_MESTRE_APROVADO_2026-11-24
 
 [Política permanente](VERTICE_PADRAO_SEGURANCA_REVENDAS.md). Guardas de tenant, sessão, permissão e CSRF/Origin, cookies HttpOnly/Secure fora de dev, no-store, throttling, revogação, idempotência, criptografia e auditoria. D1 queries por tenant. Sem expor dados reais em CI, logs ou chat. Gestor de equipe usa PIN/aparelho pareado; TOORU Admin com senha e TOTP. Não alterar regra de MFA nem rodar scripts de reset homolog em produção.
 
-SEC01 é prioridade de refinamento, não disponível na UX21. O incidente de INVALID_MFA_CODE foi recuperado via procedimento autorizado de código de uso único; causa raiz não foi comprovada. Integrar SEC01 ao SHA corrente, revisão de atomicidade/concorrência, códigos únicos e teste de recuperação controlado. Não alegar que evita toda futura perda de acesso. WAF/Access, HTTP/WS remoto autenticado, fechamento imediato de WS revogado, métricas reais, restore remoto isolado, rollback remoto e testes físicos ainda exigem evidências. Não classificar gates skipped/locais como remotos aprovados.
+SEC01 é prioridade de refinamento, não disponível na UX21. O incidente de INVALID_MFA_CODE foi recuperado via procedimento autorizado de código de uso único; causa raiz não foi comprovada. SEC01 integrada ao candidato corrente: gestão em Admin > Configurações, contagem de códigos disponíveis, rotação TOTP mediante senha e prova do fator anterior (ou recuperação válida para troca de autenticador), validação do novo TOTP antes da troca, 10 códigos de uso único exibidos uma vez, revogação de outras sessões e auditoria. Sem migração ou troca de chave global. Confirmar CI/browser e teste físico de recuperação; salvar códigos fora do navegador antes de sair da tela. Não alegar que evita toda futura perda de acesso. WAF/Access, HTTP/WS remoto autenticado, fechamento imediato de WS revogado, métricas reais, restore remoto isolado, rollback remoto e testes físicos ainda exigem evidências. Não classificar gates skipped/locais como remotos aprovados.
 
 ## 6. Segredos e variáveis (apenas nomes, nunca valores)
 
@@ -99,7 +99,7 @@ Distinguir regressão UI, API/Worker, dado e incidente de segurança. Congelar m
 
 ## 11. Próximos passos — modo refinamento
 
-1. [REF-01] Reintegrar SEC01 em base vigente, validar MFA/recuperação; não promover #177 antigo.
+1. [REF-01] SEC01 integrada em candidato único; validar SHA exato, backup, homologação, produção e MFA/recuperação física; não promover #177 ou #180 separadamente.
 2. [REF-02/03] Auditar segurança operacional, matriz contratos/permissões/rotas, D1 e dependências. Resolver P0 demonstrado antes de refactor; confirmação remota controlada.
 3. [REF-04] Medir performance NFC/QR, menus, rede e Cloudflare; teste físico.
 4. [REF-05–11] Refatorar verticalmente index.ts, telas e CSS, simplificar dependências e CI somente com equivalência; paginação/SQL mediante métricas, cobertura E2E incremental; classificar código/branches/variáveis legadas antes de excluir.
