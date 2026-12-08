@@ -361,3 +361,6 @@ Proprietário solicitou explicitamente liberar a identificação de clientes e o
 
 ### UX16 — Capa NFC mobile (07/12/2026)
 Imagem real object-fit:cover, camada fixa zero e prévia compartilhada. Mantém altura estável, véu de 40%, tema, botões e atendimento. Uma nova tentativa em erro; fallback de cor se imagem indisponível. Regressão de pintura real por captura em Chromium Android, WebKit iPhone, Firefox estreito e desktop. Causa específica não reproduzida no aparelho; teste físico necessário. Sem migração ou mudança de URL de placa.
+
+### UX17 — Tipo de cardápio público por restaurante (07/12/2026)
+Admin > Marca, cardápio e boas-vindas: externo, Orquestra, ambos ou desativado. AUTO preserva comportamento anterior até escolha explícita. Migração aditiva 0037; não altera módulos internos, URLs NFC ou links salvos. API pública filtra disponibilidade e endpoint de catálogo. Externo/ambos exige link HTTPS; nativo aparece somente se módulo habilitado. Produção exige backup próprio e aplicação da migração antes do deploy; não reexecutar importação Tomschef.

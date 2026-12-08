@@ -16,6 +16,7 @@ import {DEFAULT_NFC_BUTTON_ORDER,normalizeNfcButtonOrder,parseNfcButtonOrder} fr
 import {eligibleAfterBillClose,normalizeGoogleReviewSettings,parseGoogleReviewSettings} from './googleReview';
 import {normalizeTooruContactSettings,parseTooruContactSettings,publicTooruContactUrl} from './tooruContact';
 import {canPurge, clientSessionRevocationCode, csvRows, immutableTagUrl, monthKey, purgeCutoff, safeMonth} from './domain';
+import {publicMenuSelection,validPublicMenuMode} from './publicMenuMode';
 import {DEFAULT_BRAND,normalizedColor,validBrandColors,validBrandUrl,validWelcomeMessage,validWelcomeSubtitle,validTimezone} from './branding';
 import {createRecoveryCodes,decryptTotp,digest,hashPassword,normalizeRecoveryCode,randomId,randomToken,verifyPassword,verifyTotp} from './crypto';
 import {cleanupInactiveSessions} from './privacyRetention';
@@ -210,7 +211,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
 
  let matched=p.match(/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})$/);
  if(m==='GET'&&matched){
-  const tag=await one(db,`SELECT n.public_tag_id,n.status AS tag_status,n.retired_at AS tag_retired_at,t.id AS table_id,t.label,t.status AS table_status,r.name,r.logo_url,r.cover_url,r.menu_url,r.primary_color,r.accent_color,r.welcome_message,r.welcome_subtitle,r.status AS restaurant_status,r.timezone,rc.content_json AS campaigns_json,gc.content_json AS guest_content_json,ct.theme_json AS client_theme_json,qc.content_json AS quick_catalog_json,bo.order_json AS nfc_button_order_json,tc.enabled AS tooru_contact_enabled,tc.url AS tooru_contact_url,ci.enabled AS identification_enabled,COALESCE(vm.menu_enabled,0) AS native_menu_enabled,
+  const tag=await one(db,`SELECT n.public_tag_id,n.status AS tag_status,n.retired_at AS tag_retired_at,t.id AS table_id,t.label,t.status AS table_status,r.name,r.logo_url,r.cover_url,r.menu_url,r.public_menu_mode,r.primary_color,r.accent_color,r.welcome_message,r.welcome_subtitle,r.status AS restaurant_status,r.timezone,rc.content_json AS campaigns_json,gc.content_json AS guest_content_json,ct.theme_json AS client_theme_json,qc.content_json AS quick_catalog_json,bo.order_json AS nfc_button_order_json,tc.enabled AS tooru_contact_enabled,tc.url AS tooru_contact_url,ci.enabled AS identification_enabled,COALESCE(vm.menu_enabled,0) AS native_menu_enabled,
    CASE WHEN COALESCE(vm.loyalty_enabled,0)=1 AND COALESCE(vm.staff_enabled,0)=1 AND COALESCE(cs.active,1)=1 THEN COALESCE(cs.program_name,'Clube de Benefícios') END AS club_name
    FROM nfc_tags n JOIN tables t ON t.id=n.table_id AND t.restaurant_id=n.restaurant_id JOIN restaurants r ON r.id=n.restaurant_id
    LEFT JOIN restaurant_guest_content gc ON gc.restaurant_id=n.restaurant_id
@@ -225,7 +226,8 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    WHERE n.public_tag_id=?`,matched[1]);
   if(!tag)fail(404,'TAG_INVALID');
   if(tag.tag_status!=='ACTIVE'||tag.tag_retired_at||tag.table_status!=='ACTIVE'||tag.restaurant_status!=='ACTIVE')fail(403,'TABLE_BLOCKED');
-  return json({restaurant:tag.name,logoUrl:tag.logo_url,coverUrl:tag.cover_url,menuUrl:tag.menu_url,primaryColor:tag.primary_color,accentColor:tag.accent_color,welcomeMessage:tag.welcome_message,welcomeSubtitle:tag.welcome_subtitle,table:tag.label,guestInfo:publicGuestInfo(parseGuestContent(tag.guest_content_json)),quickItems:publicQuickItems(parseQuickCatalog(tag.quick_catalog_json)),buttonOrder:parseNfcButtonOrder(tag.nfc_button_order_json),tooruContactUrl:publicTooruContactUrl(tag.tooru_contact_enabled,tag.tooru_contact_url),identificationEnabled:!!tag.identification_enabled&&customerCollectionReady(env),nativeMenuEnabled:tag.native_menu_enabled===1,clubName:tag.club_name??null,theme:parseClientTheme(tag.client_theme_json),campaigns:activeCampaigns(parseCampaigns(tag.campaigns_json),new Date(now()),String(tag.timezone||'America/Sao_Paulo'),String(tag.label))});
+  const menuSelection=publicMenuSelection(tag.public_menu_mode,tag.menu_url,tag.native_menu_enabled===1);
+  return json({restaurant:tag.name,logoUrl:tag.logo_url,coverUrl:tag.cover_url,menuUrl:menuSelection.external,primaryColor:tag.primary_color,accentColor:tag.accent_color,welcomeMessage:tag.welcome_message,welcomeSubtitle:tag.welcome_subtitle,table:tag.label,guestInfo:publicGuestInfo(parseGuestContent(tag.guest_content_json)),quickItems:publicQuickItems(parseQuickCatalog(tag.quick_catalog_json)),buttonOrder:parseNfcButtonOrder(tag.nfc_button_order_json),tooruContactUrl:publicTooruContactUrl(tag.tooru_contact_enabled,tag.tooru_contact_url),identificationEnabled:!!tag.identification_enabled&&customerCollectionReady(env),nativeMenuEnabled:menuSelection.native,publicMenuMode:tag.public_menu_mode??'AUTO',clubName:tag.club_name??null,theme:parseClientTheme(tag.client_theme_json),campaigns:activeCampaigns(parseCampaigns(tag.campaigns_json),new Date(now()),String(tag.timezone||'America/Sao_Paulo'),String(tag.label))});
  }
  // 3.8-C: somente a sessão REVOGADA por conta concluída pode ler o convite.
  // Não reabre mesa, não reautoriza POST e não altera cookie ou sessão.
@@ -312,9 +314,9 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
      AND cs.revoked_at IS NULL AND ts.closed_at IS NULL AND cs.access_epoch=t.access_epoch
      AND cs.tag_access_epoch=n.access_epoch AND n.status='ACTIVE' AND n.retired_at IS NULL
      AND t.status='ACTIVE' AND r.status='ACTIVE'
-     AND ((r.menu_url IS NOT NULL AND length(trim(r.menu_url))>0)
-       OR EXISTS(SELECT 1 FROM vertice_restaurant_modules vm
-         WHERE vm.restaurant_id=r.id AND vm.menu_enabled=1))
+     AND ((r.public_menu_mode IN ('AUTO','EXTERNAL','BOTH') AND r.menu_url IS NOT NULL AND length(trim(r.menu_url))>0)
+       OR (r.public_menu_mode IN ('AUTO','NATIVE','BOTH') AND EXISTS(SELECT 1 FROM vertice_restaurant_modules vm
+         WHERE vm.restaurant_id=r.id AND vm.menu_enabled=1)))
    )`;
   const results=await db.batch(newEvent(db,client.restaurant_id,'menu.viewed',
     {tableId:client.table_id,occupancyId:client.table_session_id,viewedAt:at},at,
@@ -1281,7 +1283,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
        totalPages:Math.ceil(total/filters.pageSize),computedAt:now()});
    }
    if(m==='GET'&&p==='/api/v1/admin/restaurants'){
-     return json({restaurants:await all(db,'SELECT id,slug,name,status,timezone,menu_url,logo_url,cover_url,primary_color,accent_color,welcome_message,welcome_subtitle FROM restaurants WHERE deleted_at IS NULL ORDER BY name LIMIT 200')});
+     return json({restaurants:await all(db,'SELECT id,slug,name,status,timezone,menu_url,public_menu_mode,logo_url,cover_url,primary_color,accent_color,welcome_message,welcome_subtitle,COALESCE((SELECT menu_enabled FROM vertice_restaurant_modules WHERE restaurant_id=restaurants.id),0) AS native_menu_enabled FROM restaurants WHERE deleted_at IS NULL ORDER BY name LIMIT 200')});
    }
    if(m==='POST'&&p==='/api/v1/admin/restaurants'){
      const body=await readBody(req),name=String(body.name||'').trim(),slug=String(body.slug||'').toLowerCase(),tz=String(body.timezone||'America/Sao_Paulo');
@@ -1328,6 +1330,8 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
      const name=body.name===undefined?r.name:String(body.name).trim();const status=body.status===undefined?r.status:String(body.status);
      const tz=body.timezone===undefined?r.timezone:body.timezone;
      const menu=body.menuUrl===undefined?r.menu_url:body.menuUrl;
+     const menuMode=body.publicMenuMode===undefined?r.public_menu_mode:body.publicMenuMode;
+     if(!validPublicMenuMode(menuMode)||((body.publicMenuMode!==undefined||body.menuUrl!==undefined)&&(menuMode==='EXTERNAL'||menuMode==='BOTH')&&!menu))fail(422,'INVALID_RESTAURANT_BRANDING');
      const logo=body.logoUrl===undefined?r.logo_url:body.logoUrl;
      const cover=body.coverUrl===undefined?r.cover_url:body.coverUrl;
      const primary=normalizedColor(body.primaryColor===undefined?r.primary_color:body.primaryColor);
@@ -1351,8 +1355,8 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
      }
      const at=now(),suspending=r.status==='ACTIVE'&&status==='SUSPENDED';
      const updates:Prepared[]=[
-      db.prepare("UPDATE restaurants SET name=?,status=?,timezone=?,menu_url=?,logo_url=?,cover_url=?,primary_color=?,accent_color=?,welcome_message=?,welcome_subtitle=? WHERE id=?")
-       .bind(name,status,tz,menu,logo,cover,primary,accent,welcome.trim(),subtitle.trim(),id)
+      db.prepare("UPDATE restaurants SET name=?,status=?,timezone=?,menu_url=?,public_menu_mode=?,logo_url=?,cover_url=?,primary_color=?,accent_color=?,welcome_message=?,welcome_subtitle=? WHERE id=?")
+       .bind(name,status,tz,menu,menuMode,logo,cover,primary,accent,welcome.trim(),subtitle.trim(),id)
      ];
      if(suspending){
       // Suspensao revoga acesso e encerra TODAS as ocupacoes/pendencias sem apagar cadastro, tags nem historico.

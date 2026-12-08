@@ -415,23 +415,23 @@ async function load(){
       <div className={'client-swipe-hint'+(swipeHint?'':' is-hidden')} aria-hidden="true"><span>Deslize para ver as opções</span><ChevronDown size={14}/></div>
       <div className="client-experience-actions" aria-label="Opções de atendimento">
        {buttonOrder.map(action=>{
-        if(action==='MENU'&&restaurant.nativeMenuEnabled)return <button type="button" key={action}
+        if(action==='MENU')return <Fragment key={action}>{restaurant.nativeMenuEnabled&&<button type="button"
           className="menu-link client-action client-action-light" data-action="menu" disabled={!ready}
           onClick={()=>{
            setNativeMenuOpen(true);
            if(ready&&online)void post(`/public/tags/${encodeURIComponent(publicTagId)}/menu-view`,{}).catch(()=>{});
           }} aria-haspopup="dialog" aria-expanded={nativeMenuOpen}>
           <span className="client-action-icon"><BookOpen size={28} aria-hidden="true"/></span>
-          <span className="client-action-copy"><strong>Ver Cardápio</strong><small>Veja nossos produtos e disponibilidade.</small></span>
+          <span className="client-action-copy"><strong>{restaurant.menuUrl?'Cardápio Orquestra':'Ver Cardápio'}</strong><small>Veja nossos produtos e disponibilidade.</small></span>
           <ChevronRight size={18} className="client-action-chevron" aria-hidden="true"/>
-         </button>;
-         if(action==='MENU')return restaurant.menuUrl?<a key={action} className="menu-link client-action client-action-light" data-action="menu" href={restaurant.menuUrl}
+         </button>}
+         {restaurant.menuUrl&&<a className="menu-link client-action client-action-light" data-action="menu" href={restaurant.menuUrl}
          target="_blank" rel="noopener noreferrer"
          onClick={()=>{if(ready&&online)void post(`/public/tags/${encodeURIComponent(publicTagId)}/menu-view`,{}).catch(()=>{/* cardápio continua disponível mesmo se o registro de atividade falhar */});}}>
          <span className="client-action-icon"><BookOpen size={28} aria-hidden="true"/></span>
-         <span className="client-action-copy"><strong>Ver Cardápio</strong><small>Conheça nossos pratos, bebidas e sobremesas.</small></span>
+         <span className="client-action-copy"><strong>{restaurant.nativeMenuEnabled?'Cardápio externo':'Ver Cardápio'}</strong><small>Conheça nossos pratos, bebidas e sobremesas.</small></span>
          <ExternalLink size={18} className="client-action-chevron" aria-hidden="true"/>
-        </a>:null;
+        </a>}</Fragment>;
         if(action==='WAITER')return <button type="button" key={action} className="service-tile client-action client-action-primary" data-action="waiter"
          disabled={!ready||!online||!!busy||!statusKnown||tablePending.WAITER||hasPending('WAITER')}
          onClick={()=>request('WAITER')}>

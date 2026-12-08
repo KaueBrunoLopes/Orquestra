@@ -15,6 +15,7 @@ import {AdminTooruContactEditor} from './AdminTooruContactEditor';
 import {AdminThemeSuggestions} from './AdminThemeSuggestions';
 import {ClientThemeDecor,themeRootProps,useThemeFont} from '../cliente/ClientThemeDecor';
 import {ClientCover} from '../cliente/ClientCover';
+import {publicMenuSelection,type PublicMenuMode} from '../../../../services/api/src/publicMenuMode';
 import type {ClientTheme} from '../../../../services/api/src/clientTheme';
 import {lowContrastOnWhite} from '../shared/colorContrast';
 import './adminDark.css';
@@ -34,7 +35,7 @@ function initialAdminColorMode():AdminColorMode{
  catch{return 'light';}
 }
 const TIMEZONE_VALUES=["America/Sao_Paulo", "America/Campo_Grande", "America/Cuiaba", "America/Manaus", "America/Rio_Branco", "America/Belem", "America/Recife"];
-type Restaurant={id:string;name:string;slug:string;status:'ACTIVE'|'SUSPENDED';timezone:string;menu_url:string|null;logo_url:string|null;cover_url:string|null;primary_color:string;accent_color:string;welcome_message:string;welcome_subtitle:string};
+type Restaurant={id:string;name:string;slug:string;status:'ACTIVE'|'SUSPENDED';timezone:string;menu_url:string|null;public_menu_mode?:PublicMenuMode;native_menu_enabled?:number;logo_url:string|null;cover_url:string|null;primary_color:string;accent_color:string;welcome_message:string;welcome_subtitle:string};
 type Table={id:string;label:string;status:'ACTIVE'|'BLOCKED';access_epoch:number;disabled_at:string|null};
 type Tag={id:string;table_id:string;public_tag_id:string;status:'ACTIVE'|'BLOCKED';retired_at:string|null;disabled_at:string|null;access_epoch:number;url:string|null};
 type AuditRow={id:string;restaurant_id:string|null;restaurant_name:string|null;actor_type:string;actor_ref:string|null;action:string;target_type:string|null;target_id:string|null;occurred_at:string};
@@ -57,6 +58,7 @@ export function Admin(){
  const [credential,setCredential]=useState('');
  const [recoveryTotp,setRecoveryTotp]=useState(''),[recoveryCodes,setRecoveryCodes]=useState<string[]>([]);
  const [editName,setEditName]=useState(''),[editTimezone,setEditTimezone]=useState('America/Sao_Paulo');
+ const [editMenuMode,setEditMenuMode]=useState<PublicMenuMode>('AUTO');
  const [editMenu,setEditMenu]=useState(''),[editLogo,setEditLogo]=useState(''),[editCover,setEditCover]=useState('');
  const [editPrimary,setEditPrimary]=useState('#8B0F14'),[editAccent,setEditAccent]=useState('#F4EDE4'),[editWelcome,setEditWelcome]=useState('Como podemos ajudar?');
  const [editWelcomeSubtitle,setEditWelcomeSubtitle]=useState('Acesse nosso cardápio, chame o garçom ou peça a conta com facilidade.');
@@ -90,7 +92,7 @@ export function Admin(){
  const current=restaurants.find(r=>r.id===selected);
  const hasUnsavedEdits=!!current&&(
   editName!==current.name||editTimezone!==current.timezone||
-  editMenu!==(current.menu_url||'')||editLogo!==(current.logo_url||'')||
+  editMenuMode!==(current.public_menu_mode??'AUTO')||editMenu!==(current.menu_url||'')||editLogo!==(current.logo_url||'')||
   editCover!==(current.cover_url||'')||editPrimary!==(current.primary_color||'#8B0F14')||
   editAccent!==(current.accent_color||'#F4EDE4')||
   editWelcome!==(current.welcome_message||'Como podemos ajudar?')||
@@ -190,7 +192,7 @@ export function Admin(){
    .finally(()=>{if(requestId===recentRequest.current)setRecentLoading(false);});
   return ()=>{recentRequest.current++;};
  },[logged,selected,adminSection,recentReload]);
- useEffect(()=>{if(selected){void fetchTables(selected);const rest=restaurants.find(r=>r.id===selected);setEditName(rest?.name||'');setEditTimezone(rest?.timezone||'America/Sao_Paulo');setEditMenu(rest?.menu_url||'');setEditLogo(rest?.logo_url||'');setEditCover(rest?.cover_url||'');setEditPrimary(rest?.primary_color||'#8B0F14');setEditAccent(rest?.accent_color||'#F4EDE4');setEditWelcome(rest?.welcome_message||'Como podemos ajudar?');setEditWelcomeSubtitle(rest?.welcome_subtitle??'Acesse nosso cardápio, chame o garçom ou peça a conta com facilidade.');}},[selected]);
+ useEffect(()=>{if(selected){void fetchTables(selected);const rest=restaurants.find(r=>r.id===selected);setEditName(rest?.name||'');setEditTimezone(rest?.timezone||'America/Sao_Paulo');setEditMenu(rest?.menu_url||'');setEditMenuMode(rest?.public_menu_mode??'AUTO');setEditLogo(rest?.logo_url||'');setEditCover(rest?.cover_url||'');setEditPrimary(rest?.primary_color||'#8B0F14');setEditAccent(rest?.accent_color||'#F4EDE4');setEditWelcome(rest?.welcome_message||'Como podemos ajudar?');setEditWelcomeSubtitle(rest?.welcome_subtitle??'Acesse nosso cardápio, chame o garçom ou peça a conta com facilidade.');}},[selected]);
  async function fetchTables(id:string){
   const request=++tablesRequest.current;
   try{
@@ -301,7 +303,7 @@ export function Admin(){
   }catch(e){setError(humanError(e));}finally{setBusy(false);}
  }
  async function resetCredential(){if(!await askConfirm('Gerar uma nova senha? Isso encerra todas as sessões operacionais existentes.'))return;setBusy(true);try{const r=await post<{temporaryPassword:string}>(`/admin/restaurants/${selected}/credentials/reset`,{});setCredential(r.temporaryPassword);setHasOperationalAccount(true);}catch(e){setError(humanError(e));}finally{setBusy(false);}}
- async function saveRestaurant(){if(!current)return;setBusy(true);setError('');try{await patch(`/admin/restaurants/${selected}`,{name:editName,timezone:editTimezone,menuUrl:editMenu||null,logoUrl:editLogo||null,coverUrl:editCover||null,primaryColor:editPrimary,accentColor:editAccent,welcomeMessage:editWelcome,welcomeSubtitle:editWelcomeSubtitle});await refresh();setRestaurants(previous=>previous.map(item=>item.id===selected?{...item,name:editName,timezone:editTimezone,menu_url:editMenu||null,logo_url:editLogo||null,cover_url:editCover||null,primary_color:editPrimary,accent_color:editAccent,welcome_message:editWelcome.trim(),welcome_subtitle:editWelcomeSubtitle.trim()}:item));setMessage('Personalização salva. A pré-visualização foi atualizada.');}catch(e){setError(humanError(e));}finally{setBusy(false);}}
+ async function saveRestaurant(){if(!current)return;setBusy(true);setError('');try{await patch(`/admin/restaurants/${selected}`,{name:editName,timezone:editTimezone,menuUrl:editMenu||null,publicMenuMode:editMenuMode,logoUrl:editLogo||null,coverUrl:editCover||null,primaryColor:editPrimary,accentColor:editAccent,welcomeMessage:editWelcome,welcomeSubtitle:editWelcomeSubtitle});await refresh();setRestaurants(previous=>previous.map(item=>item.id===selected?{...item,name:editName,timezone:editTimezone,menu_url:editMenu||null,public_menu_mode:editMenuMode,logo_url:editLogo||null,cover_url:editCover||null,primary_color:editPrimary,accent_color:editAccent,welcome_message:editWelcome.trim(),welcome_subtitle:editWelcomeSubtitle.trim()}:item));setMessage('Personalização salva. A pré-visualização foi atualizada.');}catch(e){setError(humanError(e));}finally{setBusy(false);}}
  async function setStatus(next:'ACTIVE'|'SUSPENDED'){if(!current||!await askConfirm(next==='ACTIVE'?'Ativar este restaurante para atendimento?':'Suspender este restaurante, ENCERRAR sessões operacionais e chamados pendentes e impedir novos acessos? Cadastros e URLs permanecem.'))return;setBusy(true);setError('');try{await patch(`/admin/restaurants/${selected}`,{status:next});await refresh();setRestaurants(previous=>previous.map(item=>item.id===selected?{...item,status:next}:item));setMessage(next==='ACTIVE'?'Restaurante ativado.':'Restaurante suspenso.');}catch(e){setError(humanError(e));}finally{setBusy(false);}}
  async function deleteRestaurant(){
   if(!current)return;
@@ -471,7 +473,13 @@ export function Admin(){
         <div className="admin-grid branding-grid"><section className="panel"><p className="eyebrow">IDENTIDADE DO ESTABELECIMENTO</p><h2>Marca, cardápio e boas-vindas</h2>
      <p>Personalização do cliente. Apenas administradores TOORU podem alterar estes dados.</p>
      <label>Nome público<input maxLength={120} value={editName} onChange={e=>setEditName(e.target.value)}/></label>
-     <label>Link externo do cardápio<input type="url" maxLength={2048} placeholder="https://..." value={editMenu} onChange={e=>setEditMenu(e.target.value)}/></label>
+     <label>Tipo de cardápio na página do cliente<select value={editMenuMode} onChange={e=>setEditMenuMode(e.target.value as PublicMenuMode)}>
+       {editMenuMode==='AUTO'&&<option value="AUTO">Automático (configuração anterior)</option>}
+       <option value="EXTERNAL">Cardápio externo</option><option value="NATIVE">Cardápio Orquestra</option><option value="BOTH">Ambos</option><option value="OFF">Desativado</option>
+      </select></label>
+      <p className="hint">Altera somente os botões da página NFC/QR. Comandas e catálogo interno permanecem independentes. O link fica salvo mesmo quando oculto.</p>
+      {(editMenuMode==='NATIVE'||editMenuMode==='BOTH')&&current?.native_menu_enabled!==1&&<p className="hint" role="status">O cardápio Orquestra só aparecerá quando o módulo Cardápio digital estiver habilitado.</p>}
+      <label>Link externo do cardápio<input type="url" maxLength={2048} placeholder="https://..." value={editMenu} onChange={e=>setEditMenu(e.target.value)}/></label>
      <label>URL do logotipo<input type="url" maxLength={2048} placeholder="https://..." value={editLogo} onChange={e=>setEditLogo(e.target.value)}/></label>
      <label>URL da imagem de capa<input type="url" maxLength={2048} placeholder="https://..." value={editCover} onChange={e=>setEditCover(e.target.value)}/></label>
      <p className="hint">Use imagens HTTPS hospedadas com permissão do estabelecimento. Sugestão: capa horizontal 1600 × 600, preferencialmente WebP, até 300 KB. Nesta etapa os arquivos são configurados por URL, sem upload.</p>
@@ -482,7 +490,7 @@ export function Admin(){
      <label>Mensagem de boas-vindas <textarea rows={3} maxLength={120} value={editWelcome} onChange={e=>setEditWelcome(e.target.value)}/></label>
      <label>Texto de apoio abaixo da mensagem <textarea rows={3} maxLength={180} value={editWelcomeSubtitle} onChange={e=>setEditWelcomeSubtitle(e.target.value)} placeholder="Descreva brevemente o atendimento da mesa"/></label>
      <p className="hint">Essa frase aparece abaixo da saudação na tela NFC. Pode ser personalizada ou deixada em branco.</p>
-     <button className="btn small" disabled={busy} onClick={()=>void saveRestaurant()}>Salvar personalização</button></section>
+     <button className="btn small" disabled={busy||((editMenuMode==='EXTERNAL'||editMenuMode==='BOTH')&&!editMenu.trim())} onClick={()=>void saveRestaurant()}>Salvar personalização</button></section>
      <section className="panel"><div className="eyebrow"><Eye size={14} style={{verticalAlign:'middle'}}/> PRÉ-VISUALIZAÇÃO</div><h2>Como o cliente verá a mesa</h2>
       <p>Prévia das alterações ainda não salvas; botões ilustrativos, sem gerar chamados ou ocupar mesas.</p>
       <div className="client-app client-experience brand-preview" style={previewTheme} {...previewThemed.attrs} data-ui="blue-gray" data-ui-theme="light" data-cover={editCover?'full':undefined}>
@@ -503,7 +511,7 @@ export function Admin(){
           {editWelcomeSubtitle.trim()&&<p className="client-experience-lead">{editWelcomeSubtitle}</p>}
          </div>
          <div className="client-experience-actions">
-          {editMenu&&<div className="menu-link client-action client-action-light" data-action="menu" aria-label="Prévia ilustrativa do cartão Ver Cardápio"><span className="client-action-icon"><BookOpen size={24}/></span><span className="client-action-copy"><strong>Ver Cardápio</strong><small>Conheça nossos pratos, bebidas e sobremesas.</small></span></div>}
+          {(()=>{const m=publicMenuSelection(editMenuMode,editMenu,current?.native_menu_enabled===1);return <>{m.native&&<div className="menu-link client-action client-action-light" data-action="menu"><span className="client-action-icon"><BookOpen size={24}/></span><span className="client-action-copy"><strong>{m.external?'Cardápio Orquestra':'Ver Cardápio'}</strong><small>Veja nossos produtos e disponibilidade.</small></span></div>}{m.external&&<div className="menu-link client-action client-action-light" data-action="menu" aria-label="Prévia ilustrativa do cartão Ver Cardápio"><span className="client-action-icon"><BookOpen size={24}/></span><span className="client-action-copy"><strong>{m.native?'Cardápio externo':'Ver Cardápio'}</strong><small>Conheça nossos pratos, bebidas e sobremesas.</small></span></div>}</>;})()}
           <button type="button" className="service-tile client-action client-action-primary" data-action="waiter" disabled><span className="client-action-icon"><BellRing size={24}/></span><span className="client-action-copy"><strong>Chamar Garçom</strong><small>Solicite atendimento na sua mesa.</small></span></button>
           <button type="button" className="service-tile client-action client-action-light" data-action="bill" disabled><span className="client-action-icon"><Receipt size={24}/></span><span className="client-action-copy"><strong>Pedir a Conta</strong><small>Solicite o fechamento da sua conta.</small></span></button>
          </div>

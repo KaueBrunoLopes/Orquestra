@@ -24,7 +24,7 @@ test('3.7-A1: foto/cores/logo/mensagem reais, fallback e prévia ilustrativa no 
  assert.match(admin,/Prévia das alterações ainda não salvas; botões ilustrativos/);
 });
 test('3.7-A1: cardápio opcional, chamado garçom e conta com as mesmas operações',()=>{
- const menu=client.indexOf("if(action==='MENU')return restaurant.menuUrl?");
+ const menu=client.indexOf("if(action==='MENU')return <Fragment");
  const waiter=client.indexOf("onClick={()=>request('WAITER')}",menu);
  const bill=client.indexOf("onClick={toggleBill}",waiter);
  assert.ok(menu>0&&waiter>menu&&bill>waiter,'cartões MENU, WAITER e BILL preservados no renderizador de ordem configurável');

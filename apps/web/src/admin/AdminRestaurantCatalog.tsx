@@ -4,7 +4,7 @@ import {restaurantActivity,lastRequestLabel} from './restaurantActivity';
 
 export type CatalogRestaurant={
  id:string;name:string;slug:string;status:'ACTIVE'|'SUSPENDED';timezone:string;
- menu_url:string|null;logo_url:string|null;cover_url:string|null;
+ menu_url:string|null;public_menu_mode?:import('../../../../services/api/src/publicMenuMode').PublicMenuMode;native_menu_enabled?:number;logo_url:string|null;cover_url:string|null;
  primary_color:string;accent_color:string;welcome_message:string;welcome_subtitle:string;
  table_count:number;last_request_at:string|null;
 };
