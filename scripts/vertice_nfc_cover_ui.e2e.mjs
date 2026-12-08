@@ -7,6 +7,10 @@ for(const [label,engine,options] of [['Chrome Android',chromium,devices['Pixel 7
  try{
   const context=await browser.newContext({...options,reducedMotion:'reduce'}),page=await context.newPage();
   let mode='ok',loads=0;
+  const diagnostics=[];
+  page.on('pageerror',e=>diagnostics.push('pageerror: '+e.message));
+  page.on('requestfailed',r=>diagnostics.push('requestfailed: '+new URL(r.url()).pathname+' '+r.failure()?.errorText));
+  page.on('response',r=>{if(r.status()>=400)diagnostics.push('HTTP '+r.status()+' '+new URL(r.url()).pathname);});
   await page.route(/^https?:\/\/(?!127\.0\.0\.1)/,route=>route.abort());
   await page.route('**/nfc-test-cover.svg',route=>{loads++;return mode==='broken'?route.fulfill({status:404,body:'not found'}):route.fulfill({status:200,contentType:'image/svg+xml',headers:{'cache-control':'no-store'},body:svg});});
   await page.route('**/api/v1/**',route=>{
@@ -28,7 +32,7 @@ for(const [label,engine,options] of [['Chrome Android',chromium,devices['Pixel 7
   };
   for(const suffix of ['/n','/q','']){
    await page.goto(app+'/t/tag_demo'+suffix);
-   await page.waitForFunction(()=>{const i=document.querySelector('.client-cover-image');return i?.complete&&i.naturalWidth>0;});
+   try{await page.waitForFunction(()=>{const i=document.querySelector('.client-cover-image');return i?.complete&&i.naturalWidth>0;});}catch(e){console.error(label+' '+suffix+' '+(await page.locator('body').innerText()).slice(0,500),diagnostics.slice(-15));throw e;}
    const image=page.locator('.client-cover-image');
    assert.equal(await image.evaluate(el=>getComputedStyle(el).objectFit),'cover');
    assert.equal(await image.evaluate(el=>getComputedStyle(el.parentElement).zIndex),'0');

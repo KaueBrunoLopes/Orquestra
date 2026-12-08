@@ -3,6 +3,10 @@ import type {PublicInfo} from './cliente/Cliente';
 // A página pública nunca precisa carregar Admin, restaurante, equipe ou fila.
 // O GET público (somente leitura) começa junto com os chunks do cliente.
 const path=window.location.pathname;
+// Fontes externas são opcionais: falha de CDN nunca rejeita o import do aplicativo.
+const baseFonts=document.createElement('link');
+baseFonts.rel='stylesheet';baseFonts.href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap";baseFonts.referrerPolicy='no-referrer';
+document.head.appendChild(baseFonts);
 if(path.startsWith('/t/')){
  const publicTagId=decodeURIComponent(path.slice(3).split('/')[0]);
  const initialInfo=api<PublicInfo>(`/public/tags/${encodeURIComponent(publicTagId)}`);
