@@ -14,6 +14,7 @@ import {AdminRestaurantAudit} from './AdminRestaurantAudit';
 import {AdminTooruContactEditor} from './AdminTooruContactEditor';
 import {AdminThemeSuggestions} from './AdminThemeSuggestions';
 import {ClientThemeDecor,themeRootProps,useThemeFont} from '../cliente/ClientThemeDecor';
+import {ClientCover} from '../cliente/ClientCover';
 import type {ClientTheme} from '../../../../services/api/src/clientTheme';
 import {lowContrastOnWhite} from '../shared/colorContrast';
 import './adminDark.css';
@@ -485,7 +486,7 @@ export function Admin(){
      <section className="panel"><div className="eyebrow"><Eye size={14} style={{verticalAlign:'middle'}}/> PRÉ-VISUALIZAÇÃO</div><h2>Como o cliente verá a mesa</h2>
       <p>Prévia das alterações ainda não salvas; botões ilustrativos, sem gerar chamados ou ocupar mesas.</p>
       <div className="client-app client-experience brand-preview" style={previewTheme} {...previewThemed.attrs} data-ui="blue-gray" data-ui-theme="light" data-cover={editCover?'full':undefined}>
-       <div className="client-experience-backdrop" aria-hidden="true" style={editCover?{backgroundImage:`url(${JSON.stringify(editCover)})`}:undefined}/>
+       <ClientCover key={editCover||'sem-capa'} src={editCover}/>
        <div className="client-experience-overlay" aria-hidden="true"/>
        <ClientThemeDecor theme={clientTheme}/>
        <div className="client-experience-surface">

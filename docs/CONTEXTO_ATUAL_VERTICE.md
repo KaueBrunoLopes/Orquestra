@@ -358,3 +358,6 @@ Removido exclusivamente o card duplicado de Mesas e chamados no painel do restau
 
 ### UX16 — Paridade funcional de produção (07/12/2026)
 Proprietário solicitou explicitamente liberar a identificação de clientes e o Clube, e manter produção funcionalmente equivalente à homologação. Configuração versionada inclui CUSTOMER_IDENTITY_LEGAL_APPROVED=true e binding Workers AI AI; preserva chave de dados, configurações individuais, permissões, consentimento e retenção existentes. Não constitui parecer jurídico. Gate estático compara todos os campos dos dois TOML exceto destinos e identificadores que devem permanecer isolados. Secrets não são copiados nem girados. Analytics opcional exige credencial própria; não confirmado em produção. Validar no Worker publicado e nos painéis autenticados antes de declarar conclusão comercial. Sem migrações. Inclui remoção do card duplicado UX16.
+
+### UX16 — Capa NFC mobile (07/12/2026)
+Imagem real object-fit:cover, camada fixa zero e prévia compartilhada. Mantém altura estável, véu de 40%, tema, botões e atendimento. Uma nova tentativa em erro; fallback de cor se imagem indisponível. Regressão de pintura real por captura em Chromium Android, WebKit iPhone, Firefox estreito e desktop. Causa específica não reproduzida no aparelho; teste físico necessário. Sem migração ou mudança de URL de placa.

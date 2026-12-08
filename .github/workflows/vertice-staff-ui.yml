@@ -13,7 +13,7 @@ concurrency:
 jobs:
   browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,7 +24,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Instalar ferramenta de teste isolada (mesma versao Revendas)
         run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.65.1
-      - run: npx --no-install playwright install --with-deps chromium
+      - run: npx --no-install playwright install --with-deps chromium webkit firefox
       - name: Testar navegador apenas local com API simulada
         run: |
           set -euo pipefail
@@ -36,6 +36,7 @@ jobs:
             sleep 1
           done
           curl -fsS http://127.0.0.1:4173/equipe >/dev/null
+          node scripts/vertice_nfc_cover_ui.e2e.mjs
           node scripts/vertice_staff_ui.e2e.mjs
           node scripts/vertice_staff_floor_ui.e2e.mjs
           node scripts/vertice_order_ui.e2e.mjs

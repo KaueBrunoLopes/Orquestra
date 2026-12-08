@@ -116,10 +116,16 @@
    Véu escuro leve e uniforme, sem degradê, para o texto branco continuar legível. */
 .client-app[data-cover="full"][data-ui="blue-gray"] .client-experience-backdrop{
  display:block;position:fixed;top:0;left:0;right:0;bottom:auto;height:100vh;height:100lvh;
- background-size:cover;background-position:center;background-repeat:no-repeat;
+ z-index:0;overflow:hidden;pointer-events:none;
  transform:none;animation:none;transition:none;will-change:auto}
+.client-app[data-cover="full"][data-ui="blue-gray"] .client-cover-image{
+ display:block;width:100%;height:100%;max-width:none;max-height:none;object-fit:cover;object-position:center;pointer-events:none;user-select:none
+}
 .client-app[data-cover="full"][data-ui="blue-gray"] .client-experience-overlay{
- display:block;position:fixed;top:0;left:0;right:0;bottom:auto;height:100vh;height:100lvh;background:rgba(0,0,0,.4)}
+ display:block;position:fixed;top:0;left:0;right:0;bottom:auto;height:100vh;height:100lvh;z-index:0;background:rgba(0,0,0,.4)}
+/* Camada zero em ordem DOM, sem prender os diálogos em novo contexto de empilhamento. */
+.client-app[data-cover="full"][data-ui="blue-gray"] .client-theme-decor{z-index:0}
+.client-app[data-cover="full"][data-ui="blue-gray"] .client-experience-surface{position:relative;z-index:auto}
 /* Prévia no Admin: mesmo visual em tamanho reduzido. */
 .client-app.brand-preview[data-ui="blue-gray"]{border:1px solid var(--ds-border);border-radius:8px;min-height:0}
 .client-app.brand-preview[data-cover="full"][data-ui="blue-gray"] :is(.client-experience-backdrop,.client-experience-overlay){position:absolute;inset:0;height:auto;border-radius:8px}

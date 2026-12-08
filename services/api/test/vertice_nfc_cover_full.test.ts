@@ -23,7 +23,10 @@ test('Página do cliente (06/12/2026): cores do restaurante, sem caixas atrás d
  assert.ok(!css.includes(`${sel} .client-experience-intro{`));
  // Capa: tela toda, fixa, altura estável (não aumenta/diminui com a barra do navegador), sem animação nem degradê.
  const backdrop=rule(`${sel} .client-experience-backdrop`);
- for(const part of ['position:fixed','height:100lvh','background-size:cover','transform:none','animation:none'])assert.ok(backdrop.includes(part),part);
+ for(const part of ['position:fixed','height:100lvh','z-index:0','transform:none','animation:none'])assert.ok(backdrop.includes(part),part);
+ assert.match(rule(`${sel} .client-cover-image`),/object-fit:cover/);
+ assert.match(client,/<ClientCover key=/);
+ assert.match(admin,/<ClientCover key=/);
  const overlay=rule(`${sel} .client-experience-overlay`);
  assert.match(overlay,/background:rgba\(/);
  assert.doesNotMatch(overlay,/linear-gradient/);

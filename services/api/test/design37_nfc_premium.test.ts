@@ -8,7 +8,7 @@ const css=readFileSync(new URL('../../../apps/web/src/style.css',import.meta.url
 
 test('3.7-A1: foto/cores/logo/mensagem reais, fallback e prévia ilustrativa no Admin',()=>{
  assert.match(client,/className="client-app client-experience" style=\{\{...theme,...themed.style\}\}/);
- assert.match(client,/backgroundImage:\x60url\(\$\{JSON\.stringify\(restaurant\.coverUrl\)\}\)\x60/);
+ assert.match(client,/<ClientCover key=.*src=\{restaurant\.coverUrl\}/);
  assert.match(client,/restaurant\?\.primaryColor/);
  assert.match(client,/restaurant\?\.accentColor/);
  assert.match(client,/name=\{restaurantName\} logoUrl=\{restaurant\?\.logoUrl\?\?null\}/);
@@ -17,7 +17,7 @@ test('3.7-A1: foto/cores/logo/mensagem reais, fallback e prévia ilustrativa no 
  assert.match(client,/restaurant\?\.welcomeMessage\|\|'Como podemos ajudar\?'/);
  assert.match(client,/MESA \{restaurant\?\.table\|\|'—'\}/);
  assert.match(admin,/className="client-app client-experience brand-preview"/);
- assert.match(admin,/editCover\?\{backgroundImage:/);
+ assert.match(admin,/<ClientCover key=.*src=\{editCover\}/);
  assert.match(admin,/editLogo\?<img src=\{editLogo\}/);
  assert.match(admin,/className="service-tile client-action client-action-primary" data-action="waiter" disabled/);
  assert.match(admin,/className="service-tile client-action client-action-light" data-action="bill" disabled/);

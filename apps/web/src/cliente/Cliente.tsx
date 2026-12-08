@@ -13,6 +13,7 @@ import {BillThankYou} from './BillThankYou';
 import {CustomerIdentificationSheet} from './CustomerIdentificationSheet';
 import {FloatingBrand,useBrandOffscreen,useFadeUnderBrand} from './FloatingBrand';
 import {ClientThemeDecor,themeRootProps,useThemeFont} from './ClientThemeDecor';
+import {ClientCover} from './ClientCover';
 import type {ClientTheme} from '../../../../services/api/src/clientTheme';
 import '../shared/blueGray.css';
 import './clienteBlueGray.css';
@@ -379,8 +380,7 @@ async function load(){
   </main>
  </div>;
  return <div className="client-app client-experience" style={{...theme,...themed.style}} {...themed.attrs} data-ui="blue-gray" data-ui-theme={colorScheme} data-cover={restaurant?.coverUrl?'full':undefined} data-brand-floating={brandFloating?'true':'false'}>
-  <div className="client-experience-backdrop" aria-hidden="true"
-   style={restaurant?.coverUrl?{backgroundImage:`url(${JSON.stringify(restaurant.coverUrl)})`}:undefined}/>
+  <ClientCover key={restaurant.coverUrl??'sem-capa'} src={restaurant.coverUrl}/>
   <div className="client-experience-overlay" aria-hidden="true"/>
   <ClientThemeDecor theme={restaurant?.theme}/>
   <FloatingBrand key={`flutuante-${restaurant?.logoUrl??'sem-logo'}`} name={restaurantName} logoUrl={restaurant?.logoUrl??null} visible={brandFloating}/>
