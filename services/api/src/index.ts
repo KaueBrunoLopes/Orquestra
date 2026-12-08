@@ -1269,19 +1269,22 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
      const body=await readBody(req),code=String(body.totpCode||'');
      await throttle(db,'recovery-rotation',admin.admin_id,5,15*60000);
      if(!env.ADMIN_ENCRYPTION_KEY)fail(503,'MFA_NOT_CONFIGURED');
-     const account=await one(db,"SELECT totp_secret_enc FROM admin_accounts WHERE id=? AND status='ACTIVE'",admin.admin_id);
+     const account=await one(db,"SELECT totp_secret_enc,totp_last_step FROM admin_accounts WHERE id=? AND status='ACTIVE'",admin.admin_id);
      if(!account)fail(401,'AUTH_EXPIRED');
      const secret=await decryptTotp(account.totp_secret_enc,env.ADMIN_ENCRYPTION_KEY);
      const step=await verifyTotp(secret,code);
      if(step===null)fail(401,'INVALID_MFA_CODE');
-     const used=await exec(db,'UPDATE admin_accounts SET totp_last_step=? WHERE id=? AND totp_last_step<?',step,admin.admin_id,step);
-     if(!changes(used))fail(409,'MFA_REPLAYED');
-     const at=now(),recovery=await createRecoveryCodes();
-     const statements:Prepared[]=[db.prepare('DELETE FROM admin_recovery_codes WHERE admin_id=?').bind(admin.admin_id)];
-     for(const codeDigest of recovery.digests)statements.push(db.prepare('INSERT INTO admin_recovery_codes(admin_id,code_digest) VALUES(?,?)').bind(admin.admin_id,codeDigest));
-     statements.push(db.prepare('INSERT INTO audit_logs(id,actor_type,actor_ref,action,target_type,target_id,occurred_at) VALUES(?,?,?,?,?,?,?)')
-       .bind(randomId('aud_'),'ADMIN',admin.admin_id,'RECOVERY_CODES_ROTATED','ADMIN',admin.admin_id,at));
-     await db.batch(statements);
+     if(step<=Number(account.totp_last_step))fail(409,'MFA_REPLAYED');
+     const at=now(),recovery=await createRecoveryCodes(),auditId=randomId('aud_');
+     const guard='EXISTS(SELECT 1 FROM audit_logs WHERE id=?)';
+     const statements:Prepared[]=[
+      db.prepare("INSERT INTO audit_logs(id,actor_type,actor_ref,action,target_type,target_id,occurred_at) SELECT ?,'ADMIN',a.id,'RECOVERY_CODES_ROTATED','ADMIN',a.id,? FROM admin_accounts a WHERE a.id=? AND a.status='ACTIVE' AND a.totp_secret_enc=? AND a.totp_last_step<? AND EXISTS(SELECT 1 FROM admin_sessions s WHERE s.id=? AND s.admin_id=a.id AND s.mfa_verified=1 AND s.revoked_at IS NULL AND s.expires_at>?)").bind(auditId,at,admin.admin_id,account.totp_secret_enc,step,admin.id,at),
+      db.prepare('UPDATE admin_accounts SET totp_last_step=? WHERE id=? AND '+guard).bind(step,admin.admin_id,auditId),
+      db.prepare('DELETE FROM admin_recovery_codes WHERE admin_id=? AND '+guard).bind(admin.admin_id,auditId)
+     ];
+     for(const codeDigest of recovery.digests)statements.push(db.prepare('INSERT INTO admin_recovery_codes(admin_id,code_digest) SELECT ?,? WHERE '+guard).bind(admin.admin_id,codeDigest,auditId));
+     const results=await db.batch(statements);
+     if(changes(results[0])!==1)fail(409,'MFA_REPLAYED');
      return json({codes:recovery.codes,displayOnce:true});
    }
    // Endereço de divulgação da TOORU, global. Só Admin com MFA pode modificar.
