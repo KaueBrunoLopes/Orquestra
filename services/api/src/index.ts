@@ -20,6 +20,7 @@ import {publicMenuSelection,validPublicMenuMode} from './publicMenuMode';
 import {DEFAULT_BRAND,normalizedColor,validBrandColors,validBrandUrl,validWelcomeMessage,validWelcomeSubtitle,validTimezone} from './branding';
 import {createRecoveryCodes,decryptTotp,digest,hashPassword,normalizeRecoveryCode,randomId,randomToken,verifyPassword,verifyTotp} from './crypto';
 import {cleanupInactiveSessions} from './privacyRetention';
+import {createMfaSetup,readMfaSetup,encryptAdminTotp} from './adminMfaSetup';
 import {handleCustomerRoute} from './customerRoutes';
 import {handleAdminModules} from './routes/verticeAdminModules';
 import {handleAdminClientTheme} from './routes/clientThemeAdmin';
@@ -1164,8 +1165,8 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
     const step=await verifyTotp(secret,code);
     if(step===null)fail(401,'INVALID_MFA_CODE');
     const result=await db.batch([
-      db.prepare('UPDATE admin_sessions SET mfa_verified=1,expires_at=? WHERE id=? AND admin_id=? AND mfa_verified=0 AND EXISTS(SELECT 1 FROM admin_accounts WHERE id=? AND totp_last_step<?)').bind(extended,session.id,admin!.id,admin!.id,step),
-      db.prepare('UPDATE admin_accounts SET totp_last_step=? WHERE id=? AND totp_last_step<?').bind(step,admin!.id,step)
+      db.prepare('UPDATE admin_sessions SET mfa_verified=1,expires_at=? WHERE id=? AND admin_id=? AND mfa_verified=0 AND EXISTS(SELECT 1 FROM admin_accounts WHERE id=? AND totp_secret_enc=? AND totp_last_step<?)').bind(extended,session.id,admin!.id,admin!.id,admin!.totp_secret_enc,step),
+      db.prepare('UPDATE admin_accounts SET totp_last_step=? WHERE id=? AND totp_secret_enc=? AND totp_last_step<?').bind(step,admin!.id,admin!.totp_secret_enc,step)
     ]);
     if(!changes(result[0])||!changes(result[1]))fail(409,'MFA_REPLAYED');
   }
@@ -1185,6 +1186,85 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    const themePath=p.match(/^\/api\/v1\/admin\/restaurants\/(rst_[A-Za-z0-9_-]{1,100})\/client-theme(\/suggestions)?$/);
    if(themePath)return handleAdminClientTheme(req,themePath[1],themePath[2]??'',db,env,{id:admin.id,admin_id:admin.admin_id},{one,readBody,fail,json,now,digest,cookies,throttle});
    if(modulePath)return handleAdminModules(req,modulePath[1],db,env,{id:admin.id,admin_id:admin.admin_id},{one,readBody,fail,json,now,digest,cookies,newEvent,notify:rid=>ctx.waitUntil(drainEvents(env,rid))});
+
+   // SEC01: adminAuth com MFA e verificação de Origin já executados.
+   if(m==='GET'&&p==='/api/v1/admin/auth/security'){
+    const counts=await one(db,'SELECT COUNT(*) AS n FROM admin_recovery_codes WHERE admin_id=? AND used_at IS NULL',admin.admin_id);
+    const sessions=await all(db,'SELECT id,expires_at FROM admin_sessions WHERE admin_id=? AND revoked_at IS NULL AND expires_at>? AND mfa_verified=1 ORDER BY expires_at DESC LIMIT 100',admin.admin_id,now());
+    const events=await all(db,"SELECT action,occurred_at FROM audit_logs WHERE actor_type='ADMIN' AND actor_ref=? AND action IN ('ADMIN_MFA_ROTATED','RECOVERY_CODES_ROTATED','ADMIN_SESSIONS_REVOKED') ORDER BY occurred_at DESC LIMIT 20",admin.admin_id);
+    return json({environment:env.ENVIRONMENT,recoveryRemaining:Number(counts?.n??0),sessions:sessions.map(s=>({current:s.id===admin.id,expiresAt:s.expires_at})),events});
+   }
+   if(m==='POST'&&p==='/api/v1/admin/auth/security/setup'){
+    await throttle(db,'admin-mfa-setup',admin.admin_id,6,15*60000);
+    if(!env.ADMIN_ENCRYPTION_KEY)fail(503,'MFA_NOT_CONFIGURED');
+    const account=await one(db,"SELECT email_normalized,totp_secret_enc FROM admin_accounts WHERE id=? AND status='ACTIVE'",admin.admin_id);
+    if(!account)fail(401,'AUTH_EXPIRED');
+    const setup=await createMfaSetup(env.ADMIN_ENCRYPTION_KEY,{sessionId:admin.id,adminId:admin.admin_id,currentCiphertext:account.totp_secret_enc});
+    const issuer=env.ENVIRONMENT==='production'?'TOORU Orquestra PRODUCAO':'TOORU Orquestra '+env.ENVIRONMENT.toUpperCase();
+    return json({...setup,accountLabel:issuer+' ('+account.email_normalized+')'});
+   }
+   if(m==='POST'&&p==='/api/v1/admin/auth/security/rotate'){
+    await throttle(db,'admin-security-rotate',admin.admin_id,6,15*60000);
+    const body=await readBody(req),mode=body.mode;
+    if(mode!=='TOTP'&&mode!=='RECOVERY')fail(422,'INVALID_SECURITY_REQUEST');
+    const password=String(body.password??''),factor=String(body.factor??'').trim();
+    if(password.length>128||factor.length>35)fail(422,'INVALID_SECURITY_REQUEST');
+    if(!env.ADMIN_ENCRYPTION_KEY)fail(503,'MFA_NOT_CONFIGURED');
+    const account=await one(db,"SELECT password_hash,totp_secret_enc,totp_last_step FROM admin_accounts WHERE id=? AND status='ACTIVE'",admin.admin_id);
+    if(!account||!await verifyPassword(password,account.password_hash))fail(401,'INVALID_CREDENTIALS');
+    let newCipher=String(account.totp_secret_enc),newStep=Number(account.totp_last_step);
+    if(mode==='TOTP'){
+     if(body.savedAuthenticator!==true)fail(422,'MFA_SETUP_NOT_SAVED');
+     const secret=await readMfaSetup(env.ADMIN_ENCRYPTION_KEY,{sessionId:admin.id,adminId:admin.admin_id,currentCiphertext:account.totp_secret_enc},String(body.challenge??''));
+     if(!secret)fail(409,'MFA_SETUP_EXPIRED');
+     const step=await verifyTotp(secret,String(body.newCode??'').trim());
+     if(step===null)fail(401,'INVALID_NEW_MFA_CODE');
+     newCipher=await encryptAdminTotp(secret,env.ADMIN_ENCRYPTION_KEY);newStep=step;
+    }
+    // Código consumido no login: reautenticação apenas na sessão que o
+    // consumiu, com senha atual; nunca reutilizável para novo login.
+    const recovery=normalizeRecoveryCode(factor);
+    let proofSql:string,proofArgs:unknown[];
+    if(recovery&&mode==='TOTP'){
+     const codeDigest=await digest(recovery);
+     proofSql='EXISTS(SELECT 1 FROM admin_recovery_codes WHERE admin_id=a.id AND code_digest=? AND (used_at IS NULL OR (used_at IS NOT NULL AND used_by_session_id=?)))';
+     proofArgs=[codeDigest,admin.id];
+    }else{
+     const oldSecret=await decryptTotp(account.totp_secret_enc,env.ADMIN_ENCRYPTION_KEY);
+     const step=await verifyTotp(oldSecret,factor);
+     if(step===null)fail(401,'INVALID_MFA_CODE');
+     if(step<=Number(account.totp_last_step))fail(409,'MFA_REPLAYED');
+     proofSql='a.totp_last_step<?';proofArgs=[step];
+     if(mode==='RECOVERY')newStep=step;
+    }
+    const issued=await createRecoveryCodes(),at=now(),auditId=randomId('aud_');
+    // Batch atômico; o marcador de auditoria só existe se conta, sessão
+    // e fator ainda forem válidos. Nenhuma mutação ocorre sem o marcador.
+    const guard='EXISTS(SELECT 1 FROM audit_logs WHERE id=?)';
+    const statements:Prepared[]=[
+     db.prepare("INSERT INTO audit_logs(id,actor_type,actor_ref,action,target_type,target_id,occurred_at) SELECT ?,'ADMIN',a.id,?,'ADMIN',a.id,? FROM admin_accounts a WHERE a.id=? AND a.status='ACTIVE' AND a.password_hash=? AND a.totp_secret_enc=? AND a.totp_last_step=? AND EXISTS(SELECT 1 FROM admin_sessions s WHERE s.id=? AND s.admin_id=a.id AND s.mfa_verified=1 AND s.revoked_at IS NULL AND s.expires_at>?) AND "+proofSql).bind(auditId,mode==='TOTP'?'ADMIN_MFA_ROTATED':'RECOVERY_CODES_ROTATED',at,admin.admin_id,account.password_hash,account.totp_secret_enc,account.totp_last_step,admin.id,at,...proofArgs),
+     db.prepare('UPDATE admin_accounts SET totp_secret_enc=?,totp_last_step=? WHERE id=? AND '+guard).bind(newCipher,newStep,admin.admin_id,auditId),
+     db.prepare('DELETE FROM admin_recovery_codes WHERE admin_id=? AND '+guard).bind(admin.admin_id,auditId)
+    ];
+    for(const codeDigest of issued.digests)statements.push(db.prepare('INSERT INTO admin_recovery_codes(admin_id,code_digest) SELECT ?,? WHERE '+guard).bind(admin.admin_id,codeDigest,auditId));
+    if(mode==='TOTP')statements.push(db.prepare('UPDATE admin_sessions SET revoked_at=? WHERE admin_id=? AND id<>? AND revoked_at IS NULL AND '+guard).bind(at,admin.admin_id,admin.id,auditId));
+    const results=await db.batch(statements);
+    if(changes(results[0])!==1)fail(409,'MFA_SECURITY_CONFLICT');
+    return json({codes:issued.codes,displayOnce:true});
+   }
+   if(m==='POST'&&p==='/api/v1/admin/auth/security/revoke-others'){
+    await throttle(db,'admin-security-revoke',admin.admin_id,5,15*60000);
+    const body=await readBody(req),password=String(body.password??'');
+    const account=await one(db,"SELECT password_hash FROM admin_accounts WHERE id=? AND status='ACTIVE'",admin.admin_id);
+    if(!account||password.length>128||!await verifyPassword(password,account.password_hash))fail(401,'INVALID_CREDENTIALS');
+    const at=now(),auditId=randomId('aud_');
+    const result=await db.batch([
+     db.prepare("INSERT INTO audit_logs(id,actor_type,actor_ref,action,target_type,target_id,occurred_at) SELECT ?,'ADMIN',a.id,'ADMIN_SESSIONS_REVOKED','ADMIN',a.id,? FROM admin_accounts a WHERE a.id=? AND a.status='ACTIVE' AND a.password_hash=? AND EXISTS(SELECT 1 FROM admin_sessions s WHERE s.id=? AND s.admin_id=a.id AND s.mfa_verified=1 AND s.revoked_at IS NULL AND s.expires_at>?)").bind(auditId,at,admin.admin_id,account.password_hash,admin.id,at),
+     db.prepare('UPDATE admin_sessions SET revoked_at=? WHERE admin_id=? AND id<>? AND revoked_at IS NULL AND EXISTS(SELECT 1 FROM audit_logs WHERE id=?)').bind(at,admin.admin_id,admin.id,auditId)
+    ]);
+    if(changes(result[0])!==1)fail(409,'MFA_SECURITY_CONFLICT');
+    return json({revoked:changes(result[1])});
+   }
    if(m==='POST'&&p==='/api/v1/admin/auth/recovery-codes'){
      const body=await readBody(req),code=String(body.totpCode||'');
      await throttle(db,'recovery-rotation',admin.admin_id,5,15*60000);
