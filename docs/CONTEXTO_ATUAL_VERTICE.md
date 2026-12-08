@@ -100,8 +100,8 @@ Distinguir regressão UI, API/Worker, dado e incidente de segurança. Congelar m
 ## 11. Próximos passos — modo refinamento
 
 1. [REF-01] SEC01 publicada e configuração informada pelo proprietário; confirmar novo login independente e guarda/contagem dos códigos. Não promover #177 ou #180 separadamente.
-2. [REF-02] Publicada; Access/WAF, WS autenticado e DR remoto independente pendentes. [REF-03] Inventário documental elaborado, sem limpeza efetiva; [relatório](REF03_INVENTARIO_ARQUITETURA.md). Próxima REF-04: medir performance antes de extrair ou limpar código.
-3. [REF-04] Medir performance NFC/QR, menus, rede e Cloudflare; teste físico.
+2. [REF-02] Publicada; Access/WAF, WS autenticado e DR remoto independente pendentes. [REF-03] Inventário documental elaborado, sem limpeza efetiva; [relatório](REF03_INVENTARIO_ARQUITETURA.md). REF-04A medidor local preparado; resultados CI e prova física pendentes.
+3. [REF-04] [Baseline e protocolo](REF04_DESEMPENHO.md): medidor em navegador com fixtures, sem runtime alterado. Aguardar resultado real do CI; medir físico e remoto antes de propor otimização.
 4. [REF-05–11] Refatorar verticalmente index.ts, telas e CSS, simplificar dependências e CI somente com equivalência; paginação/SQL mediante métricas, cobertura E2E incremental; classificar código/branches/variáveis legadas antes de excluir.
 5. Concluir critérios de manutenção no [prompt mestre](PROMPT_MESTRE_REFINAMENTO.md).
 

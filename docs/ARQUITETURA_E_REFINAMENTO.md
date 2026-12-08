@@ -48,7 +48,7 @@ CI/PR -> backup autorizado -> homolog -> produção aprovada
 | REF-01 | P1 alta | SEC01 publicada pelo #181; configuração informada pelo proprietário | Confirmar novo login independente, guarda e contagem dos códigos; sem enfraquecer MFA |
 | REF-02 | P1 | Publicada; auditoria homolog realizada, Access/WAF/WS autenticado/DR independente pendentes | Evidência escopada e riscos aceitos, sem restore na base ativa |
 | REF-03 | P1 | [Inventário documental](REF03_INVENTARIO_ARQUITETURA.md) da baseline REF-02, rotas agrupadas, matriz de papéis, migrations e candidatos; nenhuma limpeza | Detalhar contratos e dependências da fatia antes de refatorar |
-| REF-04 | P1 | Medir latência física NFC e menus UX20/UX21, queries/polling, fontes/imagens, uso D1/DO | Baseline cold/warm p50/p95, tempo toque→interação, nenhuma regressão, budget respeitado |
+| REF-04 | P1 | [Medidor e baseline](REF04_DESEMPENHO.md) implementados em candidato; CI/artefato, físico e remoto pendentes | p50/p95 por cenário, custo e paridade; não reduzir controles nem declarar ganho sem comparação |
 | REF-05 | P2 | Extrair fatias coesas de index.ts e rotas grandes; manter Worker único | Paridade de rotas/status/efeitos, testes HTTP reais + SQL + tenant e ordenação |
 | REF-06 | P2 | Extrair hooks/componentes de Admin, Restaurante, Cliente sem refazer UX | Menos responsabilidades por arquivo, lifecycle e foco estáveis; testes de quatro perfis |
 | REF-07 | P2 | Modularizar style.css, revisar duplicação de estilos/tokens/imports | Visual claro/escuro e preview preservados, nenhuma cascata quebrada, bundle não aumenta |

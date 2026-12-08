@@ -57,3 +57,13 @@ jobs:
           node scripts/vertice_permissions_ui.e2e.mjs
           # Varredura de todas as telas com a API real (SQLite descartável): layout, contraste, erros e menu.
           node scripts/vertice_full_ui_sweep.e2e.mjs
+          # REF-04: baseline informativa; mantem todos os gates e testes anteriores.
+          REF04_REPORT="$RUNNER_TEMP/ref04-performance.json" node scripts/vertice_ref04_performance.e2e.mjs
+      - name: Publicar baseline REF-04 sem dados reais
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ref04-performance-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ref04-performance.json
+          if-no-files-found: warn
+          retention-days: 30

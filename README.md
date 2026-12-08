@@ -6,6 +6,7 @@ SaaS modular de atendimento NFC/QR e operação de restaurantes. Vértice é o n
 
 ## Documentação
 
+- [REF-04 — baseline e protocolo de desempenho](docs/REF04_DESEMPENHO.md)
 - [REF-03 — inventário de arquitetura](docs/REF03_INVENTARIO_ARQUITETURA.md)
 - [REF-02 — segurança operacional](docs/REF02_SEGURANCA_OPERACIONAL.md)
 - [Auditoria de arquitetura e plano de refinamento](docs/ARQUITETURA_E_REFINAMENTO.md)
