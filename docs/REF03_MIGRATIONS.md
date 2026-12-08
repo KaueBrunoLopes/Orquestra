@@ -34,3 +34,10 @@ Baseline 1d9333bdf61e42fd17bb80a8b7c1b14893b62e85. Declarações nomeadas nos SQ
 | 0028_vertice_occupancy_close_guard.sql | — | — | 0 | 1 |
 | 0029_vertice_staff_mfa_rotation.sql | vertice_staff_mfa_rotations | — | 0 | 0 |
 | 0030_vertice_transfer_reconciliation.sql | — | — | 0 | 1 |
+| 0031_vertice_club.sql | vertice_club_settings, vertice_club_rewards, vertice_club_members, vertice_club_ledger | vertice_restaurant_modules | 7 | 3 |
+| 0032_client_theme.sql | restaurant_client_theme | — | 0 | 0 |
+| 0033_vertice_campaigns.sql | restaurant_campaigns | — | 0 | 0 |
+| 0034_vertice_satisfaction.sql | restaurant_satisfaction_settings, satisfaction_responses | — | 1 | 1 |
+| 0035_vertice_waitlist.sql | restaurant_waitlist_settings, waitlist_entries | — | 2 | 1 |
+| 0036_quick_request_quantity.sql | — | quick_requests | 0 | 0 |
+| 0037_public_menu_mode.sql | — | restaurants | 0 | 0 |
