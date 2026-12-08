@@ -1,0 +1,27 @@
+name: P0 - referencia cardapio somente leitura
+on:
+  push:
+    branches: ['evidence/menu-reference-p0-2026-12-08']
+permissions:
+  contents: read
+jobs:
+  reference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.65.1
+      - run: npx --no-install playwright install --with-deps chromium
+      - run: node scripts/evidence_menu_reference_p0.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: menu-p0-referencia-capturas
+          path: menu-p0-evidence/
+          if-no-files-found: error
+          retention-days: 30
