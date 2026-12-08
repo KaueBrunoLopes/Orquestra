@@ -101,3 +101,37 @@ assert db.execute("PRAGMA integrity_check").fetchone()[0]=="ok"
 assert not db.execute("PRAGMA foreign_key_check").fetchall()
 print("4.1-C PASS: limite por janela; MFA TOTP anti-replay; recuperação de uso único; revogação e MFA obrigatório.")
 print("ESCOPO: SQL real do Worker em SQLite descartável; não acessa Cloudflare ou credenciais reais.")
+
+# SEC01: SQL real da troca de autenticador. O código consumido na sessão
+# as_3 nunca permite rotação por as_1. A sessão revogada também não altera nada.
+marker=sql(r'db\.prepare\("(INSERT INTO audit_logs\(id,actor_type,actor_ref,action,target_type,target_id,occurred_at\) SELECT \?,\x27ADMIN\x27,a\.id,\?,\x27ADMIN\x27,a\.id,\?.*?)"\+proofSql\)', "marcador SEC01")
+proof=sql(r"proofSql='(EXISTS\(SELECT 1 FROM admin_recovery_codes[^']+)'", "prova recovery SEC01")
+guard=sql(r"const guard='(EXISTS\(SELECT 1 FROM audit_logs WHERE id=\?\))'", "guarda SEC01")
+rotate=sql(r"db\.prepare\('(UPDATE admin_accounts SET totp_secret_enc=\?,totp_last_step=\? WHERE id=\? AND )'\+guard\)", "rotacao SEC01")+guard
+remove_codes=sql(r"db\.prepare\('(DELETE FROM admin_recovery_codes WHERE admin_id=\? AND )'\+guard\)", "invalida recovery SEC01")+guard
+issue=sql(r"db\.prepare\('(INSERT INTO admin_recovery_codes\(admin_id,code_digest\) SELECT \?,\? WHERE )'\+guard\)", "emite recovery SEC01")+guard
+revoke=sql(r"db\.prepare\('(UPDATE admin_sessions SET revoked_at=\? WHERE admin_id=\? AND id<>\? AND revoked_at IS NULL AND )'\+guard\)", "revoga sessoes SEC01")+guard
+
+def sec01_attempt(session,audit,old_cipher):
+ with db:
+  ok=db.execute(marker+proof,(audit,"ADMIN_MFA_ROTATED",NOW,ADMIN,"hash-inerte",old_cipher,step+1,session,NOW,CODE_DIGEST,session)).rowcount
+  changed=db.execute(rotate,("new-cipher",step+2,ADMIN,audit)).rowcount
+  removed=db.execute(remove_codes,(ADMIN,audit)).rowcount
+  inserted=db.execute(issue,(ADMIN,"new-recovery",audit)).rowcount
+  db.execute(revoke,(NOW,ADMIN,session,audit))
+  assert changed==ok and inserted==ok and removed==ok
+  return ok
+
+assert sec01_attempt("as_1","aud_invalid","cipher-inerte")==0
+assert sec01_attempt("as_3","aud_revoked","cipher-inerte")==0
+# Simula o acesso legítimo em que o código foi usado na própria sessão.
+db.execute("UPDATE admin_sessions SET revoked_at=NULL WHERE id='as_3'")
+assert sec01_attempt("as_3","aud_stale","stale-cipher")==0
+assert sec01_attempt("as_3","aud_valid","cipher-inerte")==1
+assert db.execute("SELECT totp_secret_enc FROM admin_accounts WHERE id=?",(ADMIN,)).fetchone()[0]=="new-cipher"
+assert db.execute("SELECT COUNT(*) FROM admin_recovery_codes WHERE code_digest=?",(CODE_DIGEST,)).fetchone()[0]==0
+assert db.execute("SELECT revoked_at FROM admin_sessions WHERE id='as_3'").fetchone()[0] is None
+assert db.execute("SELECT revoked_at FROM admin_sessions WHERE id='as_1'").fetchone()[0]==NOW
+assert db.execute(MFA_TOTP_STEP,(step+3,ADMIN,"cipher-inerte",step+3)).rowcount==0
+assert db.execute("SELECT COUNT(*) FROM audit_logs WHERE action='ADMIN_MFA_ROTATED'").fetchone()[0]==1
+print("SEC01 PASS: recuperação vinculada à sessão, sessão revogada, conflito de versão, rotação atômica e fator antigo rejeitado.")
