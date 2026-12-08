@@ -18,9 +18,9 @@ def sql(pattern,label):
 
 RATE=sql(r"await exec\(db,\x60(INSERT INTO security_rate_limits[^\x60]+)\x60,scope,key,window\)", "contador de rate limit")
 MFA_TOTP_SESSION=sql(
- r"db\.prepare\('(UPDATE admin_sessions SET mfa_verified=1,expires_at=\?[^']+totp_last_step<\?\))'\)\.bind\(extended,session\.id,admin!\.id,admin!\.id,step\)",
+ r"db\.prepare\('(UPDATE admin_sessions SET mfa_verified=1,expires_at=\?[^']+totp_last_step<\?\))'\)\.bind\(extended,session\.id,admin!\.id,admin!\.id,admin!\.totp_secret_enc,step\)",
  "sessão MFA TOTP")
-MFA_TOTP_STEP=sql(r"db\.prepare\('(UPDATE admin_accounts SET totp_last_step=\? WHERE id=\? AND totp_last_step<\?)'\)", "marcar passo TOTP")
+MFA_TOTP_STEP=sql(r"db\.prepare\('(UPDATE admin_accounts SET totp_last_step=\? WHERE id=\? AND totp_secret_enc=\? AND totp_last_step<\?)'\)", "marcar passo TOTP")
 RECOVERY_USE=sql(r"db\.prepare\('(UPDATE admin_recovery_codes SET used_at=\?,used_by_session_id=\? WHERE admin_id=\? AND code_digest=\? AND used_at IS NULL)'\)", "consumo de recuperação")
 RECOVERY_SESSION=sql(
  r"db\.prepare\(\x60(UPDATE admin_sessions SET mfa_verified=1,expires_at=\?[^\x60]+used_by_session_id=\?\))\x60\)\s*\.bind\(extended,session\.id,session\.admin_id,session\.admin_id,codeDigest,session\.id\)",
@@ -65,16 +65,16 @@ assert db.execute("SELECT attempts FROM security_rate_limits WHERE scope='restau
 # do mesmo passo em outra sessão (sem atravessar a janela de 30 segundos).
 step=123456
 with db:
- assert db.execute(MFA_TOTP_SESSION,(EXT,"as_1",ADMIN,ADMIN,step)).rowcount==1
- assert db.execute(MFA_TOTP_STEP,(step,ADMIN,step)).rowcount==1
+ assert db.execute(MFA_TOTP_SESSION,(EXT,"as_1",ADMIN,ADMIN,"cipher-inerte",step)).rowcount==1
+ assert db.execute(MFA_TOTP_STEP,(step,ADMIN,"cipher-inerte",step)).rowcount==1
 assert db.execute("SELECT mfa_verified FROM admin_sessions WHERE id='as_1'").fetchone()[0]==1
 with db:
- assert db.execute(MFA_TOTP_SESSION,(EXT,"as_2",ADMIN,ADMIN,step)).rowcount==0
- assert db.execute(MFA_TOTP_STEP,(step,ADMIN,step)).rowcount==0
+ assert db.execute(MFA_TOTP_SESSION,(EXT,"as_2",ADMIN,ADMIN,"cipher-inerte",step)).rowcount==0
+ assert db.execute(MFA_TOTP_STEP,(step,ADMIN,"cipher-inerte",step)).rowcount==0
 assert db.execute("SELECT mfa_verified FROM admin_sessions WHERE id='as_2'").fetchone()[0]==0
 with db:
- assert db.execute(MFA_TOTP_SESSION,(EXT,"as_2",ADMIN,ADMIN,step+1)).rowcount==1
- assert db.execute(MFA_TOTP_STEP,(step+1,ADMIN,step+1)).rowcount==1
+ assert db.execute(MFA_TOTP_SESSION,(EXT,"as_2",ADMIN,ADMIN,"cipher-inerte",step+1)).rowcount==1
+ assert db.execute(MFA_TOTP_STEP,(step+1,ADMIN,"cipher-inerte",step+1)).rowcount==1
 
 # Código de recuperação só pode ser consumido 1x e vincula-se à sessão
 # autenticada; outra sessão não obtém MFA com o mesmo digest.
