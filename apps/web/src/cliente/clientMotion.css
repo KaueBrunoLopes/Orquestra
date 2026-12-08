@@ -17,6 +17,8 @@
 .client-app .client-quick-item:hover:not(:disabled){transform:none}
 /* Pausar decoração atrás da sobreposição enquanto o menu estiver aberto.
    Não afeta feedback de pedidos, conteúdo, disponibilidade ou splash. */
-.client-app:has(:is(.client-guest-overlay,.vertice-public-overlay,.client-identity-overlay)) :is(.client-theme-symbol,.client-bottom-icon,.client-action::before,.client-bottom-icon::before){
+.client-app:has(:is(.client-guest-overlay,.vertice-public-overlay,.client-identity-overlay)) :is(.client-theme-symbol,.client-bottom-icon),
+.client-app:has(:is(.client-guest-overlay,.vertice-public-overlay,.client-identity-overlay)) .client-action-icon::before,
+.client-app:has(:is(.client-guest-overlay,.vertice-public-overlay,.client-identity-overlay)) .client-action::after{
  animation-play-state:paused!important;
 }
