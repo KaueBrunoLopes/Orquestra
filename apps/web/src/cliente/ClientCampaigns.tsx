@@ -20,5 +20,5 @@ export function ClientCampaigns({campaigns,pendingItems,busy,disabled,onInterest
 function CampaignPhoto({src}:{src:string}){
  const [failed,setFailed]=useState(false);
  if(failed)return null;
- return <img className="client-highlight-photo" src={src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={()=>setFailed(true)}/>;
+ return <img className="client-highlight-photo" src={src} alt="" loading="eager" decoding="async" referrerPolicy="no-referrer" onError={()=>setFailed(true)}/>;
 }
