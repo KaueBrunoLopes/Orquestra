@@ -1,46 +1,47 @@
-# Vértice (TOORU) — atendimento NFC e operação integrada para restaurantes
+# Orquestra Restaurante — TOORU
 
-Plataforma SaaS modular da TOORU: cliente pela placa NFC da mesa, painel do restaurante, equipe individual
-(pedidos, cozinha digital, caixa, impressão) e administração TOORU. Antigo nome: Orquestra.
+SaaS modular de atendimento NFC/QR e operação de restaurantes. Vértice é o nome interno; nomes técnicos e domínio das placas permanecem estáveis.
 
-**Comece por [docs/CONTEXTO_ATUAL_VERTICE.md](docs/CONTEXTO_ATUAL_VERTICE.md)**: estado atual, arquitetura,
-módulos, segurança, publicação, backup, rollback, pendências e próximos passos, num documento só.
+**Comece por [contexto vigente](docs/CONTEXTO_ATUAL_VERTICE.md).** Checkpoint 08/12/2026: UX21 publicada em homologação e produção no SHA `ee24175ffc0639d701a8fe7c1c3d74e50361e1ad` ([deploy produção](https://github.com/KaueBrunoLopes/Orquestra/actions/runs/48070942760)). Revalidar refs e runs; estado de cada restaurante não é inferido do deploy.
 
-## Estado em uma linha
+## Documentação
 
-Desenvolvimento P0–P7 publicado **só em homologação** (`chore/homolog-cloudflare`). Produção (`main`) preservada.
-Liberação comercial não autorizada.
+- [Auditoria de arquitetura e plano de refinamento](docs/ARQUITETURA_E_REFINAMENTO.md)
+- [Prompt mestre de refinamento](docs/PROMPT_MESTRE_REFINAMENTO.md) e [retomada](docs/PROMPT_RETOMADA_VERTICE.md)
+- [Runbook de operação e recuperação](docs/RUNBOOK_OPERACAO_RECUPERACAO_VERTICE.md)
+- [Decisões de produto aprovadas](docs/VERTICE_DOCUMENTO_MESTRE_APROVADO_2026-11-24.md)
+- [Histórico](docs/historico/) e [especificação original](docs/spec_v1_2/)
 
 ## Estrutura
 
 ```text
-apps/web/src/{cliente,restaurante,admin,shared}   Interfaces React + Vite
-services/api/src                                    Worker Cloudflare (rotas, domínio, auth, hub WebSocket)
-services/api/test                                   Testes TypeScript e SQLite
-database/migrations                                 Migrações D1 (aditivas, 0001–0030)
-scripts                                             Gates de CI, backup TOORUBK1, simulações e sondas somente leitura
-ops                                                 Política Free-first e evidências de lançamento
-.github/workflows                                   CI, navegador, backup e deploy da homologação
-docs                                                Documentação (histórico em docs/historico)
+apps/web/src/{cliente,restaurante,admin,club,fila,shared} React + Vite
+services/api/src/{auth,domain,routes}  Worker TypeScript, D1, DO/WebSocket
+services/api/test                    testes TS e SQLite
+database/migrations                 0001–0037; histórico imutável
+scripts                             testes, backup, gates e operação
+ops                                 política Free-first e evidências
+.github/workflows                   CI, navegador, backup e deploy
+docs                                contexto, regras, arquitetura e histórico
 ```
 
 ## Rodar localmente
 
-Requisitos: Node.js 22+ e npm. Não precisa de conta Cloudflare.
+Node.js 22+ e npm; apenas dados fictícios, sem conta Cloudflare.
 
 ```bash
 npm ci
 npm run build -w apps/web
 npm run db:migrate:local
-npm run dev                 # http://localhost:8787  (/restaurante, /admin, /equipe)
+npm run dev
+npm run typecheck
+npm test
 ```
 
-Validação rápida: `npm run typecheck && npm test`. A bateria completa está em `.github/workflows/ci.yml`.
+Local: http://localhost:8787 (/restaurante, /admin, /equipe). Os IDs do wrangler.toml são de exemplo. Nunca gravar URLs locais/homolog em placas comerciais. Domínio público definitivo: https://restaurante.toorusolucoes.com.br.
 
-Os IDs de `services/api/wrangler.toml` são de exemplo. Nunca grave URLs locais ou provisórias em placas NFC reais.
+## Mudanças e publicação
 
-## Primeiro administrador (ambiente novo)
+Criar PR de trabalho para homolog, preservar contratos/segurança e atualizar docs; aprovação CI/browser no SHA exato, backup real autorizado via etiqueta do proprietário, fast-forward homolog, smoke e autorização separada de produção. Até PRs documentais seguem o fluxo; push em main/homolog dispara deploy. Não executar provisionamento, importação, reset, rollback, migração remota ou exclusão por rotina. Ver seção 7 do contexto. Primeira criação de admin em ambiente novo: procedimento controlado `scripts/provision-admin.mjs` e runbook, nunca repetir em produção.
 
-`scripts/provision-admin.mjs` gera o SQL de bootstrap e o segredo TOTP a partir de `TOORU_ADMIN_EMAIL`,
-`TOORU_ADMIN_PASSWORD` (14+ caracteres) e `TOORU_ADMIN_ENCRYPTION_KEY` (32 bytes base64url) definidos só no
-ambiente local. Importe o SQL, configure `ADMIN_ENCRYPTION_KEY` no Worker com o mesmo valor e apague o arquivo.
+**Refinamento:** SEC01 ainda pendente de reintegração, UX19 superada, validação física e métricas de UX21 pendentes. Não iniciar reescrita ou novos módulos durante estabilização.
