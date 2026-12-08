@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState,type ReactNode,type CSSProperties} from 'react';
 import type {PublicInfo} from './Cliente';
+import {THEME_FONTS} from '../../../../services/api/src/clientTheme';
 import './clientStartup.css';
 
 const MEDIA_LIMIT=5000,SESSION_NOTICE=12000,MIN_SPLASH=450;
@@ -17,7 +18,7 @@ export function ClientStartupGate({info,initialLoading,onOmit,children}:{info:Pu
  useEffect(()=>{
   if(revealed)return;
   const born=performance.now(),decoded=new WeakMap<HTMLImageElement,string>(),decoding=new WeakSet<HTMLImageElement>();
-  let mediaBorn=0,visibleBorn=0,stable=0,disposed=false;
+  let mediaBorn=0,visibleBorn=0,stable=0,disposed=false,fontStarted=false,fontSettled=false;
   const omitted=new Set<string>();
   function inspect(){
    if(disposed)return;
@@ -43,7 +44,15 @@ export function ClientStartupGate({info,initialLoading,onOmit,children}:{info:Pu
    });
    const retry=Array.from(root.querySelectorAll<HTMLElement>('[data-client-cover-pending]'));
    const links=Array.from(document.querySelectorAll<HTMLLinkElement>('#client-base-fonts,link[id^="client-theme-font-"]'));
-   const fontsReady=links.every(l=>l.dataset.fontStatus==='error'||l.dataset.fontStatus==='loaded'||!!l.sheet)&&(!document.fonts||document.fonts.status==='loaded');
+   const stylesReady=links.every(l=>l.dataset.fontStatus==='error'||l.dataset.fontStatus==='loaded'||!!l.sheet);
+   if(stylesReady&&!fontStarted){
+    fontStarted=true;
+    const families=['DM Sans','Manrope',...(v.info.theme?[THEME_FONTS[v.info.theme.font].family]:[])];
+    const text=(root.textContent||'Restaurante').slice(0,2000);
+    if(document.fonts)void Promise.allSettled([...new Set(families)].flatMap(family=>[400,500,600,700,800].map(weight=>document.fonts.load(weight+' 16px '+JSON.stringify(family),text)))).then(()=>{fontSettled=true;});
+    else fontSettled=true;
+   }
+   const fontsReady=stylesReady&&fontSettled&&(!document.fonts||document.fonts.status==='loaded');
    const expired=t-mediaBorn>=MEDIA_LIMIT;
    if(expired){
     const urls:string[]=[];
