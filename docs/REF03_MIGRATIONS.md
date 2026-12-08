@@ -14,3 +14,13 @@ Baseline 1d9333bdf61e42fd17bb80a8b7c1b14893b62e85. Declarações nomeadas nos SQ
 | 0008_restaurant_guest_content.sql | restaurant_guest_content | — | 0 | 0 |
 | 0009_quick_service_requests.sql | restaurant_quick_catalog, quick_requests, quick_request_participants, quick_request_events | — | 5 | 0 |
 | 0010_restaurant_nfc_button_order.sql | restaurant_nfc_button_order | — | 0 | 0 |
+| 0011_restaurant_google_reviews.sql | restaurant_google_review_settings | — | 0 | 0 |
+| 0012_tooru_contact_settings.sql | tooru_contact_settings | — | 0 | 0 |
+| 0013_platform_job_health.sql | platform_job_health | — | 0 | 0 |
+| 0014_safe_admin_archiving.sql | — | restaurants, tables | 2 | 2 |
+| 0015_customer_identification.sql | restaurant_customer_settings, restaurant_customers, customer_visits, customer_identifications | — | 3 | 0 |
+| 0016_vertice_catalog_p0.sql | vertice_restaurant_modules, vertice_menu_categories, vertice_menu_products | — | 2 | 0 |
+| 0017_vertice_staff_seats.sql | vertice_staff_members, vertice_staff_devices, vertice_staff_sessions, vertice_role_grants, vertice_staff_overrides, vertice_table_seat_settings, vertice_table_seat_events | — | 4 | 0 |
+| 0018_vertice_staff_auth.sql | vertice_device_pairings, vertice_staff_audit | vertice_staff_members | 2 | 0 |
+| 0019_vertice_manager_mfa.sql | vertice_staff_mfa, vertice_staff_mfa_recovery | vertice_staff_sessions | 0 | 0 |
+| 0020_vertice_checks.sql | vertice_order_settings, vertice_checks, vertice_check_rounds, vertice_order_items | — | 2 | 6 |
