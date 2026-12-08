@@ -14,6 +14,7 @@ import {CustomerIdentificationSheet} from './CustomerIdentificationSheet';
 import {FloatingBrand,useBrandOffscreen,useFadeUnderBrand} from './FloatingBrand';
 import {ClientThemeDecor,themeRootProps,useThemeFont} from './ClientThemeDecor';
 import {ClientCover} from './ClientCover';
+import {ClientStartupGate} from './ClientStartupGate';
 import type {ClientTheme} from '../../../../services/api/src/clientTheme';
 import '../shared/blueGray.css';
 import './clienteBlueGray.css';
@@ -57,7 +58,12 @@ export function Cliente({publicTagId,initialInfo}:{publicTagId:string;initialInf
  const loadVersion=useRef(0),sessionGeneration=useRef(0),reviewLookupVersion=useRef(0);
  const billThanksDismissed=useRef(false);
  const identityEnabledRef=useRef(false),identityChecked=useRef(false),identityChecking=useRef(false);
- const [restaurant,setRestaurant]=useState<PublicInfo|null>(null);
+ const [restaurantSource,setRestaurant]=useState<PublicInfo|null>(null);
+ const [omittedStartupMedia,setOmittedStartupMedia]=useState<Set<string>>(()=>new Set());
+ const omitStartupMedia=useCallback((urls:string[])=>setOmittedStartupMedia(previous=>new Set([...previous,...urls])),[]);
+ // Não reinserir mídias que excederam o limite durante esta abertura; novas URLs continuam válidas.
+ const omit=(url:string|null|undefined)=>!!url&&omittedStartupMedia.has(url);
+ const restaurant=restaurantSource&&omittedStartupMedia.size?{...restaurantSource,logoUrl:omit(restaurantSource.logoUrl)?null:restaurantSource.logoUrl,coverUrl:omit(restaurantSource.coverUrl)?null:restaurantSource.coverUrl,campaigns:restaurantSource.campaigns?.map(c=>omit(c.photoUrl)?{...c,photoUrl:undefined}:c),guestInfo:restaurantSource.guestInfo?.highlight&&omit(restaurantSource.guestInfo.highlight.photoUrl)?{...restaurantSource.guestInfo,highlight:{...restaurantSource.guestInfo.highlight,photoUrl:undefined}}:restaurantSource.guestInfo}:restaurantSource;
  const metadataSignature=useRef('');
  function applyMetadata(info:PublicInfo){
   // O GET continua sem cache e os controles de autorização são reavaliados em cada sincronização.
@@ -79,6 +85,8 @@ export function Cliente({publicTagId,initialInfo}:{publicTagId:string;initialInf
  const [unavailable,setUnavailable]=useState(false);
  const [online,setOnline]=useState(navigator.onLine);
  const [initialLoading,setInitialLoading]=useState(true);
+ const initialPending=useRef(true);
+ useEffect(()=>{initialPending.current=initialLoading;},[initialLoading]);
  const [guestOpen,setGuestOpen]=useState(false),[quickOpen,setQuickOpen]=useState(false);
  const [nativeMenuOpen,setNativeMenuOpen]=useState(false);
  const [clubOpen,setClubOpen]=useState(false);
@@ -176,7 +184,7 @@ async function load(){
     WAITER:result.tablePending.WAITER?previous.WAITER:undefined,
     BILL:result.tablePending.BILL?previous.BILL:undefined
    }));
-   setError('');void loadQuick();
+   setError('');await Promise.all([loadQuick(),checkIdentification()]);
   }
   catch(e){
    if(version!==loadVersion.current||generation!==sessionGeneration.current)return;
@@ -208,7 +216,7 @@ async function load(){
       if(mounted){
        initialOpened=true;blockedRef.current=false;closedRef.current=false;sessionGeneration.current++;identityChecked.current=false;setIdentityOpen(false);setIdentityNotice('');reviewLookupVersion.current++;setReviewUrl(null);billThanksDismissed.current=false;setBillThankYouOpen(false);setSurvey(null);
        setUnavailable(false);setClosed(false);setReady(true);setStatusKnown(false);setError('');
-       await load();setInitialLoading(false);void checkIdentification();
+       await load();setInitialLoading(false);
       }
     }catch(e){
      if(mounted){
@@ -243,7 +251,7 @@ async function load(){
  useEffect(()=>{
   let active=true;
   const syncMetadata=async()=>{
-   if(!active||!navigator.onLine||document.visibilityState!=='visible'||metadataSync.current||closedRef.current)return;
+   if(!active||initialPending.current||!navigator.onLine||document.visibilityState!=='visible'||metadataSync.current||closedRef.current)return;
    metadataSync.current=true;
    try{
     const info=await api<PublicInfo>(`/public/tags/${encodeURIComponent(publicTagId)}`);
@@ -291,7 +299,7 @@ async function load(){
  },[publicTagId]);
  useEffect(()=>{
   const connection=()=>setOnline(navigator.onLine);
-  const refresh=()=>{if(document.visibilityState==='visible'&&ready&&navigator.onLine)void load();};
+  const refresh=()=>{if(!initialPending.current&&document.visibilityState==='visible'&&ready&&navigator.onLine)void load();};
   window.addEventListener('online',connection);window.addEventListener('offline',connection);document.addEventListener('visibilitychange',refresh);
   const interval=setInterval(refresh,10_000);
   return()=>{clearInterval(interval);window.removeEventListener('online',connection);window.removeEventListener('offline',connection);document.removeEventListener('visibilitychange',refresh);};
@@ -362,22 +370,7 @@ async function load(){
  const theme={'--restaurant-primary':restaurant?.primaryColor||'#8B0F14','--restaurant-accent':restaurant?.accentColor||'#F4EDE4'} as CSSProperties;
  const restaurantName=restaurant?.restaurant||'Restaurante';
  const themed=themeRootProps(restaurant?.theme,!!restaurant?.coverUrl);
- if(initialLoading)return <div className="client-app client-experience client-loading" data-ui="blue-gray" data-ui-theme={colorScheme} role="status" aria-live="polite" aria-label="Preparando atendimento do restaurante">
-  <div className="client-experience-overlay" aria-hidden="true"/>
-  <div className="client-experience-surface">
-   <div className="client-skeleton client-skeleton-logo" aria-hidden="true"/>
-   <div className="client-skeleton client-skeleton-chip" aria-hidden="true"/>
-   <div className="client-skeleton client-skeleton-heading" aria-hidden="true"/>
-   <div className="client-skeleton client-skeleton-description" aria-hidden="true"/>
-   <div className="client-skeleton client-skeleton-description short" aria-hidden="true"/>
-   <div className="client-skeleton-actions" aria-hidden="true">
-    <div className="client-skeleton client-skeleton-action"/>
-    <div className="client-skeleton client-skeleton-action"/>
-    <div className="client-skeleton client-skeleton-action"/>
-   </div>
-   <span className="client-skeleton-caption">Preparando sua experiência…</span>
-  </div>
- </div>;
+ if(initialLoading&&!restaurant)return <ClientStartupGate info={null} initialLoading={initialLoading} onOmit={omitStartupMedia}/>;
  if(!restaurant)return <div className="client-app client-experience client-load-error" data-ui="blue-gray" data-ui-theme={colorScheme}>
   <main className="client-load-error-content" role="alert">
    <img src="/tooru-mark.svg" alt="" width={44} height={44}/>
@@ -386,7 +379,7 @@ async function load(){
    <button type="button" onClick={()=>window.location.reload()}><RefreshCw size={17}/> Tentar novamente</button>
   </main>
  </div>;
- return <div className="client-app client-experience" style={{...theme,...themed.style}} {...themed.attrs} data-ui="blue-gray" data-ui-theme={colorScheme} data-cover={restaurant?.coverUrl?'full':undefined} data-brand-floating={brandFloating?'true':'false'}>
+ return <ClientStartupGate info={restaurant} initialLoading={initialLoading} onOmit={omitStartupMedia}><div className="client-app client-experience" style={{...theme,...themed.style}} {...themed.attrs} data-ui="blue-gray" data-ui-theme={colorScheme} data-cover={restaurant?.coverUrl?'full':undefined} data-brand-floating={brandFloating?'true':'false'}>
   <ClientCover key={restaurant.coverUrl??'sem-capa'} src={restaurant.coverUrl}/>
   <div className="client-experience-overlay" aria-hidden="true"/>
   <ClientThemeDecor theme={restaurant?.theme}/>
@@ -404,6 +397,7 @@ async function load(){
     </section>}
     {!online&&<div className="notice warning client-experience-notice" role="status"><WifiOff size={18}/> Sem internet. Aguarde a reconexão antes de solicitar.</div>}
     {error&&<div className="notice error client-experience-notice" role="alert">{error}</div>}
+    {!initialLoading&&!ready&&!closed&&!unavailable&&error&&<button type="button" className="btn secondary" onClick={()=>window.location.reload()}>Tentar novamente</button>}
     {identityNotice&&<div className="notice success client-experience-notice" role="status">{identityNotice}</div>}
     {unavailable?<div className="card centered client-experience-state" role="status"><WifiOff size={32}/><h2>Mesa indisponível</h2><p>Assim que o restaurante reativar a tag, esta página será atualizada automaticamente.</p></div>:
      closed?<BillThankYou restaurantName={restaurantName} reviewUrl={reviewUrl} completed/>:
@@ -540,7 +534,7 @@ async function load(){
     <a className="client-privacy-link" href="/privacidade" referrerPolicy="no-referrer">Privacidade</a>
    </footer>
   </div>
- </div>;
+ </div></ClientStartupGate>;
 }
 
 /** Foto do "Destaque da casa": link HTTPS; se não carregar, some sem deixar espaço vazio. */
