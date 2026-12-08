@@ -184,7 +184,7 @@ async function load(){
     WAITER:result.tablePending.WAITER?previous.WAITER:undefined,
     BILL:result.tablePending.BILL?previous.BILL:undefined
    }));
-   setError('');await Promise.all([loadQuick(),checkIdentification()]);
+   setError('');if(initialPending.current)await Promise.all([loadQuick(),checkIdentification()]);else void loadQuick();
   }
   catch(e){
    if(version!==loadVersion.current||generation!==sessionGeneration.current)return;
