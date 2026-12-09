@@ -66,3 +66,6 @@ Checkpoint PDV-01: migration 0042 e interface de taxa/desconto geral, append-onl
 
 
 Checkpoint: preferência gerencial de taxa sugerida por restaurante (migration 0043); nenhuma conta existente recebe taxa automaticamente. Workflow browser fixado em Ubuntu 24.04 com atualização explícita de apt; sem supressão dos testes. CI ainda precisa validar.
+
+
+Checkpoint balcão: migration 0044 com tipo COUNTER interno reutilizável, visitas idempotentes independentes, sem ocupação de mesa física/NFC, autorização financeira, produto/preço/complementos do mesmo fluxo de pedidos, cozinha e impressão. Configuração OFF por padrão, apenas gerente. Interface Balcão usa compositor existente e encaminha para recebimento da comanda. Rotas e contagens físicas filtradas, transferências/NFC bloqueados em D1; nomes por sessão preservados ao reutilizar slot. Teste Worker+SQLite da jornada criado; CI e browser devem comprovar antes de promover. Não há backup remoto ou deploy.
