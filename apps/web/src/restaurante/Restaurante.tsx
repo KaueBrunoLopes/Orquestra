@@ -396,19 +396,20 @@ export function Restaurante(){
   const reason=window.prompt('Motivo da liberação da mesa '+table.label+':','Atendimento encerrado pela gerência');if(!reason)return;
   if(!await askConfirm('Liberar a mesa e encerrar os chamados e acessos NFC anteriores? '+(verticeOrdersEnabled?'A comanda será encerrada sem registrar quitação; as pendências serão preservadas no histórico.':'Nenhum pagamento será registrado.')))return;
   setBusy(true);setActionNotice(null);setError('');
-  try{await post('/restaurant/tables/manager-release',{occupancyIds:[table.occupancy_id],reason,confirmation:'RELEASE_WITHOUT_SETTLEMENT',idempotencyKey:makeIdempotency()});await refresh();showActionNotice('Mesa '+table.label+' liberada. Ocorrência registrada no histórico de liberações gerenciais.');}
+  try{await post('/restaurant/tables/manager-release',{occupancyIds:[table.occupancy_id],reason,confirmation:'RELEASE_WITHOUT_SETTLEMENT',idempotencyKey:makeIdempotency()});await refresh();showActionNotice(`Mesa ${table.label} liberada. Ocorrência registrada no histórico de liberações gerenciais.`);}
   catch(e){setError(humanError(e));await refresh().catch(()=>{});}finally{setBusy(false);}
  }
  async function releaseAllTables(){
   if(busy)return;
   const ids=(data?.tables??[]).flatMap(t=>t.occupancy_id?[t.occupancy_id]:[]);
   setError('');setActionNotice(null);
-  if(!ids.length){showActionNotice('Não há mesas ocupadas para liberar.');return;}
-  if(!await askConfirm('Liberar TODAS as '+ids.length+' mesas atualmente ocupadas? Chamados e acessos NFC anteriores serão encerrados.'))return;
+  const count=ids.length;
+  if(!count){showActionNotice('Não há mesas ocupadas para liberar.');return;}
+  if(!await askConfirm(`1/2 — Liberar TODAS as ${count} mesas atualmente ocupadas? Chamados e acessos NFC anteriores serão encerrados.`))return;
   const reason=window.prompt('Motivo da liberação coletiva:','Encerramento geral autorizado pela gerência');if(!reason)return;
-  if(!await askConfirm('Confirmar liberação coletiva sem quitação automática? Os saldos e pedidos pendentes serão preservados no histórico.'))return;
+  if(!await askConfirm('2/2 — Confirmar liberação coletiva sem quitação automática? Os saldos e pedidos pendentes serão preservados no histórico.'))return;
   setBusy(true);
-  try{const result=await post<{released:number}>('/restaurant/tables/manager-release',{occupancyIds:ids,reason,confirmation:'RELEASE_WITHOUT_SETTLEMENT',idempotencyKey:makeIdempotency()});await refresh();showActionNotice(result.released+' mesa(s) liberada(s). Consulte o histórico de liberações gerenciais.');}
+  try{const result=await post<{released:number}>('/restaurant/tables/manager-release',{occupancyIds:ids,reason,confirmation:'RELEASE_WITHOUT_SETTLEMENT',idempotencyKey:makeIdempotency()});await refresh();showActionNotice(result.released>0?result.released+' mesa(s) liberada(s). Consulte o histórico de liberações gerenciais.':'Nenhuma mesa ocupada foi encontrada.');}
   catch(e){setError(humanError(e));await refresh().catch(()=>{});}finally{setBusy(false);}
  }
  async function loadHistory(){try{const r=await api<{requests:any[]}>(`/restaurant/history?month=${month}`);setHistory(r.requests);setError('');}catch(e){setHistory([]);setError(humanError(e));}}
