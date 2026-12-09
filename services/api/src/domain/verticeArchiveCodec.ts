@@ -2,7 +2,8 @@
  * retained at source until a complete archive protocol and restore are proven. */
 export const MAX_ARCHIVE_BYTES=2*1024*1024;
 type Scalar=null|boolean|number|string;
-type Json=Scalar|Json[]|{[key:string]:Json};
+export type ArchiveJson=Scalar|ArchiveJson[]|{[key:string]:ArchiveJson};
+type Json=ArchiveJson;
 type Envelope={version:1;restaurantId:string;period:string;records:Json[]};
 export type ArchiveManifest={version:1;restaurantId:string;period:string;records:number;plainBytes:number;gzipBytes:number;plainSha256:string;gzipSha256:string};
 function canonical(v:Json,depth=0):string{

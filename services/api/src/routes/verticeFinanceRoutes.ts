@@ -1,4 +1,5 @@
-import type {Database,Prepared} from '../platform';
+import type {Database,Prepared,PdvArchiveBucket} from '../platform';
+import {archivedReceipt} from '../domain/verticePdvArchive';
 import {verticeStaffAuth,staffMay,type StaffHelpers} from '../verticeStaffRoutes';
 import {basicSettlementQueue,settleBasicOccupancy} from '../domain/verticeBasicSettlement';
 import {readBillDocument} from '../domain/verticeBillDocument';
@@ -11,7 +12,7 @@ import {orderContext,submitOrderRound} from '../domain/verticeOrderRepository';
 import {equalCsrfToken,sessionCsrfToken} from '../auth/requestSecurity';
 import {STAFF_SESSION_COOKIE} from '../verticeStaffRoutes';
 import {financeQueue,cashIndicators,recentCashChecks,billSnapshot,financialEntry,closeFinancialCheck,FINANCIAL_KINDS,permissionFor} from '../domain/verticeFinance';
-type Helpers=StaffHelpers&{newEvent:(db:Database,rid:string,type:string,payload:unknown,at:string,predicate?:string,params?:unknown[])=>Prepared[];notify:(rid:string)=>void};
+type Helpers=StaffHelpers&{archive?:PdvArchiveBucket;newEvent:(db:Database,rid:string,type:string,payload:unknown,at:string,predicate?:string,params?:unknown[])=>Prepared[];notify:(rid:string)=>void};
 export async function handleVerticeFinanceRoute(req:Request,url:URL,db:Database,h:Helpers):Promise<Response|null>{
  const base='/api/v1/vertice/finance/';if(!url.pathname.startsWith(base))return null;
  const route=url.pathname.slice(base.length),p=await verticeStaffAuth(req,db,h),rid=p.restaurantId;
@@ -47,7 +48,8 @@ export async function handleVerticeFinanceRoute(req:Request,url:URL,db:Database,
   if(!flags||flags.orders_enabled!==1)h.fail(404,'FINANCE_UNAVAILABLE');
   const basic=flags.billing_enabled!==1;
   if(!staffMay(p,'VIEW_BILL')||(basic&&!staffMay(p,'REGISTER_PAYMENT')))h.fail(403,'FINANCE_FORBIDDEN');
-  const result=await readBillDocument(db,rid,documentRoute[2],documentRoute[1] as 'prebill'|'receipt',h.now(),basic);
+  const archived=documentRoute[1]==='receipt'&&h.archive?await archivedReceipt(db,h.archive,rid,documentRoute[2],h.now()):null;
+  const result=archived??await readBillDocument(db,rid,documentRoute[2],documentRoute[1] as 'prebill'|'receipt',h.now(),basic);
   if(!result.ok)return h.fail(result.error==='NOT_FOUND'?404:409,result.error);
   return h.json(result.document);
  }

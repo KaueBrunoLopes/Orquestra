@@ -27,6 +27,7 @@ import {handleAdminClientTheme} from './routes/clientThemeAdmin';
 import {parseClientTheme} from './clientTheme';
 import {handleVerticeCatalogRoute} from './verticeCatalogRoutes';
 import {handleVerticeFinanceRoute} from './routes/verticeFinanceRoutes';
+import {archiveOldSales} from './domain/verticePdvArchive';
 import {handleVerticePrintRoute} from './routes/verticePrintRoutes';
 import {handleVerticeKitchenRoute} from './routes/verticeKitchenRoutes';
 import {handleVerticeStaffCalls} from './routes/verticeStaffCalls';
@@ -189,7 +190,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    restaurantAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies,notifyRevocation
  });
  if(verticeStaff)return verticeStaff;
- const finance=await handleVerticeFinanceRoute(req,url,db,{restaurantAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies,newEvent,notify:(rid:string)=>ctx.waitUntil(drainEvents(env,rid))});
+ const finance=await handleVerticeFinanceRoute(req,url,db,{archive:env.PDV_ARCHIVE_ENABLED==='1'?env.PDV_ARCHIVE:undefined,restaurantAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies,newEvent,notify:(rid:string)=>ctx.waitUntil(drainEvents(env,rid))});
  if(finance)return finance;
  const printing=await handleVerticePrintRoute(req,url,db,{restaurantAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies,newEvent,notify:(rid:string)=>ctx.waitUntil(drainEvents(env,rid))});
  if(printing)return printing;
@@ -1707,6 +1708,6 @@ export default {
    }
  },
  async scheduled(_event:unknown,env:Env,ctx:ExecutionContextLike){
-   ctx.waitUntil(runWithMaintenanceHeartbeat(env.DB,()=>purge(env),randomId('job_')));
+   ctx.waitUntil(runWithMaintenanceHeartbeat(env.DB,async()=>{await purge(env);if(env.PDV_ARCHIVE_ENABLED==='1'&&env.PDV_ARCHIVE){await archiveOldSales(env.DB,env.PDV_ARCHIVE,now());}},randomId('job_')));
  }
 };

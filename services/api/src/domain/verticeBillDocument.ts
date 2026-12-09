@@ -3,15 +3,15 @@ export type DocumentKind='prebill'|'receipt';
 // Uma única instrução SELECT: todos os itens, totais e recebimentos pertencem
 // ao mesmo snapshot SQLite/D1. Não lê preço atual de catálogo nem grava dados.
 // Limite explícito: jamais imprimir documento parcial como conta completa.
-export async function readBillDocument(db:Database,rid:string,checkId:string,kind:DocumentKind,at:string,basic:boolean){
+export async function readBillDocument(db:Database,rid:string,checkId:string,kind:DocumentKind,at:string,basic:boolean,archiveOnly=false){
  const row=await db.prepare(`WITH target AS (
  SELECT c.id,c.restaurant_id,c.revision,c.closed_at AS closedAt,CASE WHEN t.service_kind='COUNTER' THEN s.table_label_snapshot ELSE t.label END AS tableLabel,t.service_kind AS serviceKind,r.name AS restaurantName,r.timezone
  FROM vertice_checks c JOIN table_sessions s ON s.restaurant_id=c.restaurant_id AND s.id=c.table_session_id
  JOIN tables t ON t.restaurant_id=s.restaurant_id AND t.id=s.table_id
  JOIN restaurants r ON r.id=c.restaurant_id
- JOIN vertice_restaurant_modules v ON v.restaurant_id=c.restaurant_id
- WHERE c.restaurant_id=? AND c.id=? AND v.orders_enabled=1 AND v.billing_enabled=?
- AND (?='receipt' OR (c.closed_at IS NULL AND s.closed_at IS NULL AND t.status='ACTIVE'))
+ LEFT JOIN vertice_restaurant_modules v ON v.restaurant_id=c.restaurant_id
+ WHERE c.restaurant_id=? AND c.id=?
+ AND ((?=1 AND c.closed_at IS NOT NULL AND s.closed_at IS NOT NULL) OR (?=0 AND v.orders_enabled=1 AND v.billing_enabled=? AND (?='receipt' OR (c.closed_at IS NULL AND s.closed_at IS NULL AND t.status='ACTIVE'))))
  ), effects AS (
  SELECT e.* FROM vertice_financial_effects e JOIN target t ON t.restaurant_id=e.restaurant_id AND t.id=e.check_id
  ), totals AS (
@@ -38,7 +38,7 @@ export async function readBillDocument(db:Database,rid:string,checkId:string,kin
  (SELECT json_group_array(json_object('id',id,'name',name,'quantity',quantity,'unitCents',unitCents,'state',state,'seatNumber',seatNumber,'netCents',netCents,'options',options)) FROM line_values) AS itemsJson,
  (SELECT json_group_array(json_object('id',id,'kind',kind,'amountCents',amountCents,'method',method,'occurredAt',occurredAt)) FROM payments) AS paymentsJson
  FROM target t CROSS JOIN totals
- WHERE (?<>'receipt' OR EXISTS(SELECT 1 FROM payments))`).bind(rid,checkId,basic?0:1,kind,kind).first<any>();
+ WHERE (?=1 OR ?<>'receipt' OR EXISTS(SELECT 1 FROM payments))`).bind(rid,checkId,archiveOnly?1:0,archiveOnly?1:0,basic?0:1,kind,archiveOnly?1:0,kind).first<any>();
  if(!row)return {ok:false as const,error:'NOT_FOUND'};
  if(row.itemCount>1000||row.paymentCount>1000)return {ok:false as const,error:'DOCUMENT_TOO_LARGE'};
  const {itemsJson,paymentsJson,itemCount,paymentCount,...snapshot}=row;

@@ -11,7 +11,14 @@ export interface Database {
 export interface RoomStub {fetch(input:string|Request, init?:RequestInit):Promise<Response>}
 export interface RoomsNamespace {idFromName(name:string):unknown;get(id:unknown):RoomStub}
 export interface RateLimiter {limit(input:{key:string}):Promise<{success:boolean}>}
+/** Private R2 binding. No public endpoint or signing credentials. */
+export interface PdvArchiveBucket {
+ get(key:string):Promise<{size:number;arrayBuffer():Promise<ArrayBuffer>}|null>;
+ put(key:string,value:Uint8Array,options:{onlyIf:{etagDoesNotMatch:string};httpMetadata:{contentType:string}}):Promise<unknown>;
+}
 export interface Env {
+ PDV_ARCHIVE?:PdvArchiveBucket;
+ PDV_ARCHIVE_ENABLED?:string;
  DB:Database;
  ROOMS:RoomsNamespace;
  TAG_OPEN_LIMIT?:RateLimiter;
