@@ -3,7 +3,7 @@ import type {StaffPrincipal} from '../verticeStaffRoutes';
 import {staffWriteGuard} from '../auth/staffWriteGuard';
 import {randomId,digest} from '../crypto';
 const fail=(error:string)=>({ok:false as const,error});
-const ok=(value:Record<string,unknown>)=>({ok:true as const,...value});
+const ok=<T extends Record<string,unknown>>(value:T)=>({ok:true as const,...value});
 const keyOk=(v:unknown)=>typeof v==='string'&&/^[A-Za-z0-9_-]{16,80}$/.test(v);
 const validCents=(v:unknown,min=0)=>Number.isSafeInteger(v)&&Number(v)>=min&&Number(v)<=999999999999;
 const revOk=(v:unknown)=>Number.isSafeInteger(v)&&Number(v)>=0;
