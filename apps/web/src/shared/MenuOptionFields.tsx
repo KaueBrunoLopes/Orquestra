@@ -1,4 +1,5 @@
 import type {ReactNode} from 'react';
+import './MenuOptionFields.css';
 export type OptionGroup={id:string;name:string;min:number;max:number;options:{id:string;name:string;extraCents:number;available:boolean}[]};
 export type Selection={groupId:string;optionIds:string[]};
 export type OptionProduct={priceCents:number;optionGroups?:OptionGroup[]};

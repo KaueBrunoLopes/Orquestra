@@ -12,7 +12,7 @@ export function MenuOptionDraftEditor({productId,productName,csrfToken,parseMone
  const path='/restaurant/vertice/menu/products/'+productId+'/option-draft';
  const [groups,setGroups]=useState<EditableGroup[]>([]),[revision,setRevision]=useState<number|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[dirty,setDirty]=useState(false);
- const [reload,setReload]=useState(0);const saving=useRef(false);
+ const [reload,setReload]=useState(0),[presentationKey,setPresentationKey]=useState(0);const saving=useRef(false);
  useEffect(()=>{let active=true;setRevision(null);setError('');setNotice('');
   void api<Draft>(path).then(d=>{if(!active)return;if(d.productId!==productId||d.published!==false||!Number.isSafeInteger(d.revision)||d.revision<0||!Array.isArray(d.groups))throw Error('Rascunho inválido.');setGroups(editable(d.groups));setRevision(d.revision);setDirty(false);}).catch(e=>{if(active)setError(humanError(e));});
   return()=>{active=false;};
@@ -52,7 +52,7 @@ export function MenuOptionDraftEditor({productId,productName,csrfToken,parseMone
    if(current.productId!==productId)throw Error('Produto inválido.');
    if(!window.confirm('Publicar os complementos salvos para novos pedidos deste produto? Os pedidos anteriores não mudam.'))return;
    await api(publishPath,{method:'PATCH',headers:{'content-type':'application/json','X-CSRF-Token':csrfToken},body:JSON.stringify({revision,productRevision:current.productRevision})});
-   setNotice('Complementos publicados. Os pedidos anteriores não foram alterados.');
+   setPresentationKey(n=>n+1);setNotice('Complementos publicados. Os pedidos anteriores não foram alterados.');
   }catch(e){setError(e instanceof ApiError&&e.status===409?'O produto ou rascunho mudou. Recarregue antes de publicar.':humanError(e));}
   finally{saving.current=false;setBusy(false);}
  }
@@ -78,6 +78,6 @@ export function MenuOptionDraftEditor({productId,productName,csrfToken,parseMone
    <button className="btn secondary" type="button" disabled={groups.length>=12} onClick={()=>update(gs=>[...gs,{id:crypto.randomUUID(),name:'',min:0,max:1,options:[newOption()]}])}>Adicionar grupo</button>
   </fieldset>}
   <div className="vertice-menu-actions"><button type="button" className="btn" disabled={busy||revision===null||!dirty} onClick={()=>void save()}>{busy?'Salvando…':'Salvar rascunho'}</button><button type="button" className="btn" disabled={busy||dirty||revision===null||revision<1} onClick={()=>void publish()}>Publicar complementos</button><button type="button" className="btn secondary" disabled={busy} onClick={()=>{if(confirmDiscard())setReload(n=>n+1);}}>Recarregar rascunho</button><button type="button" className="btn secondary" disabled={busy} onClick={()=>{if(confirmDiscard())onClose();}}>Voltar aos produtos</button></div>
-  <ProductPresentationEditor key={productId} productId={productId} csrfToken={csrfToken} parseMoney={parseMoney}/>
+  <ProductPresentationEditor key={productId+':'+presentationKey} productId={productId} csrfToken={csrfToken} parseMoney={parseMoney}/>
  </section>;
 }

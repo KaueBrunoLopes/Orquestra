@@ -184,6 +184,51 @@ try{
  assert.equal((await all('PRAGMA foreign_key_check')).length,0);assert.deepEqual(errors,[]);
  await a.context.close();await b.context.close();
  console.log('PASS MENU-P3: browser real + Worker + D1 local, sacola sem lançamento prévio, NFC coletivo, replay, conflito entre clientes, aprovação, setores, corrida NFC/garçom, comanda única R$40,98, baixa idempotente e revogação.');
+
+ // MENU-P4: publicar via portal autenticado, novo atendimento real e navegador.
+ await run('INSERT INTO restaurant_accounts(id,restaurant_id,password_hash) VALUES(?,?,?)','acc_local_a','rst_local_a','x');
+ await run('INSERT INTO auth_sessions(id,restaurant_id,account_id,token_digest,created_at,expires_at,last_seen_at) VALUES(?,?,?,?,?,?,?)','rs_local_a','rst_local_a','acc_local_a',sha('portal-token-a'),at,later,at);
+ const portal='tooru_rest=portal-token-a',catalogCsrf=sha('vertice-csrf:v1:restaurant-catalog:portal-token-a');
+ const productPath='/api/v1/restaurant/vertice/menu/products/'+pid;
+ const groupId='group_size_000001',optionId='option_large_0001';
+ const groups=[{id:groupId,name:'Tamanho',min:1,max:1,options:[{id:optionId,name:'Grande',extraCents:500,available:true},{id:'option_small_0001',name:'Pequeno',extraCents:0,available:true}]}];
+ expectStatus(await call(productPath+'/option-draft',portal,{revision:0,groups},catalogCsrf,'PATCH'),200);
+ expectStatus(await call(productPath+'/option-publish',portal,{revision:1,productRevision:1},catalogCsrf,'PATCH'),200);
+ const promo=expectStatus(await call(productPath+'/presentation',portal,{revision:2,featured:true,kind:'COMBO',offer:{priceCents:999,startsAt:new Date(Date.now()-60000).toISOString(),endsAt:new Date(Date.now()+600000).toISOString()}},catalogCsrf,'PATCH'),200);
+ const c=await openClient(),d=await openClient();
+ await c.sheet.getByRole('button',{name:'Ver detalhes de Prato',exact:true}).click();
+ assert.equal(await c.sheet.getByRole('button',{name:'Selecione os complementos'}).isDisabled(),true);
+ await c.sheet.getByRole('checkbox',{name:/Grande/}).check();
+ await c.sheet.getByLabel('Quantidade do produto').fill('2');
+ await c.sheet.getByLabel('Observações do produto').fill('Sem cebola');
+ await c.sheet.getByRole('button',{name:/Adicionar à sacola/}).click();
+ await c.sheet.getByRole('button',{name:'Abrir sacola'}).click();
+ await c.sheet.getByText('Tamanho: Grande',{exact:true}).waitFor();
+ assert.equal(c.sent.length,0);assert.equal(await count('vertice_order_items'),4);
+ const response=await confirm(c);assert.equal(response.status(),201,await response.text());const receipt4=await response.json();assert.equal(receipt4.totalCents,2998);
+ await c.sheet.getByText('Pedido registrado:',{exact:false}).waitFor();
+ assert.deepEqual(c.sent[0].body.items,[{productId:pid,productRevision:3,quantity:2,seatNumber:null,note:'Sem cebola',selections:[{groupId,optionIds:[optionId]}],offerRef:promo.offer.id}]);
+ const stored=await first('SELECT unit_price_cents,base_unit_price_cents,regular_unit_price_cents,offer_ref,option_snapshot_json FROM vertice_order_items WHERE round_id=?',receipt4.roundId);
+ assert.equal(stored.unit_price_cents,1499);assert.equal(stored.base_unit_price_cents,999);assert.equal(stored.regular_unit_price_cents,1299);assert.equal(stored.offer_ref,promo.offer.id);assert.equal(JSON.parse(stored.option_snapshot_json)[0].optionName,'Grande');
+ const own=expectStatus(await call(orders+'/status',c.cookie),200);assert.equal(own.items.length,1);assert.equal(own.items[0].state,'RECEIVED');assert.deepEqual(own.items[0].options,['Tamanho: Grande']);
+ assert.deepEqual(expectStatus(await call(orders+'/status',d.cookie),200).items,[]);
+ await c.sheet.getByRole('button',{name:'Meus pedidos',exact:true}).click();await c.sheet.getByText('Recebido',{exact:true}).waitFor();
+ const currentKds=expectStatus(await call(kitchen+'queue',staff('a')),200).items;assert.equal(currentKds.length,1);assert.equal(currentKds[0].name,'Prato · Tamanho: Grande');assert.equal(currentKds[0].note,'Sem cebola');assert.equal(currentKds[0].stationName,'Cozinha quente');
+ const waiter=expectStatus(await call(staffOrders+'/context',staff('a')),200);
+ const waiterOrder={...c.sent[0].body,expectedVersion:waiter.expectedVersion,occupancyRef:waiter.occupancyRef,idempotencyKey:key(),items:[{...c.sent[0].body.items[0],quantity:1,seatNumber:2}]};
+ const staffReceipt=expectStatus(await call(staffOrders+'/rounds',staff('a'),waiterOrder,waiter.csrfToken),201);assert.equal(staffReceipt.totalCents,1499);
+ assert.equal(expectStatus(await call(orders+'/status',c.cookie),200).items.length,1);
+ const due4=expectStatus(await call(finance+'queue',staff('a')),200).occupancies.find(x=>x.tableId==='tbl_local_a');assert.equal(due4.balanceCents,4497);
+ const item4=currentKds[0],prep4=expectStatus(await call(kitchen+'items/'+item4.id+'/advance',staff('a'),{expectedRevision:item4.revision,idempotencyKey:key()},staffCsrf('a')),201);
+ await c.sheet.getByRole('button',{name:'Atualizar pedidos'}).click();await c.sheet.getByText('Em preparo',{exact:true}).waitFor();
+ assert.equal(prep4.state,'IN_PREPARATION');
+ // Alteração posterior do catálogo não retroage; reenvio do mesmo comando continua válido.
+ expectStatus(await call(productPath+'/presentation',portal,{revision:3,featured:false,kind:'COMBO',offer:null},catalogCsrf,'PATCH'),200);
+ assert.equal(expectStatus(await call(orders+'/rounds',c.cookie,c.sent[0].body,c.sent[0].csrf),200).roundId,receipt4.roundId);
+ assert.equal((await first('SELECT unit_price_cents FROM vertice_order_items WHERE round_id=?',receipt4.roundId)).unit_price_cents,1499);
+ assert.deepEqual(errors,[]);assert.equal((await all('PRAGMA foreign_key_check')).length,0);
+ await c.context.close();await d.context.close();
+ console.log('PASS MENU-P4: editor API real, complementos obrigatórios, combo, destaque, promoção, navegador NFC, preço snapshot, equipe, KDS, comanda e status isolado.');
 }finally{
  if(browser)await browser.close();
  if(server){server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
