@@ -1,12 +1,23 @@
 import type {Database,Prepared} from '../platform';
 import {verticeStaffAuth,staffMay,type StaffHelpers} from '../verticeStaffRoutes';
 import {basicSettlementQueue,settleBasicOccupancy} from '../domain/verticeBasicSettlement';
+import {readBillDocument} from '../domain/verticeBillDocument';
 import {financeQueue,cashIndicators,recentCashChecks,billSnapshot,financialEntry,closeFinancialCheck,FINANCIAL_KINDS,permissionFor} from '../domain/verticeFinance';
 type Helpers=StaffHelpers&{newEvent:(db:Database,rid:string,type:string,payload:unknown,at:string,predicate?:string,params?:unknown[])=>Prepared[];notify:(rid:string)=>void};
 export async function handleVerticeFinanceRoute(req:Request,url:URL,db:Database,h:Helpers):Promise<Response|null>{
  const base='/api/v1/vertice/finance/';if(!url.pathname.startsWith(base))return null;
  const route=url.pathname.slice(base.length),p=await verticeStaffAuth(req,db,h),rid=p.restaurantId;
  const flags=await h.one(db,'SELECT billing_enabled,orders_enabled FROM vertice_restaurant_modules WHERE restaurant_id=?',rid);
+ const documentRoute=route.match(/^documents\/(prebill|receipt)\/(vck_[a-f0-9-]{16,64})$/);
+ if(documentRoute){
+  if(req.method!=='GET')h.fail(405,'METHOD_NOT_ALLOWED');
+  if(!flags||flags.orders_enabled!==1)h.fail(404,'FINANCE_UNAVAILABLE');
+  const basic=flags.billing_enabled!==1;
+  if(!staffMay(p,'VIEW_BILL')||(basic&&!staffMay(p,'REGISTER_PAYMENT')))h.fail(403,'FINANCE_FORBIDDEN');
+  const result=await readBillDocument(db,rid,documentRoute[2],documentRoute[1] as 'prebill'|'receipt',h.now(),basic);
+  if(!result.ok)return h.fail(result.error==='NOT_FOUND'?404:409,result.error);
+  return h.json(result.document);
+ }
  if(route==='basic/adjust'){
   if(!flags||flags.orders_enabled!==1||flags.billing_enabled===1)h.fail(404,'FINANCE_UNAVAILABLE');
   if(req.method!=='POST')h.fail(405,'METHOD_NOT_ALLOWED');

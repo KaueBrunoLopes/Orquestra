@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {api,post,ApiError,humanError,makeIdempotency} from '../shared/api';
 import {askConfirm} from '../shared/confirmDialog';
+import {StaffBillDocument} from './StaffBillDocument';
 type Cancelled={id:string;productName:string;quantity:number;chargedCents:number};
 type Occupancy={occupancyId:string;tableId:string;tableLabel:string;revision:number;balanceCents:number;pendingItems:number;checkId?:string|null;cancelledItems?:Cancelled[]};
 type Queue={billing:boolean;occupancies:Occupancy[]};
@@ -9,7 +10,7 @@ const money=(c:number)=>(c/100).toLocaleString('pt-BR',{style:'currency',currenc
 export function StaffBasicSettlement({csrfToken,onPendingChange,canAdjust=false,alwaysShow=false}:{csrfToken:string;onPendingChange:(p:boolean)=>void;canAdjust?:boolean;alwaysShow?:boolean}){
  const [data,setData]=useState<Queue|null>(null),[selection,setSelection]=useState(''),[method,setMethod]=useState('');
  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[uncertain,setUncertain]=useState(false);
- const [reason,setReason]=useState('');
+ const [reason,setReason]=useState(''),[lastPaidCheck,setLastPaidCheck]=useState<string|null>(null);
  const lock=useRef(false),pending=useRef<Record<string,unknown>|null>(null);
  const selected=data?.occupancies.find(x=>x.occupancyId===selection);
  async function load(){
@@ -39,7 +40,7 @@ export function StaffBasicSettlement({csrfToken,onPendingChange,canAdjust=false,
   }
   lock.current=true;setBusy(true);setError('');setNotice('');
   try{
-   await post(base+'settle',pending.current,{'X-CSRF-Token':csrfToken});pending.current=null;setUncertain(false);setNotice('Quitação confirmada e mesa liberada.');setSelection('');setMethod('');await load();
+   const paidCheck=selected?.checkId;const amount=Number(pending.current.amountCents);await post(base+'settle',pending.current,{'X-CSRF-Token':csrfToken});if(paidCheck&&amount>0)setLastPaidCheck(paidCheck);pending.current=null;setUncertain(false);setNotice('Quitação confirmada e mesa liberada.');setSelection('');setMethod('');await load();
   }catch(e){
    if(uncertain||!(e instanceof ApiError)||e.status===0||e.status>=500||e.status===429){setUncertain(true);setError('Envio não confirmado. Consulte o mesmo fechamento antes de repetir.');}
    else{pending.current=null;setUncertain(false);setError(e.code==='FINANCE_PENDING'?'Saldo, mesa ou produção mudou. Confira novamente.':humanError(e));await load();}
@@ -50,10 +51,11 @@ export function StaffBasicSettlement({csrfToken,onPendingChange,canAdjust=false,
  return <section aria-label="Encerramento simplificado"><h2>{data?.billing?'Atendimentos sem consumo':'Consumo e encerramento'}</h2>
  <p>Confirme somente o recebimento já efetuado fora do sistema. Não há processamento bancário nem rateio neste fluxo.</p>
  {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
+ {lastPaidCheck&&<StaffBillDocument key={lastPaidCheck+':receipt'} checkId={lastPaidCheck} kind="receipt" disabled={busy||uncertain}/>}
  <button type="button" className="btn secondary small" disabled={busy||uncertain} onClick={()=>void load()}>Atualizar atendimentos</button>
  {alwaysShow&&data?.occupancies.length===0&&<p role="status">Nenhum atendimento sem consumo para encerrar.</p>}
  {data&&<label>Mesa para encerramento<select value={selection} disabled={busy||uncertain} onChange={e=>{setSelection(e.target.value);setMethod('');}}><option value="">Selecione</option>{data.occupancies.map(x=><option key={x.occupancyId} value={x.occupancyId}>Mesa {x.tableLabel} — {money(x.balanceCents)}</option>)}</select></label>}
- {selected&&<><strong>Saldo a quitar: {money(selected.balanceCents)}</strong>{selected.pendingItems>0&&<p>Produção pendente: {selected.pendingItems} item(ns). Encerre a produção antes de quitar.</p>}
+ {selected&&<><strong>Saldo a quitar: {money(selected.balanceCents)}</strong>{selected.checkId&&!data?.billing&&<StaffBillDocument key={selected.checkId+':prebill'} checkId={selected.checkId} kind="prebill" disabled={busy||uncertain}/>}{selected.pendingItems>0&&<p>Produção pendente: {selected.pendingItems} item(ns). Encerre a produção antes de quitar.</p>}
  {canAdjust&&!!selected.cancelledItems?.length&&<div aria-label="Itens cancelados ainda cobrados"><p>Itens cancelados que continuam no saldo. Desconte somente se o cliente não deve pagar por eles.</p>
  <label>Motivo do desconto<input value={reason} maxLength={160} disabled={busy||uncertain} onChange={e=>setReason(e.target.value)}/></label>
  <ul>{selected.cancelledItems.map(item=><li key={item.id}>{item.quantity}× {item.productName} — {money(item.chargedCents)} <button type="button" className="btn secondary small" disabled={busy||uncertain||reason.trim().length<2} onClick={()=>void adjust(item)}>Descontar</button></li>)}</ul></div>}

@@ -50,3 +50,7 @@ Deploy: workflow atual autoriza apenas 0038–0040; novas migrations a partir de
 - PDV-03: histórico e resumo conciliados com ledger; arquivo restaurável por tenant, corrupção/falha não perde dados; medição de economia, nenhum expurgo sem autorização.
 - Escopo não inclui mudança de emissão fiscal, cobrança automática, estoque ou verificação presencial do NFC; decisão MENU-P7 (pedido direto configurável após confirmação, risco residual de link compartilhado) preservada.
 - Ao iniciar execução, registrar decisões default acima como propostas reversíveis; confirmar apenas decisões que mudam negócio, custódia de dados ou produção. Priorizar a pré-conta, primeira entrega solicitada. 
+
+
+## Checkpoint de implementação — PDV-01 (09/12/2026)
+Implementados documentos de conferência e recebimentos não fiscais, consulta atômica somente leitura por tenant, snapshot histórico, atualização antes de impressão, prevenção de impressão de versão desatualizada, impressão isolada, pré-conta no caixa avançado e simplificado, segunda via no avançado e comprovante da última quitação básica. Sem migrations, sem mudança de saldo, pagamento, flags ou produção. Testes HTTP Worker+SQLite sintético e navegador acrescentados; CI precisa confirmar. Taxa de serviço/desconto geral, operação de turno/balcão, histórico e compactação ainda em implementação. Não considerar entrega concluída nem promover branch antes dos gates finais.

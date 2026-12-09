@@ -3,6 +3,7 @@ import {api,post,ApiError,humanError,makeIdempotency} from '../shared/api';
 import {useStaffStream} from '../shared/useStaffStream';
 import {StaffClub} from '../club/StaffClub';
 import {askConfirm} from '../shared/confirmDialog';
+import {StaffBillDocument} from './StaffBillDocument';
 type Check={id:string;revision:number;tableLabel:string;balanceCents:number;requestedBill?:number;closedAt?:string|null;paidCents?:number};
 type Entry={id:string;kind:string;amountCents:number;paymentMethod:string|null;reason:string;occurredAt:string;relatedEntryId:string|null};
 type Item={id:string;name:string;state:string;quantity:number;seatNumber:number|null;netCents:number};
@@ -69,6 +70,8 @@ export function StaffFinance({csrfToken,permissions,managerVerified,onPendingCha
  <h4>Itens</h4><div className="cash-items">{visibleItems.map(i=><div key={i.id}><div><strong>{i.quantity} × {i.name}</strong><small>{i.seatNumber?'Cadeira '+i.seatNumber:'Coletivo'} · {i.state==='CANCELLED'?'Cancelado (cobrança mantida até ajuste)':({READY:'Pronto',RECEIVED:'Recebido',IN_PREPARATION:'Em preparo',AWAITING_APPROVAL:'Aguardando aprovação'} as Record<string,string>)[i.state]??i.state}</small></div><strong>{money(i.netCents)}</strong></div>)}</div>{!visibleItems.length&&<p>Nenhum item neste filtro.</p>}
  <details><summary>Histórico financeiro</summary><div className="cash-items">{bill.entries.map(e=><div key={e.id}><div><strong>{labels[e.kind]??e.kind}</strong><small>{e.reason} · {e.paymentMethod??''} · {new Date(e.occurredAt).toLocaleString('pt-BR')}</small></div><strong>{money(e.amountCents)}</strong></div>)}</div></details></div></section>
  <section className="cash-pane cash-payment" aria-label="Recebimento e quitação"><header><h3>Recebimentos</h3><div className="staff-cash-balance"><span>Saldo a receber</span><strong>{money(bill.balanceCents)}</strong>{bill.closedAt&&<span>Mesa liberada</span>}</div></header><div className="cash-pane-scroll">
+ {!bill.closedAt&&<StaffBillDocument key={bill.id+":prebill"} checkId={bill.id} kind="prebill" disabled={busy||uncertain}/>}
+ {bill.entries.some(e=>e.kind==='PAYMENT')&&<StaffBillDocument key={bill.id+":receipt"} checkId={bill.id} kind="receipt" secondCopy={!!bill.closedAt} disabled={busy||uncertain}/>}
  {!bill.closedAt&&options.length>0&&<form onSubmit={e=>{e.preventDefault();void execute();}}><fieldset disabled={busy||uncertain} className="cash-payment-fields">
  <label>Operação<select value={kind} onChange={e=>{setKind(e.target.value as Kind);setItem('');setRelated('');setAmount('');setTender('');setReason('');}}>{options.map(k=><option value={k} key={k}>{labels[k]}</option>)}</select></label>
  {kind==='PAYMENT'&&<div className="inline-controls"><button type="button" className="btn secondary small" onClick={()=>{setAmount((bill.balanceCents/100).toFixed(2));setSeat('');}}>Receber saldo integral</button>{bill.seats.filter(s=>s.consumptionCents>s.paidCents).map(s=><button key={s.seatNumber} type="button" className="btn secondary small" onClick={()=>{setSeat(String(s.seatNumber));setAmount((Math.min(bill.balanceCents,s.consumptionCents-s.paidCents)/100).toFixed(2));}}>Cadeira {s.seatNumber}</button>)}</div>}

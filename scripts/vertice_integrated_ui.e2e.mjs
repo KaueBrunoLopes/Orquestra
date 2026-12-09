@@ -4,7 +4,7 @@ const browser=await chromium.launch({headless:true});
 try{
  const context=await browser.newContext({viewport:{width:393,height:852}}),page=await context.newPage(),csrf='a'.repeat(64);
  const flow=[{state:'RECEIVED',label:'Recebido'},{state:'IN_PREPARATION',label:'Em preparo'},{state:'READY',label:'Pronto'}];
- let step=0,printAttempts=0,events=[],paid=0,closed=false,commands=[],credited=false;
+ let step=0,printAttempts=0,events=[],paid=0,closed=false,commands=[],credited=false,documentReads=0,docVersion=0;
  const clubMember=()=>({id:'vcm_test',name:'Cliente teste',phoneMasked:'••••1234',balance:credited?35:25,expiringSoon:{points:0,date:null},visitedToday:false,redeemedToday:false});
  const item=()=>({id:'voi_test',roundId:'vrd_test',createdAt:new Date(Date.now()-17*60000).toISOString(),name:'Prato de teste',quantity:1,note:'Sem cebola',state:flow[step].state,step,revision:step+1,flow,stationId:null,stationName:'Fila central',tableId:'tbl_a',tableLabel:'01',seatNumber:null,deliveryEvidence:step===2?'AUTO_ASSUMED':null});
  const ticket=[{id:'voi_test',name:'Prato de teste',quantity:1,note:'Sem cebola',tableLabel:'01',seatNumber:null,cancelled:0,stationName:'Fila central'}];
@@ -24,6 +24,11 @@ try{
    if(p.endsWith('/finance/recent'))return json(200,{checks:closed?[{...bill(),closedAt:new Date().toISOString()}]:[],truncated:false});
    if(p.endsWith('/finance/queue'))return json(200,{checks:closed?[]:[bill()]});
    if(p.endsWith('/finance/checks/vck_test'))return json(200,bill());
+   if(p.includes('/finance/documents/')){
+    documentReads++;
+    const kind=p.includes('/prebill/')?'prebill':'receipt';
+    return json(200,{...bill(),kind,revision:bill().revision+docVersion,generatedAt:new Date().toISOString(),restaurantName:'Restaurante teste',timezone:'America/Campo_Grande',items:[{...bill().items[0],unitCents:1000,options:'Ponto: ao ponto'}],payments:paid?[{id:'vfe_test',kind:'PAYMENT',amountCents:paid,method:'PIX',occurredAt:'2026-12-09T12:00:00Z'}]:[]});
+   }
   }else{
    assert.equal(req.headers()['x-csrf-token'],csrf);
    const body=req.postDataJSON();
@@ -65,6 +70,21 @@ try{
  await page.getByRole('heading',{name:'2ª VIA — REIMPRESSÃO'}).waitFor();
  await page.getByRole('button',{name:'Resultado desconhecido'}).click();
  await page.getByRole('combobox',{name:'Comanda'}).selectOption('vck_test');
+ await page.getByRole('button',{name:'Imprimir pré-conta'}).click();
+ const prebill=page.getByRole('dialog',{name:'CONFERÊNCIA DE CONSUMO'});
+ await prebill.waitFor();
+ assert.match(await prebill.innerText(),/NÃO FISCAL/);
+ assert.match(await prebill.innerText(),/Ponto: ao ponto/);
+ docVersion++;
+ await prebill.getByRole('button',{name:'Imprimir documento'}).click();
+ await prebill.getByText('A conta mudou.',{exact:false}).waitFor();
+ assert.equal(await page.evaluate(()=>window.__printCalled),1);
+ await prebill.getByRole('button',{name:'Imprimir documento'}).click();
+ await prebill.getByText('Diálogo de impressão solicitado.',{exact:false}).waitFor();
+ assert.equal(await page.evaluate(()=>window.__printCalled),2);
+ assert.equal(commands.length,0);
+ assert.equal(documentReads,3);
+ await prebill.getByRole('button',{name:'Fechar prévia'}).click();
  await page.getByLabel('WhatsApp do cliente').fill('11999991234');
  await page.getByRole('button',{name:'Consultar',exact:true}).click();
  await page.getByText('Pontos previstos pelo valor',{exact:true}).waitFor();
@@ -87,6 +107,16 @@ try{
  await page.getByText('Operação registrada.',{exact:true}).waitFor();
  assert.equal(commands.length,2);
  await page.getByText('Mesa liberada',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Comprovante / 2ª via'}).click();
+ const receipt=page.getByRole('dialog',{name:'COMPROVANTE DE RECEBIMENTOS'});
+ await receipt.getByText('Conta encerrada.',{exact:true}).waitFor();
+ assert.match(await receipt.innerText(),/NÃO FISCAL/);
+ assert.match(await receipt.innerText(),/Pix/);
+ await receipt.getByRole('button',{name:'Imprimir documento'}).click();
+ await receipt.getByText('Diálogo de impressão solicitado.',{exact:false}).waitFor();
+ assert.equal(await page.evaluate(()=>window.__printCalled),3);
+ assert.equal(commands.length,2);
+ await receipt.getByRole('button',{name:'Fechar prévia'}).click();
  await page.getByRole('button',{name:'Lançar pelo valor'}).click();
  await page.getByText('Esta comanda já recebeu pontos.',{exact:true}).waitFor();
  assert.equal(credited,true);
