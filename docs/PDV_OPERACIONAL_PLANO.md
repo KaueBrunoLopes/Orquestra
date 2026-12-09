@@ -75,3 +75,6 @@ Checkpoint arquivo: migration 0045, pipeline opcional PDV_ARCHIVE + PDV_ARCHIVE_
 
 
 Checkpoint: migration 0046 adiciona fila por data UTC e projeção de resumo por data local/fuso/intervalo, materialização limitada pelo cron, leitura direta dos dias recentes, invalidação transacional por fechamento/recebimento/reversão, geração para impedir publicação concorrente obsoleta. Backfill de dias com movimentação sem copiar payload; razão mantido. Adiciona catálogo de arquivos de turnos e proteção de vínculo após fechamento. Correção de hooks do caixa antes de retorno condicional (falha real detectada pelo browser). CI e navegador ainda exigem validação do novo SHA.
+
+
+Checkpoint: arquivo de turno encerrado (>90 dias) com cabeçalho, movimentos e vínculos de recebimento, reconciliação de centavos, objeto privado condicional e verificado, manifesto em D1, recuperação autorizada por operador/gerência. Limite de 499 movimentos+recebimentos por turno nesta versão; turnos maiores são adiados sem perder origem, resumo integral permanece disponível. Consulta do último fechamento na interface. Nenhum expurgo de histórico. R2 permanece desligado e não provisionado.

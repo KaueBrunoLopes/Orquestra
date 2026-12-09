@@ -1,5 +1,6 @@
 import type {Database,Prepared,PdvArchiveBucket} from '../platform';
 import {archivedReceipt} from '../domain/verticePdvArchive';
+import {closedShiftDetail} from '../domain/verticePdvShiftArchive';
 import {verticeStaffAuth,staffMay,type StaffHelpers} from '../verticeStaffRoutes';
 import {basicSettlementQueue,settleBasicOccupancy} from '../domain/verticeBasicSettlement';
 import {readBillDocument} from '../domain/verticeBillDocument';
@@ -60,6 +61,14 @@ export async function handleVerticeFinanceRoute(req:Request,url:URL,db:Database,
   const result=route==='history'?await cashHistory(db,rid,url.searchParams,h.now()):await dailyCashSummary(db,rid,url.searchParams.get('day'),h.now());
   if(!result)return h.fail(422,'FINANCE_INVALID');
   return h.json(result);
+ }
+ const closedShift=route.match(/^shifts\/(vsh_[A-Za-z0-9_-]{1,100})\/detail$/);
+ if(closedShift){
+  if(req.method!=='GET')return h.fail(405,'METHOD_NOT_ALLOWED');
+  if(!flags||flags.orders_enabled!==1)return h.fail(404,'FINANCE_UNAVAILABLE');
+  if(!staffMay(p,'VIEW_BILL')||!staffMay(p,'REGISTER_PAYMENT'))return h.fail(403,'FINANCE_FORBIDDEN');
+  const detail=await closedShiftDetail(db,h.archive,rid,closedShift[1],p.staffId,staffMay(p,'CONFIGURE_OPERATION'));
+  if(!detail)return h.fail(404,'NOT_FOUND');return h.json(detail);
  }
  if(route==='shifts'||route==='shifts/configure'||route==='shifts/open'||route==='shifts/movement'||route==='shifts/close'){
   if(!flags||flags.orders_enabled!==1)h.fail(404,'FINANCE_UNAVAILABLE');

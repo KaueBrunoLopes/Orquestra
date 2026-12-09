@@ -28,6 +28,7 @@ import {parseClientTheme} from './clientTheme';
 import {handleVerticeCatalogRoute} from './verticeCatalogRoutes';
 import {handleVerticeFinanceRoute} from './routes/verticeFinanceRoutes';
 import {archiveOldSales} from './domain/verticePdvArchive';
+import {archiveOldShift} from './domain/verticePdvShiftArchive';
 import {materializeDailySummary} from './domain/verticeCashHistory';
 import {handleVerticePrintRoute} from './routes/verticePrintRoutes';
 import {handleVerticeKitchenRoute} from './routes/verticeKitchenRoutes';
@@ -1695,7 +1696,7 @@ async function purge(env:Env){
  // Projeção histórica limitada, independente da disponibilidade de R2.
  await materializeDailySummary(db,now());
  // Arquivo opcional: mantém o heartbeat e a política de manutenção existentes.
- if(env.PDV_ARCHIVE_ENABLED==='1'&&env.PDV_ARCHIVE)await archiveOldSales(env.DB,env.PDV_ARCHIVE,now());
+ if(env.PDV_ARCHIVE_ENABLED==='1'&&env.PDV_ARCHIVE){await archiveOldSales(env.DB,env.PDV_ARCHIVE,now());await archiveOldShift(env.DB,env.PDV_ARCHIVE,now());}
 }
 
 export default {
