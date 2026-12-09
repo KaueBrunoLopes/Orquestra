@@ -5,6 +5,7 @@ try{
  const context=await browser.newContext({viewport:{width:393,height:852}}),page=await context.newPage(),csrf='a'.repeat(64);
  const flow=[{state:'RECEIVED',label:'Recebido'},{state:'IN_PREPARATION',label:'Em preparo'},{state:'READY',label:'Pronto'}];
  let step=0,printAttempts=0,events=[],paid=0,closed=false,commands=[],credited=false,documentReads=0,docVersion=0;
+ let reconcile=false,reconcilePaid=1100,reconcileRevision=100,reconcileFee=100,reconcileStale=true,reconcilePosts=0;
  const clubMember=()=>({id:'vcm_test',name:'Cliente teste',phoneMasked:'••••1234',balance:credited?35:25,expiringSoon:{points:0,date:null},visitedToday:false,redeemedToday:false});
  const item=()=>({id:'voi_test',roundId:'vrd_test',createdAt:new Date(Date.now()-17*60000).toISOString(),name:'Prato de teste',quantity:1,note:'Sem cebola',state:flow[step].state,step,revision:step+1,flow,stationId:null,stationName:'Fila central',tableId:'tbl_a',tableLabel:'01',seatNumber:null,deliveryEvidence:step===2?'AUTO_ASSUMED':null});
  const ticket=[{id:'voi_test',name:'Prato de teste',quantity:1,note:'Sem cebola',tableLabel:'01',seatNumber:null,cancelled:0,stationName:'Fila central'}];
@@ -13,7 +14,7 @@ try{
  await page.route('**/api/v1/**',async route=>{
   const req=route.request(),p=new URL(req.url()).pathname,method=req.method();
   const json=(status,data)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
-  if(p.endsWith('/staff/me'))return json(200,{staffId:'vst_test',displayName:'Equipe teste',role:'CASHIER',expiresAt:new Date(Date.now()+3600000).toISOString(),modules:{menu:true,orders:true,kds:true,billing:true,manualPrint:true,loyalty:true},csrfToken:csrf,permissions:['VIEW_TABLES','VIEW_KDS','UPDATE_KDS','PRINT_ORDER','REPRINT_ORDER','VIEW_BILL','REGISTER_PAYMENT']});
+  if(p.endsWith('/staff/me'))return json(200,{staffId:'vst_test',displayName:'Equipe teste',role:'CASHIER',expiresAt:new Date(Date.now()+3600000).toISOString(),modules:{menu:true,orders:true,kds:true,billing:true,manualPrint:true,loyalty:true},csrfToken:csrf,permissions:['VIEW_TABLES','VIEW_KDS','UPDATE_KDS','PRINT_ORDER','REPRINT_ORDER','VIEW_BILL','REGISTER_PAYMENT',...(reconcile?['APPLY_DISCOUNT','APPLY_REFUND']:[])]});
   if(method==='GET'){
    if(p.endsWith('/kitchen/queue'))return json(200,{items:[item()],truncated:false});
    if(p.endsWith('/kitchen/salon'))return json(200,{items:step===2?[item()]:[],truncated:false});
@@ -22,8 +23,10 @@ try{
    if(p.endsWith('/staff/club/checkout/vck_test'))return json(200,{members:[],credited});
    if(p.endsWith('/finance/indicators'))return json(200,{netCents:paid,discountsCents:0,reversalsCents:0,closedCount:closed?1:0,closedConsumptionCents:1000,methods:[],club:null});
    if(p.endsWith('/finance/recent'))return json(200,{checks:closed?[{...bill(),closedAt:new Date().toISOString()}]:[],truncated:false});
-   if(p.endsWith('/finance/queue'))return json(200,{checks:closed?[]:[bill()]});
-   if(p.endsWith('/finance/checks/vck_test'))return json(200,bill());
+   if(reconcile&&p.endsWith('/finance/adjustments/vck_test'))return json(200,{revision:reconcileRevision,discountType:'NONE',discountValue:0,feeBp:reconcileFee?1000:0,discountCents:0,feeCents:reconcileFee,baseCents:1000,previousBaseCents:1100,stale:reconcileStale,awaiting:false,defaultFeeBp:1000,paidCents:reconcilePaid,writeOffCents:0,items:[{id:'voi_test',seatNumber:null,baseCents:1000}],seatPaid:[],reversiblePayments:[{id:'vfe_reconcile',seatNumber:null,method:'PIX',remainingCents:reconcilePaid,occurredAt:'2026-12-09T12:00:00Z'}],paymentsTruncated:false});
+   const currentBill=reconcile?{...bill(),revision:reconcileRevision,closedAt:null,closure:null,paidCents:reconcilePaid,balanceCents:1000+reconcileFee-reconcilePaid,serviceFeeCents:reconcileFee,adjustmentStale:Number(reconcileStale),entries:[{id:'vfe_reconcile',kind:'PAYMENT',amountCents:1100,paymentMethod:'PIX',reason:'Teste de conciliação',occurredAt:'2026-12-09T12:00:00Z'}]}:bill();
+   if(p.endsWith('/finance/queue'))return json(200,{checks:closed&&!reconcile?[]:[currentBill]});
+   if(p.endsWith('/finance/checks/vck_test'))return json(200,currentBill);
    if(p.includes('/finance/documents/')){
     documentReads++;
     const kind=p.includes('/prebill/')?'prebill':'receipt';
@@ -37,6 +40,14 @@ try{
    if(p.endsWith('/advance')){assert.equal(body.expectedRevision,step+1);step++;return json(201,{revision:step+1,state:flow[step].state});}
    if(p.endsWith('/print/jobs/vpj_test/attempts')){printAttempts++;assert.equal(body.action,printAttempts===1?'PRINT':'REPRINT');return json(201,{attemptId:'vpa_test',action:body.action,printerSlot:'BROWSER',printerLabel:null,ticket,ticketVersion:1});}
    if(p.endsWith('/print/attempts/vpa_test/events')){events.push({eventType:body.eventType});return json(201,{ok:true});}
+   if(reconcile&&p.endsWith('/finance/checks/vck_test/entries')){
+    assert.equal(body.kind,'PAYMENT_REVERSAL');assert.equal(body.relatedEntryId,'vfe_reconcile');assert.equal(body.amountCents,100);assert.equal(body.expectedRevision,100);assert.equal(reconcilePosts,0);
+    reconcilePosts++;reconcilePaid-=100;reconcileRevision++;return json(201,{entryId:'vfe_reversed',revision:reconcileRevision});
+   }
+   if(reconcile&&p.endsWith('/finance/adjustments/vck_test')){
+    assert.equal(body.expectedRevision,101);assert.equal(body.feeBp,0);assert.equal(body.discountType,'NONE');assert.equal(reconcilePaid,1000);assert.equal(reconcilePosts,1);
+    reconcilePosts++;reconcileFee=0;reconcileStale=false;reconcileRevision++;return json(200,{revision:reconcileRevision});
+   }
    if(p.endsWith('/finance/checks/vck_test/entries')){
     commands.push(body);assert.equal(body.amountCents,1000);assert.equal(body.paymentMethod,'PIX');
     assert.equal(body.closeParticipants,3);if(commands.length===1){paid=1000;closed=true;return route.abort('failed');}
@@ -157,6 +168,27 @@ try{
  assert.equal(await clubDrawer.evaluate(el=>el.getBoundingClientRect().width<=innerWidth),true);
  await page.keyboard.press('Escape');await clubDrawer.waitFor({state:'hidden'});
  assert.equal(closed,true);assert.equal(paid,1000);assert.equal(printAttempts,2);
+ // Conciliação real da interface, API simulada: retira taxa depois de receber.
+ reconcile=true;
+ await page.setViewportSize({width:1280,height:900});
+ await page.goto('http://127.0.0.1:4173/equipe?restaurante=rest-teste&area=caixa');
+ await page.getByRole('combobox',{name:'Comanda'}).selectOption('vck_test');
+ await page.getByRole('button',{name:'Revisar taxa e desconto',exact:true}).click();
+ await page.getByRole('button',{name:'Retirar taxa e desconto',exact:true}).click();
+ await page.getByText('Conciliação necessária:',{exact:false}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Confirmar novos valores'}).isDisabled(),true);
+ await page.getByLabel('Recebimento a conciliar').selectOption('vfe_reconcile');
+ assert.equal(await page.getByLabel('Valor a reverter',{exact:false}).inputValue(),'1,00');
+ await page.getByLabel('Valor a reverter',{exact:false}).fill('1,01');
+ assert.equal(await page.getByRole('button',{name:'Confirmar reversão do recebimento'}).isDisabled(),true);
+ await page.getByLabel('Valor a reverter',{exact:false}).fill('1,00');
+ await page.getByRole('button',{name:'Confirmar reversão do recebimento'}).click();
+ await page.getByText('Reversão registrada.',{exact:false}).waitFor();
+ await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>b.textContent?.trim()==='Confirmar novos valores'&&!b.disabled));
+ assert.equal(await page.getByLabel('Taxa de serviço (%)').inputValue(),'0,00');
+ await page.getByRole('button',{name:'Confirmar novos valores'}).click();
+ await page.getByRole('button',{name:'Taxa de serviço e desconto geral',exact:true}).waitFor();
+ assert.equal(reconcilePosts,2);assert.equal(reconcilePaid,1000);assert.equal(reconcileFee,0);
  assert.equal(await page.evaluate(()=>localStorage.length+sessionStorage.length),0);
  console.log('P7: produção, entrega presumida, impressão manual, falha, reimpressão, pagamento idempotente e encerramento no navegador com API simulada: OK.');
  await context.close();
