@@ -129,3 +129,7 @@ Free-first; atenção a 70% e análise de upgrade a 85% conforme ops/free-first-
 ## Nova missão — Cardápio digital (08/12/2026)
 
 [Auditoria e plano MENU-P0](MENU_P0_AUDITORIA_E_PLANO.md), [benchmark](benchmark-cardapio-menudino/README.md), [decisão de pedidos diretos](benchmark-cardapio-menudino/DECISAO-PEDIDOS-DIRETOS.md) prevalece sobre hipótese consultiva. Preservar NFC coletivo e a fonte única de pedidos; não ativar flags existentes. Segurança de autorização presencial e evidência visual direta são gates explícitos. A nova missão autoriza desenvolvimento/homologação com gates, não produção. Separar fases e não publicar candidato enquanto os requisitos aplicáveis não estiverem comprovados.
+
+
+## Checkpoint MENU-P6/MENU-P7 — 09/12/2026
+Este checkpoint substitui os estados de branches/versões desatualizados no início do documento: produção UX22 3c27af3e171833b2b510b35b9068d0642400f4d3; homolog MENU-P6 ba65f35a9dc60731a7c808431fd616d50f70e09e (PR #193, deploy 48322890654, CI 48322890578, navegador 48320052758, backup real homolog 48322512948 com restore local). Migrations 0038–0040 em homolog, ainda não autorizadas em produção. Proprietário reportou aprovação física dos oito itens da jornada. MENU-P7 em preparação de gate de migração, não publicação. Política de presença física pendente de decisão; acesso remoto por link não comprova presença. Ver seção MENU-P7 de MENU_P0_AUDITORIA_E_PLANO.md para os gates e limitações. Não reabrir P0–P6; REF-05 permanece pausada.
