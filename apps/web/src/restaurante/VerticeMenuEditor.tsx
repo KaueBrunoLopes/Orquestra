@@ -1,6 +1,7 @@
 import {useEffect,useMemo,useState,type FormEvent} from 'react';
 import {BookOpen,Check,Image,Plus,RefreshCcw,Save,ShieldAlert} from 'lucide-react';
 import {api,humanError,ApiError} from '../shared/api';
+import {MenuOptionDraftEditor} from './MenuOptionDraftEditor';
 import './VerticeMenuEditor.css';
 
 type Category={id:string;name:string;position:number;visible:number;revision:number};
@@ -30,7 +31,8 @@ export function VerticeMenuEditor(){
  const [productForm,setProductForm]=useState(emptyProduct);
  const [editingProduct,setEditingProduct]=useState<Product|null>(null);
  const [savingProduct,setSavingProduct]=useState(false);
- const [view,setView]=useState<'list'|'form'>('list'),[search,setSearch]=useState(''),[page,setPage]=useState(1);
+ const [view,setView]=useState<'list'|'form'|'options'>('list'),[search,setSearch]=useState(''),[page,setPage]=useState(1);
+ const [optionsProduct,setOptionsProduct]=useState<Product|null>(null);
  const pageSize=12;
  const visibleCategories=useMemo(()=>catalog.categories.filter(c=>c.visible===1),[catalog.categories]);
  const byCategory=useMemo(()=>catalog.products.filter(p=>p.availability!=='ARCHIVED'&&(!selectedCategory||p.categoryId===selectedCategory)&&(!search.trim()||(p.name+' '+p.description).toLocaleLowerCase('pt-BR').includes(search.trim().toLocaleLowerCase('pt-BR')))),[catalog.products,selectedCategory,search]);
@@ -136,7 +138,7 @@ export function VerticeMenuEditor(){
     {catalog.canEdit&&!editingCategory&&selectedCategory&&<button className="vertice-menu-text-action" type="button" onClick={()=>setEditingCategory(catalog.categories.find(c=>c.id===selectedCategory)??null)}>Editar categoria selecionada</button>}
    </aside>
    <div className="vertice-menu-main">
-    <div className="vertice-menu-section-head"><h3>{view==='form'&&catalog.canEdit?(editingProduct?'Editar produto':'Cadastrar produto'):'Produtos'}</h3><small>{visibleCategories.length} categorias visíveis · {byCategory.length} produtos</small></div>
+    <div className="vertice-menu-section-head"><h3>{view==='options'?'Complementos (rascunho)':view==='form'&&catalog.canEdit?(editingProduct?'Editar produto':'Cadastrar produto'):'Produtos'}</h3><small>{visibleCategories.length} categorias visíveis · {byCategory.length} produtos</small></div>
     <div className="vertice-menu-tabs" role="group" aria-label="Área do cardápio"><button type="button" className="btn secondary" aria-pressed={view==='list'} disabled={savingProduct} onClick={()=>setView('list')}>Ver produtos</button>{catalog.canEdit&&<button type="button" className="btn" aria-pressed={view==='form'} disabled={savingProduct} onClick={()=>{if(view!=='form'){if(!editingProduct&&!productForm.name)resetProduct();setView('form');}}}><Plus size={16}/>{editingProduct?'Continuar edição':'Cadastrar produto'}</button>}</div>
     {(view==='list'||!catalog.canEdit)&&<><label className="vertice-menu-search">Buscar produto<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Nome ou descrição"/></label>
     <div className="vertice-menu-product-grid">
@@ -146,11 +148,12 @@ export function VerticeMenuEditor(){
        <div className="vertice-menu-product-meta"><strong>{formatCents(p.priceCents)}</strong><span>{p.availability==='AVAILABLE'?'Disponível':'Esgotado'}</span></div>
        {catalog.canEdit&&<div className="vertice-menu-actions"><button className="btn secondary small" type="button" disabled={busy||savingProduct} onClick={()=>startProduct(p)}>Editar</button>
         <button className="btn secondary small" type="button" disabled={busy||savingProduct}
-         onClick={()=>void toggleSoldOut(p)}>{p.availability==='AVAILABLE'?'Marcar esgotado':'Disponibilizar'}</button></div>}
+         onClick={()=>void toggleSoldOut(p)}>{p.availability==='AVAILABLE'?'Marcar esgotado':'Disponibilizar'}</button><button className="btn secondary small" type="button" disabled={busy||savingProduct} onClick={()=>{setOptionsProduct(p);setView('options');}}>Complementos</button></div>}
       </div>
      </article>)}
      {!byCategory.length&&<div className="vertice-menu-empty"><BookOpen size={26}/><p>Nenhum produto encontrado.</p></div>}
     </div>{pages>1&&<div className="vertice-menu-pagination"><button type="button" className="btn secondary small" disabled={currentPage===1} onClick={()=>setPage(currentPage-1)}>Anterior</button><span>Página {currentPage} de {pages}</span><button type="button" className="btn secondary small" disabled={currentPage===pages} onClick={()=>setPage(currentPage+1)}>Próxima</button></div>}</>}
+    {catalog.canEdit&&view==='options'&&optionsProduct&&catalog.csrfToken&&<MenuOptionDraftEditor key={optionsProduct.id} productId={optionsProduct.id} productName={optionsProduct.name} csrfToken={catalog.csrfToken} parseMoney={parseMoneyToCents} onClose={()=>setView('list')}/>}
     {catalog.canEdit&&view==='form'&&<form className="vertice-menu-form" onSubmit={e=>void saveProduct(e)}>
      <h3>{editingProduct?'Editar produto':'Novo produto'}</h3>
      <div className="vertice-menu-form-grid">
