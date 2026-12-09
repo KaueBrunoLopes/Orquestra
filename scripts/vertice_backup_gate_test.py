@@ -16,7 +16,7 @@ gate=workflow[workflow.index('Validar evidencia de backup autorizado antes de qu
 assert 'VERTICE_HOMOLOG_BACKUP_RUN_ID' not in workflow and 'VERTICE_HOMOLOG_APPROVED_DEPLOY_SHA' not in workflow
 assert 'vertice_resolve_backup_evidence.sh' in gate
 resolver=(root/'scripts/vertice_resolve_backup_evidence.sh').read_text(encoding='utf-8')
-assert 'vertice_verify_backup_evidence.py --find' in resolver and 'vertice_verify_backup_evidence.py "$out"' in resolver
+assert 'vertice_verify_backup_evidence.py --find' in resolver and 'vertice_verify_backup_evidence.py "$candidate"' in resolver
 assert 'continue-on-error: true' not in gate
 assert 'wrangler d1 export' not in workflow
 from vertice_verify_backup_evidence import verify as verify_evidence
@@ -80,6 +80,41 @@ with tempfile.TemporaryDirectory() as td:
     found=[r['id'] for r in find_candidates({'workflow_runs':[older,expired,other_sha,stranger,run]},repo,sha,now)]
     assert found==[77,70], found
     assert find_candidates({'workflow_runs':[]},repo,sha,now)==[]
+    # Regressao: workflow filtrado omite backup, listagem geral o encontra.
+    # O transporte simulado devolve somente arquivos sinteticos.
+    import os, subprocess, zipfile
+    fake_bin=evidence/'bin'
+    fake_bin.mkdir()
+    fixture=evidence/'fixture'
+    fixture.mkdir()
+    (fixture/'runs.json').write_text(json.dumps({'workflow_runs':[run]}))
+    (fixture/'empty.json').write_text(json.dumps({'workflow_runs':[]}))
+    (fixture/'artifacts.json').write_text(json.dumps({'artifacts':[{'id':99,'name':'vertice-homolog-d1-77-1','expired':False}]}))
+    with zipfile.ZipFile(fixture/'backup.zip','w') as archive:
+        for name in ('d1.enc','d1.enc.sha256','d1.enc.manifest.json','restore-report.json'):
+            archive.write(evidence/name,name)
+    (fixture/'run.json').write_text(json.dumps(run))
+    gh=fake_bin/'gh'
+    gh.write_text("""#!/bin/sh
+set -eu
+case "$2" in
+  */actions/runs\\?per_page=100) cat "$FIXTURE/runs.json";;
+  */actions/runs\\?head_sha=*|*/actions/workflows/*) cat "$FIXTURE/empty.json";;
+  */actions/runs/77/artifacts*) cat "$FIXTURE/artifacts.json";;
+  */actions/artifacts/99/zip) cat "$FIXTURE/backup.zip";;
+  */actions/runs/77) cat "$FIXTURE/run.json";;
+  *) exit 1;;
+esac
+""")
+    gh.chmod(0o700)
+    env={**os.environ,'PATH':str(fake_bin)+os.pathsep+os.environ['PATH'],'FIXTURE':str(fixture),'GITHUB_REPOSITORY':repo}
+    result=subprocess.run(['bash',str(root/'scripts/vertice_resolve_backup_evidence.sh'),sha,str(evidence/'resolved')],cwd=root,env=env,capture_output=True,text=True)
+    assert result.returncode==0,result.stdout+result.stderr
+    assert 'BACKUP_RUN_ID=77' in result.stdout
+    assert verify_evidence(evidence/'resolved',repo,now,sha)==30
+    result=subprocess.run(['bash',str(root/'scripts/vertice_resolve_backup_evidence.sh'),'b'*40,str(evidence/'denied')],cwd=root,env=env,capture_output=True,text=True)
+    assert result.returncode!=0 and not (evidence/'denied'/'d1.enc').exists()
+
     try:
         verify_evidence(evidence,repo,now+dt.timedelta(hours=25))
     except Exception:
