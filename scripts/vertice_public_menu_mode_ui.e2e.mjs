@@ -35,14 +35,16 @@ try{
    const search=sheet.getByRole('searchbox',{name:'Buscar no cardápio'});
    const rows=sheet.locator('.vertice-public-product'),before=menuGets;
    assert.equal(await rows.count(),2);
+   await sheet.getByRole('button',{name:'Tenho interesse em Hambúrguer da casa'}).waitFor();
+   assert.equal(await sheet.getByRole('button',{name:'Tenho interesse em Suco de maçã'}).count(),0);
    await search.fill('hamburguer cebola');
-   assert.equal(await rows.count(),1);await sheet.getByRole('heading',{name:'Hambúrguer da casa'}).waitFor();
+   await sheet.locator('#vmc-bebidas').waitFor({state:'detached'});assert.equal(await rows.count(),1);await sheet.getByRole('heading',{name:'Hambúrguer da casa'}).waitFor();
    await search.fill('bebidas');
-   assert.equal(await rows.count(),1);await sheet.getByRole('heading',{name:'Suco de maçã'}).waitFor();
+   await sheet.locator('#vmc-lanches').waitFor({state:'detached'});assert.equal(await rows.count(),1);await sheet.getByRole('heading',{name:'Suco de maçã'}).waitFor();
    await sheet.getByText('Esgotado').waitFor();
    await search.fill('maca');assert.equal(await rows.count(),1);
    await search.fill('inexistente');await sheet.getByText('Nenhum produto encontrado.').waitFor();assert.equal(await rows.count(),0);
-   await sheet.getByRole('button',{name:'Limpar busca do cardápio'}).click();assert.equal(await rows.count(),2);
+   await sheet.getByRole('button',{name:'Limpar busca do cardápio'}).click();await sheet.getByRole('heading',{name:'Hambúrguer da casa'}).waitFor();assert.equal(await rows.count(),2);
    await sheet.getByRole('button',{name:'Ver detalhes de Hambúrguer da casa'}).click();
    await sheet.locator('.vm-detail h3').getByText('Hambúrguer da casa').waitFor();
    assert.equal(await sheet.locator('.vm-detail-copy p').first().innerText(),'Pão, queijo e cebola');
@@ -50,6 +52,7 @@ try{
    assert.equal(await rows.count(),2);
    await sheet.getByRole('button',{name:'Ativar modo escuro'}).click();
    assert.equal(await sheet.getAttribute('data-ui-theme'),'dark');
+   assert.equal(await sheet.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(26, 26, 26)');
    await sheet.getByRole('button',{name:'Ativar modo claro'}).click();
    await sheet.getByRole('button',{name:'Todas as categorias'}).click();
    await sheet.locator('.vm-all-categories').getByRole('button',{name:'Bebidas'}).click();

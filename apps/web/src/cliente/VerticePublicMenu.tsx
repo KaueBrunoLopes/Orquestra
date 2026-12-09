@@ -24,11 +24,11 @@ function MenuPhoto({src,alt='',eager=false,kind='product'}:{src:string|null;alt?
  return <span className={'vm-photo vm-photo-'+kind}>{src&&!failed?<img src={src} alt={alt} loading={eager?'eager':'lazy'} decoding="async" referrerPolicy="no-referrer" onError={()=>setFailed(true)}/>:<Image size={28} aria-hidden="true"/>}</span>;
 }
 /** MENU-P1B: catálogo visual. O compositor existente continua montado; sem novo motor, endpoint ou autorização. */
-export function VerticePublicMenu({tagId,onClose,online,interest,branding}:{tagId:string;onClose:()=>void;online:boolean;interest?:Interest;branding:Branding}){
+export function VerticePublicMenu({tagId,onClose,online,interest,branding,initialDark=false}:{tagId:string;onClose:()=>void;online:boolean;interest?:Interest;branding:Branding;initialDark?:boolean}){
  const [menu,setMenu]=useState<MenuResponse|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(true);
  const [query,setQuery]=useState(''),[searchOpen,setSearchOpen]=useState(false);
  const [view,setView]=useState<View>('catalog'),[selected,setSelected]=useState<string|null>(null);
- const [dark,setDark]=useState(false),[active,setActive]=useState(''),[collapsed,setCollapsed]=useState<Set<string>>(()=>new Set());
+ const [dark,setDark]=useState(initialDark),[active,setActive]=useState(''),[collapsed,setCollapsed]=useState<Set<string>>(()=>new Set());
  const [orderPending,setOrderPending]=useState(false),[ordersEnabled,setOrdersEnabled]=useState(false);
  const pendingRef=useRef(false);pendingRef.current=orderPending;
  const viewRef=useRef(view);viewRef.current=view;
@@ -84,6 +84,7 @@ export function VerticePublicMenu({tagId,onClose,online,interest,branding}:{tagI
   const threshold=(nav.current?.getBoundingClientRect().bottom||body.current.getBoundingClientRect().top)+10;
   let id=grouped[0]?.category.id||'';
   for(const g of grouped){const el=dialog.current?.querySelector('#vmc-'+CSS.escape(g.category.id));if(el&&el.getBoundingClientRect().top<=threshold)id=g.category.id;else break;}
+  if(body.current.scrollHeight-body.current.scrollTop-body.current.clientHeight<4&&grouped.length)id=grouped[grouped.length-1].category.id;
   if(id)setActive(id);
  }
  useEffect(()=>{
@@ -108,7 +109,7 @@ export function VerticePublicMenu({tagId,onClose,online,interest,branding}:{tagI
  useEffect(()=>{if(searchOpen&&view==='catalog')search.current?.focus({preventScroll:true});},[searchOpen,view]);
  useEffect(()=>{const el=nav.current?.querySelector<HTMLElement>('[aria-current="true"]');if(el&&nav.current){const track=el.parentElement;if(track){const dx=el.offsetLeft-track.offsetLeft-(track.clientWidth-el.offsetWidth)/2;track.scrollTo({left:Math.max(0,dx),behavior:'auto'});}}},[activeId,view]);
  const interestButton=(p:Product)=>{
-  if(!interest||ordersEnabled||p.availability!=='AVAILABLE')return null;
+  if(!(interest&&!ordersEnabled&&p.availability==='AVAILABLE'))return null;
   const id='mp_'+p.id,sent=interest.pendingItems.includes(id);
   return <button type="button" className="vertice-public-interest" disabled={!online||interest.disabled||!!interest.busy||sent} aria-label={(sent?'Equipe avisada sobre ':'Tenho interesse em ')+p.name} onClick={()=>interest.onRequest(id)}>{interest.busy===id?'Avisando…':sent?'Equipe avisada':'Tenho interesse'}</button>;
  };
@@ -117,7 +118,7 @@ export function VerticePublicMenu({tagId,onClose,online,interest,branding}:{tagI
    <header className="vertice-public-header vm-toolbar">
     <button ref={close} type="button" className="vertice-public-close vm-round" aria-label={view==='catalog'?'Fechar cardápio':'Voltar ao cardápio'} disabled={orderPending} onClick={back}><ArrowLeft size={23}/></button>
     <h2 className="vm-toolbar-title">{view==='detail'||view==='photo'?product?.name||'Produto':view==='categories'?'Menu':view==='info'?'Informações':'Cardápio'}</h2>
-    {view==='catalog'&&<><button type="button" className="vm-round vm-primary" aria-label="Buscar produtos" aria-expanded={searchOpen} onClick={()=>setSearchOpen(v=>!v)}><Search size={21}/></button><button type="button" className="vm-round" aria-label={dark?'Ativar modo claro':'Ativar modo escuro'} onClick={()=>setDark(v=>!v)}>{dark?<Sun size={21}/>:<Moon size={21}/>}</button></>}
+    {view==='catalog'&&<><button type="button" className="vm-round vm-primary" aria-label="Buscar produtos" aria-expanded={searchOpen} onClick={()=>{if(searchOpen)setQuery('');setSearchOpen(v=>!v);}}><Search size={21}/></button><button type="button" className="vm-round" aria-label={dark?'Ativar modo claro':'Ativar modo escuro'} onClick={()=>setDark(v=>!v)}>{dark?<Sun size={21}/>:<Moon size={21}/>}</button></>}
    </header>
    <div className="vertice-public-body vm-catalog" ref={body} hidden={view!=='catalog'} onScroll={syncCategory}>
     <div className="vm-brand">
@@ -146,7 +147,7 @@ export function VerticePublicMenu({tagId,onClose,online,interest,branding}:{tagI
        </section>;
       })}
      </>}
-    {menu&&<div className="vm-existing-composer" id="vm-existing-composer"><OrderComposer endpoint={'/public/tags/'+encodeURIComponent(tagId)+'/vertice/orders'} products={menu.products} online={online} onRefresh={refresh} onPendingChange={setOrderPending} onEnabledChange={setOrdersEnabled}/></div>}
+    {menu&&<div className="vm-existing-composer" id="vm-existing-composer"><OrderComposer endpoint={'/public/tags/'+encodeURIComponent(tagId)+'/vertice/orders'} products={menu.products} online={online&&!loading&&!error} onRefresh={refresh} onPendingChange={setOrderPending} onEnabledChange={setOrdersEnabled}/></div>}
    </div>
    {view==='categories'&&<div className="vm-subview vm-all-categories"><h3>Todas as categorias</h3>{grouped.map(({category:g})=><button key={g.id} type="button" onClick={()=>selectCategory(g.id)}>{g.name}</button>)}</div>}
    {view==='detail'&&product&&<div className="vm-subview vm-detail" ref={detailBody}>
@@ -163,7 +164,7 @@ export function VerticePublicMenu({tagId,onClose,online,interest,branding}:{tagI
     {!!info&&Object.values(info.social||{}).some(Boolean)&&<section><h3>Conecte-se com o restaurante</h3>{Object.entries(info.social).filter(([,url])=>url).map(([key,url])=><a key={key} href={url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">{key==='website'?'Site oficial':key}</a>)}</section>}
    </div>}
    {view==='catalog'&&<footer className="vertice-public-footer">{ordersEnabled?'Os pedidos são vinculados à mesa.':interest?'Toque em “Tenho interesse” e a equipe vem até a mesa. Não é um pedido com valor.':'Cardápio informativo. Para solicitar atendimento, utilize a opção Chamar Garçom.'}</footer>}
-   {view==='detail'&&product&&ordersEnabled&&product.availability==='AVAILABLE'&&<footer className="vertice-public-footer"><button type="button" className="btn" disabled={!online} onClick={()=>{setView('catalog');requestAnimationFrame(()=>document.getElementById('vm-existing-composer')?.scrollIntoView({block:'start'}));}}>Montar pedido</button></footer>}
+   {view==='detail'&&product&&ordersEnabled&&product.availability==='AVAILABLE'&&<footer className="vertice-public-footer"><button type="button" className="btn" disabled={!online||loading||!!error} onClick={()=>{setView('catalog');requestAnimationFrame(()=>document.getElementById('vm-existing-composer')?.scrollIntoView({block:'start'}));}}>Montar pedido</button></footer>}
   </section>
  </div>;
 }
