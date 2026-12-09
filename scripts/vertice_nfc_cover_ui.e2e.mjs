@@ -79,8 +79,26 @@ for(const [label,engine,options] of [['Chrome Android',chromium,devices['Pixel 7
   await assertInstantDialog();
   await dialog.getByRole('button',{name:/^Fechar/}).click();
   await dialog.waitFor({state:'detached'});
-  await page.getByRole('button',{name:/Mais uma bebida/}).click();
-  await assertInstantDialog();
+  const drinks=page.getByRole('button',{name:/Mais uma bebida/});
+  await drinks.waitFor({state:'visible'});
+  // A restauração de foco ao fechar pode rolar a página. Deixar a posição
+  // do botão estabilizar antes de um único clique real, inclusive no Firefox.
+  await drinks.scrollIntoViewIfNeeded();
+  await drinks.evaluate(el=>new Promise(resolve=>{
+   let last='',stable=0;
+   function frame(){
+    const r=el.getBoundingClientRect(),now=[r.x,r.y,r.width,r.height,scrollX,scrollY].join(',');
+    stable=now===last?stable+1:0;last=now;
+    if(stable>=3)resolve();else requestAnimationFrame(frame);
+   }
+   requestAnimationFrame(frame);
+  }));
+  try{
+   await drinks.click();
+   await page.waitForFunction(()=>Array.from(document.querySelectorAll('button[aria-expanded="true"]')).some(b=>b.textContent?.includes('Mais uma bebida')));
+   await page.getByRole('dialog',{name:'Mais uma bebida',exact:true}).waitFor();
+   await assertInstantDialog();
+  }catch(e){console.error(label+' botão próprio',await drinks.getAttribute('aria-expanded'),(await page.locator('body').innerText()).slice(0,500),diagnostics.slice(-15));throw e;}
   await dialog.getByRole('button',{name:/Refrigerante — ver opções/}).click();
   await dialog.getByRole('heading',{name:'Refrigerante',exact:true}).waitFor();
   await assertInstantDialog();
