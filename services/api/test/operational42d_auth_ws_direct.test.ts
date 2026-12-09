@@ -56,7 +56,7 @@ class AuthDb implements Database {
     throw Error('Fixture: unexpected FIRST SQL '+q.slice(0,140));
    },
    async all<T>(){
-    if(q.includes('WHERE t.restaurant_id=? ORDER BY t.label')){
+    if(q.includes("WHERE t.restaurant_id=? AND t.service_kind='TABLE' ORDER BY t.label")){
      const tenant=String(args[0]);db.queryTenants.push({sql:'tables',tenant});
      return {results:[{id:'tbl_'+tenant.slice(-1),label:'Mesa '+tenant.slice(-1),
       status:'ACTIVE',occupancy_id:'visit_'+tenant.slice(-1),opened_at:NOW,
