@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {isOperationArea,operationAllowed,OPERATION_LABELS,type OperationArea} from '../../../../services/api/src/verticeOperationAreas';
-import {Copy} from 'lucide-react';
+import {Copy,PanelLeftOpen,PanelLeftClose} from 'lucide-react';
 import {StaffFinance,CashIndicators} from './StaffFinance';
 import {CashierNavigation} from './CashierNavigation';
 import {StaffSalesHistory} from './StaffSalesHistory';
@@ -145,6 +145,11 @@ export function VerticeStaffAccess(){
  const [theme,setTheme]=useState<'light'|'dark'>(preferredTheme);
  const [staffTab,setStaffTab]=useState<'atender'|'lancamentos'|'indicadores'|'semconsumo'|'clube'|'gerencia'|'historico'|'turno'|'balcao'>('atender');
  const [requestedTable,setRequestedTable]=useState<{id:string}|null>(null);
+ const [cashierCollapsed,setCashierCollapsed]=useState(true);
+ const mobileMenuTrigger=useRef<HTMLButtonElement>(null);
+ function closeCashierMenu(){setCashierCollapsed(true);if(window.matchMedia('(max-width: 899px)').matches)window.requestAnimationFrame(()=>mobileMenuTrigger.current?.focus());}
+ useEffect(()=>{const media=window.matchMedia('(max-width: 899px)');const reset=()=>setCashierCollapsed(true);media.addEventListener('change',reset);return()=>media.removeEventListener('change',reset);},[]);
+ useEffect(()=>{if(cashierCollapsed)return;const key=(e:KeyboardEvent)=>{if(e.key==='Escape'&&window.matchMedia('(max-width: 899px)').matches&&!document.querySelector('dialog[open]')){e.preventDefault();closeCashierMenu();}};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);},[cashierCollapsed]);
  const pending=useRef(false);
  const [operation]=useState<OperationArea|null>(()=>{const value=new URLSearchParams(window.location.search).get('area');return isOperationArea(value)?value:null;});
  const [operationSlug]=useState(slugFromLink);
@@ -152,7 +157,7 @@ export function VerticeStaffAccess(){
  const [wrongRestaurant,setWrongRestaurant]=useState(false);
  async function resolve(){
   setWrongRestaurant(false);
-  setPrincipal(null);setPin('');setStaffId('');setRoster([]);setScreen('loading');setStaffTab(operation==='comandas'?'lancamentos':'atender');setRequestedTable(null);
+  setPrincipal(null);setPin('');setStaffId('');setRoster([]);setScreen('loading');setStaffTab(operation==='comandas'?'lancamentos':'atender');setRequestedTable(null);setCashierCollapsed(true);
   try{setPrincipal(await api<Principal>(staffBase+'/me'+contextQuery));setScreen('session');return;}catch(e){if(!(e instanceof ApiError)||e.status!==401){setWrongRestaurant(e instanceof ApiError&&e.code==='STAFF_OPERATION_RESTAURANT_MISMATCH');setScreen(e instanceof ApiError&&e.status===404?'unavailable':'error');throw e;}}
   try{setRoster((await api<{staff:Roster}>(staffBase+'/roster'+contextQuery)).staff);setScreen('login');}catch(e){if(e instanceof ApiError&&e.status===401){setScreen('pair');return;}setWrongRestaurant(e instanceof ApiError&&e.code==='STAFF_OPERATION_RESTAURANT_MISMATCH');setScreen(e instanceof ApiError&&e.status===404?'unavailable':'error');throw e;}
  }
@@ -169,8 +174,9 @@ export function VerticeStaffAccess(){
  const brand=<div className="staff-brand"><img src="/tooru-mark.svg" alt=""/> <span>TOORU</span></div>;
  const themeToggle=<button type="button" className="btn secondary small staff-theme-toggle" aria-pressed={theme==='dark'} onClick={()=>setTheme(t=>t==='dark'?'light':'dark')}>{theme==='dark'?'Modo claro':'Modo escuro'}</button>;
  return <div className="staff-app" data-staff-design="blue-gray" data-staff-theme={theme}>
-  {screen==='session'&&principal?<div className={'staff-shell'+(operation==='caixa'?' staff-shell-cashier':'')}>
+  {screen==='session'&&principal?<div className={'staff-shell'+(operation==='caixa'?' staff-shell-cashier '+(cashierCollapsed?'cashier-collapsed':'cashier-expanded'):'')}>
    <header className="staff-topbar">
+    {operation==='caixa'&&areaAllowed&&<button ref={mobileMenuTrigger} type="button" className="cashier-mobile-trigger" aria-label={cashierCollapsed?'Abrir menu':'Recolher menu'} aria-expanded={!cashierCollapsed} aria-controls="cashier-navigation" onClick={()=>setCashierCollapsed(v=>!v)}>{cashierCollapsed?<PanelLeftOpen size={21}/>:<PanelLeftClose size={21}/>}</button>}
     {brand}
     <div className="staff-identity"><p className="eyebrow">ORQUESTRA RESTAURANTE · {operation?OPERATION_LABELS[operation]:'EQUIPE'}</p><h1>Olá, {principal.displayName}</h1><p>{roles[principal.role]} · Sessão individual ativa</p></div>
     <div className="staff-actions">{themeToggle}<button className="btn" disabled={busy} onClick={()=>void run(async()=>{if((orderPending||financePending||basicPending||shiftPending||counterPending)&&!await askConfirm('Há uma operação não confirmada. Consulte a equipe antes de repetir. Encerrar mesmo assim?'))return;await post(staffBase+'/logout',{},{'content-type':'application/json','X-CSRF-Token':principal.csrfToken});await resolve();})}>Encerrar turno</button></div>
@@ -209,14 +215,15 @@ export function VerticeStaffAccess(){
     if(!areaAllowed)return <main className="staff-main"><section className="panel staff-empty" role="status"><h2>Acesso não disponível para este funcionário</h2><p>Encerre o turno para selecionar um funcionário autorizado ou solicite à gerência a revisão das permissões.</p></section></main>;
     const tabs=([['atender',waiterWorkspace?'Mesas e chamados':cashWorkspace?'Recebimentos':'Atender',atender],['indicadores','Indicadores',cashWorkspace?[<CashIndicators key="cash-indicators"/>]:[]],['balcao','Balcão',cashWorkspace&&on('orders')&&has('REGISTER_PAYMENT')?[<StaffCounter key="counter" csrfToken={csrf} canConfigure={has('CONFIGURE_OPERATION')} active={staffTab==='balcao'} onPendingChange={setCounterPending} onReceive={id=>{setRequestedCheck({id});setStaffTab('atender');window.scrollTo({top:0});}}/>]:[]],['turno','Turno',(!operation||operation==='caixa')&&on('orders')&&has('VIEW_BILL')&&has('REGISTER_PAYMENT')?[<StaffCashShift key="shift" csrfToken={csrf} canConfigure={has('CONFIGURE_OPERATION')} active={staffTab==='turno'} onPendingChange={setShiftPending}/>]:[]],['historico','Histórico',(!operation||operation==='caixa')&&on('orders')&&has('VIEW_BILL')&&has('REGISTER_PAYMENT')?[<StaffSalesHistory key="history"/>]:[]],['semconsumo','Sem consumo',separateSettlement&&on('orders')&&has('REGISTER_PAYMENT')?[<StaffBasicSettlement key="settlement" csrfToken={csrf} onPendingChange={setBasicPending} canAdjust={has('APPLY_REFUND')} canGeneralAdjust={has('APPLY_DISCOUNT')} alwaysShow/>]:[]],['lancamentos','Lançamentos',waiterWorkspace?launchItems:[]],['clube','Clube',clube],['gerencia','Gerência',gerencia]] as const).filter(t=>t[2].length>0);
     const active=tabs.some(t=>t[0]===staffTab)?staffTab:(tabs[0]?.[0]??'atender');
-    return <main className="staff-main">
+    return <>{operation==='caixa'&&<CashierNavigation tabs={tabs.map(([id,label])=>({id,label}))} active={active} collapsed={cashierCollapsed} onToggle={()=>setCashierCollapsed(v=>!v)} onClose={closeCashierMenu} onSelect={id=>{const t=tabs.find(x=>x[0]===id);if(t){setStaffTab(t[0]);if(window.matchMedia('(max-width: 899px)').matches)closeCashierMenu();window.scrollTo({top:0});}}}/>}
+    <main className="staff-main">
      {error&&<p className="notice error" role="alert">{error}</p>}
-     {tabs.length>1&&(operation==='caixa'?<CashierNavigation tabs={tabs.map(([id,label])=>({id,label}))} active={active} onSelect={id=>{const t=tabs.find(x=>x[0]===id);if(t){setStaffTab(t[0]);window.scrollTo({top:0});}}}/>:<div className={'staff-tabs'+(waiterWorkspace?' staff-tabs-waiter':'')} role="tablist" aria-label="Áreas do turno">
+     {tabs.length>1&&operation!=='caixa'&&<div className={'staff-tabs'+(waiterWorkspace?' staff-tabs-waiter':'')} role="tablist" aria-label="Áreas do turno">
       {tabs.map(([id,label])=><button type="button" role="tab" key={id} id={'staff-tab-'+id} aria-controls={'staff-panel-'+id} aria-selected={active===id} className={active===id?'active':''} onClick={()=>{setStaffTab(id);window.scrollTo({top:0});}}>{label}</button>)}
-     </div>)}
-     {tabs.map(([id,,items])=><div key={id} id={'staff-panel-'+id} role={tabs.length>1?'tabpanel':undefined} aria-labelledby={tabs.length>1?'staff-tab-'+id:undefined} className="staff-content" hidden={active!==id}>{items}</div>)}
+     </div>}
+     {tabs.map(([id,,items])=><div key={id} id={'staff-panel-'+id} role={tabs.length>1||operation==='caixa'?'tabpanel':undefined} aria-labelledby={tabs.length>1||operation==='caixa'?'staff-tab-'+id:undefined} className="staff-content" hidden={active!==id}>{items}</div>)}
      {nothingToShow&&<div className="staff-content"><section className="panel staff-empty" role="status"><h2>Turno iniciado</h2><p>Nenhuma tarefa para o seu perfil no momento.</p></section></div>}
-    </main>;
+    </main></>;
    })()}
   </div>:<div className="staff-auth"><main className="staff-auth-card">{brand}<p className="eyebrow">ORQUESTRA RESTAURANTE · {operation?OPERATION_LABELS[operation]:'EQUIPE'}</p>
    {error&&<p className="notice error" role="alert">{error}</p>}

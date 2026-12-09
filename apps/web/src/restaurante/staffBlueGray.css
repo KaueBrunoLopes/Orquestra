@@ -234,19 +234,52 @@
 @media print{.cashier-club-trigger,.cashier-club-drawer{display:none!important}}
 
 /* Caixa: navegação lateral sob demanda, sem ocupar o espaço das comandas. */
-.cashier-nav-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:3px 0;font-size:13px;color:var(--ds-secondary)}
-.cashier-nav-trigger.btn{display:inline-flex;align-items:center;gap:8px;min-height:44px;width:auto}
-.cashier-nav-drawer:not([open]){display:none!important}
-.cashier-nav-drawer[open]{position:fixed;inset:0 auto 0 0;margin:0;width:min(300px,90vw);max-width:100%;height:100dvh;max-height:100dvh;overflow:auto;box-sizing:border-box;background:var(--ds-surface);color:var(--ds-text);padding:16px;border:1px solid var(--ds-border);border-radius:0 16px 16px 0;box-shadow:8px 0 32px #0003}
-.cashier-nav-drawer::backdrop{background:#10182770}
-.cashier-nav-drawer>header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:6px 2px 16px;border-bottom:1px solid var(--ds-border)}
-.cashier-nav-drawer h2{font-size:19px;margin:0 0 6px}
-.cashier-nav-drawer p{font-size:13px;margin:0;color:var(--ds-secondary)}
-.staff-shell-cashier .cashier-nav-items.staff-tabs{display:flex;flex-direction:column;align-items:stretch;gap:6px;margin-top:14px;padding:0;border:0;box-shadow:none;background:transparent}
-.staff-shell-cashier .cashier-nav-items.staff-tabs button{display:flex;flex:0 0 auto;align-items:center;gap:12px;text-align:left;min-height:48px;padding:12px}
 .cash-adjustment-review{border:1px solid var(--warn);border-radius:8px;background:var(--warn-bg);color:var(--ds-text);padding:12px;margin:8px 0}
 .cash-adjustment-review p{margin:6px 0;line-height:1.4}
 .cash-adjustment-review .btn{width:100%;margin-top:6px;white-space:normal}
 .cash-adjustment-comparison{display:grid;gap:6px;margin:8px 0;padding:10px;background:var(--ds-surface);border:1px solid var(--ds-border);border-radius:8px}
 .cash-adjustment-comparison>div{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
-@media print{.cashier-nav-bar,.cashier-nav-drawer{display:none!important}}
+
+
+/* Caixa: padrão Blue Gray do painel do restaurante, rail de 72px e expansão lateral.
+   Sem faixa adicional. O conteúdo usa sua largura real, inclusive com menu expandido. */
+.cashier-sidebar{background:var(--ds-surface);border-right:1px solid var(--ds-border);color:var(--ds-text);box-sizing:border-box;display:flex;flex-direction:column;position:fixed;inset:0 auto 0 0;z-index:35;height:100dvh;width:var(--cashier-sidebar-width,72px);padding:12px;overflow:hidden}
+.cashier-sidebar-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:60px;padding:0 0 12px;border-bottom:1px solid var(--ds-border)}
+.cashier-sidebar-brand{font-weight:700;letter-spacing:.06em;color:var(--ds-title)}
+.cashier-sidebar-toggle,.cashier-mobile-trigger{display:inline-flex;align-items:center;justify-content:center;flex:none;width:44px;height:44px;border:1px solid var(--ds-border);border-radius:6px;background:var(--ds-surface);color:var(--ds-text);padding:0}
+.cashier-sidebar-toggle:hover,.cashier-mobile-trigger:hover{background:var(--ds-raised);color:var(--ds-title)}
+.cashier-nav-items{display:flex;flex-direction:column;gap:4px;flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:8px 0}
+.cashier-sidebar-caption{color:var(--ds-secondary);font-size:11px;letter-spacing:.04em;margin:12px 8px 6px}
+.cashier-nav-items button{flex:0 0 auto;display:flex;align-items:center;gap:12px;text-align:left;width:100%;min-height:44px;padding:10px 12px;border:0;border-radius:6px;background:transparent;color:var(--ds-text);font:600 14px/20px Inter,system-ui,sans-serif}
+.cashier-nav-items button svg{flex:none}
+.cashier-nav-items button:hover{background:var(--ds-raised);color:var(--ds-title)}
+.cashier-nav-items button.active{background:var(--brand);color:var(--on-brand)}
+.cashier-sidebar-footer{flex:none;display:grid;gap:2px;padding-top:12px;border-top:1px solid var(--ds-border);color:var(--ds-secondary);font-size:10px;letter-spacing:.04em}
+.cashier-mobile-trigger,.cashier-mobile-backdrop{display:none}
+@media(min-width:900px){
+ .staff-shell-cashier:has(.cashier-sidebar){--cashier-sidebar-width:72px;padding-left:calc(var(--cashier-sidebar-width) + 12px)}
+ .staff-shell-cashier.cashier-expanded:has(.cashier-sidebar){--cashier-sidebar-width:clamp(220px,19vw,300px)}
+ .cashier-collapsed .cashier-sidebar-head{justify-content:center}
+ .cashier-collapsed :is(.cashier-sidebar-brand,.cashier-sidebar-caption,.cashier-nav-label,.cashier-sidebar-footer){display:none}
+ .cashier-collapsed .cashier-nav-items button{justify-content:center;padding:10px 0}
+}
+.staff-shell-cashier .cash-workstation{container-type:inline-size}
+.staff-shell-cashier .cash-workstation .cash-workspace-grid{grid-template-columns:minmax(0,1fr)}
+.staff-shell-cashier .cash-workstation .cash-empty{grid-column:auto}
+@container (min-width:640px){
+ .staff-shell-cashier .cash-workstation .cash-workspace-grid{grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr)}
+ .staff-shell-cashier .cash-workstation .cash-payment{grid-column:1/-1}
+}
+@container (min-width:900px){
+ .staff-shell-cashier .cash-workstation .cash-workspace-grid{grid-template-columns:minmax(180px,.7fr) minmax(280px,1.25fr) minmax(260px,1.05fr)}
+ .staff-shell-cashier .cash-workstation .cash-payment{grid-column:auto}
+ .staff-shell-cashier .cash-workstation .cash-empty{grid-column:2/-1}
+}
+@media(max-width:899px){
+ .cashier-sidebar{width:min(300px,85vw);z-index:50}
+ .cashier-collapsed .cashier-sidebar{display:none}
+ .cashier-mobile-trigger{display:inline-flex}
+ .cashier-mobile-backdrop{display:block;position:fixed;inset:0;z-index:49;background:#10182770;border:0;width:100%;height:100dvh;padding:0}
+ .staff-shell-cashier .staff-topbar{gap:8px}
+}
+@media print{.cashier-sidebar,.cashier-mobile-trigger,.cashier-mobile-backdrop{display:none!important}.staff-shell-cashier:has(.cashier-sidebar){padding-left:12px!important}}

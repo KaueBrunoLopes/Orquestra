@@ -148,11 +148,16 @@ try{
  await page.setViewportSize({width:1440,height:900});
  await page.goto('http://127.0.0.1:4173/equipe?restaurante=rest-teste&area=caixa');
  await page.locator('.staff-shell-cashier .cash-workstation').waitFor();
- const nav=page.getByRole('dialog',{name:'Menu do caixa'});
- assert.equal(await nav.isVisible(),false);
- await page.getByRole('button',{name:'Menu do caixa',exact:true}).click();await nav.waitFor();
- await nav.getByRole('tab',{name:'Indicadores'}).click();await nav.waitFor({state:'hidden'});await page.getByText('Recebimentos líquidos',{exact:true}).waitFor();
- await page.getByRole('button',{name:'Menu do caixa',exact:true}).click();await nav.getByRole('tab',{name:'Recebimentos'}).click();await nav.waitFor({state:'hidden'});
+ const nav=page.getByRole('complementary',{name:'Navegação do caixa'});
+ await nav.waitFor();
+ const rail=await nav.boundingBox();assert.equal(rail.width,72);
+ assert.equal(await page.locator('.cashier-nav-bar').count(),0);
+ const header=await page.locator('.staff-topbar').boundingBox(),main=await page.locator('.staff-main').boundingBox();assert.ok(main.y-(header.y+header.height)<=12,'Sem faixa vertical extra');
+ await nav.getByRole('button',{name:'Expandir menu lateral'}).click();
+ assert.ok((await nav.boundingBox()).width>=220);
+ await nav.getByRole('tab',{name:'Indicadores'}).click();await page.getByText('Recebimentos líquidos',{exact:true}).waitFor();
+ await nav.getByRole('tab',{name:'Recebimentos'}).click();await nav.getByRole('button',{name:'Recolher menu lateral'}).click();
+ assert.equal((await nav.boundingBox()).width,72);
  await page.getByRole('button',{name:'Encerradas',exact:true}).click();
  await page.locator('.cash-table-card').filter({hasText:'Encerrada'}).click();
  await page.getByRole('button',{name:'Clube de benefícios',exact:true}).waitFor();
@@ -163,6 +168,10 @@ try{
  assert.equal(bounds.length,3);assert.ok(bounds.every(b=>Math.abs(b.top-bounds[0].top)<2&&b.right<=1440));
  for(const width of [1440,1280,1024,900,393]){await page.setViewportSize({width,height:900});await page.waitForFunction(w=>innerWidth===w,width);const layout=await page.evaluate(()=>({width:innerWidth,scrollWidth:document.documentElement.scrollWidth,overflow:[...document.querySelectorAll('.staff-shell-cashier, .staff-shell-cashier *')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&(r.right>innerWidth+1||r.left< -1)&&!e.closest('.cash-pane-scroll');}).slice(0,12).map(e=>({tag:e.tagName,cls:String(e.className),left:e.getBoundingClientRect().left,right:e.getBoundingClientRect().right}))}));assert.ok(layout.scrollWidth<=layout.width+1,JSON.stringify(layout));}
 
+ assert.equal(await nav.isVisible(),false);
+ await page.getByRole('button',{name:'Abrir menu',exact:true}).click();await nav.waitFor();
+ await nav.getByRole('tab',{name:'Indicadores'}).click();await nav.waitFor({state:'hidden'});
+ await page.getByRole('button',{name:'Abrir menu',exact:true}).click();await nav.getByRole('tab',{name:'Recebimentos'}).click();await nav.waitFor({state:'hidden'});
  await page.getByRole('button',{name:'Clube de benefícios',exact:true}).click();
  await clubDrawer.waitFor();
  assert.equal(await clubDrawer.evaluate(el=>el.getBoundingClientRect().width<=innerWidth),true);
