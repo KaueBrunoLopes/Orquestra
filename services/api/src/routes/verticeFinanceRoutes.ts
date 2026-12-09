@@ -3,6 +3,7 @@ import {verticeStaffAuth,staffMay,type StaffHelpers} from '../verticeStaffRoutes
 import {basicSettlementQueue,settleBasicOccupancy} from '../domain/verticeBasicSettlement';
 import {readBillDocument} from '../domain/verticeBillDocument';
 import {cashHistory,dailyCashSummary} from '../domain/verticeCashHistory';
+import {cashShiftState,configureCashShifts,cashShiftCommand} from '../domain/verticeCashShift';
 import {financeQueue,cashIndicators,recentCashChecks,billSnapshot,financialEntry,closeFinancialCheck,FINANCIAL_KINDS,permissionFor} from '../domain/verticeFinance';
 type Helpers=StaffHelpers&{newEvent:(db:Database,rid:string,type:string,payload:unknown,at:string,predicate?:string,params?:unknown[])=>Prepared[];notify:(rid:string)=>void};
 export async function handleVerticeFinanceRoute(req:Request,url:URL,db:Database,h:Helpers):Promise<Response|null>{
@@ -25,6 +26,18 @@ export async function handleVerticeFinanceRoute(req:Request,url:URL,db:Database,
   if(!staffMay(p,'VIEW_BILL')||!staffMay(p,'REGISTER_PAYMENT'))h.fail(403,'FINANCE_FORBIDDEN');
   const result=route==='history'?await cashHistory(db,rid,url.searchParams,h.now()):await dailyCashSummary(db,rid,url.searchParams.get('day'),h.now());
   if(!result)return h.fail(422,'FINANCE_INVALID');
+  return h.json(result);
+ }
+ if(route==='shifts'||route==='shifts/configure'||route==='shifts/open'||route==='shifts/movement'||route==='shifts/close'){
+  if(!flags||flags.orders_enabled!==1)h.fail(404,'FINANCE_UNAVAILABLE');
+  if(!staffMay(p,'VIEW_BILL')||!staffMay(p,'REGISTER_PAYMENT'))h.fail(403,'FINANCE_FORBIDDEN');
+  if(route==='shifts'&&req.method==='GET')return h.json(await cashShiftState(db,p));
+  if(route==='shifts'||req.method!=='POST')return h.fail(405,'METHOD_NOT_ALLOWED');
+  const raw=await h.readBody(req);
+  if(!raw||typeof raw!=='object'||Array.isArray(raw))return h.fail(422,'CASH_INVALID');
+  if(route==='shifts/configure'&&!staffMay(p,'CONFIGURE_OPERATION'))return h.fail(403,'FINANCE_FORBIDDEN');
+  const result=route==='shifts/configure'?await configureCashShifts(db,p,raw,h.now()):await cashShiftCommand(db,p,route.slice(7) as 'open'|'movement'|'close',raw,h.now());
+  if(!result.ok)return h.fail(result.error==='CASH_INVALID'?422:409,result.error);
   return h.json(result);
  }
  if(route==='basic/adjust'){

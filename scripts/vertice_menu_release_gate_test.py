@@ -8,9 +8,16 @@ import tempfile
 from vertice_menu_release_gate import MENU, backup, pending, rehearsal
 
 root = pathlib.Path(__file__).resolve().parents[1]
-folder = root / "database/migrations"
-names = sorted(p.name for p in folder.glob("*.sql"))
+# Reproduz exatamente o lote histórico, sem permitir que um novo release
+# autorize migrações adicionais no gate anterior.
+source = root / "database/migrations"
+prefix = tempfile.TemporaryDirectory()
+folder = pathlib.Path(prefix.name)
+names = sorted(p.name for p in source.glob("*.sql"))[:40]
+for name in names:
+    (folder/name).write_bytes((source/name).read_bytes())
 assert names[37:] == list(MENU) and len(names) == 40
+reject_extra_folder = sorted(p.name for p in source.glob("*.sql"))[40:]
 batch = "\n".join(MENU)
 assert pending(batch) is True
 assert pending("No migrations to apply") is False
@@ -26,6 +33,8 @@ for bad in ("", "0037_public_menu_mode.sql", MENU[1], "\n".join(MENU[1:]), batch
     rejects(pending, bad)
 report = {"ok": True, "mode": "production-export", "localD1Restore": True, "integrity": True, "foreignKeyViolations": 0, "appliedMigrations": names[:37]}
 backup(report, folder)
+if reject_extra_folder:
+    rejects(backup, report, source)
 for field, val in (("mode","remote-export"),("localD1Restore",False),("integrity",False),("foreignKeyViolations",1),("appliedMigrations",names[:36]),("appliedMigrations",names[:38]),("appliedMigrations",names[:36]+names[37:38])):
     rejects(backup, {**report, field:val}, folder)
 with tempfile.TemporaryDirectory() as temp:

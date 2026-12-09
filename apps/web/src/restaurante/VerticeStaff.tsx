@@ -3,6 +3,7 @@ import {isOperationArea,operationAllowed,OPERATION_LABELS,type OperationArea} fr
 import {Copy} from 'lucide-react';
 import {StaffFinance,CashIndicators} from './StaffFinance';
 import {StaffSalesHistory} from './StaffSalesHistory';
+import {StaffCashShift} from './StaffCashShift';
 import {StaffBasicSettlement} from './StaffBasicSettlement';
 import {StaffPrint,StaffPrintSettings} from './StaffPrint';
 import {StaffKitchen,StaffKitchenSettings} from './StaffKitchen';
@@ -135,11 +136,11 @@ function preferredTheme():'light'|'dark'{
 }
 type Screen='loading'|'pair'|'login'|'session'|'unavailable'|'error';
 export function VerticeStaffAccess(){
- const [orderPending,setOrderPending]=useState(false),[financePending,setFinancePending]=useState(false),[basicPending,setBasicPending]=useState(false);
+ const [orderPending,setOrderPending]=useState(false),[financePending,setFinancePending]=useState(false),[basicPending,setBasicPending]=useState(false),[shiftPending,setShiftPending]=useState(false);
  const [screen,setScreen]=useState<Screen>('loading'),[roster,setRoster]=useState<Roster>([]),[principal,setPrincipal]=useState<Principal|null>(null);
  const [slug,setSlug]=useState(slugFromLink),[code,setCode]=useState(''),[staffId,setStaffId]=useState(''),[pin,setPin]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const [theme,setTheme]=useState<'light'|'dark'>(preferredTheme);
- const [staffTab,setStaffTab]=useState<'atender'|'lancamentos'|'indicadores'|'semconsumo'|'clube'|'gerencia'>('atender');
+ const [staffTab,setStaffTab]=useState<'atender'|'lancamentos'|'indicadores'|'semconsumo'|'clube'|'gerencia'|'historico'|'turno'>('atender');
  const [requestedTable,setRequestedTable]=useState<{id:string}|null>(null);
  const pending=useRef(false);
  const [operation]=useState<OperationArea|null>(()=>{const value=new URLSearchParams(window.location.search).get('area');return isOperationArea(value)?value:null;});
@@ -169,7 +170,7 @@ export function VerticeStaffAccess(){
    <header className="staff-topbar">
     {brand}
     <div className="staff-identity"><p className="eyebrow">ORQUESTRA RESTAURANTE · {operation?OPERATION_LABELS[operation]:'EQUIPE'}</p><h1>Olá, {principal.displayName}</h1><p>{roles[principal.role]} · Sessão individual ativa</p></div>
-    <div className="staff-actions">{themeToggle}<button className="btn" disabled={busy} onClick={()=>void run(async()=>{if((orderPending||financePending||basicPending)&&!await askConfirm('Há uma operação não confirmada. Consulte a equipe antes de repetir. Encerrar mesmo assim?'))return;await post(staffBase+'/logout',{},{'content-type':'application/json','X-CSRF-Token':principal.csrfToken});await resolve();})}>Encerrar turno</button></div>
+    <div className="staff-actions">{themeToggle}<button className="btn" disabled={busy} onClick={()=>void run(async()=>{if((orderPending||financePending||basicPending||shiftPending)&&!await askConfirm('Há uma operação não confirmada. Consulte a equipe antes de repetir. Encerrar mesmo assim?'))return;await post(staffBase+'/logout',{},{'content-type':'application/json','X-CSRF-Token':principal.csrfToken});await resolve();})}>Encerrar turno</button></div>
    </header>
    {/* Análise de UX de 07/12/2026: em vez de um rolo único, três abas. "Atender" abre primeiro; as abas
        escondidas continuam montadas (hidden) para não perder operação pendente nem estado do formulário. */}
@@ -203,7 +204,7 @@ export function VerticeStaffAccess(){
      on('manualPrint')&&has('CONFIGURE_OPERATION')&&<StaffPrintSettings key="print-settings" csrfToken={csrf}/>
     ].filter(Boolean):[];
     if(!areaAllowed)return <main className="staff-main"><section className="panel staff-empty" role="status"><h2>Acesso não disponível para este funcionário</h2><p>Encerre o turno para selecionar um funcionário autorizado ou solicite à gerência a revisão das permissões.</p></section></main>;
-    const tabs=([['atender',waiterWorkspace?'Mesas e chamados':cashWorkspace?'Recebimentos':'Atender',atender],['indicadores','Indicadores',cashWorkspace?[<CashIndicators key="cash-indicators"/>]:[]],['historico','Histórico',(!operation||operation==='caixa')&&on('orders')&&has('VIEW_BILL')&&has('REGISTER_PAYMENT')?[<StaffSalesHistory key="history"/>]:[]],['semconsumo','Sem consumo',separateSettlement&&on('orders')&&has('REGISTER_PAYMENT')?[<StaffBasicSettlement key="settlement" csrfToken={csrf} onPendingChange={setBasicPending} canAdjust={has('APPLY_REFUND')} alwaysShow/>]:[]],['lancamentos','Lançamentos',waiterWorkspace?launchItems:[]],['clube','Clube',clube],['gerencia','Gerência',gerencia]] as const).filter(t=>t[2].length>0);
+    const tabs=([['atender',waiterWorkspace?'Mesas e chamados':cashWorkspace?'Recebimentos':'Atender',atender],['indicadores','Indicadores',cashWorkspace?[<CashIndicators key="cash-indicators"/>]:[]],['turno','Turno',(!operation||operation==='caixa')&&on('orders')&&has('VIEW_BILL')&&has('REGISTER_PAYMENT')?[<StaffCashShift key="shift" csrfToken={csrf} canConfigure={has('CONFIGURE_OPERATION')} active={staffTab==='turno'} onPendingChange={setShiftPending}/>]:[]],['historico','Histórico',(!operation||operation==='caixa')&&on('orders')&&has('VIEW_BILL')&&has('REGISTER_PAYMENT')?[<StaffSalesHistory key="history"/>]:[]],['semconsumo','Sem consumo',separateSettlement&&on('orders')&&has('REGISTER_PAYMENT')?[<StaffBasicSettlement key="settlement" csrfToken={csrf} onPendingChange={setBasicPending} canAdjust={has('APPLY_REFUND')} alwaysShow/>]:[]],['lancamentos','Lançamentos',waiterWorkspace?launchItems:[]],['clube','Clube',clube],['gerencia','Gerência',gerencia]] as const).filter(t=>t[2].length>0);
     const active=tabs.some(t=>t[0]===staffTab)?staffTab:(tabs[0]?.[0]??'atender');
     return <main className="staff-main">
      {error&&<p className="notice error" role="alert">{error}</p>}
