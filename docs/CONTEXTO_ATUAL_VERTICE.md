@@ -1,28 +1,21 @@
 # Orquestra Restaurante — contexto vigente
 
-**TOORU | Vértice é o nome técnico interno | Revisão 08/12/2026.**
+**TOORU | Vértice é o nome técnico interno | Revisão 09/12/2026.**
 
-Leia este arquivo primeiro. Estado factual no checkpoint UX22 publicado em homolog e produção; novo cardápio MENU-P0/P1 em planejamento/candidato; revalidar SHA e runs no GitHub antes de trabalhar. Este documento é a entrada viva do projeto, não uma segunda especificação de produto. O contexto anterior foi preservado integralmente em [histórico até UX21](historico/CONTEXTO_VERTICE_ATE_UX21_2026-12-08.md). Decisões aprovadas continuam válidas, salvo substituição expressa posterior. Em conflito, usar evidência do runtime para estado técnico e decisão aprovada para regra de negócio; registrar inconsistências. Não usar apêndices antigos como status atual.
+Leia este arquivo primeiro. O checkpoint vigente abaixo prevalece sobre registros históricos; revalidar SHA e runs no GitHub antes de trabalhar. Este documento é a entrada viva do projeto, não uma segunda especificação de produto. O contexto anterior foi preservado integralmente em [histórico até UX21](historico/CONTEXTO_VERTICE_ATE_UX21_2026-12-08.md). Decisões aprovadas continuam válidas, salvo substituição expressa posterior. Em conflito, usar evidência do runtime para estado técnico e decisão aprovada para regra de negócio; registrar inconsistências. Não usar apêndices antigos como status atual.
 
-## 1. Checkpoint verificável
+## 1. Checkpoint vigente — 09/12/2026, 16h37 MS
 
-| Item | Estado no momento da auditoria |
-|---|---|
-| Homologação | UX22, SHA `3c27af3e171833b2b510b35b9068d0642400f4d3`, deploy 48142020639 success |
-| Produção | Mesmo SHA UX22, deploy 48147055687 terceira tentativa success; CI main 48147055704 success |
-| Validação | UX22: CI PR 48140192333, navegador 48140191695, CI corretivo 48143865371 tentativa 2, CI main 48147055704 success |
-| D1 | 37 migrations versionadas, 0001–0037; homolog migrações aplicadas pelo workflow, produção checagem sem pendências no deploy UX21 (backup/migração 0037 skipped por não serem necessários) |
-| Backup real homolog | UX22: 48140393489, restore local OK, artefato 16204352316, vinculado exclusivamente ao SHA UX22; não autoriza outro SHA nem é backup produção |
-| UX20 | Publicada em produção pelo run 48067741605; splash sincronizado, fallback e retry |
-| UX21 | Publicada; menus internos sem animação e atraso de fechamento, UX20 preservada; teste físico e métricas pendentes |
-| Solicitações rápidas compactas | Pedido do proprietário: no celular/tablet (≤899 px) Ativo, Botão próprio e ↑ ↓ 🗑 ficam numa linha e setor/prazo/urgente lado a lado; só CSS em `restaurantUx.css`, computador inalterado; varredura confere 360/412/600/820 px. Homologação primeiro, produção só com OK |
-| SEC01 | Publicada em ambos ambientes no PR #181. Proprietário informou conclusão da reconfiguração do autenticador após emitir novo código emergencial autorizado. Novo login independente e contagem de códigos não verificados nesta auditoria |
-| PR #176 | UX19 progressiva superada pela UX20; não promover |
-| PR #162 | Testes fullstack antigos, avaliar cobertura incremental antes de incorporar |
-| Comercial | Produção já existe e recebe releases autorizados individualmente. Não confundir publicação técnica com confirmação de clientes ativos, certificação comercial, LGPD ou aceite integral de todos os módulos |
-| Refinamento | REF-00/01/02/03/04A publicadas; REF-04B Safari adiada por decisão do proprietário; UX22 publicada; novo projeto MENU-P0/P1 prioritário por decisão do proprietário, REF-05 permanece pendente |
-
-O release Tomschef 07/12 foi executado de forma isolada (run 47840346231), importou perfil novo inicialmente suspenso; ativação posterior não foi verificada nesta auditoria. Não reexecutar importação. Migração 0037 entrou antes da UX18, UX20 e UX21. Não reabrir provisionamento.
+- Produção: main `cf8d61969065d9ea2721c67756c0228622a5c1df`, MENU-P7 (#194), deploy 48331032894 e CI 48331032828 success. Jobs confirmam backup independente, ensaio, aplicação 0038–0040, deploy e smoke. Não há evidência de PDV publicado em produção.
+- Homologação: `1863c6317d8b3d7aea903a1b7a0e8b9a2200ff55` (#201), deploy 48396344510 e CI 48396344566 success; etapas de backup, migração, deploy Worker e smoke passaram. #200 teve falha de deploy 48392157937, superada por #201. Schema versionado 0001–0047; não reexecutar migrações.
+- Diferença main → homolog: 33 commits, 71 arquivos, nenhum commit divergente de main. #195 PDV-01–03, #196 caixa/Clube sob demanda, #197 revisão taxa/desconto, #198 conciliação de excesso, #199 sidebar padrão, #200 liberação gerencial excepcional, #201 resolução de evidência backup integrados em homolog. Não repetir implementação.
+- Candidato único #202 (draft), branch `fix/caixa-remover-subtitulo-2026-12-09`, base homolog acima. Último SHA de código auditado `7b88134e156aada9a693d4a6b72eb8bddbb3ab1c`; CI PR 48399475961, navegador 48399475830 e backup autorizado 48399516759 ainda em andamento na consulta. Run 48399475928 é somente prova sintética (job backup real skipped); não confundir com backup real. Etiqueta vertice-backup-homolog presente, verificar autorização e backup para HEAD efetivo após esta atualização documental. Esta revisão de docs gera novo SHA e novos checks; consultar PR, não usar SHA anterior como HEAD aprovado.
+- #202: adição direta de produto simples ao rascunho, configuração para grupos/opções e observações, cadeira persistente, busca/categorias, consumo anterior separado, carrinho fixo e revisão agrupada por cadeira com edição e envio explícito. Remoção do subtítulo de recebimentos externos do caixa. O PR declara preservação das guardas e nenhuma nova migration; arquivos alterados confirmam escopo UI/testes/docs, validação automatizada e física ainda necessária.
+- Liberação excepcional #200: gerente ativo do mesmo tenant mediante PIN no caixa avançado/simplificado; painel autenticado do restaurante permite liberação individual/coletiva de ocupações. Registro de motivo/autor/saldo/recebimentos e estado de produção, sem criar pagamento, quitação, venda quitada ou pontos. Fechamento operacional não apaga razão; conciliação posterior administrativa/externa, sem receber posteriormente nessa comanda encerrada. Ver plano PDV para detalhe/rollback.
+- Gate produção PDV: lote integral 0041–0047 a partir de 0040, variável VERTICE_PDV_PRODUCTION_APPROVED_SHA igual ao SHA final, backup produção próprio cifrado, restauração/ensaio, homolog e CI/browser exatos, aprovação específica, smoke. Sem autorização de produção nesta auditoria.
+- Pendências imediatas: validar HEAD #202, backup real válido no SHA, homologação; teste físico consolidado do garçom (320–430 px, Android/iPhone), opções, cadeira, editar/remover, revisão/envio, erro/reconexão/ocupação, KDS e regressão caixa/liberação; só então preparar publicação PDV. Não abrir novas fases sem necessidade. Evitar backups redundantes, mas preservar evidência exigida antes de promoção/migração.
+- Pendências não bloqueadoras ou de risco a classificar: R2 de arquivo PDV sem binding/provisionamento confirmado, nenhum expurgo/redução D1 comprovados; REF-05–11 pausadas, Safari físico adiado, REF-02 controles remotos/WAF/Access/WS autenticado/DR, métricas físicas, login MFA independente e guarda dos códigos, #162 cobertura incremental, #176 superado. Link NFC permanente não comprova presença; envio direto configurável permanece decisão aprovada, sem alterar flags.
+- Atenção: metadata GitHub retornou visibility=public em 09/12. Não presumir repositório privado ou artefatos privados; auditar exposição do código, histórico, workflows e artefatos sem divulgar valores. Confirmar política de visibilidade com proprietário, sem alterar automaticamente. Ativação por restaurante e runtime autenticado não verificados nesta auditoria.
 
 ## 2. Produto e módulos
 
@@ -58,11 +51,11 @@ Local Node 22 + npm: `npm ci`, `npm run build -w apps/web`, `npm run db:migrate:
 
 Fonte: [documento-mestre congelado](VERTICE_DOCUMENTO_MESTRE_APROVADO_2026-11-24.md), [requisitos](VERTICE_OPERACAO_INTEGRADA_REQUISITOS.md), [especificação técnica](VERTICE_OPERACAO_INTEGRADA_ESPECIFICACAO_TECNICA_PLANO.md), [Clube](VERTICE_CLUBE_BENEFICIOS_2026-12-06.md) e decisões posteriores no histórico.
 
-- Pedido NFC é da mesa; pedidos internos por cadeira/coletivo conforme regras. Idempotência, agrupamento de chamados rápidos e quantidade, status/pedido de conta e liberação sincronizados. No legado, fechamento segue painel; com módulos, não liberar antes da quitação/guardas operacionais. Pedido de conta mantém janela de desfazer prevista.
+- Pedido NFC é da mesa; pedidos internos por cadeira/coletivo conforme regras. Idempotência, agrupamento de chamados rápidos e quantidade, status/pedido de conta e liberação sincronizados. No legado, fechamento segue painel; com módulos, fluxo normal exige quitação/guardas operacionais; exceção gerencial auditada #200 em homolog, sem quitação fictícia. Pedido de conta mantém janela de desfazer prevista.
 - Cancelamento de preparo não perdoa cobrança; desconto/estorno só autorizado; entrega READY é presumida, não prova física. Ledger imutável, centavos, snapshots, transações, reconciliação, permissão e auditoria.
 - Offline bloqueia mutações; nenhuma fila offline. D1 é verdade e WebSocket/outbox sincroniza, reconexão reconsulta.
 - Clube: saldo e regras por restaurante, registro e resgate autorizados, créditos após quitação/confirmados, referência única; identificação opcional com base/consentimento conforme fluxo. Não criar cadastro obrigatório na placa.
-- Fora do escopo do núcleo publicado: PDV fiscal, TEF, integração Pix/cartão, estoque, delivery, combos/adicionais e impressão automática. Nova missão de 08/12 inclui planejar extensões aditivas de variações/complementos/combos/promoções do cardápio em homologação, não altera contratos vigentes nem autoriza ativação comercial.
+- Fora de escopo: PDV fiscal, TEF, integração bancária Pix/cartão, estoque, delivery e impressão automática. MENU-P7 inclui variações/complementos/combos/promoções e pedidos nativos; PDV operacional (não fiscal) em homologação. Não alterar flags comerciais automaticamente.
 - UI: Blue Gray, cores do restaurante e configurações aprovadas. NFC claro na versão UX21; Admin/restaurante/equipe modos conforme telas vigentes. UX20 splash com logo, sessão e recursos essenciais antes de revelar, min 450 ms, mídia/fontes fallback após 5 s, retry por demora; não prometer abertura instantânea. UX21 menus sem animação e blur, fechamento síncrono; Cardápio/Clube consultam sob demanda. Preservar foco/teclado/feedback.
 
 ## 5. Segurança
@@ -83,12 +76,12 @@ SEC01 foi publicada sobre UX21 e a configuração foi confirmada pelo proprietá
 1. Branch de trabalho a partir da homolog atual, PR draft para `chore/homolog-cloudflare`. Conferir diff e SHA, CI e browser exatos, fast-forward possível.
 2. Proprietário KaueBrunoLopes aplica etiqueta `vertice-backup-homolog` no PR daquele SHA. Workflow espera CI/browser, exporta D1 homolog, cifra TOORUBK1, restaura localmente e guarda artefato. Backup válido 24 h; não usar teste sintético como real.
 3. Com autorização, avançar homolog por fast-forward sem force, com lease/expected SHA. Deploy exige autorização, evidência backup, CI/browser e destino, repete gates; migrações só homolog, Worker e smoke. Confirmar sucesso do job real.
-4. Produção: aprovação separada do proprietário, mesmo SHA publicado em homolog; main fast-forward sem force. `deploy-producao.yml` valida CI/browser e paridade; bloqueia migrações pendentes exceto 0037 explicitamente autorizada, que exige backup de produção, ensaio e confirmação. Novas migrations exigem novo plano/gate. Confirmar build/deploy, health e rotas protegidas. Não repetir provisionamento ou release Tomschef.
+4. Produção: aprovação separada do proprietário, mesmo SHA publicado em homolog; main fast-forward sem force. `deploy-producao.yml` valida CI/browser e paridade; bloqueia migrações pendentes fora do lote exato autorizado; candidato PDV permite 0041–0047 a partir de 0040, exige variável de aprovação do SHA, backup próprio, restauração, ensaio e confirmação. Novas migrations exigem novo plano/gate. Confirmar build/deploy, health e rotas protegidas. Não repetir provisionamento ou release Tomschef.
 5. Atualizar estado com runs, SHA, ambiente e escopo. Não publicar se falha, divergência, backup inválido ou autorização ausente. Documentação isolada pode ficar em PR até candidata de código; não fazer push direto só por docs.
 
 ## 8. Backup e recuperação
 
-TOORUBK1 AES-256-GCM/scrypt, SHA-256, manifesto, restore-report, integridade SQLite/FK/prefixo contínuo e restauração D1 local descartável. Artefato privado 90 dias, validade gate 24 h; cópia independente cifrada e frase em cofre separado. Scripts backup-crypto, restore-check, vertice_backup_actions, verify/resolve_backup_evidence. Backup homolog não protege produção. Não usar Time Travel como substituto de backup, nem fazer restore no banco ativo. Git não recupera dados, chaves, DO, mídia ou configuração Cloudflare. Ver [runbook](RUNBOOK_OPERACAO_RECUPERACAO_VERTICE.md).
+TOORUBK1 AES-256-GCM/scrypt, SHA-256, manifesto, restore-report, integridade SQLite/FK/prefixo contínuo e restauração D1 local descartável. Artefato com retenção configurada de 90 dias (não presumir privacidade: repositório público na auditoria; revisar acesso), validade gate 24 h; cópia independente cifrada e frase em cofre separado. Scripts backup-crypto, restore-check, vertice_backup_actions, verify/resolve_backup_evidence. Backup homolog não protege produção. Não usar Time Travel como substituto de backup, nem fazer restore no banco ativo. Git não recupera dados, chaves, DO, mídia ou configuração Cloudflare. Ver [runbook](RUNBOOK_OPERACAO_RECUPERACAO_VERTICE.md).
 
 ## 9. Rollback
 
@@ -98,11 +91,11 @@ Distinguir regressão UI, API/Worker, dado e incidente de segurança. Congelar m
 
 `npm run typecheck`, `npm test`, testes SQL Python, Worker+D1 local, simulações e browser build real, budget público, backups sintéticos e real, paridade, gates Free-first. `.github/workflows/ci.yml`, `vertice-staff-ui.yml`, deploy homolog são fontes do conjunto atual. Testes de navegador cobrem Chromium/Android, WebKit/iPhone, Firefox estreito, desktop em casos NFC; outros cenários conforme script. Não confundir ambiente simulado, real local, remoto anônimo, autenticado e aparelho físico. Budget público gzip JS <180 kB, CSS <65 kB conforme script; sem métricas p95 físicas confirmadas. Não diminuir testes para aprovar limpeza.
 
-## 11. Próximos passos — modo refinamento
+## 11. Backlog de manutenção — pausado até estabilizar #202/PDV
 
 1. [REF-01] SEC01 publicada e configuração informada pelo proprietário; confirmar novo login independente e guarda/contagem dos códigos. Não promover #177 ou #180 separadamente.
 2. [REF-02] Publicada; Access/WAF, WS autenticado e DR remoto independente pendentes. REF-03 e REF-04A publicadas.
-3. [REF-04] Baseline automatizada aprovada (run 48089195953). Safari específico adiado pelo proprietário; manter cobertura e pendência física/remota. [UX22] Design do Clube NFC aprovado para homologação; sem regras novas. Ver UX22_CLUBE_GAMIFICADO.md.
+3. [REF-04] Baseline automatizada aprovada (run 48089195953). Safari específico adiado pelo proprietário; manter cobertura e pendência física/remota. [UX22] Clube NFC UX22 publicado; sem regras novas. Ver UX22_CLUBE_GAMIFICADO.md.
 4. [REF-05–11] Refatorar verticalmente index.ts, telas e CSS, simplificar dependências e CI somente com equivalência; paginação/SQL mediante métricas, cobertura E2E incremental; classificar código/branches/variáveis legadas antes de excluir.
 5. Concluir critérios de manutenção no [prompt mestre](PROMPT_MESTRE_REFINAMENTO.md).
 
@@ -126,13 +119,13 @@ Free-first; atenção a 70% e análise de upgrade a 85% conforme ops/free-first-
 - ops/launch-evidence42d.json (manifesto histórico, não atualizar como aprovado sem nova evidência), ops/vertice-pilot-simulation-evidence.json (simulação), workflows e logs GitHub.
 
 
-## Nova missão — Cardápio digital (08/12/2026)
+## Histórico — missão Cardápio digital (08/12/2026; superado pelo checkpoint vigente)
 
 [Auditoria e plano MENU-P0](MENU_P0_AUDITORIA_E_PLANO.md), [benchmark](benchmark-cardapio-menudino/README.md), [decisão de pedidos diretos](benchmark-cardapio-menudino/DECISAO-PEDIDOS-DIRETOS.md) prevalece sobre hipótese consultiva. Preservar NFC coletivo e a fonte única de pedidos; não ativar flags existentes. Segurança de autorização presencial e evidência visual direta são gates explícitos. A nova missão autoriza desenvolvimento/homologação com gates, não produção. Separar fases e não publicar candidato enquanto os requisitos aplicáveis não estiverem comprovados.
 
 
-## Checkpoint MENU-P6/MENU-P7 — 09/12/2026
-Este checkpoint substitui os estados de branches/versões desatualizados no início do documento: produção UX22 3c27af3e171833b2b510b35b9068d0642400f4d3; homolog MENU-P6 ba65f35a9dc60731a7c808431fd616d50f70e09e (PR #193, deploy 48322890654, CI 48322890578, navegador 48320052758, backup real homolog 48322512948 com restore local). Migrations 0038–0040 em homolog, ainda não autorizadas em produção. Proprietário reportou aprovação física dos oito itens da jornada. MENU-P7 em preparação de gate de migração, não publicação. Política de presença física pendente de decisão; acesso remoto por link não comprova presença. Ver seção MENU-P7 de MENU_P0_AUDITORIA_E_PLANO.md para os gates e limitações. Não reabrir P0–P6; REF-05 permanece pausada.
+## Histórico — checkpoint MENU-P6/MENU-P7 anterior à publicação
+Registro histórico, não é estado atual: produção UX22 3c27af3e171833b2b510b35b9068d0642400f4d3; homolog MENU-P6 ba65f35a9dc60731a7c808431fd616d50f70e09e (PR #193, deploy 48322890654, CI 48322890578, navegador 48320052758, backup real homolog 48322512948 com restore local). Migrations 0038–0040 em homolog, ainda não autorizadas em produção. Proprietário reportou aprovação física dos oito itens da jornada. MENU-P7 em preparação de gate de migração, não publicação. Política de presença física pendente de decisão; acesso remoto por link não comprova presença. Ver seção MENU-P7 de MENU_P0_AUDITORIA_E_PLANO.md para os gates e limitações. Não reabrir P0–P6; REF-05 permanece pausada.
 
 
 ## Decisão operacional vigente — envio direto (09/12/2026)
