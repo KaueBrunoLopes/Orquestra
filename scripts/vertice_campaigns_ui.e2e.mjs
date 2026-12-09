@@ -1,4 +1,4 @@
-// Campanhas e "Tenho interesse" (E6, 06/12/2026): NFC e painel do restaurante com API simulada, nomes fictícios.
+// Campanhas e cardápio consultivo (E6, atualizado MENU-P6): NFC e painel do restaurante com API simulada, nomes fictícios.
 import assert from 'node:assert/strict';
 import {mkdirSync} from 'node:fs';
 import {chromium} from 'playwright';
@@ -25,7 +25,7 @@ try{
    if(p.endsWith('/vertice/menu'))return json(200,{categories:[{id:'vmc_0123456789abcdef',name:'Lanches',position:0}],
     products:[{id:PROD,categoryId:'vmc_0123456789abcdef',name:'Burger da casa',description:'Pão, carne e queijo.',priceCents:3900,photoUrl:null,availability:'AVAILABLE',position:0,revision:1},
      {id:'vmp_fedcba9876543210fedc',categoryId:'vmc_0123456789abcdef',name:'Torta',description:'',priceCents:1500,photoUrl:null,availability:'SOLD_OUT',position:1,revision:1}]});
-   if(p.endsWith('/vertice/orders/context'))return json(404,{error:{code:'VERTICE_ORDERS_NOT_AVAILABLE'}});
+   if(p.endsWith('/vertice/orders/context'))return json(404,{error:{code:'ORDERS_UNAVAILABLE'}});
    if(p.endsWith('/open'))return json(200,{ok:true});
    if(p.endsWith('/requests'))return json(200,{requests:[],tablePending:{WAITER:false,BILL:false}});
    return json(404,{error:{code:'NOT_AVAILABLE'}});
@@ -41,16 +41,24 @@ try{
   await card.getByRole('button',{name:'Quero aproveitar'}).click();
   await card.getByRole('button',{name:'Equipe avisada'}).waitFor();
   assert.deepEqual(sent.at(-1),{itemId:'cp_cmp_happyhour01'});
-  // Cardápio informativo (sem pedidos): "Tenho interesse" só no produto disponível.
+  // MENU-P6: campanhas mantêm o chamado próprio; catálogo consultivo nunca envia interesse.
+  const beforeMenu=sent.length;
   await page.locator('[data-action="menu"]').click();
-  await page.getByRole('dialog',{name:'Explore o cardápio'}).waitFor();
-  await page.getByRole('button',{name:'Tenho interesse em Burger da casa'}).waitFor();
-  assert.equal(await page.getByRole('button',{name:'Tenho interesse em Torta'}).count(),0,'esgotado sem botão');
-  await page.getByText('Toque em “Tenho interesse” e a equipe vem até a mesa.').waitFor();
-  if(shots){await page.waitForTimeout(700);await page.screenshot({path:`${shots}/nfc-cardapio-interesse-${scheme}-${width}.png`});}
-  await page.getByRole('button',{name:'Tenho interesse em Burger da casa'}).click();
-  await page.getByRole('button',{name:'Equipe avisada sobre Burger da casa'}).waitFor();
-  assert.deepEqual(sent.at(-1),{itemId:'mp_'+PROD});
+  const menu=page.getByRole('dialog',{name:'Explore o cardápio'});
+  await menu.getByText('Cardápio para consulta. Pedidos são feitos com a equipe.',{exact:true}).waitFor();
+  await menu.getByRole('button',{name:'Ver detalhes de Burger da casa',exact:true}).waitFor();
+  await menu.getByRole('button',{name:'Ver detalhes de Torta',exact:true}).waitFor();
+  assert.equal(await menu.getByRole('button',{name:/Tenho interesse|Selecionar |Abrir sacola/}).count(),0,'modo consultivo sem envio');
+  if(shots){await page.waitForTimeout(700);await page.screenshot({path:`${shots}/nfc-cardapio-consulta-${scheme}-${width}.png`});}
+  await menu.getByRole('button',{name:'Ver detalhes de Burger da casa',exact:true}).click();
+  await menu.getByText('Consulte a equipe para fazer seu pedido.',{exact:true}).waitFor();
+  assert.equal(await menu.getByRole('button',{name:/Tenho interesse|Adicionar à sacola/}).count(),0);
+  await menu.getByRole('button',{name:'Voltar ao cardápio',exact:true}).click();
+  await menu.getByRole('button',{name:'Ver detalhes de Torta',exact:true}).click();
+  await menu.locator('.vm-detail').getByText('Esgotado',{exact:true}).waitFor();
+  assert.equal(await menu.getByRole('button',{name:/Tenho interesse|Adicionar à sacola/}).count(),0,'esgotado sem envio');
+  assert.equal(sent.length,beforeMenu,'cardápio consultivo não gera chamados');
+  assert.deepEqual(sent,[{itemId:'cp_cmp_happyhour01'}],'somente campanha enviada');
   await context.close();
  }
  // ---------- /restaurante: aba Campanhas ----------
