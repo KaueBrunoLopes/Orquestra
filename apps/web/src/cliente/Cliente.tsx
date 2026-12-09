@@ -523,7 +523,7 @@ async function load(){
      ready={quickStatusKnown} online={online} busy={busy} onClose={closeQuickOptions}
      onRequest={id=>{const i=opts.findIndex((_,n)=>quickOptionId(item.id,n)===id);if(i<0)return;if(subs(i).length)setSubFor(i);else void requestQuick(item.id,opts[i]);}}/>;})()}
     {clubOpen&&restaurant.clubName&&ready&&!closed&&!unavailable&&<ClubSheet tagId={publicTagId} online={online} onClose={closeClub} primaryColor={restaurant.primaryColor}/>}
-    {nativeMenuOpen&&restaurant.nativeMenuEnabled&&ready&&!closed&&!unavailable&&<VerticePublicMenu tagId={publicTagId} onClose={closeNativeMenu} online={online}
+    {nativeMenuOpen&&restaurant.nativeMenuEnabled&&ready&&!closed&&!unavailable&&<VerticePublicMenu tagId={publicTagId} onClose={closeNativeMenu} online={online} branding={restaurant}
      interest={{pendingItems:quickPending,busy,disabled:!ready||!quickStatusKnown,onRequest:id=>void requestInterest(id)}}/>}
    <footer className="client-footer client-experience-footer">
     <div className="client-footer-brand"><img src="/tooru-mark.svg" alt="" width={27} height={27}/><span>Orquestra Restaurante, uma experiência criada pela <strong>TOORU</strong></span></div>

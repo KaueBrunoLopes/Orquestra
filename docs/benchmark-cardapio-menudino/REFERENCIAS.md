@@ -22,3 +22,7 @@
 ![Wireframe desktop responsivo](imagens/03-desktop.svg)
 
 Dados, cores e produtos ilustrativos. Validar visual real do alvo antes de alegar paridade. Não usar estes SVGs como assets de produto.
+
+
+## Evidência direta fornecida pelo proprietário
+[Capturas mobile — análise e manifesto](CAPTURAS-MOBILE-2026-12-08.md). Os nove JPEGs foram inspecionados; metadados/hashes registrados, binários permanecem nos anexos da conversa. A captura remota automatizada retornou 403 em todos os viewports; não confundir artefato diagnóstico com captura válida.
