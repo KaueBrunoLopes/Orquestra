@@ -65,7 +65,7 @@ export function StaffFinance({csrfToken,permissions,managerVerified,onPendingCha
  const cancelledCharged=bill?.items.filter(i=>i.state==='CANCELLED'&&i.netCents>0).length??0;
  const visibleItems=bill?.items.filter(i=>itemFilter==='ALL'||itemFilter==='COLLECTIVE'&&i.seatNumber===null||String(i.seatNumber)===itemFilter)??[];
  return <section className="staff-cashier cash-workstation">
- <header className="cash-workstation-header"><div><h2>Contas e caixa</h2><p>Recebimentos externos · não processa transações bancárias.</p></div><button className="btn secondary small" disabled={busy||uncertain||adjustmentPending} onClick={()=>{void load();if(filter==='RECENT')void loadRecent();}}>Atualizar contas</button></header>
+ <header className="cash-workstation-header"><div><h2>Contas e caixa</h2></div><button className="btn secondary small" disabled={busy||uncertain||adjustmentPending} onClick={()=>{void load();if(filter==='RECENT')void loadRecent();}}>Atualizar contas</button></header>
  {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
  {checks&&<div className="staff-cash-kpis"><div><strong>{checks.length}</strong><span>Contas abertas</span></div><div><strong>{checks.filter(c=>c.requestedBill).length}</strong><span>Pediram a conta</span></div><div><strong>{money(checks.reduce((n,c)=>n+c.balanceCents,0))}</strong><span>A receber</span></div><div><strong>{checks.filter(c=>c.balanceCents===0).length}</strong><span>Saldo zerado</span></div></div>}
  <div className="cash-workspace-grid">
