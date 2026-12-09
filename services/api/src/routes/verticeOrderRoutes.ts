@@ -70,7 +70,8 @@ export async function handleVerticeOrderRoute(req:Request,url:URL,db:Database,h:
      LEFT JOIN vertice_table_seat_settings sc ON sc.restaurant_id=t.restaurant_id AND sc.table_id=t.id
      WHERE t.restaurant_id=? AND t.deleted_at IS NULL ORDER BY t.label,t.id`,rid)
    ]);
-   return h.json({tables,products:products.map(({option_groups_json,offer_json,...p})=>({...p,...publicMenuPricing(p.priceCents,offer_json,h.now()),...(option_groups_json!=='[]'?{optionGroups:JSON.parse(option_groups_json)}:{})})),allTables});
+   const pricedAt=h.now();
+   return h.json({tables,products:products.map(({option_groups_json,offer_json,...p})=>({...p,...publicMenuPricing(p.priceCents,offer_json,pricedAt),...(option_groups_json!=='[]'?{optionGroups:JSON.parse(option_groups_json)}:{})})),allTables});
   }
   const csrfToken=await sessionCsrfToken('staff-session',h.cookies(req)[STAFF_SESSION_COOKIE],h.digest);
   if(req.method==='GET')return h.json({orderMode:current?.order_mode??null,nfcNeedsApproval:current?current.nfc_needs_approval===1:null,revision:current?.revision??0,csrfToken});
@@ -128,14 +129,23 @@ export async function handleVerticeOrderRoute(req:Request,url:URL,db:Database,h:
 
  if(action==='status'){
   if(actor.origin!=='NFC')h.fail(403,'ORDER_NOT_AUTHORIZED');
+  await h.throttle(db,'vertice-order-status',JSON.stringify([actor.restaurantId,actor.clientSessionId]),30,60_000);
   const actorRef=await h.digest('vertice-order-guest:'+actor.clientSessionId);
   const rows=await h.all(db,`SELECT r.id AS roundId,r.created_at AS createdAt,i.id,i.product_name AS name,i.quantity,i.state,
    i.option_snapshot_json AS optionsJson
    FROM vertice_check_rounds r JOIN vertice_checks c ON c.restaurant_id=r.restaurant_id AND c.id=r.check_id
    JOIN vertice_order_items i ON i.restaurant_id=r.restaurant_id AND i.round_id=r.id AND i.current_check_id=c.id
    JOIN table_sessions ts ON ts.restaurant_id=c.restaurant_id AND ts.id=c.table_session_id
+   JOIN tables t ON t.restaurant_id=ts.restaurant_id AND t.id=ts.table_id
+   JOIN restaurants tenant ON tenant.id=ts.restaurant_id
+   JOIN vertice_restaurant_modules v ON v.restaurant_id=tenant.id
    WHERE r.restaurant_id=? AND ts.id=? AND ts.closed_at IS NULL AND c.closed_at IS NULL AND r.origin='NFC' AND r.actor_ref=?
-   ORDER BY r.created_at DESC,r.id,i.created_at,i.id LIMIT 201`,actor.restaurantId,current.table_session_id,actorRef);
+   AND t.status='ACTIVE' AND tenant.status='ACTIVE' AND v.menu_enabled=1 AND v.orders_enabled=1
+   AND EXISTS(SELECT 1 FROM client_sessions cs JOIN nfc_tags n ON n.restaurant_id=cs.restaurant_id AND n.id=cs.nfc_tag_id AND n.table_id=t.id
+    WHERE cs.restaurant_id=ts.restaurant_id AND cs.table_session_id=ts.id AND cs.id=? AND n.id=?
+    AND cs.revoked_at IS NULL AND cs.access_epoch=t.access_epoch AND cs.tag_access_epoch=n.access_epoch
+    AND n.status='ACTIVE' AND n.retired_at IS NULL)
+   ORDER BY r.created_at DESC,r.id,i.created_at,i.id LIMIT 201`,actor.restaurantId,current.table_session_id,actorRef,actor.clientSessionId,actor.tagId);
   return h.json({items:rows.slice(0,200).map(({optionsJson,...row})=>({...row,options:optionsJson?JSON.parse(optionsJson).map((o:{groupName:string;optionName:string})=>o.groupName+': '+o.optionName):[]})),truncated:rows.length>200});
  }
 
@@ -168,6 +178,8 @@ export async function handleVerticeOrderRoute(req:Request,url:URL,db:Database,h:
  // Cap by authenticated principal, not client-supplied tenant/IP.
  const limitKey=actor.origin==='WAITER'?actor.staffId:actor.clientSessionId;
  await h.throttle(db,'vertice-order-submit',actor.restaurantId+':'+limitKey,60,60_000);
+ // Limite agregado reduz abuso com múltiplos cookies. Não comprova presença física.
+ if(actor.origin==='NFC')await h.throttle(db,'vertice-order-table',JSON.stringify([actor.restaurantId,tableId]),180,60_000);
  const body=await h.readBody(req);
  if(!body||typeof body!=='object'||Array.isArray(body)||!equalCsrfToken(typeof body.occupancyRef==='string'?body.occupancyRef:null,occupancyRef))h.fail(409,'OCCUPANCY_CHANGED');
  const result=await submitOrderRound(db,actor,tableId,current.table_session_id,body,h.now(),h.newEvent);

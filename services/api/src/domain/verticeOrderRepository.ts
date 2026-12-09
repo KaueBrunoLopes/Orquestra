@@ -71,8 +71,13 @@ export async function submitOrderRound(db:Database,actor:OrderActor,tableId:stri
  async function replay(){
   const existing=await db.prepare(`SELECT r.id,r.check_id,r.origin,r.actor_ref,r.fingerprint,r.result_revision,r.total_cents,c.table_session_id
   FROM vertice_check_rounds r JOIN vertice_checks c ON c.restaurant_id=r.restaurant_id AND c.id=r.check_id
-  WHERE r.restaurant_id=? AND r.idempotency_key=?`).bind(rid,input!.idempotencyKey).first<Existing>();
-  if(!existing)return null;
+  JOIN table_sessions ts ON ts.restaurant_id=c.restaurant_id AND ts.id=c.table_session_id
+  JOIN tables t ON t.restaurant_id=ts.restaurant_id AND t.id=ts.table_id
+  JOIN restaurants tenant ON tenant.id=ts.restaurant_id
+  JOIN vertice_restaurant_modules v ON v.restaurant_id=ts.restaurant_id
+  WHERE r.restaurant_id=? AND r.idempotency_key=? AND ts.id=? AND t.id=? AND ts.closed_at IS NULL AND c.closed_at IS NULL
+   AND t.status='ACTIVE' AND tenant.status='ACTIVE' AND v.menu_enabled=1 AND v.orders_enabled=1 AND (${auth.sql})`).bind(rid,input!.idempotencyKey,occupancy,tableId,...auth.args).first<Existing>();
+  if(!existing){const used=await db.prepare('SELECT 1 AS used FROM vertice_check_rounds WHERE restaurant_id=? AND idempotency_key=?').bind(rid,input!.idempotencyKey).first();return used?fail('IDEMPOTENCY_CONFLICT'):null;}
   if(existing.fingerprint!==fingerprint||existing.origin!==origin||existing.actor_ref!==actorRef||existing.table_session_id!==occupancy)return fail('IDEMPOTENCY_CONFLICT');
   return {ok:true as const,reused:true,roundId:existing.id,checkId:existing.check_id,revision:existing.result_revision,totalCents:existing.total_cents};
  }

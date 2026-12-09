@@ -130,3 +130,18 @@ test('P4: promoção com vigência e referência, status próprio e combo config
  assert.equal((db.prepare('SELECT unit_price_cents FROM vertice_order_items WHERE round_id=?').get(result.data.roundId) as any).unit_price_cents,1499);
  await Promise.all(waits);
 });
+
+test('P5: limites de status e pedido por mesa, revogação e resposta sem cache',async()=>{
+ const path=pGuest('a'),session='guest_a',rid='rst_a',window=new Date(Math.floor(Date.now()/60000)*60000).toISOString();
+ const res=await worker.fetch(new Request(origin+path+'/status',{headers:{cookie:guest('a')}}),env,ctx);
+ assert.equal(res.status,200);assert.equal(res.headers.get('cache-control'),'no-store');
+ db.prepare("INSERT INTO security_rate_limits(scope,key_digest,window_start,attempts) VALUES(?,?,?,?) ON CONFLICT(scope,key_digest) DO UPDATE SET window_start=excluded.window_start,attempts=excluded.attempts").run('vertice-order-status',sha(JSON.stringify([rid,session])),window,30);
+ assert.equal((await call(path+'/status',guest('a'))).status,429);
+ const g=await call(path+'/context',guest('a'));assert.equal(g.status,200);
+ db.prepare("INSERT INTO security_rate_limits(scope,key_digest,window_start,attempts) VALUES(?,?,?,?) ON CONFLICT(scope,key_digest) DO UPDATE SET window_start=excluded.window_start,attempts=excluded.attempts").run('vertice-order-table',sha(JSON.stringify([rid,'tbl_a'])),window,180);
+ const before=count('vertice_check_rounds');const denied=await call(path+'/rounds',guest('a'),{...cmd('p5-rate-limited',g.data.expectedVersion,3,null),occupancyRef:g.data.occupancyRef},g.data.csrfToken);assert.equal(denied.status,429);assert.equal(count('vertice_check_rounds'),before);
+ db.prepare('UPDATE client_sessions SET revoked_at=? WHERE id=?').run(at,session);
+ assert.equal((await call(path+'/status',guest('a'))).status,410);
+ assert.equal((await call(path+'/context',guest('a'))).status,410);
+ await Promise.all(waits);
+});

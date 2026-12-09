@@ -62,9 +62,10 @@ export async function handleVerticeCatalogRoute(req:Request,url:URL,db:Database,
    ON c.id=p.category_id AND c.restaurant_id=p.restaurant_id
    WHERE p.restaurant_id=? AND p.availability<>'ARCHIVED' AND c.visible=1
    ORDER BY c.position,p.position,p.id LIMIT 750`,tag.restaurant_id);
+  const pricedAt=h.now();
   return h.json({categories:categories.map(x=>({id:x.id,name:x.name,position:x.position})),
    products:products.map(x=>({id:x.id,categoryId:x.categoryId,name:x.name,description:x.description,
-    ...publicMenuPricing(x.priceCents,x.offer_json,h.now()),...(x.featured===1?{featured:true}:{}),...(x.product_kind==='COMBO'?{kind:'COMBO'}:{}),photoUrl:x.photoUrl,availability:x.availability,position:x.position,revision:x.revision,...(x.option_groups_json!=='[]'?{optionGroups:JSON.parse(x.option_groups_json)}:{})}))});
+    ...publicMenuPricing(x.priceCents,x.offer_json,pricedAt),...(x.featured===1?{featured:true}:{}),...(x.product_kind==='COMBO'?{kind:'COMBO'}:{}),photoUrl:x.photoUrl,availability:x.availability,position:x.position,revision:x.revision,...(x.option_groups_json!=='[]'?{optionGroups:JSON.parse(x.option_groups_json)}:{})}))});
  }
  // Portal é a fonte de tenant. 05/12/2026 (decisão do proprietário): o login do restaurante edita o cardápio
  // mesmo com Equipe ligada; não exige mais a gerência conectada no mesmo navegador.

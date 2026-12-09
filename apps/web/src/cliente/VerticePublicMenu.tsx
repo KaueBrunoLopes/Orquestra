@@ -40,15 +40,16 @@ export function VerticePublicMenu({tagId,onClose,online,interest,branding,initia
  const dialog=useRef<HTMLElement>(null),close=useRef<HTMLButtonElement>(null),body=useRef<HTMLDivElement>(null),nav=useRef<HTMLElement>(null),search=useRef<HTMLInputElement>(null);
  const scrollPos=useRef(0),detailPos=useRef(0),detailBody=useRef<HTMLDivElement>(null),previousFocus=useRef<HTMLElement|null>(null),jump=useRef<string|null>(null);
  const generation=useRef(0);
+ const searchIndex=useMemo(()=>{const names=new Map(menu?.categories.map(c=>[c.id,c.name])||[]);return (menu?.products||[]).map(p=>({p,search:normalizeSearch([p.name,p.description,names.get(p.categoryId)||''].join(' '))}));},[menu]);
  const grouped=useMemo(()=>{
-  const words=normalizeSearch(query).split(/\s+/).filter(Boolean),groups=new Map<string,Product[]>(),names=new Map(menu?.categories.map(c=>[c.id,c.name])||[]);
-  for(const p of menu?.products||[]){
-   if(words.every(w=>normalizeSearch([p.name,p.description,names.get(p.categoryId)||''].join(' ')).includes(w))){
+  const words=normalizeSearch(query).split(/\s+/).filter(Boolean),groups=new Map<string,Product[]>();
+  for(const {p,search} of searchIndex){
+   if(words.every(w=>search.includes(w))){
     const list=groups.get(p.categoryId)||[];list.push(p);groups.set(p.categoryId,list);
    }
   }
   return (menu?.categories||[]).flatMap(c=>{const products=groups.get(c.id)||[];return products.length?[{category:c,products}]:[];});
- },[menu,query]);
+ },[menu,query,searchIndex]);
  const product=menu?.products.find(p=>p.id===selected);
  const estimated=product?estimateOptions(product,detailSelections):null;
  const activeId=grouped.some(g=>g.category.id===active)?active:grouped[0]?.category.id||'';

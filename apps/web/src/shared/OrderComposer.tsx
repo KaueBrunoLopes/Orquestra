@@ -22,6 +22,7 @@ const orderError=(e:unknown)=>{
   OCCUPANCY_CHANGED:'A mesa recebeu outro atendimento. Os itens ainda não enviados foram descartados; confira a nova ocupação.',
   PRODUCT_CHANGED:'O preço ou produto mudou. Atualize o cardápio e selecione novamente.',
   PRODUCT_UNAVAILABLE:'Um produto não está mais disponível. Atualize o cardápio.',
+  PAYLOAD_TOO_LARGE:'Pedido muito grande. Reduza os itens ou complementos e confirme novamente.',
   OPTION_SELECTION_INVALID:'Confira os complementos obrigatórios e a disponibilidade.',
   SEAT_INVALID:'A cadeira mudou ou não está disponível.',OCCUPANCY_CLOSED:'O atendimento foi encerrado.',
   ORDER_ORIGIN_DISABLED:'Esta modalidade de pedido não está disponível.',ORDERS_UNAVAILABLE:'Pedidos indisponíveis.'};
@@ -98,6 +99,7 @@ export function OrderComposer({endpoint,products,online,onRefresh,onPendingChang
    const stale=lines.some(l=>!available.some(p=>p.id===l.productId&&p.revision===l.productRevision&&p.offerRef===l.offerRef));
    if(stale){setError('O cardápio mudou. Remova os itens desatualizados e selecione novamente.');return;}
    commandRef.current={idempotencyKey:makeIdempotency(),expectedVersion:context.expectedVersion,occupancyRef:context.occupancyRef,items:lines.map(({productId,productRevision,quantity,seatNumber,note,selections,offerRef})=>({productId,productRevision,quantity,seatNumber,note:note.trim(),...(selections?.length?{selections}:{}),...(offerRef?{offerRef}:{})}))};
+   if(new TextEncoder().encode(JSON.stringify(commandRef.current)).byteLength>8192){commandRef.current=null;setError('Pedido muito grande. Reduza os itens ou complementos e confirme novamente.');return;}
   }
   lock.current=true;setBusy(true);markPending(true);setError('');setNotice('');
   try{
