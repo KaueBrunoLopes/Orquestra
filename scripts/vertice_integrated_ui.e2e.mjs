@@ -5,7 +5,7 @@ try{
  const context=await browser.newContext({viewport:{width:393,height:852}}),page=await context.newPage(),csrf='a'.repeat(64);
  const flow=[{state:'RECEIVED',label:'Recebido'},{state:'IN_PREPARATION',label:'Em preparo'},{state:'READY',label:'Pronto'}];
  let step=0,printAttempts=0,events=[],paid=0,closed=false,commands=[],credited=false,documentReads=0,docVersion=0;
- let reconcile=false,reconcilePaid=1100,reconcileRevision=100,reconcileFee=100,reconcileStale=true,reconcilePosts=0;
+ let queueClosedRead=0,recentReads=0,historyReads=0,secondOpen=false,remoteReleased=false,reconcile=false,reconcilePaid=1100,reconcileRevision=100,reconcileFee=100,reconcileStale=true,reconcilePosts=0;
  const clubMember=()=>({id:'vcm_test',name:'Cliente teste',phoneMasked:'••••1234',balance:credited?35:25,expiringSoon:{points:0,date:null},visitedToday:false,redeemedToday:false});
  const item=()=>({id:'voi_test',roundId:'vrd_test',createdAt:new Date(Date.now()-17*60000).toISOString(),name:'Prato de teste',quantity:1,note:'Sem cebola',state:flow[step].state,step,revision:step+1,flow,stationId:null,stationName:'Fila central',tableId:'tbl_a',tableLabel:'01',seatNumber:null,deliveryEvidence:step===2?'AUTO_ASSUMED':null});
  const ticket=[{id:'voi_test',name:'Prato de teste',quantity:1,note:'Sem cebola',tableLabel:'01',seatNumber:null,cancelled:0,stationName:'Fila central'}];
@@ -22,10 +22,14 @@ try{
    if(p.endsWith('/staff/club'))return json(200,{programName:'Clube de teste',earnMode:'AMOUNT',pointsPerReal:1,visitPoints:10,validityMonths:12,rulesNote:'',rewards:[],canReverse:false,joinAvailable:true});
    if(p.endsWith('/staff/club/checkout/vck_test'))return json(200,{members:[],credited});
    if(p.endsWith('/finance/indicators'))return json(200,{netCents:paid,discountsCents:0,reversalsCents:0,closedCount:closed?1:0,closedConsumptionCents:1000,methods:[],club:null});
-   if(p.endsWith('/finance/recent'))return json(200,{checks:closed?[{...bill(),closedAt:new Date().toISOString()}]:[],truncated:false});
+   if(p.endsWith('/finance/recent')){recentReads++;return json(200,{checks:[{...bill(),closedAt:new Date().toISOString()}],truncated:false});}
+   if(p.endsWith('/finance/history')){historyReads++;return json(200,{from:'2026-12-09',to:'2026-12-09',today:'2026-12-09',timezone:'America/Campo_Grande',checks:closed?[{id:'vck_test',tableLabel:'01',closedAt:'2026-12-09T12:00:00Z',operator:'Equipe teste',consumptionCents:1000,paidCents:1000}]:[],nextCursor:null});}
+   if(p.endsWith('/finance/daily-summary'))return json(200,{from:'2026-12-09',closedCount:1,grossCents:1000,discountsCents:0,cancellationsCents:0,writeOffCents:0,netSalesCents:1000,netReceivedCents:1000,methods:[]});
    if(reconcile&&p.endsWith('/finance/adjustments/vck_test'))return json(200,{revision:reconcileRevision,discountType:'NONE',discountValue:0,feeBp:reconcileFee?1000:0,discountCents:0,feeCents:reconcileFee,baseCents:1000,previousBaseCents:1100,stale:reconcileStale,awaiting:false,defaultFeeBp:1000,paidCents:reconcilePaid,writeOffCents:0,items:[{id:'voi_test',seatNumber:null,baseCents:1000}],seatPaid:[],reversiblePayments:[{id:'vfe_reconcile',seatNumber:null,method:'PIX',remainingCents:reconcilePaid,occurredAt:'2026-12-09T12:00:00Z'}],paymentsTruncated:false});
    const currentBill=reconcile?{...bill(),revision:reconcileRevision,closedAt:null,closure:null,paidCents:reconcilePaid,balanceCents:1000+reconcileFee-reconcilePaid,serviceFeeCents:reconcileFee,adjustmentStale:Number(reconcileStale),entries:[{id:'vfe_reconcile',kind:'PAYMENT',amountCents:1100,paymentMethod:'PIX',reason:'Teste de conciliação',occurredAt:'2026-12-09T12:00:00Z'}]}:bill();
-   if(p.endsWith('/finance/queue'))return json(200,{checks:closed&&!reconcile?[]:[currentBill]});
+   const other={...bill(),id:'vck_other',tableLabel:'02',requestedBill:1,closedAt:null,closure:null,paidCents:0,balanceCents:1000};
+   if(p.endsWith('/finance/queue')){if(closed)queueClosedRead++;return json(200,{checks:[...(closed&&!reconcile?[]:[currentBill]),...(secondOpen&&!remoteReleased?[other]:[])]});}
+   if(p.endsWith('/finance/checks/vck_other'))return json(200,remoteReleased?{...other,closedAt:'2026-12-09T12:00:00Z',managerReleased:1}:other);
    if(p.endsWith('/finance/checks/vck_test'))return json(200,currentBill);
    if(p.includes('/finance/documents/')){
     documentReads++;
@@ -140,11 +144,15 @@ try{
  assert.equal(credited,true);
  assert.equal(await page.locator('.club-checkout-preview').getByText('35 pontos',{exact:true}).count(),1);
  await clubDrawer.getByRole('button',{name:'Fechar clube'}).click();
- await page.getByText('Encerrada · rateio registrado para 3 participantes.').waitFor();
- await page.getByRole('button',{name:'Encerradas',exact:true}).click();
- await page.locator('.cash-table-card').filter({hasText:'Encerrada'}).waitFor();
+ assert.equal(await page.getByRole('combobox',{name:'Comanda'}).inputValue(),'');
+ assert.equal(await page.getByRole('combobox',{name:'Comanda'}).locator('option').count(),1);
+ assert.equal(await page.locator('.cash-table-card').count(),0);
+ assert.equal(await page.getByRole('button',{name:'Encerradas',exact:true}).count(),0);
+ assert.equal(recentReads,0);assert.ok(queueClosedRead>0);
+ await page.getByRole('button',{name:'Concluir atendimento'}).click();
+ assert.equal(await page.getByRole('button',{name:'Clube de benefícios',exact:true}).count(),0);
  await page.getByRole('tab',{name:'Indicadores'}).click();await page.getByText('Recebimentos líquidos',{exact:true}).waitFor();
- // Desktop dedicado: três colunas, clube sob demanda e histórico reaberto.
+ // Desktop dedicado: histórico separado, filtro de mesa/status e três colunas com atendimento ativo.
  await page.setViewportSize({width:1440,height:900});
  await page.goto('http://127.0.0.1:4173/equipe?restaurante=rest-teste&area=caixa');
  await page.locator('.staff-shell-cashier .cash-workstation').waitFor();
@@ -158,8 +166,77 @@ try{
  await nav.getByRole('tab',{name:'Indicadores'}).click();await page.getByText('Recebimentos líquidos',{exact:true}).waitFor();
  await nav.getByRole('tab',{name:'Recebimentos'}).click();await nav.getByRole('button',{name:'Recolher menu lateral'}).click();
  assert.equal((await nav.boundingBox()).width,72);
- await page.getByRole('button',{name:'Encerradas',exact:true}).click();
- await page.locator('.cash-table-card').filter({hasText:'Encerrada'}).click();
+ await nav.getByRole('button',{name:'Expandir menu lateral'}).click();
+ await nav.getByRole('tab',{name:'Histórico'}).click();
+ await page.getByRole('heading',{name:'Histórico de vendas'}).waitFor();
+ await page.getByRole('button',{name:'Buscar vendas'}).click();
+ await page.getByText('Mesa 01 · R
+ await page.getByRole('button',{name:'Clube de benefícios',exact:true}).waitFor();
+ assert.equal(await page.locator('.cash-workspace-grid .cash-loyalty').count(),0);
+ assert.equal(await page.locator('.cash-workspace-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),3);
+ assert.equal(await clubDrawer.isVisible(),false);
+ const bounds=await page.locator('.cash-workspace-grid .cash-pane').evaluateAll(els=>els.map(e=>({left:e.getBoundingClientRect().left,top:e.getBoundingClientRect().top,right:e.getBoundingClientRect().right})));
+ assert.equal(bounds.length,3);assert.ok(bounds.every(b=>Math.abs(b.top-bounds[0].top)<2&&b.right<=1440));
+ for(const width of [1440,1280,1024,900,393]){await page.setViewportSize({width,height:900});await page.waitForFunction(w=>innerWidth===w,width);const layout=await page.evaluate(()=>({width:innerWidth,scrollWidth:document.documentElement.scrollWidth,overflow:[...document.querySelectorAll('.staff-shell-cashier, .staff-shell-cashier *')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&(r.right>innerWidth+1||r.left< -1)&&!e.closest('.cash-pane-scroll');}).slice(0,12).map(e=>({tag:e.tagName,cls:String(e.className),left:e.getBoundingClientRect().left,right:e.getBoundingClientRect().right}))}));assert.ok(layout.scrollWidth<=layout.width+1,JSON.stringify(layout));}
+
+ assert.equal(await nav.isVisible(),false);
+ await page.getByRole('button',{name:'Abrir menu',exact:true}).click();await nav.waitFor();
+ await nav.getByRole('tab',{name:'Indicadores'}).click();await nav.waitFor({state:'hidden'});
+ await page.getByRole('button',{name:'Abrir menu',exact:true}).click();await nav.getByRole('tab',{name:'Recebimentos'}).click();await nav.waitFor({state:'hidden'});
+ await page.getByRole('button',{name:'Clube de benefícios',exact:true}).click();
+ await clubDrawer.waitFor();
+ assert.equal(await clubDrawer.evaluate(el=>el.getBoundingClientRect().width<=innerWidth),true);
+ await page.keyboard.press('Escape');await clubDrawer.waitFor({state:'hidden'});
+ remoteReleased=true;
+ await page.getByRole('button',{name:'Atualizar contas'}).click();
+ await page.getByRole('heading',{name:'Selecione uma conta'}).waitFor();
+ assert.equal(await selector.locator('option').count(),1);
+ assert.equal(await selector.inputValue(),'');assert.equal(await queue.locator('.cash-table-card').count(),0);assert.equal(recentReads,0);
+ assert.equal(closed,true);assert.equal(paid,1000);assert.equal(printAttempts,2);
+ // Conciliação real da interface, API simulada: retira taxa depois de receber.
+ reconcile=true;
+ await page.setViewportSize({width:1280,height:900});
+ await page.goto('http://127.0.0.1:4173/equipe?restaurante=rest-teste&area=caixa');
+ await page.getByRole('combobox',{name:'Comanda'}).selectOption('vck_test');
+ await page.getByRole('button',{name:'Revisar taxa e desconto',exact:true}).click();
+ await page.getByRole('button',{name:'Retirar taxa e desconto',exact:true}).click();
+ await page.getByText('Conciliação necessária:',{exact:false}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Confirmar novos valores'}).isDisabled(),true);
+ await page.getByLabel('Recebimento a conciliar').selectOption('vfe_reconcile');
+ assert.equal(await page.getByLabel('Valor a reverter',{exact:false}).inputValue(),'1,00');
+ await page.getByLabel('Valor a reverter',{exact:false}).fill('1,01');
+ assert.equal(await page.getByRole('button',{name:'Confirmar reversão do recebimento'}).isDisabled(),true);
+ await page.getByLabel('Valor a reverter',{exact:false}).fill('1,00');
+ await page.getByRole('button',{name:'Confirmar reversão do recebimento'}).click();
+ await page.getByText('Reversão registrada.',{exact:false}).waitFor();
+ await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>b.textContent?.trim()==='Confirmar novos valores'&&!b.disabled));
+ assert.equal(await page.getByLabel('Taxa de serviço (%)').inputValue(),'0,00');
+ await page.getByRole('button',{name:'Confirmar novos valores'}).click();
+ await page.getByRole('button',{name:'Taxa de serviço e desconto geral',exact:true}).waitFor();
+ assert.equal(reconcilePosts,2);assert.equal(reconcilePaid,1000);assert.equal(reconcileFee,0);
+ assert.equal(await page.evaluate(()=>localStorage.length+sessionStorage.length),0);
+ console.log('P7: produção, entrega presumida, impressão manual, falha, reimpressão, pagamento idempotente e encerramento no navegador com API simulada: OK.');
+ await context.close();
+}finally{await browser.close();}
+,{exact:false}).waitFor();
+ assert.ok(historyReads>0);
+ await page.getByRole('button',{name:'Comprovante / 2ª via'}).click();
+ await receipt.getByText('Conta encerrada.',{exact:true}).waitFor();
+ await receipt.getByRole('button',{name:'Fechar prévia'}).click();
+ await nav.getByRole('tab',{name:'Recebimentos'}).click();await nav.getByRole('button',{name:'Recolher menu lateral'}).click();
+ secondOpen=true;
+ await page.getByRole('button',{name:'Atualizar contas'}).click();
+ const queue=page.getByRole('complementary',{name:'Fila de contas'}),selector=queue.getByRole('combobox',{name:'Comanda'});
+ await selector.locator('option[value="vck_other"]').waitFor({state:'attached'});
+ assert.equal(await selector.locator('option[value="vck_test"]').count(),0);
+ await queue.getByRole('button',{name:'Saldo zerado',exact:true}).click();
+ assert.equal(await selector.locator('option').count(),1);
+ await queue.getByRole('button',{name:'Pediram conta',exact:true}).click();
+ await selector.locator('option[value="vck_other"]').waitFor({state:'attached'});
+ await queue.getByLabel('Buscar mesa ou balcão').fill('01');
+ assert.equal(await selector.locator('option').count(),1);
+ await queue.getByLabel('Buscar mesa ou balcão').fill('02');
+ await selector.selectOption('vck_other');
  await page.getByRole('button',{name:'Clube de benefícios',exact:true}).waitFor();
  assert.equal(await page.locator('.cash-workspace-grid .cash-loyalty').count(),0);
  assert.equal(await page.locator('.cash-workspace-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),3);
