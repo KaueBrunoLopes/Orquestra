@@ -85,12 +85,17 @@ try{
  assert.equal(commands.length,0);
  assert.equal(documentReads,3);
  await prebill.getByRole('button',{name:'Fechar prévia'}).click();
- await page.getByLabel('WhatsApp do cliente').fill('11999991234');
+ await page.getByRole('button',{name:'Clube de benefícios',exact:true}).click();
+ const clubDrawer=page.getByRole('dialog',{name:'Clube de benefícios'});
+ await clubDrawer.waitFor();
+ await clubDrawer.getByLabel('WhatsApp do cliente').fill('11999991234');
  await page.getByRole('button',{name:'Consultar',exact:true}).click();
  await page.getByText('Pontos previstos pelo valor',{exact:true}).waitFor();
  assert.equal(await page.locator('.club-checkout-preview').getByText('25 pontos',{exact:true}).count(),1);
  assert.equal(await page.locator('.club-checkout-preview').getByText('+10 pontos',{exact:true}).count(),1);
  assert.equal(await page.getByRole('button',{name:'Lançar pelo valor'}).count(),0);
+ await clubDrawer.getByRole('button',{name:'Fechar clube'}).click();
+ await clubDrawer.waitFor({state:'hidden'});
  await page.getByRole('button',{name:'Dinheiro',exact:true}).click();
  await page.getByRole('button',{name:'Receber saldo integral'}).click();
  await page.getByLabel('Dinheiro entregue (opcional)').fill('20,00');
@@ -117,26 +122,35 @@ try{
  assert.equal(await page.evaluate(()=>window.__printCalled),3);
  assert.equal(commands.length,2);
  await receipt.getByRole('button',{name:'Fechar prévia'}).click();
- await page.getByRole('button',{name:'Lançar pelo valor'}).click();
+ await page.getByRole('button',{name:'Clube de benefícios',exact:true}).click();
+ await clubDrawer.getByText('Cliente teste',{exact:true}).waitFor();
+ await clubDrawer.getByRole('button',{name:'Lançar pelo valor'}).click();
  await page.getByText('Esta comanda já recebeu pontos.',{exact:true}).waitFor();
  assert.equal(credited,true);
  assert.equal(await page.locator('.club-checkout-preview').getByText('35 pontos',{exact:true}).count(),1);
+ await clubDrawer.getByRole('button',{name:'Fechar clube'}).click();
  await page.getByText('Encerrada · rateio registrado para 3 participantes.').waitFor();
  await page.getByRole('button',{name:'Encerradas',exact:true}).click();
  await page.locator('.cash-table-card').filter({hasText:'Encerrada'}).waitFor();
  await page.getByRole('tab',{name:'Indicadores'}).click();await page.getByText('Recebimentos líquidos',{exact:true}).waitFor();
- // Desktop dedicado: quatro colunas reais, histórico reaberto e sem overflow horizontal.
+ // Desktop dedicado: três colunas, clube sob demanda e histórico reaberto.
  await page.setViewportSize({width:1440,height:900});
  await page.goto('http://127.0.0.1:4173/equipe?restaurante=rest-teste&area=caixa');
  await page.locator('.staff-shell-cashier .cash-workstation').waitFor();
  await page.getByRole('button',{name:'Encerradas',exact:true}).click();
  await page.locator('.cash-table-card').filter({hasText:'Encerrada'}).click();
- await page.locator('.cash-workspace-grid .cash-loyalty').waitFor();
- assert.equal(await page.locator('.cash-workspace-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),4);
+ await page.getByRole('button',{name:'Clube de benefícios',exact:true}).waitFor();
+ assert.equal(await page.locator('.cash-workspace-grid .cash-loyalty').count(),0);
+ assert.equal(await page.locator('.cash-workspace-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),3);
+ assert.equal(await clubDrawer.isVisible(),false);
  const bounds=await page.locator('.cash-workspace-grid .cash-pane').evaluateAll(els=>els.map(e=>({left:e.getBoundingClientRect().left,top:e.getBoundingClientRect().top,right:e.getBoundingClientRect().right})));
- assert.equal(bounds.length,4);assert.ok(bounds.every(b=>Math.abs(b.top-bounds[0].top)<2&&b.right<=1440));
+ assert.equal(bounds.length,3);assert.ok(bounds.every(b=>Math.abs(b.top-bounds[0].top)<2&&b.right<=1440));
  for(const width of [1440,1280,1024,900,393]){await page.setViewportSize({width,height:900});await page.waitForFunction(w=>innerWidth===w,width);const layout=await page.evaluate(()=>({width:innerWidth,scrollWidth:document.documentElement.scrollWidth,overflow:[...document.querySelectorAll('.staff-shell-cashier, .staff-shell-cashier *')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&(r.right>innerWidth+1||r.left< -1)&&!e.closest('.cash-pane-scroll');}).slice(0,12).map(e=>({tag:e.tagName,cls:String(e.className),left:e.getBoundingClientRect().left,right:e.getBoundingClientRect().right}))}));assert.ok(layout.scrollWidth<=layout.width+1,JSON.stringify(layout));}
 
+ await page.getByRole('button',{name:'Clube de benefícios',exact:true}).click();
+ await clubDrawer.waitFor();
+ assert.equal(await clubDrawer.evaluate(el=>el.getBoundingClientRect().width<=innerWidth),true);
+ await page.keyboard.press('Escape');await clubDrawer.waitFor({state:'hidden'});
  assert.equal(closed,true);assert.equal(paid,1000);assert.equal(printAttempts,2);
  assert.equal(await page.evaluate(()=>localStorage.length+sessionStorage.length),0);
  console.log('P7: produção, entrega presumida, impressão manual, falha, reimpressão, pagamento idempotente e encerramento no navegador com API simulada: OK.');

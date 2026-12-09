@@ -90,3 +90,6 @@ Checkpoint: browser do SHA b423f006 passou e 389 testes gerais passaram; piloto 
 
 
 Checkpoint: CI 48357628744 passou pela compilação, piloto D1 e gates anteriores, mas rollback_compat42d bloqueou DELETE dos resumos descartáveis na migration 0046. Substituído por marca valid=0, leitura somente de valid=1 e revalidação transacional ao materializar; sem alterar o scanner de segurança. Teste comprova invalidação por pagamento/fechamento, isolamento e fallback ao razão. Lote ainda não aplicado remotamente. Revalidar SHA novo.
+
+
+Refinamento UX pós-homologação: Clube no drawer modal sob demanda por comanda (sem quarta coluna; estado preservado ao recolher e no pagamento/fechamento da mesma conta, isolado por chave de comanda), botão só quando módulo autorizado, layout 3 áreas no desktop / 2 intermediário / 1 mobile, rolagem contínua sem ação sobreposta. Balcão exibe instrução de abertura quando vazio. Sem alteração de schema, regras financeiras ou APIs. Teste navegador atualizado para consulta antes de pagar, recolher, reabrir e lançar pontos na mesma comanda; geometria responsiva. Validação pendente.
