@@ -11,7 +11,7 @@ export function StaffCashShift({csrfToken,canConfigure,active,onPendingChange}:{
  const [data,setData]=useState<State|null>(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[uncertain,setUncertain]=useState(false);
  const [label,setLabel]=useState('01'),[opening,setOpening]=useState('0,00'),[movement,setMovement]=useState<'SUPPLY'|'WITHDRAWAL'>('SUPPLY'),[amount,setAmount]=useState(''),[reason,setReason]=useState(''),[counted,setCounted]=useState(''),[closingReason,setClosingReason]=useState('');
  const alive=useRef(true),lock=useRef(false),pending=useRef<{action:string;body:Record<string,unknown>}|null>(null);
- async function load(){if(lock.current)return;lock.current=true;setBusy(true);setError('');try{const v=await api<State>(base);if(alive.current)setData(v);}catch(e){if(alive.current){setError(humanError(e));setData(null);}}finally{lock.current=false;if(alive.current)setBusy(false);}}
+ async function load(keepError=false){if(lock.current)return;lock.current=true;setBusy(true);if(!keepError)setError('');try{const v=await api<State>(base);if(alive.current)setData(v);}catch(e){if(alive.current){setError(humanError(e));setData(null);}}finally{lock.current=false;if(alive.current)setBusy(false);}}
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  useEffect(()=>{if(active&&!uncertain)void load();},[active]);
  useEffect(()=>{onPendingChange(uncertain);return()=>onPendingChange(false);},[uncertain]);
@@ -22,7 +22,7 @@ export function StaffCashShift({csrfToken,canConfigure,active,onPendingChange}:{
   if(!pending.current)return;lock.current=true;setBusy(true);setError('');setNotice('');
   try{await post(base+'/'+pending.current.action,pending.current.body,{'X-CSRF-Token':csrfToken});pending.current=null;setUncertain(false);setNotice('Operação de caixa registrada.');setAmount('');setReason('');setCounted('');setClosingReason('');}
   catch(e){if(uncertain||!(e instanceof ApiError)||e.status===0||e.status>=500||e.status===429){setUncertain(true);setError('Registro não confirmado. Consulte o mesmo envio, sem repetir a operação.');}else{pending.current=null;setUncertain(false);setError(humanError(e));}}
-  finally{lock.current=false;setBusy(false);if(!pending.current)await load();}
+  finally{lock.current=false;setBusy(false);if(!pending.current)await load(true);}
  }
  const shift=data?.shift,value=cents(amount),real=cents(counted),start=cents(opening);
  const blocked=busy||uncertain;

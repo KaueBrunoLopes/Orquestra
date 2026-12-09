@@ -86,5 +86,5 @@ export async function cashShiftCommand(db:Database,p:StaffPrincipal,action:'open
  WHERE restaurant_id=? AND id=? AND operator_staff_id=? AND closed_at IS NULL AND revision=?
  AND (?=${expr} OR length(trim(?))>=2) AND ${enabled} AND ${guard.sql}
  AND NOT EXISTS(SELECT 1 FROM vertice_cash_shifts WHERE restaurant_id=? AND close_key=?)`).bind(at,counted,reason,key,fp,rid,shift,p.staffId,rev,counted,reason,rid,...guard.args,rid,key).run();
- return Number(result.meta?.changes??0)===1?await replay()??fail('CASH_CONFLICT'):(await replay())??fail('CASH_CONFLICT');
+ const saved=await replay();return saved?.ok?{...saved,reused:Number(result.meta?.changes??0)!==1}:saved??fail('CASH_CONFLICT');
 }
