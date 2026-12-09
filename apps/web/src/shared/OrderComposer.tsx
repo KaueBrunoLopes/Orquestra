@@ -41,17 +41,13 @@ export function OrderComposer({endpoint,products,online,onRefresh,onPendingChang
  const [lines,setLines]=useState<Line[]>([]),[productId,setProductId]=useState(''),[quantity,setQuantity]=useState(1),[seat,setSeat]=useState(''),[note,setNote]=useState('');
  const [staffSelections,setStaffSelections]=useState<Selection[]>([]);
  useEffect(()=>setStaffSelections([]),[productId]);
- const [category,setCategory]=useState(''),[productSearch,setProductSearch]=useState('');
  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[pending,setPending]=useState(false);
  const lock=useRef(false),commandRef=useRef<Command|null>(null),lastOccupancy=useRef<string|null>(null);
  const callbacks=useRef({onPendingChange,onEnabledChange,onDraftChange});callbacks.current={onPendingChange,onEnabledChange,onDraftChange};
  useEffect(()=>{callbacks.current.onDraftChange?.(lines.length>0);},[lines.length]);
  useEffect(()=>()=>callbacks.current.onDraftChange?.(false),[]);
  const available=products.filter(p=>p.availability==='AVAILABLE'&&Number.isSafeInteger(p.revision)&&p.revision>0);
- const categories=Array.from(new Map(available.filter(p=>p.categoryId&&p.categoryName).map(p=>[p.categoryId!,p.categoryName!])).entries());
- const activeCategory=categories.some(([id])=>id===category)?category:'';
- const normalize=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR');
- const visibleProducts=staffView?available.filter(p=>(!activeCategory||p.categoryId===activeCategory)&&(!productSearch.trim()||normalize(p.name).includes(normalize(productSearch.trim())))):available;
+ const visibleProducts=available;
  function acceptContext(c:Context){
   if(typeof c.occupancyRef!=='string'||!/^([a-f0-9]{64})$/.test(c.occupancyRef))throw new Error('Contexto de ocupação inválido');
   if(lastOccupancy.current&&lastOccupancy.current!==c.occupancyRef&&!commandRef.current){
@@ -171,22 +167,7 @@ export function OrderComposer({endpoint,products,online,onRefresh,onPendingChang
  return <section className="panel" aria-label="Novo pedido"><h3>Novo pedido</h3>
   {!online&&<p className="notice warning" role="status">Sem conexão. Novos lançamentos estão bloqueados.</p>}
   {error&&<p className="notice error" role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
-  {staffView&&context.seatCount!==undefined&&<div className="staff-seat-overview">
-   <h4>Consumo por cadeira</h4><p className="hint">Valores brutos dos itens ativos, sem pagamentos ou descontos. Para saldo final, consulte o Caixa.</p>
-   <div className="staff-comanda-seat-grid">{[null,...Array.from({length:context.seatCount},(_,i)=>i+1)].map(n=>{const value=n===null?'':String(n),g=staffConsumption?.groups.find(x=>x.seatNumber===n),items=staffConsumption?.items.filter(x=>x.seatNumber===n)??[];return <div className="staff-seat-card" key={value||'collective'}><button type="button" className="staff-comanda-tile" aria-pressed={seat===value} disabled={pending||busy||!online} onClick={()=>setSeat(value)}><strong>{n===null?'Coletivo':'Cadeira '+n}</strong><span>{staffConsumption?money(g?.grossCents??0):'Consumo não consultado'}</span><small>+ Lançar item</small></button>{items.length>0&&<details><summary>{items.length} lançamento(s)</summary><ul>{items.map(i=><li key={i.id}>{i.quantity}× {i.name} · {money(i.grossCents)}{i.state==='CANCELLED'?' · Cancelado':i.state==='AWAITING_APPROVAL'?' · Aguardando aprovação':''}</li>)}</ul></details>}</div>;})}</div>
-   {staffConsumption&&<p><strong>Total bruto da mesa: {money(staffConsumption.groups.reduce((sum,g)=>sum+g.grossCents,0))}</strong></p>}
-   {staffConsumption?.truncated&&<p className="hint">Listagem limitada a 500 lançamentos; os totais incluem todos os itens ativos.</p>}
-  </div>}
-  {staffView&&!available.length&&<p role="status">Nenhum produto disponível para lançar. Cadastre ou disponibilize itens no cardápio digital.</p>}
   {!pending&&<form onSubmit={add}><fieldset disabled={!online||busy||lines.length>=50}>
-   {staffView&&<div className="staff-product-picker"><h4>Cardápio por categoria</h4>
-    {categories.length>0&&<div className="staff-product-categories" role="group" aria-label="Categorias de produtos"><button type="button" aria-pressed={!activeCategory} onClick={()=>{setCategory('');setProductId('');}}>Todos</button>{categories.map(([id,name])=><button key={id} type="button" aria-pressed={activeCategory===id} onClick={()=>{setCategory(id);setProductId('');}}>{name}</button>)}</div>}
-    <label>Buscar produto<input type="search" value={productSearch} placeholder="Digite o nome" onChange={e=>{setProductSearch(e.target.value);setProductId('');}}/></label>
-    <p className="hint">{visibleProducts.length} produto(s) disponível(is)</p>
-    {!visibleProducts.length&&<p role="status">Nenhum produto encontrado. Troque a categoria ou limpe a busca.</p>}
-    <div className="staff-product-grid" role="group" aria-label="Produtos disponíveis">{visibleProducts.slice(0,60).map(p=><button type="button" key={p.id} className="staff-product-tile" aria-pressed={productId===p.id} onClick={()=>setProductId(p.id)}><strong>{p.name}</strong><span>{money(p.priceCents)}</span></button>)}</div>
-    {visibleProducts.length>60&&<p className="hint">Exibindo os primeiros 60. Use a busca ou o seletor para todos os resultados.</p>}
-   </div>}
    <label>Produto<select aria-label="Produto" value={visibleProducts.some(p=>p.id===productId)?productId:''} required onChange={e=>setProductId(e.target.value)}><option value="">Selecione</option>{visibleProducts.map(p=><option key={p.id} value={p.id}>{p.name} — {money(p.priceCents)}</option>)}</select></label>
    {context.seatCount!==undefined&&<label>Cadeira<select aria-label="Cadeira" value={seat} onChange={e=>setSeat(e.target.value)}><option value="">Consumo coletivo da mesa</option>{Array.from({length:context.seatCount},(_,i)=><option key={i+1} value={i+1}>Cadeira {i+1}</option>)}</select></label>}
    <label>Quantidade<input aria-label="Quantidade" type="number" min={1} max={99} required value={quantity} onChange={e=>setQuantity(Number(e.target.value))}/></label>
