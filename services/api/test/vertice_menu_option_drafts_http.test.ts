@@ -145,3 +145,13 @@ test('P5: limites de status e pedido por mesa, revogação e resposta sem cache'
  assert.equal((await call(path+'/context',guest('a'))).status,410);
  await Promise.all(waits);
 });
+
+test('P6: diagnóstico de modo por restaurante, sem habilitação silenciosa',async()=>{
+ const path='/api/v1/restaurant/vertice/menu',portal='tooru_rest=portal-token-a',other='tooru_rest=portal-token-b';
+ const a=await call(path,portal),b=await call(path,other);assert.equal(a.status,200);assert.equal(b.status,200);
+ assert.equal(a.data.orderSetup.mode,'BOTH');assert.equal(a.data.orderSetup.orders,true);assert.equal(a.data.orderSetup.restaurantSlug,'rest-a');
+ assert.equal(b.data.orderSetup.orders,false);assert.equal(b.data.orderSetup.restaurantSlug,'rest-b');
+ assert.equal((await call(path,'')).status,401);
+ assert.equal((await call(pGuest('b')+'/context',guest('b'))).status,404);
+ assert.equal((db.prepare("SELECT orders_enabled FROM vertice_restaurant_modules WHERE restaurant_id='rst_b'").get() as any).orders_enabled,0);
+});

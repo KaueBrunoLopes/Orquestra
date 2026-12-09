@@ -98,14 +98,14 @@ try{
  async function openClient(){
   const context=await browser.newContext({viewport:{width:390,height:844}}),page=await context.newPage();
   page.on('pageerror',e=>errors.push(e.message));
-  const sent=[];
-  page.on('request',req=>{if(req.method()==='POST'&&new URL(req.url()).pathname===orders+'/rounds')sent.push({body:req.postDataJSON(),csrf:req.headers()['x-csrf-token']});});
+  const sent=[],quickSent=[];
+  page.on('request',req=>{if(req.method()==='POST'){const path=new URL(req.url()).pathname;if(path===orders+'/rounds')sent.push({body:req.postDataJSON(),csrf:req.headers()['x-csrf-token']});if(path.endsWith('/quick-requests'))quickSent.push(req.postDataJSON());}});
   await page.goto(origin+'/t/'+tag('a'));
   await page.locator('button[data-action="menu"]').click();
   const sheet=page.getByRole('dialog',{name:'Explore o cardápio'});
   await sheet.getByRole('button',{name:'Abrir sacola'}).waitFor();
   const cookies=await context.cookies(origin);assert.ok(cookies.some(c=>c.name==='tooru_client'),'sessão emitida pelo Worker');
-  return {context,page,sheet,sent,cookie:cookies.map(c=>c.name+'='+c.value).join('; ')};
+  return {context,page,sheet,sent,quickSent,cookie:cookies.map(c=>c.name+'='+c.value).join('; ')};
  }
  const a=await openClient(),b=await openClient();
  assert.notEqual(a.cookie,b.cookie,'clientes independentes');
@@ -119,7 +119,7 @@ try{
  await add(b,'Suco fictício',1);
  await a.sheet.getByRole('button',{name:'Abrir sacola'}).click();
  await b.sheet.getByRole('button',{name:'Abrir sacola'}).click();
- assert.equal(a.sent.length+b.sent.length,0);assert.equal(await count('vertice_order_items'),0,'sacola local não lança itens');
+ assert.equal(a.sent.length+b.sent.length,0);assert.equal(a.quickSent.length+b.quickSent.length,0);assert.equal(await count('vertice_order_items'),0,'sacola local não lança itens');
  const confirm=async(client)=>{
   const resp=client.page.waitForResponse(r=>new URL(r.url()).pathname===orders+'/rounds'&&r.request().method()==='POST');
   const before=client.sent.length;await client.sheet.getByRole('button',{name:'Revisar pedido'}).click();assert.equal(client.sent.length,before,'revisão não envia pedidos');
@@ -127,7 +127,7 @@ try{
   return await resp;
  };
  const created=await confirm(a);assert.equal(created.status(),201,await created.text());
- const receipt=await created.json();assert.equal(receipt.totalCents,3098);
+ const receipt=await created.json();assert.equal(receipt.totalCents,3098);assert.equal(receipt.awaitingApproval,true);
  await a.sheet.getByText('Pedido registrado:',{exact:false}).waitFor();
  assert.equal(a.sent.length,1);assert.deepEqual(a.sent[0].body.items,[{productId:pid,productRevision:1,quantity:2,seatNumber:null,note:'Sem cebola'},{productId:pid2,productRevision:1,quantity:1,seatNumber:null,note:''}]);
  assert.equal(await count('vertice_checks'),1);assert.equal(await count('vertice_check_rounds'),1);assert.equal(await count('vertice_order_items'),2);
@@ -206,7 +206,7 @@ try{
  await c.sheet.getByRole('button',{name:'Abrir sacola'}).click();
  await c.sheet.getByText('Tamanho: Grande',{exact:true}).waitFor();
  assert.equal(c.sent.length,0);assert.equal(await count('vertice_order_items'),4);
- const response=await confirm(c);assert.equal(response.status(),201,await response.text());const receipt4=await response.json();assert.equal(receipt4.totalCents,2998);
+ const response=await confirm(c);assert.equal(response.status(),201,await response.text());const receipt4=await response.json();assert.equal(receipt4.totalCents,2998);assert.equal(receipt4.awaitingApproval,false);
  await c.sheet.getByText('Pedido registrado:',{exact:false}).waitFor();
  assert.deepEqual(c.sent[0].body.items,[{productId:pid,productRevision:3,quantity:2,seatNumber:null,note:'Sem cebola',selections:[{groupId,optionIds:[optionId]}],offerRef:promo.offer.id}]);
  const stored=await first('SELECT unit_price_cents,base_unit_price_cents,regular_unit_price_cents,offer_ref,option_snapshot_json FROM vertice_order_items WHERE round_id=?',receipt4.roundId);
@@ -228,6 +228,7 @@ try{
  assert.equal(expectStatus(await call(orders+'/rounds',c.cookie,c.sent[0].body,c.sent[0].csrf),200).roundId,receipt4.roundId);
  assert.equal((await first('SELECT unit_price_cents FROM vertice_order_items WHERE round_id=?',receipt4.roundId)).unit_price_cents,1499);
  assert.deepEqual(errors,[]);assert.equal((await all('PRAGMA foreign_key_check')).length,0);
+ assert.equal(c.quickSent.length+d.quickSent.length,0);assert.equal(await count('quick_requests'),0,'pedido do cardápio não gera chamado rápido');
  await c.context.close();await d.context.close();
  console.log('PASS MENU-P4: editor API real, complementos obrigatórios, combo, destaque, promoção, navegador NFC, preço snapshot, equipe, KDS, comanda e status isolado.');
 }finally{

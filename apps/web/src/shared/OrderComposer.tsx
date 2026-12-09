@@ -140,7 +140,7 @@ export function OrderComposer({endpoint,products,online,onRefresh,onPendingChang
  }
  if(renderPublic&&!staffView)return <>{renderPublic({enabled:availability==='READY'&&!!context&&!unavailable,canEdit:canPublicEdit,pending,busy,online,error,notice,lines,availability,receipt,nfcNeedsApproval:context?.nfcNeedsApproval,kdsEnabled:context?.kdsEnabled,
   totalCents:lines.reduce((n,l)=>n+l.priceCents*l.quantity,0),add:addPublic,edit:editPublic,replace:replacePublic,remove:removePublic,
-  confirm:()=>void send(),retryContext:()=>{if(online&&!busy&&!pending&&!lock.current)void loadContext();}})}</>;
+  confirm:()=>void send(),retryContext:()=>{if(online&&!busy&&!pending&&!lock.current){setError('');void loadContext();}}})}</>;
  if(unavailable&&!pending&&!staffView)return null;
  if(!context)return error?<section className="panel"><p role="alert">{error}</p><button type="button" className="btn secondary small" disabled={!online} onClick={()=>void loadContext()}>Verificar disponibilidade de pedidos</button></section>:staffView?<p role="status">Verificando disponibilidade do lançamento…</p>:null;
  return <section className="panel" aria-label="Novo pedido"><h3>Novo pedido</h3>
