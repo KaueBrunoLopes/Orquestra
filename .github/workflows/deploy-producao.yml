@@ -1,6 +1,6 @@
 # Publica a PRODUÇÃO do Vértice a partir da main. O primeiro deploy (criação do D1, chaves e
 # primeiro administrador) é feito uma vez pelo proprietário com scripts/vertice_provisionar_producao.mjs.
-# PDV: somente o lote integral 0041–0046 a partir da 0040; qualquer outro
+# PDV: somente o lote integral 0041–0047 a partir da 0040; qualquer outro
 # conjunto pendente bloqueia. Aprovação de produção por SHA, backup e ensaio independentes.
 name: Vertice - deploy producao
 

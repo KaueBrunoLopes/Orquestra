@@ -15,6 +15,7 @@ function total(records:RecordDoc[]):Totals{
 }
 const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
 const eligible=`c.closed_at IS NOT NULL AND c.closed_at<? AND s.closed_at IS NOT NULL
+ AND NOT EXISTS(SELECT 1 FROM vertice_manager_releases mr WHERE mr.restaurant_id=c.restaurant_id AND mr.check_id=c.id)
  AND NOT EXISTS(SELECT 1 FROM vertice_pdv_archive_checks a WHERE a.restaurant_id=c.restaurant_id AND a.check_id=c.id)
  AND NOT EXISTS(SELECT 1 FROM vertice_pdv_archive_retry r WHERE r.restaurant_id=c.restaurant_id AND r.check_id=c.id AND r.retry_after>?)
  AND NOT EXISTS(SELECT 1 FROM vertice_cash_receipts l JOIN vertice_cash_shifts sh ON sh.restaurant_id=l.restaurant_id AND sh.id=l.shift_id

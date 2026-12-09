@@ -1,4 +1,4 @@
-"""PDV: ensaio 0040→0046 e gate fail-closed."""
+"""PDV: ensaio 0040→0047 e gate fail-closed."""
 import json
 import pathlib
 import sqlite3
@@ -9,7 +9,7 @@ from vertice_pdv_release_gate import PDV, backup, pending, rehearsal
 root = pathlib.Path(__file__).resolve().parents[1]
 folder = root / "database/migrations"
 names = sorted(p.name for p in folder.glob("*.sql"))
-assert len(names)==46 and names[40:]==list(PDV)
+assert len(names)==47 and names[40:]==list(PDV)
 batch="\n".join(PDV)
 assert pending(batch) is True and pending("No migrations to apply") is False
 def rejects(fn,*args):
@@ -18,7 +18,7 @@ def rejects(fn,*args):
     except ValueError:
         return
     raise AssertionError("invalid evidence accepted")
-for bad in ("", "0040_vertice_menu_presentation.sql", PDV[0], "\n".join(PDV[1:]),batch+"\n0047_fake.sql",batch+"\nNo migrations to apply"):
+for bad in ("", "0040_vertice_menu_presentation.sql", PDV[0], "\n".join(PDV[1:]),batch+"\n0048_fake.sql",batch+"\nNo migrations to apply"):
     rejects(pending,bad)
 report={"ok":True,"mode":"production-export","localD1Restore":True,"integrity":True,"foreignKeyViolations":0,"appliedMigrations":names[:40]}
 backup(report,folder)
@@ -64,4 +64,4 @@ assert "VERTICE_PDV_PRODUCTION_APPROVED_SHA" in workflow and 'test "$APPROVED_PD
 assert "git/ref/heads/chore/homolog-cloudflare" in workflow and "Orquestra - deploy homologacao" in workflow
 assert "continue-on-error: true" not in workflow
 
-print("PASS PDV: lote exato 0041–0046, backup, ensaio e dados preservados.")
+print("PASS PDV: lote exato 0041–0047, backup, ensaio e dados preservados.")

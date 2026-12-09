@@ -5,7 +5,7 @@ export type DocumentKind='prebill'|'receipt';
 // Limite explícito: jamais imprimir documento parcial como conta completa.
 export async function readBillDocument(db:Database,rid:string,checkId:string,kind:DocumentKind,at:string,basic:boolean,archiveOnly=false){
  const row=await db.prepare(`WITH target AS (
- SELECT c.id,c.restaurant_id,c.revision,c.closed_at AS closedAt,CASE WHEN t.service_kind='COUNTER' THEN s.table_label_snapshot ELSE t.label END AS tableLabel,t.service_kind AS serviceKind,r.name AS restaurantName,r.timezone
+ SELECT c.id,c.restaurant_id,c.revision,c.closed_at AS closedAt,CASE WHEN t.service_kind='COUNTER' THEN s.table_label_snapshot ELSE t.label END AS tableLabel,t.service_kind AS serviceKind,r.name AS restaurantName,r.timezone,EXISTS(SELECT 1 FROM vertice_manager_releases mr WHERE mr.restaurant_id=c.restaurant_id AND mr.check_id=c.id) AS managerReleased
  FROM vertice_checks c JOIN table_sessions s ON s.restaurant_id=c.restaurant_id AND s.id=c.table_session_id
  JOIN tables t ON t.restaurant_id=s.restaurant_id AND t.id=s.table_id
  JOIN restaurants r ON r.id=c.restaurant_id
@@ -32,7 +32,7 @@ export async function readBillDocument(db:Database,rid:string,checkId:string,kin
  FROM effects e LEFT JOIN vertice_financial_entries original ON original.restaurant_id=e.restaurant_id AND original.id=e.related_entry_id
  WHERE e.kind IN ('PAYMENT','PAYMENT_REVERSAL') ORDER BY e.occurred_at,e.id LIMIT 1001
  )
- SELECT t.id,t.revision,t.closedAt,t.tableLabel,t.serviceKind,t.restaurantName,t.timezone,totals.*,
+ SELECT t.id,t.revision,t.closedAt,t.tableLabel,t.serviceKind,t.restaurantName,t.timezone,t.managerReleased,totals.*,
  EXISTS(SELECT 1 FROM vertice_bill_adjustment_stale a WHERE a.restaurant_id=t.restaurant_id AND a.check_id=t.id) AS adjustmentStale,
  (SELECT count(*) FROM line_values) AS itemCount,(SELECT count(*) FROM payments) AS paymentCount,
  (SELECT json_group_array(json_object('id',id,'name',name,'quantity',quantity,'unitCents',unitCents,'state',state,'seatNumber',seatNumber,'netCents',netCents,'options',options)) FROM line_values) AS itemsJson,

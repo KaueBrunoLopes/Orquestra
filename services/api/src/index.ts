@@ -27,6 +27,7 @@ import {handleAdminClientTheme} from './routes/clientThemeAdmin';
 import {parseClientTheme} from './clientTheme';
 import {handleVerticeCatalogRoute} from './verticeCatalogRoutes';
 import {handleVerticeFinanceRoute} from './routes/verticeFinanceRoutes';
+import {handleManagerRelease} from './routes/verticeManagerRelease';
 import {archiveOldSales} from './domain/verticePdvArchive';
 import {archiveOldShift} from './domain/verticePdvShiftArchive';
 import {materializeDailySummary} from './domain/verticeCashHistory';
@@ -178,6 +179,8 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
  // X-Forwarded-For é informável pelo cliente e não pode contornar os limites de tentativa.
  // Sem IP atribuído pela borda Cloudflare, usar bucket conservador comum.
  const ip=req.headers.get('cf-connecting-ip')||'unknown';
+ const managerRelease=await handleManagerRelease(req,url,db,env,{restaurantAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies,newEvent,notifyRevocation,notify:(rid:string)=>ctx.waitUntil(drainEvents(env,rid))});
+ if(managerRelease)return managerRelease;
  // P0/P1: catálogo modular, OFF por padrão; não interfere no NFC/chamados legados.
  const vertice=await handleVerticeCatalogRoute(req,url,db,{
    auth:restaurantAuth,restaurantAuth,one,all,readBody,fail,json,now,newEvent,cookies,digest,throttle,randomToken,
