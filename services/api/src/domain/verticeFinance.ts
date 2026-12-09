@@ -17,7 +17,8 @@ export function splitCollective(cents:number,n:number):number[]{
  const each=Math.floor(cents/n),extra=cents%n;return Array.from({length:n},(_,i)=>each+(i<extra?1:0));
 }
 export async function billSnapshot(db:Database,rid:string,checkId:string){
- const check=await db.prepare(`SELECT c.id,c.revision,c.opened_at AS openedAt,c.closed_at AS closedAt,CASE WHEN t.service_kind='COUNTER' THEN s.table_label_snapshot ELSE t.label END AS tableLabel,t.service_kind AS serviceKind
+ const check=await db.prepare(`SELECT c.id,c.revision,c.opened_at AS openedAt,c.closed_at AS closedAt,CASE WHEN t.service_kind='COUNTER' THEN s.table_label_snapshot ELSE t.label END AS tableLabel,t.service_kind AS serviceKind,
+ EXISTS(SELECT 1 FROM vertice_bill_adjustment_stale a WHERE a.restaurant_id=c.restaurant_id AND a.check_id=c.id) AS adjustmentStale
  FROM vertice_checks c JOIN table_sessions s ON s.restaurant_id=c.restaurant_id AND s.id=c.table_session_id
  JOIN tables t ON t.restaurant_id=s.restaurant_id AND t.id=s.table_id WHERE c.restaurant_id=? AND c.id=?`).bind(rid,checkId).first<any>();
  if(!check)return null;

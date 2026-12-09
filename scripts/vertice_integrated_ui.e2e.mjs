@@ -137,6 +137,11 @@ try{
  await page.setViewportSize({width:1440,height:900});
  await page.goto('http://127.0.0.1:4173/equipe?restaurante=rest-teste&area=caixa');
  await page.locator('.staff-shell-cashier .cash-workstation').waitFor();
+ const nav=page.getByRole('dialog',{name:'Menu do caixa'});
+ assert.equal(await nav.isVisible(),false);
+ await page.getByRole('button',{name:'Menu do caixa',exact:true}).click();await nav.waitFor();
+ await nav.getByRole('tab',{name:'Indicadores'}).click();await nav.waitFor({state:'hidden'});await page.getByText('Recebimentos líquidos',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Menu do caixa',exact:true}).click();await nav.getByRole('tab',{name:'Recebimentos'}).click();await nav.waitFor({state:'hidden'});
  await page.getByRole('button',{name:'Encerradas',exact:true}).click();
  await page.locator('.cash-table-card').filter({hasText:'Encerrada'}).click();
  await page.getByRole('button',{name:'Clube de benefícios',exact:true}).waitFor();

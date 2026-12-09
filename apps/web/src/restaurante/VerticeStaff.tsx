@@ -2,6 +2,7 @@ import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {isOperationArea,operationAllowed,OPERATION_LABELS,type OperationArea} from '../../../../services/api/src/verticeOperationAreas';
 import {Copy} from 'lucide-react';
 import {StaffFinance,CashIndicators} from './StaffFinance';
+import {CashierNavigation} from './CashierNavigation';
 import {StaffSalesHistory} from './StaffSalesHistory';
 import {StaffCashShift} from './StaffCashShift';
 import {StaffCounter} from './StaffCounter';
@@ -210,9 +211,9 @@ export function VerticeStaffAccess(){
     const active=tabs.some(t=>t[0]===staffTab)?staffTab:(tabs[0]?.[0]??'atender');
     return <main className="staff-main">
      {error&&<p className="notice error" role="alert">{error}</p>}
-     {tabs.length>1&&<div className={'staff-tabs'+(waiterWorkspace?' staff-tabs-waiter':'')} role="tablist" aria-label="Áreas do turno">
+     {tabs.length>1&&(operation==='caixa'?<CashierNavigation tabs={tabs.map(([id,label])=>({id,label}))} active={active} onSelect={id=>{const t=tabs.find(x=>x[0]===id);if(t){setStaffTab(t[0]);window.scrollTo({top:0});}}}/>:<div className={'staff-tabs'+(waiterWorkspace?' staff-tabs-waiter':'')} role="tablist" aria-label="Áreas do turno">
       {tabs.map(([id,label])=><button type="button" role="tab" key={id} id={'staff-tab-'+id} aria-controls={'staff-panel-'+id} aria-selected={active===id} className={active===id?'active':''} onClick={()=>{setStaffTab(id);window.scrollTo({top:0});}}>{label}</button>)}
-     </div>}
+     </div>)}
      {tabs.map(([id,,items])=><div key={id} id={'staff-panel-'+id} role={tabs.length>1?'tabpanel':undefined} aria-labelledby={tabs.length>1?'staff-tab-'+id:undefined} className="staff-content" hidden={active!==id}>{items}</div>)}
      {nothingToShow&&<div className="staff-content"><section className="panel staff-empty" role="status"><h2>Turno iniciado</h2><p>Nenhuma tarefa para o seu perfil no momento.</p></section></div>}
     </main>;

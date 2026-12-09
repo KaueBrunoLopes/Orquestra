@@ -232,3 +232,21 @@
 @media(max-width:899px){.cash-workstation .cash-workspace-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.cashier-club-trigger.btn{right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));font-size:13px;padding:10px 14px}.cashier-club-drawer[open]{inset:auto 0 0;width:100%;height:min(88dvh,760px);border-radius:18px 18px 0 0}.cashier-club-body{padding-bottom:max(20px,env(safe-area-inset-bottom))}}
 @media print{.cashier-club-trigger,.cashier-club-drawer{display:none!important}}
+
+/* Caixa: navegação lateral sob demanda, sem ocupar o espaço das comandas. */
+.cashier-nav-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:3px 0;font-size:13px;color:var(--ds-secondary)}
+.cashier-nav-trigger.btn{display:inline-flex;align-items:center;gap:8px;min-height:44px;width:auto}
+.cashier-nav-drawer:not([open]){display:none!important}
+.cashier-nav-drawer[open]{position:fixed;inset:0 auto 0 0;margin:0;width:min(300px,90vw);max-width:100%;height:100dvh;max-height:100dvh;overflow:auto;box-sizing:border-box;background:var(--ds-surface);color:var(--ds-text);padding:16px;border:1px solid var(--ds-border);border-radius:0 16px 16px 0;box-shadow:8px 0 32px #0003}
+.cashier-nav-drawer::backdrop{background:#10182770}
+.cashier-nav-drawer>header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:6px 2px 16px;border-bottom:1px solid var(--ds-border)}
+.cashier-nav-drawer h2{font-size:19px;margin:0 0 6px}
+.cashier-nav-drawer p{font-size:13px;margin:0;color:var(--ds-secondary)}
+.staff-shell-cashier .cashier-nav-items.staff-tabs{display:flex;flex-direction:column;align-items:stretch;gap:6px;margin-top:14px;padding:0;border:0;box-shadow:none;background:transparent}
+.staff-shell-cashier .cashier-nav-items.staff-tabs button{display:flex;flex:0 0 auto;align-items:center;gap:12px;text-align:left;min-height:48px;padding:12px}
+.cash-adjustment-review{border:1px solid var(--warn);border-radius:8px;background:var(--warn-bg);color:var(--ds-text);padding:12px;margin:8px 0}
+.cash-adjustment-review p{margin:6px 0;line-height:1.4}
+.cash-adjustment-review .btn{width:100%;margin-top:6px;white-space:normal}
+.cash-adjustment-comparison{display:grid;gap:6px;margin:8px 0;padding:10px;background:var(--ds-surface);border:1px solid var(--ds-border);border-radius:8px}
+.cash-adjustment-comparison>div{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+@media print{.cashier-nav-bar,.cashier-nav-drawer{display:none!important}}

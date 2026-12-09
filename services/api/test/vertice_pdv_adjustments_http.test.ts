@@ -81,11 +81,12 @@ test('PDV ajustes: taxa após desconto, centavos, compensação, revisão e prot
  assert.equal((await set({...change,expectedRevision:2,discountType:'FIXED',discountValue:9999},'too-large')).status,422);
  const entry={kind:'ITEM_DISCOUNT',itemId:'voi_a',amountCents:100,reason:'Item',expectedRevision:2,idempotencyKey:'i'.repeat(24)};
  const discounted=await call(base+'checks/'+check+'/entries',staff('a'),entry,csrf);assert.equal(discounted.status,201,JSON.stringify(discounted.data));
- assert.equal((await get()).data.stale,true);
+ const stale=await get();assert.equal(stale.data.stale,true);assert.equal(stale.data.previousBaseCents,2598);assert.equal(stale.data.baseCents,2498);
+ assert.equal((await call(base+'checks/'+check,staff('a'))).data.adjustmentStale,1);
  const pay={kind:'PAYMENT',paymentMethod:'PIX',seatNumber:null,amountCents:100,reason:'Pago',expectedRevision:3,idempotencyKey:'p'.repeat(24)};
  const denied=await call(base+'checks/'+check+'/entries',staff('a'),pay,csrf);assert.equal(denied.status,409);assert.equal(denied.data.error.code,'ADJUSTMENT_STALE');
  const removal=await set({expectedRevision:3,discountType:'NONE',discountValue:0,feeBp:0,reason:'Retirados'},'remove');assert.equal(removal.status,200,JSON.stringify(removal.data));
- const final=await call(base+'checks/'+check,staff('a'));assert.equal(final.data.balanceCents,2498);assert.equal(final.data.serviceFeeCents,0);assert.equal(final.data.generalDiscountCents,0);
+ const final=await call(base+'checks/'+check,staff('a'));assert.equal(final.data.balanceCents,2498);assert.equal(final.data.adjustmentStale,0);assert.equal(final.data.serviceFeeCents,0);assert.equal(final.data.generalDiscountCents,0);
  assert.equal(count('vertice_bill_adjustments'),2);
  assert.throws(()=>db.exec('DELETE FROM vertice_bill_adjustments'),/VERTICE_FINANCIAL_IMMUTABLE/);
  await Promise.all(waits);

@@ -22,7 +22,7 @@ export function StaffBillDocument({checkId,kind,disabled=false,secondCopy=false}
    const next=await api<DocumentData>('/vertice/finance/documents/'+kind+'/'+encodeURIComponent(checkId));
    if(!alive.current)return;
    if(next.id!==checkId||next.kind!==kind)throw new Error('document mismatch');
-   if(kind==='prebill'&&next.adjustmentStale){setData(null);setError('O consumo mudou. Atualize a taxa e o desconto antes de imprimir.');return;}
+   if(kind==='prebill'&&next.adjustmentStale){setData(null);setError('A pré-conta não pode ser impressa: a taxa ou desconto foi calculado antes da alteração da comanda. Revise e confirme os novos valores no caixa.');return;}
    if(print&&data&&same(data,next)){
     flushSync(()=>setData(next));
     window.print();

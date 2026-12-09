@@ -14,6 +14,7 @@ const empty=(check:string)=>`NOT EXISTS(SELECT 1 FROM vertice_order_items WHERE 
 export async function basicSettlementQueue(db:Database,rid:string,billing:boolean){
  const rows=await db.prepare(`SELECT s.id AS occupancyId,t.id AS tableId,t.label AS tableLabel,COALESCE(c.revision,0) AS revision,c.id AS checkId,
  ${balance('c.id')} AS balanceCents,
+ EXISTS(SELECT 1 FROM vertice_bill_adjustment_stale a WHERE a.restaurant_id=c.restaurant_id AND a.check_id=c.id) AS adjustmentStale,
  (SELECT COUNT(*) FROM vertice_order_items i WHERE i.restaurant_id=s.restaurant_id AND i.current_check_id=c.id AND i.state NOT IN ('READY','CANCELLED')) AS pendingItems
  FROM table_sessions s JOIN tables t ON t.id=s.table_id AND t.restaurant_id=s.restaurant_id
  LEFT JOIN vertice_checks c ON c.table_session_id=s.id AND c.restaurant_id=s.restaurant_id

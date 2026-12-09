@@ -9,10 +9,10 @@ const fail=(error:string)=>({ok:false as const,error});
 const validKey=(x:unknown)=>typeof x==='string'&&/^[A-Za-z0-9_-]{16,80}$/.test(x);
 const clean=(x:unknown)=>typeof x==='string'&&x.trim().length>=2&&x.trim().length<=160&&!/[\u0000-\u001f\u007f<>]/.test(x)?x.trim():null;
 type PriorLine={id:string;discountCents:number;feeCents:number};
-type Snapshot={id:string;revision:number;discountType:BillDiscount;discountValue:number;feeBp:number;discountCents:number;feeCents:number;stale:number;paidCents:number;writeOffCents:number;itemsJson:string;previousJson:string;seatPaidJson:string};
+type Snapshot={id:string;revision:number;discountType:BillDiscount;discountValue:number;feeBp:number;discountCents:number;feeCents:number;previousBaseCents:number;stale:number;paidCents:number;writeOffCents:number;itemsJson:string;previousJson:string;seatPaidJson:string};
 async function snapshot(db:Database,rid:string,checkId:string){
  return db.prepare(`SELECT c.id,c.revision,COALESCE(a.discount_type,'NONE') AS discountType,COALESCE(a.discount_value,0) AS discountValue,
- COALESCE(a.fee_bp,0) AS feeBp,COALESCE(a.discount_cents,0) AS discountCents,COALESCE(a.fee_cents,0) AS feeCents,
+ COALESCE(a.fee_bp,0) AS feeBp,COALESCE(a.discount_cents,0) AS discountCents,COALESCE(a.fee_cents,0) AS feeCents,COALESCE(a.base_cents,0) AS previousBaseCents,
  EXISTS(SELECT 1 FROM vertice_bill_adjustment_stale z WHERE z.restaurant_id=c.restaurant_id AND z.check_id=c.id) AS stale,
  COALESCE((SELECT SUM(CASE WHEN kind='PAYMENT' THEN amount_cents WHEN kind='PAYMENT_REVERSAL' THEN -amount_cents ELSE 0 END) FROM vertice_financial_entries e WHERE e.restaurant_id=c.restaurant_id AND e.check_id=c.id),0) AS paidCents,
  COALESCE((SELECT SUM(amount_cents) FROM vertice_financial_entries e WHERE e.restaurant_id=c.restaurant_id AND e.check_id=c.id AND e.kind='WRITE_OFF'),0) AS writeOffCents,
@@ -30,7 +30,7 @@ export async function billAdjustmentState(db:Database,rid:string,checkId:string)
  const row=await snapshot(db,rid,checkId);if(!row)return null;
  const items=JSON.parse(row.itemsJson) as (AdjustmentItem&{state:string})[];
  if(items.length>500)return {tooLarge:true as const};
- return {tooLarge:false as const,revision:row.revision,discountType:row.discountType,discountValue:row.discountValue,feeBp:row.feeBp,discountCents:row.discountCents,feeCents:row.feeCents,baseCents:items.reduce((n,i)=>n+i.baseCents,0),stale:!!row.stale,awaiting:items.some(i=>i.state==='AWAITING_APPROVAL'),defaultFeeBp:(await pdvPreferences(db,rid)).serviceFeeBp};
+ return {tooLarge:false as const,revision:row.revision,discountType:row.discountType,discountValue:row.discountValue,feeBp:row.feeBp,discountCents:row.discountCents,feeCents:row.feeCents,previousBaseCents:row.previousBaseCents,baseCents:items.reduce((n,i)=>n+i.baseCents,0),stale:!!row.stale,awaiting:items.some(i=>i.state==='AWAITING_APPROVAL'),defaultFeeBp:(await pdvPreferences(db,rid)).serviceFeeBp};
 }
 export async function setBillAdjustment(db:Database,p:StaffPrincipal,checkId:string,raw:unknown,at:string,newEvent:EventFactory){
  if(!raw||typeof raw!=='object'||Array.isArray(raw))return fail('ADJUSTMENT_INVALID');

@@ -93,3 +93,6 @@ Checkpoint: CI 48357628744 passou pela compilação, piloto D1 e gates anteriore
 
 
 Refinamento UX pós-homologação: Clube no drawer modal sob demanda por comanda (sem quarta coluna; estado preservado ao recolher e no pagamento/fechamento da mesma conta, isolado por chave de comanda), botão só quando módulo autorizado, layout 3 áreas no desktop / 2 intermediário / 1 mobile, rolagem contínua sem ação sobreposta. Balcão exibe instrução de abertura quando vazio. Sem alteração de schema, regras financeiras ou APIs. Teste navegador atualizado para consulta antes de pagar, recolher, reabrir e lançar pontos na mesma comanda; geometria responsiva. Validação pendente.
+
+
+Refinamento após PR #196: navegação da área dedicada /caixa em drawer lateral esquerdo, recolhido por padrão, área ativa identificada e painéis preservados montados. Revisão explícita de ajustes gerais obsoletos: API inclui flag no detalhe e fluxo básico, prévia da base anterior e atual, valores registrados e recalculados, ação de confirmar/manter/retirar, bloqueio preventivo de pagamento/encerramento/pré-conta, orientação à gerência sem permissão. Sem migration nem alteração dos gatilhos ou do cálculo. Não salvar ajuste automaticamente. Testes de API/navegador atualizados.
