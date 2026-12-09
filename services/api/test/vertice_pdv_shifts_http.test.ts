@@ -16,6 +16,11 @@ const DB={prepare,batch:async(list:Bound[])=>{
  db.exec('BEGIN');try{const result=list.map(q=>({meta:{changes:Number(db.prepare(q.sql).run(...q.args).changes)}}));db.exec('COMMIT');return result;}catch(e){db.exec('ROLLBACK');throw e;}
 }};
 const out=await build({entryPoints:[decodeURIComponent(new URL('../src/index.ts',import.meta.url).pathname).replace(/^\/([A-Za-z]:)/,'$1')],bundle:true,platform:'node',format:'esm',target:'node22',write:false,logLevel:'silent'});
+const pdvArchiveBuild=await build({entryPoints:[decodeURIComponent(new URL('../src/domain/verticePdvShiftArchive.ts',import.meta.url).pathname).replace(/^\/([A-Za-z]:)/,'$1')],bundle:true,platform:'node',format:'esm',target:'node22',write:false,logLevel:'silent'});
+const {archiveOldShift,closedShiftDetail}=await import('data:text/javascript;base64,'+Buffer.from(pdvArchiveBuild.outputFiles[0].text).toString('base64'));
+const objects=new Map<string,Uint8Array>();
+const bucket={get:async(key:string)=>{const v=objects.get(key);return v?{size:v.length,arrayBuffer:async()=>v.slice().buffer}:null;},put:async(key:string,value:Uint8Array)=>{if(!objects.has(key))objects.set(key,value.slice());return null;}};
+
 const worker=(await import('data:text/javascript;base64,'+Buffer.from(out.outputFiles[0].text).toString('base64'))).default;
 const origin='https://orquestra-homolog.test',at=new Date().toISOString(),later=new Date(Date.now()+86400_000).toISOString();
 const env={DB,APP_ORIGIN:origin,ENVIRONMENT:'homologation',STAFF_PIN_PEPPER:'synthetic-fixture-only-not-a-real-secret',STAFF_MFA_ENCRYPTION_KEY:Buffer.alloc(32,7).toString('base64url'),ROOMS:{idFromName:(s:string)=>s,get:()=>({fetch:async()=>new Response('ok')})}};
@@ -98,6 +103,24 @@ test('PDV turnos: ativação explícita, isolamento, recebimentos vinculados, mo
  const other=await call(base,staff('b'));assert.equal(other.data.enabled,false);assert.equal(other.data.shift,null);
  const meB=await call('/api/v1/vertice/staff/me',staff('b'));
  assert.equal((await call(base+'/configure',staff('b'),{enabled:true,expectedRevision:0,idempotencyKey:'b'.repeat(24)},meB.data.csrfToken)).status,403);
+ const old=await closedShiftDetail(DB,undefined,'rst_a',shift,'vst_a',false);
+ assert.equal(old.head.expectedCents,7000);assert.equal(old.head.countedCents,6900);
+ assert.equal(old.movements.length,2);assert.equal(old.receipts.length,1);
+ assert.equal(await closedShiftDetail(DB,bucket,'rst_b',shift,'vst_b',true),null);
+ assert.equal(await closedShiftDetail(DB,bucket,'rst_a',shift,'vst_other',false),null);
+ const future=new Date(Date.now()+100*86400_000).toISOString();
+ assert.equal((await archiveOldShift(DB,bucket,at)).published,0);
+ const fault={...bucket,get:async()=>null};
+ await assert.rejects(archiveOldShift(DB,fault,future),/SHIFT_ARCHIVE_MISSING/);
+ assert.equal(count('vertice_pdv_shift_archives'),0);
+ assert.equal((await archiveOldShift(DB,bucket,future)).published,1);
+ assert.equal((await archiveOldShift(DB,bucket,future)).published,0);
+ const restored=await closedShiftDetail(DB,bucket,'rst_a',shift,'vst_a',false);
+ assert.equal(restored.archived,true);assert.deepEqual(restored.head,old.head);assert.deepEqual(restored.movements,old.movements);assert.deepEqual(restored.receipts,old.receipts);
+ const objectKey=(db.prepare('SELECT object_key FROM vertice_pdv_shift_archives').get() as any).object_key;
+ const saved=objects.get(objectKey)!.slice();objects.get(objectKey)![10]^=1;
+ await assert.rejects(closedShiftDetail(DB,bucket,'rst_a',shift,'vst_a',false),/ARCHIVE_VERIFY/);objects.set(objectKey,saved);
+ assert.equal(count('vertice_cash_movements'),2);assert.equal(count('vertice_cash_receipts'),1);
  assert.throws(()=>db.exec('DELETE FROM vertice_cash_movements'),/VERTICE_CASH_IMMUTABLE/);
  await Promise.all(waits);
 });

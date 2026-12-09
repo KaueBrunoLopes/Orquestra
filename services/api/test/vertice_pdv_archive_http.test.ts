@@ -58,6 +58,8 @@ const count=(table:string)=>Number((db.prepare('SELECT count(*) AS n FROM '+tabl
 
 
 const archiveBuild=await build({entryPoints:[decodeURIComponent(new URL('../src/domain/verticePdvArchive.ts',import.meta.url).pathname).replace(/^\/([A-Za-z]:)/,'$1')],bundle:true,platform:'node',format:'esm',target:'node22',write:false,logLevel:'silent'});
+const summaryBuild=await build({entryPoints:[decodeURIComponent(new URL('../src/domain/verticeCashHistory.ts',import.meta.url).pathname).replace(/^\/([A-Za-z]:)/,'$1')],bundle:true,platform:'node',format:'esm',target:'node22',write:false,logLevel:'silent'});
+const {dailyCashSummary,materializeDailySummary}=await import('data:text/javascript;base64,'+Buffer.from(summaryBuild.outputFiles[0].text).toString('base64'));
 const {archiveOldSales,archivedReceipt}=await import('data:text/javascript;base64,'+Buffer.from(archiveBuild.outputFiles[0].text).toString('base64'));
 test('PDV arquivo privado: publicação após verificação, isolamento, replay, segunda via e origem intacta',async()=>{
  db.exec("UPDATE vertice_restaurant_modules SET orders_enabled=1,billing_enabled=1");
@@ -75,6 +77,14 @@ test('PDV arquivo privado: publicação após verificação, isolamento, replay,
  const faulty={get:async()=>null,put:bucket.put};
  await assert.rejects(archiveOldSales(DB,faulty,future),/ARCHIVE_MISSING/);
  assert.equal(count('vertice_pdv_archive_checks'),0);assert.equal(count('vertice_financial_entries'),before);
+ const local=(await dailyCashSummary(DB,'rst_a',null,at,true)).from;
+ const live=await dailyCashSummary(DB,'rst_a',local,future,true);
+ assert.equal(live.netSalesCents,2598);assert.equal(live.netReceivedCents,2598);
+ for(let i=0;i<3;i++)await materializeDailySummary(DB,future);
+ assert.ok(count('vertice_pdv_daily_summary')>0);
+ assert.deepEqual(await dailyCashSummary(DB,'rst_a',local,future),live);
+ assert.equal((await dailyCashSummary(DB,'rst_b',local,future)).netReceivedCents,0);
+ assert.equal((await materializeDailySummary(DB,future)).published,0);
  const published=await archiveOldSales(DB,bucket,future);assert.equal(published.published,1);assert.ok(published.gzipBytes<published.plainBytes);
  assert.equal(count('vertice_pdv_archive_checks'),1);assert.equal(count('vertice_pdv_archives'),1);
  assert.equal((await archiveOldSales(DB,bucket,future)).published,0);

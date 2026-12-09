@@ -78,3 +78,6 @@ Checkpoint: migration 0046 adiciona fila por data UTC e projeção de resumo por
 
 
 Checkpoint: arquivo de turno encerrado (>90 dias) com cabeçalho, movimentos e vínculos de recebimento, reconciliação de centavos, objeto privado condicional e verificado, manifesto em D1, recuperação autorizada por operador/gerência. Limite de 499 movimentos+recebimentos por turno nesta versão; turnos maiores são adiados sem perder origem, resumo integral permanece disponível. Consulta do último fechamento na interface. Nenhum expurgo de histórico. R2 permanece desligado e não provisionado.
+
+
+Testes adicionados: recuperação de turno, isolamento por operador/tenant, corrupção, idempotência, reconciliação de movimentos e preservação da origem; projeção diária comparada com leitura ao vivo e sem mistura de tenant. Execução CI pendente. Turno muito extenso permanece no D1; não se declara redução física de armazenamento.

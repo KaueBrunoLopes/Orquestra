@@ -95,7 +95,8 @@ export async function materializeDailySummary(db:Database,at:string){
  if(!q)return {published:0};
  const day=dayNumber(q.utcDay);if(day===null)throw Error('PDV_SUMMARY_DATE');
  const format=dateFormatter(q.timezone);
- const days=[...new Set([localDate(format,day),localDate(format,day+86400000-1)])];
+ const first=dayNumber(localDate(format,day))!,last=dayNumber(localDate(format,day+86400000-1))!;
+ const days=Array.from({length:Math.round((last-first)/86400000)+1},(_,i)=>new Date(first+i*86400000).toISOString().slice(0,10));
  const summaries=[];
  for(const d of days){const s=await dailyCashSummary(db,q.rid,d,at,true);if(!s||s.timezone!==q.timezone||s.from>=s.today)throw Error('PDV_SUMMARY_SOURCE');summaries.push(s);}
  const guard=`EXISTS(SELECT 1 FROM restaurants r WHERE r.id=? AND r.timezone=?)
