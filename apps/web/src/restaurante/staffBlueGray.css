@@ -283,3 +283,6 @@
  .staff-shell-cashier .staff-topbar{gap:8px}
 }
 @media print{.cashier-sidebar,.cashier-mobile-trigger,.cashier-mobile-backdrop{display:none!important}.staff-shell-cashier:has(.cashier-sidebar){padding-left:12px!important}}
+
+.staff-manager-release-action{margin:0 0 8px}.staff-manager-release-button.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border-color:var(--err);color:var(--err)}.staff-manager-release-dialog{box-sizing:border-box;width:min(440px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:20px;border:1px solid var(--ds-border);border-radius:8px;background:var(--ds-surface);color:var(--ds-text);box-shadow:0 16px 48px #0004}.staff-manager-release-dialog::backdrop{background:#10182790}.staff-manager-release-dialog fieldset{border:0;margin:0;padding:0;min-width:0}.staff-manager-release-dialog label{display:grid;gap:4px;margin:12px 0}.staff-manager-release-dialog :is(input,select){width:100%;box-sizing:border-box}.staff-manager-release-dialog .inline-controls{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}.staff-manager-release-dialog .inline-controls .btn{width:auto}
+@media print{.staff-manager-release-action{display:none!important}}

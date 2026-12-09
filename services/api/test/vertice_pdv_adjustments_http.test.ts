@@ -1,7 +1,7 @@
 /** P3 — Worker real sobre SQLite descartável, sem acesso à Cloudflare. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
+import {createHash,pbkdf2Sync} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync,readdirSync} from 'node:fs';
 import {build} from 'esbuild';
@@ -108,5 +108,41 @@ test('PDV ajustes: taxa após desconto, centavos, compensação, revisão e prot
  const zero=await call(base+'checks/'+check,staff('a'));assert.equal(zero.data.paidCents,0);assert.equal(zero.data.balanceCents,0);
  assert.equal((await get()).data.reversiblePayments.length,0);
  assert.throws(()=>db.exec('DELETE FROM vertice_bill_adjustments'),/VERTICE_FINANCIAL_IMMUTABLE/);
+ // Comanda com desconto desatualizado, produção pendente e saldo positivo.
+ const extraItem='voi_c';db.prepare("INSERT INTO vertice_order_items(id,restaurant_id,round_id,current_check_id,product_id,product_revision,product_name,unit_price_cents,quantity,origin,state,seat_number,created_at) VALUES(?,'rst_a',?,?,?,1,'Prato novo',1299,1,'WAITER','RECEIVED',NULL,?)").run(extraItem,round,check,pid,at);
+ db.exec("UPDATE vertice_checks SET revision=revision+1 WHERE id='"+check+"'");
+ const pendingBill=(await call(base+'checks/'+check,staff('a'))).data;assert.equal(pendingBill.adjustmentStale,1);assert.equal(pendingBill.balanceCents,1299);
+ assert.throws(()=>db.exec("UPDATE table_sessions SET closed_at='"+at+"' WHERE id='occ_a'"),/VERTICE_CHECK_OPEN/);
+ const mgr='vst_aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa',other='vst_bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb',pin='123456',salt=Buffer.alloc(16,3);
+ const hash='pbkdf2-sha256:100000:'+salt.toString('base64url')+':'+pbkdf2Sync(pin+':'+env.STAFF_PIN_PEPPER,salt,100000,32,'sha256').toString('base64url');
+ for(const [id,rid] of [[mgr,'rst_a'],[other,'rst_b']])db.prepare("INSERT INTO vertice_staff_members(id,restaurant_id,display_name,role,pin_hash,pin_salt,created_at,updated_at) VALUES(?,?,'Gerente teste','MANAGER',?,?,?,?)").run(id,rid,hash,salt.toString('base64url'),at,at);
+ const releasePath='/api/v1/vertice/manager-release',body={occupancyId:'occ_a',managerId:mgr,pin,reason:'Atendimento encerrado',idempotencyKey:'exception-release'.padEnd(24,'0')};
+ assert.equal((await call(releasePath+'/managers',staff('a'))).data.managers.some((m:any)=>m.id===other),false);
+ assert.equal((await call(releasePath,staff('a'),{...body,pin:'654321'},csrf)).status,401);
+ assert.equal((await call(releasePath,staff('a'),{...body,managerId:other},csrf)).status,401);
+ assert.equal((await call(releasePath,staff('b'),body,csrf)).status,403); // csrf tied to original staff
+ assert.equal((await call(releasePath,staff('a'),body)).status,403);
+ const entriesBefore=count('vertice_financial_entries'),closuresBefore=count('vertice_financial_closures');
+ const freed=await call(releasePath,staff('a'),body,csrf);assert.equal(freed.status,200,JSON.stringify(freed.data));assert.equal(freed.data.released,1);
+ assert.equal((await call(releasePath,staff('a'),body,csrf)).data.reused,true);
+ assert.equal(count('vertice_financial_entries'),entriesBefore);assert.equal(count('vertice_financial_closures'),closuresBefore);
+ const old=(await call(base+'checks/'+check,staff('a'))).data;assert.ok(old.closedAt);assert.equal(old.balanceCents,1299);assert.equal(old.managerRelease.pendingItems,1);assert.equal(old.managerRelease.adjustmentStale,1);assert.equal(old.closure,null);
+ assert.equal((db.prepare("SELECT close_reason FROM table_sessions WHERE id='occ_a'").get() as any).close_reason,'TABLE_MANAGER_RELEASED');
+ assert.ok((db.prepare("SELECT revoked_at FROM client_sessions WHERE id='guest_a'").get() as any).revoked_at);
+ assert.equal((await call(base+'queue',staff('a'))).data.checks.some((c:any)=>c.id===check),false);
+ assert.equal((await call(releasePath+'/history',staff('a'))).data.records[0].balanceCents,1299);
+ assert.equal((await call(releasePath+'/history',staff('b'))).data.records.length,0);
+ assert.throws(()=>db.exec('DELETE FROM vertice_manager_releases'),/VERTICE_FINANCIAL_IMMUTABLE/);
+ // Liberação coletiva pelo portal: não confunde ocupações antigas com novas nem outros tenants.
+ db.prepare("INSERT INTO table_sessions(id,restaurant_id,table_id,opened_at) VALUES('occ_new_a','rst_a','tbl_a',?)").run(at);
+ db.prepare("INSERT INTO tables(id,restaurant_id,label,created_at) VALUES('tbl_extra','rst_a','02',?)").run(at);
+ db.prepare("INSERT INTO table_sessions(id,restaurant_id,table_id,opened_at) VALUES('occ_extra','rst_a','tbl_extra',?)").run(at);
+ const portal='/api/v1/restaurant/tables/manager-release',cookie='tooru_rest=portal-token-a',bulk={occupancyIds:['occ_new_a','occ_extra'],reason:'Encerramento geral',confirmation:'RELEASE_WITHOUT_SETTLEMENT',idempotencyKey:'bulk-release'.padEnd(24,'0')};
+ const deniedBulk=await call(portal,cookie,{...bulk,occupancyIds:['occ_new_a','occ_b']});assert.equal(deniedBulk.status,409);assert.equal((db.prepare("SELECT closed_at FROM table_sessions WHERE id='occ_new_a'").get() as any).closed_at,null);
+ const releasedBulk=await call(portal,cookie,bulk);assert.equal(releasedBulk.status,200,JSON.stringify(releasedBulk.data));assert.equal(releasedBulk.data.released,2);
+ assert.equal((db.prepare("SELECT closed_at FROM table_sessions WHERE id='occ_b'").get() as any).closed_at,null);
+ assert.equal((await call(portal+'/history',cookie)).data.records.length,3);
+ assert.equal(count('vertice_financial_entries'),entriesBefore);assert.equal(count('vertice_financial_closures'),closuresBefore);
+ assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
  await Promise.all(waits);
 });

@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {api,humanError} from '../shared/api';
 import {StaffBillDocument} from './StaffBillDocument';
+import {ManagerReleaseHistory} from './ManagerReleaseHistory';
 type Sale={id:string;tableLabel:string;serviceKind?:'TABLE'|'COUNTER';closedAt:string;operator:string;consumptionCents:number;paidCents:number};
 type History={from:string;to:string;today:string;timezone:string;checks:Sale[];nextCursor:string|null};
 type Summary={from:string;closedCount:number;grossCents:number;discountsCents:number;cancellationsCents:number;writeOffCents:number;serviceFeeCents?:number;netSalesCents:number;netReceivedCents:number;methods:{method:string;receivedCents:number;reversedCents:number}[]};
@@ -37,6 +38,7 @@ export function StaffSalesHistory(){
  {error&&<p role="alert">{error}</p>}{busy&&<p role="status">Buscando vendas…</p>}{data&&!data.checks.length&&<p>Nenhuma venda no período.</p>}
  {data?.checks.map(s=><article key={s.id} className="panel"><strong>{s.serviceKind==='COUNTER'?s.tableLabel:'Mesa '+s.tableLabel} · {money(s.paidCents)} recebido</strong><p>{new Date(s.closedAt).toLocaleString('pt-BR',{timeZone:data.timezone})} · {s.operator}</p><p>Consumo da comanda: {money(s.consumptionCents)}</p><StaffBillDocument checkId={s.id} kind="receipt" secondCopy disabled={busy}/></article>)}
  {data?.nextCursor&&<button type="button" className="btn secondary" disabled={busy} onClick={()=>void load(true)}>Carregar mais vendas</button>}
+ <ManagerReleaseHistory/>
  <h2>Resumo diário</h2><form onSubmit={e=>{e.preventDefault();void loadSummary();}}><label>Dia de operação<input type="date" required value={day} disabled={summaryBusy} onChange={e=>setDay(e.target.value)}/></label><button type="submit" className="btn secondary" disabled={summaryBusy}>Atualizar resumo diário</button></form>
  {summaryError&&<p role="alert">{summaryError}</p>}{summaryBusy&&<p role="status">Carregando resumo…</p>}{summary&&<><div className="staff-cash-kpis">{[[summary.closedCount,'Contas encerradas'],[money(summary.grossCents),'Consumo bruto'],[money(summary.discountsCents),'Descontos'],[money(summary.cancellationsCents),'Ajustes de cancelamento'],[money(summary.writeOffCents),'Baixas'],[money(summary.serviceFeeCents??0),'Taxa de serviço'],[money(summary.netSalesCents),'Consumo líquido encerrado'],[money(summary.netReceivedCents),'Recebimentos líquidos no dia']].map(([v,k])=><div key={String(k)}><strong>{v}</strong><span>{k}</span></div>)}</div><h3>Recebimentos por meio (data do lançamento)</h3>{summary.methods.map(m=><p key={m.method}>{names[m.method]??m.method}: {money(m.receivedCents-m.reversedCents)} · reversões {money(m.reversedCents)}</p>)}</>}
  </section>;

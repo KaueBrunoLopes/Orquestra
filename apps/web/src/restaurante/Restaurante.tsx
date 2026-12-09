@@ -1,6 +1,7 @@
 import {useCallback,useEffect,useRef,useState,type CSSProperties} from 'react';
 import {Bell,Check,Clock3,LogOut,RefreshCcw,Settings2,Volume2,VolumeX,Wifi,WifiOff,Download,LockKeyhole,Monitor,DoorOpen,PanelLeftClose,PanelLeftOpen,LayoutGrid,BarChart3,BellRing,UsersRound,Gift,Megaphone,Star,ListOrdered,Armchair,ReceiptText,BookOpen,X,ChevronRight,Info,CheckCircle2,Contact,Smartphone,Sun,Moon} from 'lucide-react';
-import {api,post,patch,humanError,localized,ApiError} from '../shared/api';
+import {api,post,patch,humanError,localized,ApiError,makeIdempotency} from '../shared/api';
+import {ManagerReleaseHistory} from './ManagerReleaseHistory';
 import {applyRestaurantEvent,groupCalls,hasNewPendingRequests,parseStreamEvent,quickLabel,shouldRefreshSnapshot,type Dashboard,type Table} from './live';
 import {RestaurantNotificationSound} from './sound';
 import {serverClockOffset,waitTimeLabel} from './waitTime';
@@ -390,20 +391,25 @@ export function Restaurante(){
   }catch(e){setError(humanError(e)+(done?` (${done} de ${ids.length} já atendidos)`:''));}
   finally{await refresh().catch(()=>{});setBusy(false);}
  }
- async function release(table:Table){const reason=window.prompt(`Motivo da liberação manual da mesa ${table.label}:`,'Atendimento encerrado pela equipe');if(!reason)return;if(!await askConfirm('Liberar a mesa e encerrar TODOS os chamados pendentes?'))return;setBusy(true);setActionNotice(null);try{await post(`/restaurant/tables/${table.id}/release`,{reason});await refresh();showActionNotice(`Mesa ${table.label} liberada. Chamados pendentes encerrados e acessos NFC anteriores invalidados.`);}catch(e){setError(humanError(e));}finally{setBusy(false);}}
+ async function release(table:Table){
+  if(busy||!table.occupancy_id)return;
+  const reason=window.prompt('Motivo da liberação da mesa '+table.label+':','Atendimento encerrado pela gerência');if(!reason)return;
+  if(!await askConfirm('Liberar a mesa e encerrar os chamados e acessos NFC anteriores? '+(verticeOrdersEnabled?'A comanda será encerrada sem registrar quitação; as pendências serão preservadas no histórico.':'Nenhum pagamento será registrado.')))return;
+  setBusy(true);setActionNotice(null);setError('');
+  try{await post('/restaurant/tables/manager-release',{occupancyIds:[table.occupancy_id],reason,confirmation:'RELEASE_WITHOUT_SETTLEMENT',idempotencyKey:makeIdempotency()});await refresh();showActionNotice('Mesa '+table.label+' liberada. Ocorrência registrada no histórico de liberações gerenciais.');}
+  catch(e){setError(humanError(e));await refresh().catch(()=>{});}finally{setBusy(false);}
+ }
  async function releaseAllTables(){
   if(busy)return;
-  const count=data?.tables.filter(t=>!!t.occupancy_id).length||0;
+  const ids=(data?.tables??[]).flatMap(t=>t.occupancy_id?[t.occupancy_id]:[]);
   setError('');setActionNotice(null);
-  if(!count){showActionNotice('Não há mesas ocupadas para liberar.');return;}
-  if(!await askConfirm(`1/2 — Deseja liberar TODAS as ${count} mesas ocupadas deste restaurante?`))return;
-  if(!await askConfirm('2/2 — ATENÇÃO: esta ação ENCERRARÁ todos os chamados pendentes e INVALIDARÁ as sessões NFC dessas mesas. Confirmar a liberação de TODAS as mesas?'))return;
+  if(!ids.length){showActionNotice('Não há mesas ocupadas para liberar.');return;}
+  if(!await askConfirm('Liberar TODAS as '+ids.length+' mesas atualmente ocupadas? Chamados e acessos NFC anteriores serão encerrados.'))return;
+  const reason=window.prompt('Motivo da liberação coletiva:','Encerramento geral autorizado pela gerência');if(!reason)return;
+  if(!await askConfirm('Confirmar liberação coletiva sem quitação automática? Os saldos e pedidos pendentes serão preservados no histórico.'))return;
   setBusy(true);
-  try{
-   const result=await post<{released:number;tableReleased:boolean}>('/restaurant/tables/release-all',{confirmation:'RELEASE_ALL_TABLES'});
-   await refresh();
-   showActionNotice(result.released>0?`${result.released} mesa(s) liberada(s). Chamados pendentes encerrados e sessões NFC anteriores invalidadas.`:'Nenhuma mesa ocupada foi encontrada.');
-  }catch(e){setError(humanError(e));}finally{setBusy(false);}
+  try{const result=await post<{released:number}>('/restaurant/tables/manager-release',{occupancyIds:ids,reason,confirmation:'RELEASE_WITHOUT_SETTLEMENT',idempotencyKey:makeIdempotency()});await refresh();showActionNotice(result.released+' mesa(s) liberada(s). Consulte o histórico de liberações gerenciais.');}
+  catch(e){setError(humanError(e));await refresh().catch(()=>{});}finally{setBusy(false);}
  }
  async function loadHistory(){try{const r=await api<{requests:any[]}>(`/restaurant/history?month=${month}`);setHistory(r.requests);setError('');}catch(e){setHistory([]);setError(humanError(e));}}
  async function loadSessions(){try{const r=await api<{sessions:any[];currentSessionId:string}>('/restaurant/sessions');setSessions(r.sessions);setCurrentSession(r.currentSessionId);}catch(e){setError(humanError(e));}}
@@ -579,7 +585,7 @@ export function Restaurante(){
           {tableViewSaving?'Salvando…':settings.tableViewMode==='AUTO'?'Auto: '+(effectiveTableView==='COMPACT'?'compacto':'confortável'):'Preferência salva para o restaurante'}
          </span>
         </div>
-        {verticeOrdersEnabled?<p className="hint">Mesas com comandas devem ser encerradas individualmente pelo caixa na Equipe.</p>:<button type="button" className="btn secondary small danger-action" disabled={busy||!data} onClick={()=>void releaseAllTables()}><DoorOpen size={16}/> Liberar todas as mesas</button>}
+        <button type="button" className="btn secondary small danger-action" disabled={busy||!data} onClick={()=>void releaseAllTables()}><DoorOpen size={16}/> Liberar todas as mesas</button>
        </div>
       </div>
       <div className="restaurant-map-legend" aria-label="Legenda das mesas">
@@ -678,6 +684,7 @@ export function Restaurante(){
    {tab==='club'&&clubEnabled&&<RestaurantClub/>}
   {tab==='customers'&&<RestaurantCustomers/>}
   {tab==='history'&&<section className="panel"><div className="eyebrow">CONSULTA MENSAL</div><h2>Histórico de chamados</h2><p>Os chamados de um mês ficam aqui até o dia 4 do mês seguinte e são apagados a partir do dia 5. Exporte a planilha antes, se quiser guardar.</p><div className="inline-controls"><input type="month" value={month} onChange={e=>setMonth(e.target.value)}/><button className="btn small" onClick={()=>void loadHistory()}>Consultar</button><a className="btn secondary small" href={`/api/v1/restaurant/history/export.csv?month=${month}`}><Download size={16}/> Exportar planilha</a></div><div className="history-list" role="table" aria-label="Chamados do mês">{history.length>0&&<div className="history-row history-head" role="row"><span role="columnheader">Mesa</span><span role="columnheader">Chamado</span><span role="columnheader">Situação</span><span role="columnheader">Data e hora</span></div>}{history.map(r=><div className="history-row" role="row" key={r.id_chamado}><span role="cell">Mesa {r.mesa}</span><span role="cell">{r.tipo==='BILL'?'Conta':r.tipo==='QUICK'?'Rápido · '+r.item:'Garçom'}</span><span role="cell">{r.status==='ATTENDED'?'Atendido':'Encerrado'}</span><span role="cell">{new Date(r.criado_em).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})} · {localized(r.criado_em)}</span></div>)}{!history.length&&<p className="hint">Nenhum registro nesta consulta.</p>}</div></section>}
+  {tab==='history'&&<ManagerReleaseHistory portal/>}
   {tab==='client-page'&&<><NfcButtonOrderEditor onDirtyChange={setNfcOrderDirty}/><GoogleReviewEditor onDirtyChange={setGoogleReviewDirty}/></>}
   {tab==='settings'&&<><section className="panel restaurant-table-preferences">
     <div className="eyebrow">VISUALIZAÇÃO DO SALÃO</div><h2>Tamanho dos cartões</h2>
@@ -720,7 +727,7 @@ export function Restaurante(){
        <button type="button" className="restaurant-attend" disabled={busy} onClick={()=>void complete(r.id)}><Check size={16}/> Atender chamado</button>
       </div>):<div className="restaurant-modal-empty">Nenhum chamado pendente para esta mesa.</div>}
      </div>
-     {currentTable.occupancy_id&&(verticeOrdersEnabled?<p className="hint">Confirme a quitação ou o encerramento sem consumo no caixa da Equipe.</p>:<button type="button" className="restaurant-dialog-release" disabled={busy} onClick={()=>void release(currentTable)}><DoorOpen size={17}/> Liberar mesa manualmente</button>)}
+     {currentTable.occupancy_id&&<button type="button" className="restaurant-dialog-release" disabled={busy} onClick={()=>void release(currentTable)}><DoorOpen size={17}/> Liberar mesa manualmente</button>}
     </section>
    </div>}
   </main>
