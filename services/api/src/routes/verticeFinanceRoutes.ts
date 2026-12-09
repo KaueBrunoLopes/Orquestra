@@ -6,12 +6,41 @@ import {cashHistory,dailyCashSummary} from '../domain/verticeCashHistory';
 import {cashShiftState,configureCashShifts,cashShiftCommand} from '../domain/verticeCashShift';
 import {billAdjustmentState,setBillAdjustment} from '../domain/verticeBillAdjustment';
 import {pdvPreferences,setPdvPreferences} from '../domain/verticePdvPreferences';
+import {counterState,configureCounter,openCounter} from '../domain/verticeCounter';
+import {orderContext,submitOrderRound} from '../domain/verticeOrderRepository';
+import {equalCsrfToken,sessionCsrfToken} from '../auth/requestSecurity';
+import {STAFF_SESSION_COOKIE} from '../verticeStaffRoutes';
 import {financeQueue,cashIndicators,recentCashChecks,billSnapshot,financialEntry,closeFinancialCheck,FINANCIAL_KINDS,permissionFor} from '../domain/verticeFinance';
 type Helpers=StaffHelpers&{newEvent:(db:Database,rid:string,type:string,payload:unknown,at:string,predicate?:string,params?:unknown[])=>Prepared[];notify:(rid:string)=>void};
 export async function handleVerticeFinanceRoute(req:Request,url:URL,db:Database,h:Helpers):Promise<Response|null>{
  const base='/api/v1/vertice/finance/';if(!url.pathname.startsWith(base))return null;
  const route=url.pathname.slice(base.length),p=await verticeStaffAuth(req,db,h),rid=p.restaurantId;
  const flags=await h.one(db,'SELECT billing_enabled,orders_enabled FROM vertice_restaurant_modules WHERE restaurant_id=?',rid);
+ const counter=route.match(/^counter\/(tbl_counter_[a-f0-9-]{16,64})\/(context|rounds)$/);
+ if(route==='counter'||route==='counter/open'||route==='counter/configure'||counter){
+  if(!flags||flags.orders_enabled!==1||flags.billing_enabled!==1)h.fail(404,'FINANCE_UNAVAILABLE');
+  if(!staffMay(p,'VIEW_BILL')||!staffMay(p,'REGISTER_PAYMENT'))h.fail(403,'FINANCE_FORBIDDEN');
+  if(route==='counter'&&req.method==='GET')return h.json(await counterState(db,rid,h.now()));
+  if(counter){
+   const current=await orderContext(db,rid,counter[1],true);
+   if(!current||current.check_closed_at)return h.fail(409,'OCCUPANCY_CLOSED');
+   const token=h.cookies(req)[STAFF_SESSION_COOKIE];
+   const occupancyRef=await h.digest('pdv-counter:v1:'+JSON.stringify([token,rid,counter[1],current.table_session_id]));
+   if(counter[2]==='context'&&req.method==='GET')return h.json({expectedVersion:current.check_revision,occupancyRef,csrfToken:await sessionCsrfToken('staff-session',token,h.digest)});
+   if(counter[2]!=='rounds'||req.method!=='POST')return h.fail(405,'METHOD_NOT_ALLOWED');
+   await h.throttle(db,'pdv-counter-order',rid+':'+p.staffId,60,60000);
+   const raw=await h.readBody(req);
+   if(!raw||typeof raw!=='object'||!equalCsrfToken(typeof raw.occupancyRef==='string'?raw.occupancyRef:null,occupancyRef))return h.fail(409,'OCCUPANCY_CHANGED');
+   const result=await submitOrderRound(db,{origin:'WAITER',restaurantId:rid,staffId:p.staffId,sessionId:p.sessionId,deviceId:p.deviceId,counterPrincipal:p},counter[1],current.table_session_id,raw,h.now(),h.newEvent);
+   if(!result.ok)return h.fail(['ROUND_INVALID','SEAT_INVALID','OPTION_SELECTION_INVALID'].includes(result.error)?422:409,result.error);
+   if(!result.reused)h.notify(rid);return h.json(result,result.reused?200:201);
+  }
+  if(req.method!=='POST'||route==='counter')return h.fail(405,'METHOD_NOT_ALLOWED');
+  if(route==='counter/configure'&&!staffMay(p,'CONFIGURE_OPERATION'))return h.fail(403,'FINANCE_FORBIDDEN');
+  const result=route==='counter/configure'?await configureCounter(db,p,await h.readBody(req),h.now()):await openCounter(db,p,await h.readBody(req),h.now(),h.newEvent);
+  if(!result.ok)return h.fail(result.error==='CASH_INVALID'?422:409,result.error);
+  if(!result.reused)h.notify(rid);return h.json(result);
+ }
  const documentRoute=route.match(/^documents\/(prebill|receipt)\/(vck_[a-f0-9-]{16,64})$/);
  if(documentRoute){
   if(req.method!=='GET')h.fail(405,'METHOD_NOT_ALLOWED');

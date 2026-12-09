@@ -58,7 +58,7 @@ export async function handleVerticeOrderRoute(req:Request,url:URL,db:Database,h:
    if(current.order_mode==='NFC')h.fail(403,'ORDER_ORIGIN_DISABLED');
    const [tables,products,allTables]=await Promise.all([
     h.all(db,`SELECT t.id,t.label FROM tables t JOIN table_sessions s ON s.restaurant_id=t.restaurant_id AND s.table_id=t.id
-     WHERE t.restaurant_id=? AND t.status='ACTIVE' AND s.closed_at IS NULL ORDER BY t.label,t.id`,rid),
+     WHERE t.restaurant_id=? AND t.service_kind='TABLE' AND t.status='ACTIVE' AND s.closed_at IS NULL ORDER BY t.label,t.id`,rid),
     h.all(db,`SELECT p.id,p.name,p.price_cents AS priceCents,p.revision,p.availability,c.id AS categoryId,c.name AS categoryName,p.option_groups_json,p.offer_json FROM vertice_menu_products p
      JOIN vertice_menu_categories c ON c.restaurant_id=p.restaurant_id AND c.id=p.category_id
      WHERE p.restaurant_id=? AND c.visible=1 AND p.availability='AVAILABLE' ORDER BY c.position,p.position,p.id LIMIT 750`,rid),
@@ -68,7 +68,7 @@ export async function handleVerticeOrderRoute(req:Request,url:URL,db:Database,h:
      FROM tables t LEFT JOIN table_sessions s ON s.restaurant_id=t.restaurant_id AND s.table_id=t.id AND s.closed_at IS NULL
      LEFT JOIN vertice_checks c ON c.restaurant_id=s.restaurant_id AND c.table_session_id=s.id AND c.closed_at IS NULL
      LEFT JOIN vertice_table_seat_settings sc ON sc.restaurant_id=t.restaurant_id AND sc.table_id=t.id
-     WHERE t.restaurant_id=? AND t.deleted_at IS NULL ORDER BY t.label,t.id`,rid)
+     WHERE t.restaurant_id=? AND t.service_kind='TABLE' AND t.deleted_at IS NULL ORDER BY t.label,t.id`,rid)
    ]);
    const pricedAt=h.now();
    return h.json({tables,products:products.map(({option_groups_json,offer_json,...p})=>({...p,...publicMenuPricing(p.priceCents,offer_json,pricedAt),...(option_groups_json!=='[]'?{optionGroups:JSON.parse(option_groups_json)}:{})})),allTables});
