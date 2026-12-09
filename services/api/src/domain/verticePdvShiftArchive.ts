@@ -38,7 +38,8 @@ async function liveDetail(db:Database,rid:string,id:string){
  FROM vertice_cash_receipt_effects x JOIN vertice_financial_entries e ON e.restaurant_id=x.restaurant_id AND e.id=x.entry_id
  WHERE x.restaurant_id=? AND x.shift_id=? ORDER BY e.occurred_at,e.id LIMIT 500`).bind(rid,id).all<Receipt>();
  if(moves.results.length+payments.results.length>maxRows)return {tooLarge:true as const,head};
- return {tooLarge:false as const,...validate([head,...moves.results,...payments.results],id)};
+ // SQLite/D1 may return rows with null prototypes. Copy only the selected fields into plain records.
+ return {tooLarge:false as const,...validate([{...head},...moves.results.map(r=>({...r})),...payments.results.map(r=>({...r}))],id)};
 }
 function records(d:Detail){return [d.head,...d.movements,...d.receipts] as unknown as ArchiveJson[];}
 const keyFor=(rid:string,id:string,m:ArchiveManifest)=>'pdv/shifts/v1/'+rid+'/'+m.period+'/'+id+'/'+m.gzipSha256+'.json.gz';
