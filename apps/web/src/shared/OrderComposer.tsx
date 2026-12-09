@@ -1,16 +1,17 @@
 import {useEffect,useRef,useState,type FormEvent,type ReactNode} from 'react';
+import {OptionFields,estimateOptions,type OptionGroup,type Selection} from './MenuOptionFields';
 import {api,post,ApiError,humanError,makeIdempotency} from '../shared/api';
 
-export type OrderProduct={id:string;name:string;priceCents:number;revision:number;availability:string;categoryId?:string;categoryName?:string};
+export type OrderProduct={id:string;name:string;priceCents:number;revision:number;availability:string;categoryId?:string;categoryName?:string;optionGroups?:OptionGroup[]};
 export type StaffConsumption={seatCount:number;groups:{seatNumber:number|null;grossCents:number;quantity:number}[];items:{id:string;name:string;quantity:number;seatNumber:number|null;state:string;grossCents:number}[];truncated:boolean};
 type Context={expectedVersion:number;occupancyRef:string;seatCount?:number;csrfToken:string};
-type Line={key:string;productId:string;productRevision:number;quantity:number;seatNumber:number|null;note:string;name:string;priceCents:number};
-type Command={idempotencyKey:string;occupancyRef:string;expectedVersion:number;items:Pick<Line,'productId'|'productRevision'|'quantity'|'seatNumber'|'note'>[]};
+type Line={key:string;productId:string;productRevision:number;quantity:number;seatNumber:number|null;note:string;name:string;priceCents:number;selections?:Selection[];optionLabels?:string[]};
+type Command={idempotencyKey:string;occupancyRef:string;expectedVersion:number;items:Pick<Line,'productId'|'productRevision'|'quantity'|'seatNumber'|'note'|'selections'>[]};
 type Receipt={roundId:string;revision:number;totalCents:number;reused:boolean};
 export type PublicOrderControls={
  enabled:boolean;canEdit:boolean;pending:boolean;busy:boolean;online:boolean;error:string;notice:string;
  lines:ReadonlyArray<Readonly<Line>>;totalCents:number;
- add:(productId:string,revision:number,quantity:number,note:string)=>boolean;
+ add:(productId:string,revision:number,quantity:number,note:string,selections?:Selection[])=>boolean;
  edit:(key:string,quantity:number,note:string)=>void;remove:(key:string)=>void;
  confirm:()=>void;retryContext:()=>void;
 };
@@ -21,6 +22,7 @@ const orderError=(e:unknown)=>{
   OCCUPANCY_CHANGED:'A mesa recebeu outro atendimento. Os itens ainda não enviados foram descartados; confira a nova ocupação.',
   PRODUCT_CHANGED:'O preço ou produto mudou. Atualize o cardápio e selecione novamente.',
   PRODUCT_UNAVAILABLE:'Um produto não está mais disponível. Atualize o cardápio.',
+  OPTION_SELECTION_INVALID:'Confira os complementos obrigatórios e a disponibilidade.',
   SEAT_INVALID:'A cadeira mudou ou não está disponível.',OCCUPANCY_CLOSED:'O atendimento foi encerrado.',
   ORDER_ORIGIN_DISABLED:'Esta modalidade de pedido não está disponível.',ORDERS_UNAVAILABLE:'Pedidos indisponíveis.'};
   return m[e.code]||humanError(e);
@@ -32,6 +34,8 @@ export function OrderComposer({endpoint,products,online,onRefresh,onPendingChang
 }){
  const [context,setContext]=useState<Context|null>(null),[unavailable,setUnavailable]=useState(false);
  const [lines,setLines]=useState<Line[]>([]),[productId,setProductId]=useState(''),[quantity,setQuantity]=useState(1),[seat,setSeat]=useState(''),[note,setNote]=useState('');
+ const [staffSelections,setStaffSelections]=useState<Selection[]>([]);
+ useEffect(()=>setStaffSelections([]),[productId]);
  const [category,setCategory]=useState(''),[productSearch,setProductSearch]=useState('');
  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[pending,setPending]=useState(false);
  const lock=useRef(false),commandRef=useRef<Command|null>(null),lastOccupancy=useRef<string|null>(null);
@@ -59,11 +63,12 @@ export function OrderComposer({endpoint,products,online,onRefresh,onPendingChang
  useEffect(()=>{if(!pending)return;const guard=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue='';};window.addEventListener('beforeunload',guard);return()=>window.removeEventListener('beforeunload',guard);},[pending]);
  // Public NFC uses the same state and send path; never accepts a seat or client price.
  const canPublicEdit=!!context&&!unavailable&&online&&!pending&&!busy;
- function addPublic(id:string,revision:number,qty:number,text:string){
+ function addPublic(id:string,revision:number,qty:number,text:string,selections:Selection[]=[]){
   if(!renderPublic||staffView||!canPublicEdit||lock.current||commandRef.current||!navigator.onLine||lines.length>=50)return false;
   const p=available.find(x=>x.id===id&&x.revision===revision);
   if(!p||!Number.isSafeInteger(qty)||qty<1||qty>99||text.length>160)return false;
-  const line:Line={key:makeIdempotency(),productId:p.id,productRevision:p.revision,quantity:qty,seatNumber:null,note:text.trim(),name:p.name,priceCents:p.priceCents};
+  const estimated=estimateOptions(p,selections);if(!estimated)return false;
+  const line:Line={key:makeIdempotency(),productId:p.id,productRevision:p.revision,quantity:qty,seatNumber:null,note:text.trim(),name:p.name,priceCents:estimated.unit,...(selections.length?{selections,optionLabels:estimated.labels}:{})};
   setLines(v=>v.length>=50?v:[...v,line]);setError('');setNotice('');return true;
  }
  function editPublic(key:string,qty:number,text:string){
@@ -80,7 +85,9 @@ export function OrderComposer({endpoint,products,online,onRefresh,onPendingChang
   const p=available.find(x=>x.id===productId),seatNumber=seat===''?null:Number(seat);
   if(!p||!Number.isSafeInteger(quantity)||quantity<1||quantity>99||note.length>160||
    (seatNumber!==null&&(!context.seatCount||seatNumber<1||seatNumber>context.seatCount)))return;
-  setLines(v=>[...v,{key:makeIdempotency(),productId:p.id,productRevision:p.revision,quantity,seatNumber,note:note.trim(),name:p.name,priceCents:p.priceCents}]);
+  const estimated=estimateOptions(p,staffSelections);if(!estimated){setError('Confira os complementos obrigatórios.');return;}
+  setLines(v=>[...v,{key:makeIdempotency(),productId:p.id,productRevision:p.revision,quantity,seatNumber,note:note.trim(),name:p.name,priceCents:estimated.unit,...(staffSelections.length?{selections:staffSelections,optionLabels:estimated.labels}:{})}]);
+  setStaffSelections([]);
   setQuantity(1);setNote('');setError('');setNotice('');
  }
  async function send(){
@@ -90,7 +97,7 @@ export function OrderComposer({endpoint,products,online,onRefresh,onPendingChang
    if(!lines.length)return;
    const stale=lines.some(l=>!available.some(p=>p.id===l.productId&&p.revision===l.productRevision));
    if(stale){setError('O cardápio mudou. Remova os itens desatualizados e selecione novamente.');return;}
-   commandRef.current={idempotencyKey:makeIdempotency(),expectedVersion:context.expectedVersion,occupancyRef:context.occupancyRef,items:lines.map(({productId,productRevision,quantity,seatNumber,note})=>({productId,productRevision,quantity,seatNumber,note:note.trim()}))};
+   commandRef.current={idempotencyKey:makeIdempotency(),expectedVersion:context.expectedVersion,occupancyRef:context.occupancyRef,items:lines.map(({productId,productRevision,quantity,seatNumber,note,selections})=>({productId,productRevision,quantity,seatNumber,note:note.trim(),...(selections?.length?{selections}:{})}))};
   }
   lock.current=true;setBusy(true);markPending(true);setError('');setNotice('');
   try{
@@ -137,9 +144,10 @@ export function OrderComposer({endpoint,products,online,onRefresh,onPendingChang
    {context.seatCount!==undefined&&<label>Cadeira<select aria-label="Cadeira" value={seat} onChange={e=>setSeat(e.target.value)}><option value="">Consumo coletivo da mesa</option>{Array.from({length:context.seatCount},(_,i)=><option key={i+1} value={i+1}>Cadeira {i+1}</option>)}</select></label>}
    <label>Quantidade<input aria-label="Quantidade" type="number" min={1} max={99} required value={quantity} onChange={e=>setQuantity(Number(e.target.value))}/></label>
    <label>Observação (opcional)<input aria-label="Observação (opcional)" maxLength={160} value={note} onChange={e=>setNote(e.target.value)}/></label>
-   <button className="btn secondary small" type="submit" disabled={!visibleProducts.some(p=>p.id===productId)}>Adicionar ao pedido</button>
+   {!!visibleProducts.find(p=>p.id===productId)?.optionGroups?.length&&<OptionFields groups={visibleProducts.find(p=>p.id===productId)!.optionGroups!} selected={staffSelections} onChange={setStaffSelections}/>}
+   <button className="btn secondary small" type="submit" disabled={!visibleProducts.some(p=>p.id===productId&&estimateOptions(p,staffSelections))}>Adicionar ao pedido</button>
   </fieldset></form>}
-  {lines.map(l=><div className="inline-controls" key={l.key}><span>{l.quantity} × {l.name}{l.seatNumber?' · Cadeira '+l.seatNumber:''}{l.note?' · '+l.note:''}</span><strong>{money(l.priceCents*l.quantity)}</strong>{!pending&&<button className="btn secondary small" type="button" disabled={busy} onClick={()=>setLines(v=>v.filter(x=>x.key!==l.key))}>Remover</button>}</div>)}
+  {lines.map(l=><div className="inline-controls" key={l.key}><span>{l.quantity} × {l.name}{l.optionLabels?.length?' · '+l.optionLabels.join(', '):''}{l.seatNumber?' · Cadeira '+l.seatNumber:''}{l.note?' · '+l.note:''}</span><strong>{money(l.priceCents*l.quantity)}</strong>{!pending&&<button className="btn secondary small" type="button" disabled={busy} onClick={()=>setLines(v=>v.filter(x=>x.key!==l.key))}>Remover</button>}</div>)}
   {!!lines.length&&<p><strong>Total estimado: {money(lines.reduce((n,l)=>n+l.priceCents*l.quantity,0))}</strong></p>}
   <button type="button" className="btn" disabled={!online||busy||!lines.length} onClick={()=>void send()}>{busy?'Verificando…':pending?'Verificar o mesmo envio':'Confirmar pedido'}</button>
  </section>;

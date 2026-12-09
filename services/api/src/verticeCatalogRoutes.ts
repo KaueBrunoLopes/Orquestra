@@ -31,8 +31,9 @@ const changed=(r:{meta?:{changes?:number}}|undefined)=>Number(r?.meta?.changes??
 
 export async function handleVerticeCatalogRoute(req:Request,url:URL,db:Database,h:Helpers):Promise<Response|null>{
  const path=url.pathname,m=req.method;
+ const optionPublish=path.match(/^\/api\/v1\/restaurant\/vertice\/menu\/products\/(vmp_[a-f0-9-]{16,64})\/option-publish$/);
  const optionDraft=path.match(/^\/api\/v1\/restaurant\/vertice\/menu\/products\/(vmp_[a-f0-9-]{16,64})\/option-draft$/);
- const backOffice=!!optionDraft||path==='/api/v1/restaurant/vertice/modules'||
+ const backOffice=!!optionDraft||!!optionPublish||path==='/api/v1/restaurant/vertice/modules'||
    path==='/api/v1/restaurant/vertice/menu'||
    path==='/api/v1/restaurant/vertice/menu/categories'||
    path==='/api/v1/restaurant/vertice/menu/products'||
@@ -54,14 +55,14 @@ export async function handleVerticeCatalogRoute(req:Request,url:URL,db:Database,
   if(tag.menu_enabled!==1||!publicNativeMenuAllowed(tag.public_menu_mode))return h.fail(404,'VERTICE_MENU_NOT_AVAILABLE');
   const categories=await h.all(db,`SELECT ${categoryFields} FROM vertice_menu_categories WHERE restaurant_id=? AND visible=1 ORDER BY position,id LIMIT 150`,tag.restaurant_id);
   const products=await h.all(db,`SELECT p.id,p.category_id AS categoryId,p.name,p.description,p.price_cents AS priceCents,
-    p.photo_url AS photoUrl,p.availability,p.position,p.revision
+    p.photo_url AS photoUrl,p.availability,p.position,p.revision,p.option_groups_json
    FROM vertice_menu_products p JOIN vertice_menu_categories c
    ON c.id=p.category_id AND c.restaurant_id=p.restaurant_id
    WHERE p.restaurant_id=? AND p.availability<>'ARCHIVED' AND c.visible=1
    ORDER BY c.position,p.position,p.id LIMIT 750`,tag.restaurant_id);
   return h.json({categories:categories.map(x=>({id:x.id,name:x.name,position:x.position})),
    products:products.map(x=>({id:x.id,categoryId:x.categoryId,name:x.name,description:x.description,
-    priceCents:x.priceCents,photoUrl:x.photoUrl,availability:x.availability,position:x.position,revision:x.revision}))});
+    priceCents:x.priceCents,photoUrl:x.photoUrl,availability:x.availability,position:x.position,revision:x.revision,...(x.option_groups_json!=='[]'?{optionGroups:JSON.parse(x.option_groups_json)}:{})}))});
  }
  // Portal é a fonte de tenant. 05/12/2026 (decisão do proprietário): o login do restaurante edita o cardápio
  // mesmo com Equipe ligada; não exige mais a gerência conectada no mesmo navegador.
@@ -98,6 +99,33 @@ export async function handleVerticeCatalogRoute(req:Request,url:URL,db:Database,
     SELECT ?,?,?,?,?,?,?,? WHERE (${sql}) AND (${condition})`).bind(id,rid,'RESTAURANT',auth.id,action,targetType,targetId,at,...authArgs,...args),
     sql:'EXISTS(SELECT 1 FROM audit_logs WHERE id=? AND restaurant_id=?)',args:[id,rid]};
  };
+
+
+ if(optionPublish){
+  const id=optionPublish[1];
+  const product=await h.one(db,'SELECT id,revision,price_cents,option_groups_json FROM vertice_menu_products WHERE restaurant_id=? AND id=?',rid,id);
+  if(!product)return h.fail(404,'PRODUCT_NOT_FOUND');
+  if(m==='GET')return h.json({productId:id,productRevision:product.revision,activeGroups:JSON.parse(product.option_groups_json)});
+  if(m!=='PATCH')return h.fail(405,'METHOD_NOT_ALLOWED');
+  const body=await h.readBody(req);
+  if(Object.keys(body).length!==2||!Number.isSafeInteger(body.revision)||body.revision<1||!Number.isSafeInteger(body.productRevision)||body.productRevision<1)return h.fail(422,'INVALID_OPTION_DRAFT');
+  const draft=await h.one(db,'SELECT groups_json FROM vertice_menu_option_drafts WHERE restaurant_id=? AND product_id=? AND revision=?',rid,id,body.revision);
+  if(!draft||product.revision!==body.productRevision)return h.fail(409,'OPTION_DRAFT_CONFLICT');
+  const groups=normalizeMenuOptionGroups(JSON.parse(draft.groups_json));
+  if(!groups||groups.some(g=>g.options.filter(o=>o.available).length<g.min))return h.fail(422,'INVALID_OPTION_DRAFT');
+  // Maior composição selecionável deve respeitar o teto monetário do produto.
+  const maxExtras=groups.reduce((sum,g)=>sum+g.options.filter(o=>o.available).map(o=>o.extraCents).sort((a,b)=>b-a).slice(0,g.max).reduce((n,v)=>n+v,0),0);
+  if(product.price_cents+maxExtras>100000000)return h.fail(422,'INVALID_OPTION_DRAFT');
+  const at=h.now(),json=JSON.stringify(groups);
+  const proof=authorize(at,'VERTICE_OPTION_GROUPS_PUBLISHED','MENU_PRODUCT',id,
+   "EXISTS(SELECT 1 FROM vertice_menu_products WHERE restaurant_id=? AND id=? AND revision=? AND availability<>'ARCHIVED') AND EXISTS(SELECT 1 FROM vertice_menu_option_drafts WHERE restaurant_id=? AND product_id=? AND revision=? AND groups_json=?)",
+   [rid,id,body.productRevision,rid,id,body.revision,draft.groups_json]);
+  const rs=await db.batch([proof.statement,
+   db.prepare(`UPDATE vertice_menu_products SET option_groups_json=?,revision=revision+1,updated_at=? WHERE restaurant_id=? AND id=? AND revision=? AND ${proof.sql}`).bind(json,at,rid,id,body.productRevision,...proof.args),
+   ...h.newEvent(db,rid,'vertice.menu.updated',{kind:'product',id},at,proof.sql,proof.args)]);
+  if(!changed(rs[1]))return h.fail(409,'OPTION_DRAFT_CONFLICT');
+  h.notify(rid);return h.json({productId:id,productRevision:body.productRevision+1,activeGroups:groups});
+ }
 
  // Rascunhos são privados e independentes da revisão/preço do catálogo ativo.
  // Nenhum endpoint de publicação ou consumo no motor de pedidos nesta entrega.

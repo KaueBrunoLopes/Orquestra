@@ -97,12 +97,12 @@ export async function readActionQueue(db:Database,rid:string,approve:boolean,can
    ${checkJoin} WHERE r.restaurant_id=? AND r.origin='NFC' AND ${checkActive}
    AND EXISTS(SELECT 1 FROM vertice_order_items i WHERE i.restaurant_id=r.restaurant_id AND i.round_id=r.id AND i.state='AWAITING_APPROVAL')
    ORDER BY r.created_at,r.id LIMIT 20`).bind(rid).all<Record<string,any>>():Promise.resolve({results:[]}),
-  cancel?db.prepare(`SELECT i.id,i.product_name AS name,i.quantity,i.note,i.state,i.revision AS expectedRevision,t.label AS tableLabel,i.seat_number AS seatNumber
+  cancel?db.prepare(`SELECT i.id,(i.product_name || COALESCE(' · '||(SELECT group_concat(json_extract(o.value,'$.groupName')||': '||json_extract(o.value,'$.optionName'),', ') FROM json_each(i.option_snapshot_json) o),'')) AS name,i.quantity,i.note,i.state,i.revision AS expectedRevision,t.label AS tableLabel,i.seat_number AS seatNumber
    FROM vertice_order_items i JOIN vertice_checks c ON c.restaurant_id=i.restaurant_id AND c.id=i.current_check_id
    ${checkJoin} WHERE i.restaurant_id=? AND ${checkActive} AND i.state IN ('AWAITING_APPROVAL','RECEIVED','IN_PREPARATION')
    ORDER BY i.created_at,i.id LIMIT 100`).bind(rid).all():Promise.resolve({results:[]})
  ]);
- const lines=rounds.results.length?await db.prepare(`SELECT round_id AS roundId,product_name AS name,quantity,note
+ const lines=rounds.results.length?await db.prepare(`SELECT round_id AS roundId,(product_name || COALESCE(' · '||(SELECT group_concat(json_extract(o.value,'$.groupName')||': '||json_extract(o.value,'$.optionName'),', ') FROM json_each(option_snapshot_json) o),'')) AS name,quantity,note
   FROM vertice_order_items WHERE restaurant_id=? AND state='AWAITING_APPROVAL' AND round_id IN (SELECT value FROM json_each(?))
   ORDER BY round_id,id`).bind(rid,JSON.stringify(rounds.results.map(r=>r.id))).all<Record<string,any>>():{results:[]};
  return {pendingRounds:rounds.results.map(r=>({...r,items:lines.results.filter(l=>l.roundId===r.id).map(({name,quantity,note})=>({name,quantity,note}))})),cancellableItems:items.results};

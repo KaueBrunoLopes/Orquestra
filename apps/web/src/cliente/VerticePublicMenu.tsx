@@ -1,5 +1,6 @@
 import {useEffect,useMemo,useRef,useState,type CSSProperties} from 'react';
 import {ArrowLeft,BookOpen,ChevronDown,ChevronRight,ChevronUp,Image,Maximize2,Moon,MoreVertical,RefreshCcw,Search,ShoppingBag,Sun,X} from 'lucide-react';
+import {OptionFields,estimateOptions,type OptionGroup,type Selection} from '../shared/MenuOptionFields';
 import {OrderComposer} from '../shared/OrderComposer';
 import {api,humanError} from '../shared/api';
 import type {PublicInfo} from './Cliente';
@@ -7,7 +8,7 @@ import './VerticePublicMenu.css';
 
 type Category={id:string;name:string;position:number};
 type Product={id:string;categoryId:string;name:string;description:string;priceCents:number;
- photoUrl:string|null;availability:'AVAILABLE'|'SOLD_OUT';position:number;revision:number};
+ photoUrl:string|null;availability:'AVAILABLE'|'SOLD_OUT';position:number;revision:number;optionGroups?:OptionGroup[]};
 type MenuResponse={categories:Category[];products:Product[]};
 type Interest={pendingItems:string[];busy:string|null;disabled:boolean;onRequest:(itemId:string)=>void};
 type Branding=Pick<PublicInfo,'restaurant'|'logoUrl'|'coverUrl'|'table'|'primaryColor'|'accentColor'|'guestInfo'>;
@@ -29,6 +30,7 @@ export function VerticePublicMenu({tagId,onClose,online,interest,branding,initia
  const [query,setQuery]=useState(''),[searchOpen,setSearchOpen]=useState(false);
  const [view,setView]=useState<View>('catalog'),[selected,setSelected]=useState<string|null>(null);
  const [detailQty,setDetailQty]=useState(1),[detailNote,setDetailNote]=useState('');
+ const [detailSelections,setDetailSelections]=useState<Selection[]>([]);
  const [dark,setDark]=useState(initialDark),[active,setActive]=useState(''),[collapsed,setCollapsed]=useState<Set<string>>(()=>new Set());
  const [orderPending,setOrderPending]=useState(false),[ordersEnabled,setOrdersEnabled]=useState(false);
  const pendingRef=useRef(false);pendingRef.current=orderPending;
@@ -46,6 +48,7 @@ export function VerticePublicMenu({tagId,onClose,online,interest,branding,initia
   return (menu?.categories||[]).flatMap(c=>{const products=groups.get(c.id)||[];return products.length?[{category:c,products}]:[];});
  },[menu,query]);
  const product=menu?.products.find(p=>p.id===selected);
+ const estimated=product?estimateOptions(product,detailSelections):null;
  const activeId=grouped.some(g=>g.category.id===active)?active:grouped[0]?.category.id||'';
  const primary=branding.primaryColor;
  const info=branding.guestInfo;
@@ -61,7 +64,7 @@ export function VerticePublicMenu({tagId,onClose,online,interest,branding,initia
   if(pendingRef.current)return;
   if(viewRef.current==='catalog'){scrollPos.current=body.current?.scrollTop||0;previousFocus.current=document.activeElement instanceof HTMLElement?document.activeElement:null;}
   if(next==='photo')detailPos.current=detailBody.current?.scrollTop||0;
-  if(id){setSelected(id);setDetailQty(1);setDetailNote('');}
+  if(id){setSelected(id);setDetailQty(1);setDetailNote('');setDetailSelections([]);}
   setView(next);
  }
  function back(){
@@ -153,7 +156,7 @@ export function VerticePublicMenu({tagId,onClose,online,interest,branding,initia
    {view==='categories'&&<div className="vm-subview vm-all-categories"><h3>Todas as categorias</h3>{grouped.map(({category:g})=><button key={g.id} type="button" onClick={()=>selectCategory(g.id)}>{g.name}</button>)}</div>}
    {view==='detail'&&product&&<div className="vm-subview vm-detail" ref={detailBody}>
     <div className="vm-hero-photo"><MenuPhoto key={product.photoUrl||product.id} src={product.photoUrl} alt={product.name} eager/>{product.photoUrl&&<button className="vm-round vm-enlarge" type="button" aria-label="Ampliar fotografia" onClick={()=>openView('photo')}><Maximize2 size={21}/></button>}</div>
-    <div className="vm-detail-copy"><h3>{product.name}</h3>{product.description&&<p>{product.description}</p>}<strong className="vm-detail-price">{money(product.priceCents)}</strong>{product.availability==='SOLD_OUT'?<p>Esgotado</p>:interestButton(product)}{order.enabled&&product.availability==='AVAILABLE'&&<div className="vm-detail-fields"><label>Quantidade<input aria-label="Quantidade do produto" type="number" min={1} max={99} value={detailQty} disabled={!order.canEdit} onChange={e=>setDetailQty(Number(e.target.value))}/></label><label>Observações (opcional)<textarea aria-label="Observações do produto" maxLength={160} value={detailNote} disabled={!order.canEdit} onChange={e=>setDetailNote(e.target.value)}/></label></div>}</div>
+    <div className="vm-detail-copy"><h3>{product.name}</h3>{product.description&&<p>{product.description}</p>}<strong className="vm-detail-price">{money(product.priceCents)}</strong>{product.availability==='SOLD_OUT'?<p>Esgotado</p>:interestButton(product)}{order.enabled&&product.availability==='AVAILABLE'&&<div className="vm-detail-fields">{!!product.optionGroups?.length&&<OptionFields groups={product.optionGroups} selected={detailSelections} onChange={setDetailSelections} disabled={!order.canEdit}/>}<label>Quantidade<input aria-label="Quantidade do produto" type="number" min={1} max={99} value={detailQty} disabled={!order.canEdit} onChange={e=>setDetailQty(Number(e.target.value))}/></label><label>Observações (opcional)<textarea aria-label="Observações do produto" maxLength={160} value={detailNote} disabled={!order.canEdit} onChange={e=>setDetailNote(e.target.value)}/></label></div>}</div>
    </div>}
    {view==='photo'&&product&&<div className="vm-subview vm-expanded-photo"><MenuPhoto key={product.photoUrl||product.id} src={product.photoUrl} alt={product.name} eager/></div>}
    {view==='info'&&<div className="vm-subview vm-info">
@@ -170,7 +173,7 @@ export function VerticePublicMenu({tagId,onClose,online,interest,branding,initia
     {order.error&&<p className="notice error" role="alert">{order.error}</p>}
     {order.notice&&<p className="notice" role="status">{order.notice}</p>}
     {!order.lines.length&&<p>{order.notice?'Você pode continuar escolhendo produtos.':'Sua sacola está vazia.'}</p>}
-    {order.lines.map(l=><article className="vm-bag-line" key={l.key}><div className="vm-bag-heading"><strong>{l.name}</strong><strong>{money(l.quantity*l.priceCents)}</strong></div>
+    {order.lines.map(l=><article className="vm-bag-line" key={l.key}><div className="vm-bag-heading"><strong>{l.name}</strong><strong>{money(l.quantity*l.priceCents)}</strong></div>{!!l.optionLabels?.length&&<p>{l.optionLabels.join(' · ')}</p>}
      {order.pending?<p>{l.quantity} × {l.name}{l.note?' · '+l.note:''}</p>:<><label>Quantidade<input aria-label={'Quantidade de '+l.name} type="number" min={1} max={99} value={l.quantity} disabled={!order.canEdit} onChange={e=>order.edit(l.key,Number(e.target.value),l.note)}/></label>
      <label>Observações<textarea aria-label={'Observações de '+l.name} maxLength={160} value={l.note} disabled={!order.canEdit} onChange={e=>order.edit(l.key,l.quantity,e.target.value)}/></label>
      <button type="button" className="btn secondary small" aria-label={'Remover '+l.name} disabled={order.busy} onClick={()=>order.remove(l.key)}>Remover</button></>}
@@ -180,7 +183,7 @@ export function VerticePublicMenu({tagId,onClose,online,interest,branding,initia
    {view==='bag'&&<footer className="vertice-public-footer vm-bag-footer"><div><span>Total estimado</span><strong>{money(order.totalCents)}</strong></div><button className="btn" type="button" disabled={!order.enabled||!order.online||order.busy||!order.lines.length} onClick={order.confirm}>{order.busy?'Verificando…':order.pending?'Verificar o mesmo envio':'Confirmar pedido'}</button></footer>}
    {view==='catalog'&&order.enabled&&<footer className="vertice-public-footer"><button type="button" className="btn vm-bag-launch" aria-label="Abrir sacola" onClick={()=>openView('bag')}><ShoppingBag size={20}/><span>Sacola · {order.lines.reduce((n,l)=>n+l.quantity,0)} itens</span><strong>{money(order.totalCents)}</strong></button>{order.notice&&<p role="status">{order.notice}</p>}</footer>}
    {view==='catalog'&&!order.enabled&&<footer className="vertice-public-footer">{ordersEnabled?'Os pedidos são vinculados à mesa.':interest?'Toque em “Tenho interesse” e a equipe vem até a mesa. Não é um pedido com valor.':'Cardápio informativo. Para solicitar atendimento, utilize a opção Chamar Garçom.'}</footer>}
-   {view==='detail'&&product&&order.enabled&&product.availability==='AVAILABLE'&&<footer className="vertice-public-footer"><button type="button" className="btn" disabled={!order.canEdit||order.lines.length>=50||!Number.isSafeInteger(detailQty)||detailQty<1||detailQty>99} onClick={()=>{if(order.add(product.id,product.revision,detailQty,detailNote)){setDetailQty(1);setDetailNote('');setView('catalog');}}}>Adicionar à sacola · {money(product.priceCents*detailQty)}</button></footer>}
+   {view==='detail'&&product&&order.enabled&&product.availability==='AVAILABLE'&&<footer className="vertice-public-footer"><button type="button" className="btn" disabled={!order.canEdit||!estimated||order.lines.length>=50||!Number.isSafeInteger(detailQty)||detailQty<1||detailQty>99} onClick={()=>{if(order.add(product.id,product.revision,detailQty,detailNote,detailSelections)){setDetailQty(1);setDetailNote('');setView('catalog');}}}>{estimated?'Adicionar à sacola · '+money(estimated.unit*detailQty):'Selecione os complementos'}</button></footer>}
   </section>
  </div>}/>;
 }

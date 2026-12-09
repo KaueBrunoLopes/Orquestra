@@ -105,7 +105,7 @@ export async function transferSnapshot(db:Database,rid:string){
  LEFT JOIN vertice_checks c ON c.restaurant_id=s.restaurant_id AND c.table_session_id=s.id AND c.closed_at IS NULL
  LEFT JOIN vertice_table_seat_settings sc ON sc.restaurant_id=t.restaurant_id AND sc.table_id=t.id
  WHERE t.restaurant_id=? AND t.status='ACTIVE' AND t.deleted_at IS NULL ORDER BY t.label,t.id`).bind(rid).all();
- const items=await db.prepare(`SELECT i.id,i.current_check_id AS checkId,i.product_name AS name,i.quantity,i.seat_number AS seatNumber,i.origin,i.state
+ const items=await db.prepare(`SELECT i.id,i.current_check_id AS checkId,(i.product_name || COALESCE(' · '||(SELECT group_concat(json_extract(o.value,'$.groupName')||': '||json_extract(o.value,'$.optionName'),', ') FROM json_each(i.option_snapshot_json) o),'')) AS name,i.quantity,i.seat_number AS seatNumber,i.origin,i.state
  FROM vertice_order_items i JOIN vertice_checks c ON c.restaurant_id=i.restaurant_id AND c.id=i.current_check_id
  JOIN table_sessions s ON s.restaurant_id=c.restaurant_id AND s.id=c.table_session_id
  WHERE i.restaurant_id=? AND c.closed_at IS NULL AND s.closed_at IS NULL ORDER BY i.created_at,i.id LIMIT 750`).bind(rid).all();

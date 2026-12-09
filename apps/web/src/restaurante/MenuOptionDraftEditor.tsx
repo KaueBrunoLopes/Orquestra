@@ -42,10 +42,23 @@ export function MenuOptionDraftEditor({productId,productName,csrfToken,parseMone
   }catch(e){setError(e instanceof ApiError&&e.status===409?'O rascunho mudou em outro dispositivo ou o produto foi arquivado. Recarregue antes de salvar.':humanError(e));}
   finally{saving.current=false;setBusy(false);}
  }
+ async function publish(){
+  if(saving.current||busy||dirty||revision===null||revision<1||!navigator.onLine)return;
+  saving.current=true;setBusy(true);setError('');setNotice('');
+  try{
+   const publishPath=path.replace(/option-draft$/,'option-publish');
+   const current=await api<{productId:string;productRevision:number;activeGroups:Group[]}>(publishPath);
+   if(current.productId!==productId)throw Error('Produto inválido.');
+   if(!window.confirm('Publicar os complementos salvos para novos pedidos deste produto? Os pedidos anteriores não mudam.'))return;
+   await api(publishPath,{method:'PATCH',headers:{'content-type':'application/json','X-CSRF-Token':csrfToken},body:JSON.stringify({revision,productRevision:current.productRevision})});
+   setNotice('Complementos publicados. Os pedidos anteriores não foram alterados.');
+  }catch(e){setError(e instanceof ApiError&&e.status===409?'O produto ou rascunho mudou. Recarregue antes de publicar.':humanError(e));}
+  finally{saving.current=false;setBusy(false);}
+ }
  const confirmDiscard=()=>!dirty||window.confirm('Descartar alterações não salvas deste rascunho?');
  return <section className="vertice-menu-form vm-option-draft" aria-label="Editor de complementos">
   <h3>{productName} — Complementos</h3>
-  <p>Rascunho privado. Não modifica o cardápio público, os pedidos nem os preços cobrados. A publicação será disponibilizada após a integração dos canais de pedido.</p>
+  <p>Salve um rascunho para preparar os grupos. Publique somente quando estiver pronto para aplicar as opções aos novos pedidos. Os pedidos anteriores não mudam.</p>
   {error&&<p className="notice error" role="alert">{error}</p>}{notice&&<p className="notice success" role="status">{notice}</p>}
   {revision===null&&!error&&<p role="status">Carregando complementos…</p>}
   {revision!==null&&<fieldset disabled={busy} className="vm-option-draft-fields">
@@ -63,6 +76,6 @@ export function MenuOptionDraftEditor({productId,productName,csrfToken,parseMone
    </fieldset>)}
    <button className="btn secondary" type="button" disabled={groups.length>=12} onClick={()=>update(gs=>[...gs,{id:crypto.randomUUID(),name:'',min:0,max:1,options:[newOption()]}])}>Adicionar grupo</button>
   </fieldset>}
-  <div className="vertice-menu-actions"><button type="button" className="btn" disabled={busy||revision===null||!dirty} onClick={()=>void save()}>{busy?'Salvando…':'Salvar rascunho'}</button><button type="button" className="btn secondary" disabled={busy} onClick={()=>{if(confirmDiscard())setReload(n=>n+1);}}>Recarregar rascunho</button><button type="button" className="btn secondary" disabled={busy} onClick={()=>{if(confirmDiscard())onClose();}}>Voltar aos produtos</button></div>
+  <div className="vertice-menu-actions"><button type="button" className="btn" disabled={busy||revision===null||!dirty} onClick={()=>void save()}>{busy?'Salvando…':'Salvar rascunho'}</button><button type="button" className="btn" disabled={busy||dirty||revision===null||revision<1} onClick={()=>void publish()}>Publicar complementos</button><button type="button" className="btn secondary" disabled={busy} onClick={()=>{if(confirmDiscard())setReload(n=>n+1);}}>Recarregar rascunho</button><button type="button" className="btn secondary" disabled={busy} onClick={()=>{if(confirmDiscard())onClose();}}>Voltar aos produtos</button></div>
  </section>;
 }

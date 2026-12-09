@@ -18,7 +18,7 @@ type ContextRow={
  order_mode:'WAITER'|'NFC'|'BOTH'|null;nfc_needs_approval:number|null;
 };
 type Existing={id:string;check_id:string;origin:string;actor_ref:string;fingerprint:string;result_revision:number;total_cents:number;table_session_id:string};
-type ProductRow={id:string;restaurant_id:string;name:string;price_cents:number;availability:MenuAvailability;revision:number;visible:number};
+type ProductRow={id:string;restaurant_id:string;name:string;price_cents:number;availability:MenuAvailability;revision:number;visible:number;option_groups_json:string};
 type EventFactory=(db:Database,rid:string,type:string,payload:unknown,at:string,predicate:string,params:unknown[])=>Prepared[];
 export async function orderContext(db:Database,rid:string,tableId:string){
  return db.prepare(`SELECT ts.id AS table_session_id,t.id AS table_id,ts.restaurant_id,
@@ -77,12 +77,12 @@ export async function submitOrderRound(db:Database,actor:OrderActor,tableId:stri
   return {ok:true as const,reused:true,roundId:existing.id,checkId:existing.check_id,revision:existing.result_revision,totalCents:existing.total_cents};
  }
  const prior=await replay();if(prior)return prior;
- const products=await db.prepare(`SELECT p.id,p.restaurant_id,p.name,p.price_cents,p.availability,p.revision,c.visible
+ const products=await db.prepare(`SELECT p.id,p.restaurant_id,p.name,p.price_cents,p.availability,p.revision,c.visible,p.option_groups_json
  FROM vertice_menu_products p JOIN vertice_menu_categories c ON c.restaurant_id=p.restaurant_id AND c.id=p.category_id
  WHERE p.restaurant_id=? AND p.id IN (SELECT value FROM json_each(?))`)
  .bind(rid,JSON.stringify(input.items.map(i=>i.productId))).all<ProductRow>();
  const catalog=new Map(products.results.map(p=>[p.id,{id:p.id,restaurantId:p.restaurant_id,name:p.name,price_cents:p.price_cents,
- availability:p.availability,revision:p.revision,categoryVisible:p.visible===1,stationId:null}]));
+ availability:p.availability,revision:p.revision,categoryVisible:p.visible===1,stationId:null,optionGroupsJson:p.option_groups_json}]));
  const prepared=prepareOrderRound(input,{restaurantId:rid,origin,mode:ctx.order_mode,ordersEnabled:true,authorized:true,
  occupancyActive:true,seatCount:ctx.seat_count,currentVersion:ctx.check_revision,nfcNeedsApproval:ctx.nfc_needs_approval===1,catalog});
  if(!prepared.ok)return prepared;
@@ -107,7 +107,7 @@ export async function submitOrderRound(db:Database,actor:OrderActor,tableId:stri
  OR NOT EXISTS(SELECT 1 FROM vertice_menu_products p JOIN vertice_menu_categories c ON c.restaurant_id=p.restaurant_id AND c.id=p.category_id
  WHERE p.restaurant_id=ts.restaurant_id AND p.id=json_extract(j.value,'$.productId')
  AND p.revision=json_extract(j.value,'$.productRevision') AND p.name=json_extract(j.value,'$.name')
- AND p.price_cents=json_extract(j.value,'$.unitPriceCents') AND p.availability='AVAILABLE' AND c.visible=1))`;
+ AND p.price_cents=json_extract(j.value,'$.baseUnitPriceCents') AND p.option_groups_json=json_extract(j.value,'$.optionGroupsJson') AND p.availability='AVAILABLE' AND c.visible=1))`;
  const eligibleArgs=[rid,occupancy,tableId,ctx.kds_enabled,kitchen.revision,origin,origin,prepared.state,...auth.args,input.idempotencyKey,itemsJson];
  const existsRound='EXISTS(SELECT 1 FROM vertice_check_rounds r WHERE r.restaurant_id=? AND r.id=?)';
  const rs=await db.batch([
@@ -119,10 +119,10 @@ export async function submitOrderRound(db:Database,actor:OrderActor,tableId:stri
   WHERE c.restaurant_id=? AND c.table_session_id=? AND c.closed_at IS NULL AND c.revision=?
   AND EXISTS(SELECT 1 ${eligible})`)
   .bind(roundId,origin,actorRef,input.idempotencyKey,fingerprint,next,prepared.items.length,prepared.totalCents,at,rid,occupancy,input.expectedVersion,...eligibleArgs),
-  db.prepare(`INSERT INTO vertice_order_items(id,restaurant_id,round_id,current_check_id,product_id,product_revision,product_name,unit_price_cents,quantity,origin,seat_number,note,state,created_at,kds_config_revision,station_id,station_name,production_flow_json)
+  db.prepare(`INSERT INTO vertice_order_items(id,restaurant_id,round_id,current_check_id,product_id,product_revision,product_name,unit_price_cents,quantity,origin,seat_number,note,state,created_at,kds_config_revision,station_id,station_name,production_flow_json,option_snapshot_json,base_unit_price_cents)
   SELECT json_extract(j.value,'$.id'),r.restaurant_id,r.id,r.check_id,json_extract(j.value,'$.productId'),json_extract(j.value,'$.productRevision'),
    json_extract(j.value,'$.name'),json_extract(j.value,'$.unitPriceCents'),json_extract(j.value,'$.quantity'),r.origin,
-   json_extract(j.value,'$.seatNumber'),json_extract(j.value,'$.note'),?,?,json_extract(j.value,'$.kdsConfigRevision'),json_extract(j.value,'$.stationId'),json_extract(j.value,'$.stationName'),json_extract(j.value,'$.productionFlow')
+   json_extract(j.value,'$.seatNumber'),json_extract(j.value,'$.note'),?,?,json_extract(j.value,'$.kdsConfigRevision'),json_extract(j.value,'$.stationId'),json_extract(j.value,'$.stationName'),json_extract(j.value,'$.productionFlow'),json_extract(j.value,'$.optionSnapshot'),json_extract(j.value,'$.baseUnitPriceCents')
   FROM vertice_check_rounds r JOIN json_each(?) j WHERE r.restaurant_id=? AND r.id=?`)
   .bind(prepared.state,at,itemsJson,rid,roundId),
   db.prepare(`UPDATE vertice_checks SET revision=? WHERE restaurant_id=? AND table_session_id=? AND revision=? AND ${existsRound}`)

@@ -30,7 +30,7 @@ export async function billSnapshot(db:Database,rid:string,checkId:string){
  const seats=await db.prepare(`SELECT seat_number AS seatNumber,SUM(CASE WHEN item_id IS NOT NULL THEN signed_cents ELSE 0 END) AS consumptionCents,
  SUM(CASE WHEN kind='PAYMENT' THEN amount_cents WHEN kind='PAYMENT_REVERSAL' THEN -amount_cents ELSE 0 END) AS paidCents
  FROM vertice_financial_effects WHERE restaurant_id=? AND check_id=? AND seat_number IS NOT NULL GROUP BY seat_number ORDER BY seat_number`).bind(rid,checkId).all();
- const items=await db.prepare(`SELECT i.id,i.product_name AS name,i.quantity,i.seat_number AS seatNumber,i.state,i.origin,
+ const items=await db.prepare(`SELECT i.id,(i.product_name || COALESCE(' · '||(SELECT group_concat(json_extract(o.value,'$.groupName')||': '||json_extract(o.value,'$.optionName'),', ') FROM json_each(i.option_snapshot_json) o),'')) AS name,i.quantity,i.seat_number AS seatNumber,i.state,i.origin,
  i.unit_price_cents*i.quantity AS grossCents,COALESCE((SELECT SUM(e.signed_cents) FROM vertice_financial_effects e WHERE e.restaurant_id=i.restaurant_id AND e.item_id=i.id),0) AS netCents
  FROM vertice_order_items i WHERE i.restaurant_id=? AND i.current_check_id=? ORDER BY i.created_at,i.id`).bind(rid,checkId).all();
  const entries=await db.prepare(`SELECT id,kind,item_id AS itemId,seat_number AS seatNumber,amount_cents AS amountCents,payment_method AS paymentMethod,related_entry_id AS relatedEntryId,reason,actor_staff_id AS actorStaffId,occurred_at AS occurredAt FROM vertice_financial_effects WHERE restaurant_id=? AND check_id=? AND kind<>'ITEM_DEBIT' ORDER BY occurred_at,id`).bind(rid,checkId).all();

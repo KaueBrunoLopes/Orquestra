@@ -91,3 +91,23 @@ test('P4B1: rascunho privado, isolamento, CSRF, revisão concorrente e catálogo
  assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
  await Promise.all(waits);
 });
+
+ test('P4: publicar com revisão, seleção exigida, cálculo servidor e snapshot preservado',async()=>{
+ const path='/api/v1/restaurant/vertice/menu/products/'+pid,portal='tooru_rest=portal-token-a',csrf=sha('vertice-csrf:v1:restaurant-catalog:portal-token-a');
+ db.exec("UPDATE vertice_restaurant_modules SET menu_enabled=1,orders_enabled=1 WHERE restaurant_id='rst_a'");
+ const groups=[{id:'group_size_000001',name:'Tamanho',min:1,max:1,options:[{id:'option_large_0001',name:'Grande',extraCents:500,available:true}]}];
+ const d=await call(path+'/option-draft',portal,{revision:2,groups},csrf,'PATCH');assert.equal(d.status,200,JSON.stringify(d.data));
+ const pub=await call(path+'/option-publish',portal,{revision:3,productRevision:1},csrf,'PATCH');assert.equal(pub.status,200,JSON.stringify(pub.data));
+ assert.equal((await call(path+'/option-publish',portal,{revision:3,productRevision:1},csrf,'PATCH')).status,409);
+ const menu=await call('/api/v1/public/tags/'+tag('a')+'/vertice/menu',guest('a'));assert.equal(menu.status,200);assert.deepEqual(menu.data.products[0].optionGroups,groups);
+ const g=await call(pGuest('a')+'/context',guest('a'));assert.equal(g.status,200);
+ const base={...cmd('with-options',g.data.expectedVersion,2,null),occupancyRef:g.data.occupancyRef};
+ assert.equal((await call(pGuest('a')+'/rounds',guest('a'),base,g.data.csrfToken)).status,422);
+ const selected={...base,items:[{...base.items[0],selections:[{groupId:'group_size_000001',optionIds:['option_large_0001']}]}]};
+ const result=await call(pGuest('a')+'/rounds',guest('a'),selected,g.data.csrfToken);assert.equal(result.status,201,JSON.stringify(result.data));assert.equal(result.data.totalCents,3598);
+ assert.equal((await call(pGuest('a')+'/rounds',guest('a'),selected,g.data.csrfToken)).data.roundId,result.data.roundId);
+ const snap=db.prepare('SELECT unit_price_cents,base_unit_price_cents,option_snapshot_json FROM vertice_order_items WHERE round_id=?').get(result.data.roundId) as any;
+ assert.equal(snap.unit_price_cents,1799);assert.equal(snap.base_unit_price_cents,1299);assert.equal(JSON.parse(snap.option_snapshot_json)[0].optionName,'Grande');
+ assert.throws(()=>db.exec("UPDATE vertice_order_items SET option_snapshot_json='[]'"),/VERTICE_ITEM_SNAPSHOT_IMMUTABLE/);
+ assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);await Promise.all(waits);
+ });

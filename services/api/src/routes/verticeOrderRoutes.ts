@@ -58,7 +58,7 @@ export async function handleVerticeOrderRoute(req:Request,url:URL,db:Database,h:
    const [tables,products,allTables]=await Promise.all([
     h.all(db,`SELECT t.id,t.label FROM tables t JOIN table_sessions s ON s.restaurant_id=t.restaurant_id AND s.table_id=t.id
      WHERE t.restaurant_id=? AND t.status='ACTIVE' AND s.closed_at IS NULL ORDER BY t.label,t.id`,rid),
-    h.all(db,`SELECT p.id,p.name,p.price_cents AS priceCents,p.revision,p.availability,c.id AS categoryId,c.name AS categoryName FROM vertice_menu_products p
+    h.all(db,`SELECT p.id,p.name,p.price_cents AS priceCents,p.revision,p.availability,c.id AS categoryId,c.name AS categoryName,p.option_groups_json FROM vertice_menu_products p
      JOIN vertice_menu_categories c ON c.restaurant_id=p.restaurant_id AND c.id=p.category_id
      WHERE p.restaurant_id=? AND c.visible=1 AND p.availability='AVAILABLE' ORDER BY c.position,p.position,p.id LIMIT 750`,rid),
     h.all(db,`SELECT t.id,t.label,t.status,CASE WHEN s.id IS NOT NULL THEN 1 ELSE 0 END AS occupied,
@@ -69,7 +69,7 @@ export async function handleVerticeOrderRoute(req:Request,url:URL,db:Database,h:
      LEFT JOIN vertice_table_seat_settings sc ON sc.restaurant_id=t.restaurant_id AND sc.table_id=t.id
      WHERE t.restaurant_id=? AND t.deleted_at IS NULL ORDER BY t.label,t.id`,rid)
    ]);
-   return h.json({tables,products,allTables});
+   return h.json({tables,products:products.map(({option_groups_json,...p})=>({...p,...(option_groups_json!=='[]'?{optionGroups:JSON.parse(option_groups_json)}:{})})),allTables});
   }
   const csrfToken=await sessionCsrfToken('staff-session',h.cookies(req)[STAFF_SESSION_COOKIE],h.digest);
   if(req.method==='GET')return h.json({orderMode:current?.order_mode??null,nfcNeedsApproval:current?current.nfc_needs_approval===1:null,revision:current?.revision??0,csrfToken});
@@ -128,7 +128,7 @@ export async function handleVerticeOrderRoute(req:Request,url:URL,db:Database,h:
  if(action==='consumption'){
   if(actor.origin!=='WAITER')h.fail(403,'ORDER_NOT_AUTHORIZED');
   const [items,groups]=await Promise.all([
-   h.all(db,`SELECT i.id,i.product_name AS name,i.quantity,i.seat_number AS seatNumber,i.state,
+   h.all(db,`SELECT i.id,(i.product_name || COALESCE(' · '||(SELECT group_concat(json_extract(o.value,'$.groupName')||': '||json_extract(o.value,'$.optionName'),', ') FROM json_each(i.option_snapshot_json) o),'')) AS name,i.quantity,i.seat_number AS seatNumber,i.state,
     i.unit_price_cents*i.quantity AS grossCents FROM vertice_order_items i
     JOIN vertice_checks c ON c.restaurant_id=i.restaurant_id AND c.id=i.current_check_id
     JOIN table_sessions s ON s.restaurant_id=c.restaurant_id AND s.id=c.table_session_id
@@ -157,7 +157,7 @@ export async function handleVerticeOrderRoute(req:Request,url:URL,db:Database,h:
  if(!body||typeof body!=='object'||Array.isArray(body)||!equalCsrfToken(typeof body.occupancyRef==='string'?body.occupancyRef:null,occupancyRef))h.fail(409,'OCCUPANCY_CHANGED');
  const result=await submitOrderRound(db,actor,tableId,current.table_session_id,body,h.now(),h.newEvent);
  if(!result.ok){
-  const status=result.error==='ROUND_INVALID'||result.error==='SEAT_INVALID'?422:
+  const status=result.error==='ROUND_INVALID'||result.error==='SEAT_INVALID'||result.error==='OPTION_SELECTION_INVALID'?422:
    result.error==='ORDER_NOT_AUTHORIZED'||result.error==='ORDER_ORIGIN_DISABLED'?403:
    result.error==='ORDERS_UNAVAILABLE'?404:409;
   h.fail(status,result.error);
