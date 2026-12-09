@@ -5,6 +5,7 @@ import {readBillDocument} from '../domain/verticeBillDocument';
 import {cashHistory,dailyCashSummary} from '../domain/verticeCashHistory';
 import {cashShiftState,configureCashShifts,cashShiftCommand} from '../domain/verticeCashShift';
 import {billAdjustmentState,setBillAdjustment} from '../domain/verticeBillAdjustment';
+import {pdvPreferences,setPdvPreferences} from '../domain/verticePdvPreferences';
 import {financeQueue,cashIndicators,recentCashChecks,billSnapshot,financialEntry,closeFinancialCheck,FINANCIAL_KINDS,permissionFor} from '../domain/verticeFinance';
 type Helpers=StaffHelpers&{newEvent:(db:Database,rid:string,type:string,payload:unknown,at:string,predicate?:string,params?:unknown[])=>Prepared[];notify:(rid:string)=>void};
 export async function handleVerticeFinanceRoute(req:Request,url:URL,db:Database,h:Helpers):Promise<Response|null>{
@@ -40,6 +41,15 @@ export async function handleVerticeFinanceRoute(req:Request,url:URL,db:Database,
   const result=route==='shifts/configure'?await configureCashShifts(db,p,raw,h.now()):await cashShiftCommand(db,p,route.slice(7) as 'open'|'movement'|'close',raw,h.now());
   if(!result.ok)return h.fail(result.error==='CASH_INVALID'?422:409,result.error);
   return h.json(result);
+ }
+ if(route==='preferences'){
+  if(!flags||flags.orders_enabled!==1)h.fail(404,'FINANCE_UNAVAILABLE');
+  if(!staffMay(p,'VIEW_BILL')||!staffMay(p,'CONFIGURE_OPERATION'))h.fail(403,'FINANCE_FORBIDDEN');
+  if(req.method==='GET')return h.json(await pdvPreferences(db,rid));
+  if(req.method!=='POST')return h.fail(405,'METHOD_NOT_ALLOWED');
+  const result=await setPdvPreferences(db,p,await h.readBody(req),h.now());
+  if(!result.ok)return h.fail(result.error==='ADJUSTMENT_INVALID'?422:409,result.error);
+  return h.json(await pdvPreferences(db,rid));
  }
  const adjustment=route.match(/^adjustments\/(vck_[a-f0-9-]{16,64})$/);
  if(adjustment){

@@ -64,7 +64,15 @@ test('PDV ajustes: taxa após desconto, centavos, compensação, revisão e prot
  assert.equal((await call(path,staff('b'))).status,404);
  const get=()=>call(path,staff('a'));
  const set=(body:object,key:string)=>call(path,staff('a'),{...body,idempotencyKey:key.padEnd(24,'0')},csrf);
- const initial=(await get()).data;assert.equal(initial.baseCents,2598);
+ const initial=(await get()).data;assert.equal(initial.baseCents,2598);assert.equal(initial.defaultFeeBp,1000);
+ assert.equal((await call(base+'preferences',staff('a'))).status,403);
+ db.exec("UPDATE vertice_staff_members SET role='MANAGER' WHERE restaurant_id='rst_a'");
+ const pref={serviceFeeBp:1250,expectedRevision:0,idempotencyKey:'pref'.padEnd(24,'0')};
+ assert.equal((await call(base+'preferences',staff('a'),pref,csrf)).status,200);
+ assert.equal((await call(base+'preferences',staff('a'),pref,csrf)).data.revision,1);
+ assert.equal((await get()).data.defaultFeeBp,1250);
+ assert.equal((await get()).data.feeBp,0);
+ assert.equal((await get()).data.feeCents,0);
  const change={expectedRevision:1,discountType:'PERCENT',discountValue:1000,feeBp:1000,reason:'Conferido'};
  const first=await set(change,'first');assert.equal(first.status,200,JSON.stringify(first.data));assert.equal((await set(change,'first')).data.reused,true);
  const bill=await call(base+'checks/'+check,staff('a'));assert.equal(bill.data.grossCents,2598);assert.equal(bill.data.adjustmentsCents,260);assert.equal(bill.data.serviceFeeCents,234);assert.equal(bill.data.balanceCents,2572);

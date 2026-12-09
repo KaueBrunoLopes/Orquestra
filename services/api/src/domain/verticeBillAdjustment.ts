@@ -2,6 +2,7 @@ import type {Database,Prepared} from '../platform';
 import type {StaffPrincipal} from '../verticeStaffRoutes';
 import {staffWriteGuard} from '../auth/staffWriteGuard';
 import {digest,randomId} from '../crypto';
+import {pdvPreferences} from './verticePdvPreferences';
 import {calculateBillAdjustment,type BillDiscount,type AdjustmentItem} from './verticeBillAdjustmentMath';
 type EventFactory=(db:Database,rid:string,type:string,payload:unknown,at:string,predicate:string,params:unknown[])=>Prepared[];
 const fail=(error:string)=>({ok:false as const,error});
@@ -29,7 +30,7 @@ export async function billAdjustmentState(db:Database,rid:string,checkId:string)
  const row=await snapshot(db,rid,checkId);if(!row)return null;
  const items=JSON.parse(row.itemsJson) as (AdjustmentItem&{state:string})[];
  if(items.length>500)return {tooLarge:true as const};
- return {tooLarge:false as const,revision:row.revision,discountType:row.discountType,discountValue:row.discountValue,feeBp:row.feeBp,discountCents:row.discountCents,feeCents:row.feeCents,baseCents:items.reduce((n,i)=>n+i.baseCents,0),stale:!!row.stale,awaiting:items.some(i=>i.state==='AWAITING_APPROVAL'),defaultFeeBp:1000};
+ return {tooLarge:false as const,revision:row.revision,discountType:row.discountType,discountValue:row.discountValue,feeBp:row.feeBp,discountCents:row.discountCents,feeCents:row.feeCents,baseCents:items.reduce((n,i)=>n+i.baseCents,0),stale:!!row.stale,awaiting:items.some(i=>i.state==='AWAITING_APPROVAL'),defaultFeeBp:(await pdvPreferences(db,rid)).serviceFeeBp};
 }
 export async function setBillAdjustment(db:Database,p:StaffPrincipal,checkId:string,raw:unknown,at:string,newEvent:EventFactory){
  if(!raw||typeof raw!=='object'||Array.isArray(raw))return fail('ADJUSTMENT_INVALID');

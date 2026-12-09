@@ -63,3 +63,6 @@ Checkpoint PDV-02: implementado controle opcional de turnos (ativação exclusiv
 
 
 Checkpoint PDV-01: migration 0042 e interface de taxa/desconto geral, append-only, alocação de centavos, taxa após descontos, compensações, caixa básico/avançado, documentos e resumos. Mudança do consumo exige revisão dos ajustes antes de receber/fechar; transferência exige conciliar ajustes. Taxa sugerida 10%, editável por conta; configuração persistente de percentual padrão por estabelecimento ainda pendente. Testes HTTP+SQLite e cálculo adicionados, CI/navegador em validação. Corrigido tratamento de erro e replay do turno. Balcão e R2 ainda pendentes. Sem deploy, backup remoto ou expurgo.
+
+
+Checkpoint: preferência gerencial de taxa sugerida por restaurante (migration 0043); nenhuma conta existente recebe taxa automaticamente. Workflow browser fixado em Ubuntu 24.04 com atualização explícita de apt; sem supressão dos testes. CI ainda precisa validar.
