@@ -169,58 +169,9 @@ try{
  await nav.getByRole('button',{name:'Expandir menu lateral'}).click();
  await nav.getByRole('tab',{name:'Histórico'}).click();
  await page.getByRole('heading',{name:'Histórico de vendas'}).waitFor();
- await page.getByRole('button',{name:'Buscar vendas'}).click();
- await page.getByText('Mesa 01 · R
- await page.getByRole('button',{name:'Clube de benefícios',exact:true}).waitFor();
- assert.equal(await page.locator('.cash-workspace-grid .cash-loyalty').count(),0);
- assert.equal(await page.locator('.cash-workspace-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),3);
- assert.equal(await clubDrawer.isVisible(),false);
- const bounds=await page.locator('.cash-workspace-grid .cash-pane').evaluateAll(els=>els.map(e=>({left:e.getBoundingClientRect().left,top:e.getBoundingClientRect().top,right:e.getBoundingClientRect().right})));
- assert.equal(bounds.length,3);assert.ok(bounds.every(b=>Math.abs(b.top-bounds[0].top)<2&&b.right<=1440));
- for(const width of [1440,1280,1024,900,393]){await page.setViewportSize({width,height:900});await page.waitForFunction(w=>innerWidth===w,width);const layout=await page.evaluate(()=>({width:innerWidth,scrollWidth:document.documentElement.scrollWidth,overflow:[...document.querySelectorAll('.staff-shell-cashier, .staff-shell-cashier *')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&(r.right>innerWidth+1||r.left< -1)&&!e.closest('.cash-pane-scroll');}).slice(0,12).map(e=>({tag:e.tagName,cls:String(e.className),left:e.getBoundingClientRect().left,right:e.getBoundingClientRect().right}))}));assert.ok(layout.scrollWidth<=layout.width+1,JSON.stringify(layout));}
-
- assert.equal(await nav.isVisible(),false);
- await page.getByRole('button',{name:'Abrir menu',exact:true}).click();await nav.waitFor();
- await nav.getByRole('tab',{name:'Indicadores'}).click();await nav.waitFor({state:'hidden'});
- await page.getByRole('button',{name:'Abrir menu',exact:true}).click();await nav.getByRole('tab',{name:'Recebimentos'}).click();await nav.waitFor({state:'hidden'});
- await page.getByRole('button',{name:'Clube de benefícios',exact:true}).click();
- await clubDrawer.waitFor();
- assert.equal(await clubDrawer.evaluate(el=>el.getBoundingClientRect().width<=innerWidth),true);
- await page.keyboard.press('Escape');await clubDrawer.waitFor({state:'hidden'});
- remoteReleased=true;
- await page.getByRole('button',{name:'Atualizar contas'}).click();
- await page.getByRole('heading',{name:'Selecione uma conta'}).waitFor();
- assert.equal(await selector.locator('option').count(),1);
- assert.equal(await selector.inputValue(),'');assert.equal(await queue.locator('.cash-table-card').count(),0);assert.equal(recentReads,0);
- assert.equal(closed,true);assert.equal(paid,1000);assert.equal(printAttempts,2);
- // Conciliação real da interface, API simulada: retira taxa depois de receber.
- reconcile=true;
- await page.setViewportSize({width:1280,height:900});
- await page.goto('http://127.0.0.1:4173/equipe?restaurante=rest-teste&area=caixa');
- await page.getByRole('combobox',{name:'Comanda'}).selectOption('vck_test');
- await page.getByRole('button',{name:'Revisar taxa e desconto',exact:true}).click();
- await page.getByRole('button',{name:'Retirar taxa e desconto',exact:true}).click();
- await page.getByText('Conciliação necessária:',{exact:false}).waitFor();
- assert.equal(await page.getByRole('button',{name:'Confirmar novos valores'}).isDisabled(),true);
- await page.getByLabel('Recebimento a conciliar').selectOption('vfe_reconcile');
- assert.equal(await page.getByLabel('Valor a reverter',{exact:false}).inputValue(),'1,00');
- await page.getByLabel('Valor a reverter',{exact:false}).fill('1,01');
- assert.equal(await page.getByRole('button',{name:'Confirmar reversão do recebimento'}).isDisabled(),true);
- await page.getByLabel('Valor a reverter',{exact:false}).fill('1,00');
- await page.getByRole('button',{name:'Confirmar reversão do recebimento'}).click();
- await page.getByText('Reversão registrada.',{exact:false}).waitFor();
- await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>b.textContent?.trim()==='Confirmar novos valores'&&!b.disabled));
- assert.equal(await page.getByLabel('Taxa de serviço (%)').inputValue(),'0,00');
- await page.getByRole('button',{name:'Confirmar novos valores'}).click();
- await page.getByRole('button',{name:'Taxa de serviço e desconto geral',exact:true}).waitFor();
- assert.equal(reconcilePosts,2);assert.equal(reconcilePaid,1000);assert.equal(reconcileFee,0);
- assert.equal(await page.evaluate(()=>localStorage.length+sessionStorage.length),0);
- console.log('P7: produção, entrega presumida, impressão manual, falha, reimpressão, pagamento idempotente e encerramento no navegador com API simulada: OK.');
- await context.close();
-}finally{await browser.close();}
-,{exact:false}).waitFor();
+ await page.getByText(/Mesa 01 · R\$/).waitFor();
  assert.ok(historyReads>0);
- await page.getByRole('button',{name:'Comprovante / 2ª via'}).click();
+ await page.getByRole('region',{name:'Histórico e resumo de vendas'}).getByRole('button',{name:'Comprovante / 2ª via'}).click();
  await receipt.getByText('Conta encerrada.',{exact:true}).waitFor();
  await receipt.getByRole('button',{name:'Fechar prévia'}).click();
  await nav.getByRole('tab',{name:'Recebimentos'}).click();await nav.getByRole('button',{name:'Recolher menu lateral'}).click();
