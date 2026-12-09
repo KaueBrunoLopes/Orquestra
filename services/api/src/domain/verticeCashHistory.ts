@@ -50,11 +50,12 @@ export async function cashHistory(db:Database,rid:string,q:URLSearchParams,at:st
  const checks=rows.results.slice(0,50),last=checks.at(-1);
  return {...range,timezone:restaurant.timezone,checks,nextCursor:rows.results.length>50&&last?last.closedAt+'|'+last.id:null};
 }
-export async function dailyCashSummary(db:Database,rid:string,day:string|null,at:string){
+export async function dailyCashSummary(db:Database,rid:string,day:string|null,at:string,forceLive=false){
  const restaurant=await db.prepare('SELECT timezone FROM restaurants WHERE id=?').bind(rid).first<{timezone:string}>();
  if(!restaurant)return null;
  const range=historyRange(restaurant.timezone,at,day,day);
  if(!range)return null;
+ if(!forceLive&&range.from<range.today){const cached=await db.prepare('SELECT summary_json FROM vertice_pdv_daily_summary WHERE restaurant_id=? AND local_day=? AND timezone=? AND start_at=? AND end_at=? AND version=1').bind(rid,range.from,restaurant.timezone,range.start,range.end).first<{summary_json:string}>();if(cached){const {today:_oldToday,...summary}=JSON.parse(cached.summary_json);return {...summary,today:range.today};}}
  // Sales closed in local day and money received in local day are independent.
  // One SELECT keeps both sets consistent under concurrent closure.
  const row=await db.prepare(`WITH closed AS (
@@ -72,7 +73,7 @@ export async function dailyCashSummary(db:Database,rid:string,day:string|null,at
  SUM(CASE WHEN e.kind='PAYMENT_REVERSAL' THEN e.amount_cents ELSE 0 END) AS reversedCents
  FROM vertice_financial_entries e LEFT JOIN vertice_financial_entries original ON original.restaurant_id=e.restaurant_id AND original.id=e.related_entry_id
  WHERE e.restaurant_id=? AND e.occurred_at>=? AND e.occurred_at<? AND e.kind IN ('PAYMENT','PAYMENT_REVERSAL')
- GROUP BY COALESCE(e.payment_method,original.payment_method,'OTHER')
+ GROUP BY COALESCE(e.payment_method,original.payment_method,'OTHER') ORDER BY method
  )
  SELECT sales.*,(SELECT count(*) FROM closed) AS closedCount,
  (SELECT json_group_array(json_object('method',method,'receivedCents',receivedCents,'reversedCents',reversedCents)) FROM received) AS methodsJson
@@ -81,4 +82,30 @@ export async function dailyCashSummary(db:Database,rid:string,day:string|null,at
  const {methodsJson,...sales}=row;
  const methodsData=JSON.parse(methodsJson) as {method:string;receivedCents:number;reversedCents:number}[];
  return {...range,timezone:restaurant.timezone,...sales,netSalesCents:sales.grossCents-sales.discountsCents-sales.cancellationsCents-sales.writeOffCents+sales.serviceFeeCents,methods:methodsData,netReceivedCents:methodsData.reduce((n,m)=>n+m.receivedCents-m.reversedCents,0)};
+}
+
+/** Materialize at most one UTC activity date (at most two local dates) per run.
+ * Live read is authoritative. A generation guard prevents stale publication if
+ * a payment or close races the scan. Recent dates stay live until complete. */
+export async function materializeDailySummary(db:Database,at:string){
+ const ready=new Date(Date.parse(at)-2*86400000).toISOString().slice(0,10);
+ const q=await db.prepare(`SELECT q.restaurant_id AS rid,q.utc_day AS utcDay,r.timezone,
+ COALESCE(g.generation,0) AS generation FROM vertice_pdv_summary_queue q JOIN restaurants r ON r.id=q.restaurant_id
+ LEFT JOIN vertice_pdv_summary_generation g ON g.restaurant_id=q.restaurant_id WHERE q.utc_day<=? ORDER BY q.utc_day,q.restaurant_id LIMIT 1`).bind(ready).first<{rid:string;utcDay:string;timezone:string;generation:number}>();
+ if(!q)return {published:0};
+ const day=dayNumber(q.utcDay);if(day===null)throw Error('PDV_SUMMARY_DATE');
+ const format=dateFormatter(q.timezone);
+ const days=[...new Set([localDate(format,day),localDate(format,day+86400000-1)])];
+ const summaries=[];
+ for(const d of days){const s=await dailyCashSummary(db,q.rid,d,at,true);if(!s||s.timezone!==q.timezone||s.from>=s.today)throw Error('PDV_SUMMARY_SOURCE');summaries.push(s);}
+ const guard=`EXISTS(SELECT 1 FROM restaurants r WHERE r.id=? AND r.timezone=?)
+ AND COALESCE((SELECT generation FROM vertice_pdv_summary_generation WHERE restaurant_id=?),0)=?`;
+ const args=[q.rid,q.timezone,q.rid,q.generation];
+ const result=await db.batch([
+ ...summaries.map(s=>db.prepare(`INSERT INTO vertice_pdv_daily_summary(restaurant_id,local_day,timezone,start_at,end_at,summary_json,version,verified_at)
+ SELECT ?,?,?,?,?,?,1,? WHERE ${guard}
+ ON CONFLICT(restaurant_id,local_day) DO UPDATE SET timezone=excluded.timezone,start_at=excluded.start_at,end_at=excluded.end_at,summary_json=excluded.summary_json,version=excluded.version,verified_at=excluded.verified_at`).bind(q.rid,s.from,q.timezone,s.start,s.end,JSON.stringify(s),at,...args)),
+ db.prepare(`DELETE FROM vertice_pdv_summary_queue WHERE restaurant_id=? AND utc_day=? AND ${guard}`).bind(q.rid,q.utcDay,...args)
+ ]);
+ return {published:Number(result.at(-1)?.meta?.changes??0)===1?summaries.length:0};
 }
