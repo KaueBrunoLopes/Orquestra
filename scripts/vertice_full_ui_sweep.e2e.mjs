@@ -214,6 +214,26 @@ try{
   }
   await context.close();
  }
+ // ---------- Solicitações rápidas em celular e tablet: Ativo, Botão próprio e ações do item numa linha (pedido do Kaue, 07/12/2026) ----------
+ for(const width of [360,412,600,820]){
+  const viewport={width,height:900},tag=`${width}-dark`;
+  const {context,page}=await open(viewport,'dark',[['tooru_rest','portal-token-demo']]);
+  await page.goto(APP+'/restaurante');await page.getByRole('heading',{name:/CENTRAL OPERACIONAL/}).waitFor();
+  await page.getByRole('button',{name:'Mais seções'}).click();await page.locator('.restaurant-sidebar').waitFor({state:'visible'});
+  await page.locator('.restaurant-sidebar nav').getByRole('button',{name:'Solicitações rápidas',exact:true}).click();
+  const row=page.locator('.restaurant-quick-editor-row').first();await row.waitFor();await page.waitForTimeout(300);
+  const box=async sel=>row.locator(sel).first().boundingBox();
+  const [active,featured,actions,card]=await Promise.all([box(':scope > .restaurant-quick-enable:not(.restaurant-quick-featured)'),box(':scope > .restaurant-quick-featured'),box(':scope > .restaurant-quick-item-actions'),row.boundingBox()]);
+  const mid=b=>b.y+b.height/2;
+  if(Math.abs(mid(active)-mid(featured))>6)problems.push(`Ativo e Botão próprio em linhas diferentes em ${tag}`);
+  if(width>=412&&Math.abs(mid(active)-mid(actions))>8)problems.push(`ações do item fora da linha de Ativo em ${tag}`);
+  if(actions.x+actions.width>card.x+card.width+1)problems.push(`ações do item saem do cartão em ${tag}`);
+  const outside=await row.evaluate(r=>{const c=r.getBoundingClientRect();return [...r.querySelectorAll(':scope > * :is(input,select,button,label)')].filter(e=>{const b=e.getBoundingClientRect();return b.width>0&&(b.right>c.right+1||b.left<c.left-1)}).map(e=>e.textContent.trim()||e.getAttribute('aria-label')||e.tagName)});
+  if(outside.length)problems.push(`campos saem do cartão em ${tag}: ${outside.slice(0,3).join(', ')}`);
+  await noOverflow(page,'Solicitações rápidas '+tag);
+  if(shots)await row.screenshot({path:`${shots}/solicitacoes-item-${tag}.png`});
+  await context.close();
+ }
  // ---------- Clube no painel: busca, ficha e mensagem pelo WhatsApp (API real) ----------
  for(const [viewport,theme] of [[{width:1366,height:768},'light'],[{width:390,height:780},'dark']]){
   const {context,page}=await open(viewport,theme,[['tooru_rest','portal-token-demo']]);

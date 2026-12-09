@@ -57,12 +57,36 @@
 .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-routing>label:not(.restaurant-quick-enable){grid-template-columns:auto auto;align-items:center;font-size:12px;font-weight:600}
 .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-routing .restaurant-quick-enable{font-size:13px;font-weight:600}
 .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-item-actions button{width:40px;height:40px;border-radius:6px}
-@media(max-width:770px){
- .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-editor-row{grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"ativo . acoes" "nome nome nome" "destaque destaque destaque" "rota rota rota" "opcoes opcoes opcoes" "subs subs subs";padding:10px 12px;gap:6px 12px}
+/* Celular e tablet (pedido do Kaue, 07/12/2026): Ativo, Botão próprio e ↑ ↓ 🗑 numa só linha; descrição logo abaixo; setor, prazo e urgente lado a lado. */
+@media(max-width:899px){
+ .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-editor-row{grid-template-columns:auto auto minmax(0,1fr) auto;grid-template-areas:"ativo destaque . acoes" "nome nome nome nome" "rota rota rota rota" "opcoes opcoes opcoes opcoes" "subs subs subs subs";align-items:center;padding:10px 12px;gap:6px 14px}
+ .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-editor-row>.restaurant-quick-enable{grid-column:auto;min-height:40px;align-self:center;white-space:nowrap}
  .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-editor-row>.restaurant-quick-featured{justify-self:start}
  .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-item-actions{gap:4px}
- .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-editor-row>.restaurant-quick-enable{grid-column:auto;min-height:40px}
  .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-editor-row>.restaurant-quick-item-actions{justify-self:end;align-self:center;padding-bottom:0}
+ .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-editor-row>.restaurant-quick-routing{flex-wrap:nowrap;align-items:center;gap:8px 12px}
+ .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-routing>label:not(.restaurant-quick-enable){min-width:0;gap:6px}
+ .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-routing select{min-width:0;max-width:150px}
+ .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-routing input[type=number]{width:64px}
+ .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-routing .restaurant-quick-enable{white-space:nowrap}
+}
+/* Celular estreito: a mesma linha com controles um pouco menores; setor e prazo empilham o rótulo sobre o campo. */
+@media(max-width:430px){
+ .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-editor-row{gap:6px 10px;padding:10px}
+ .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-editor-row>.restaurant-quick-enable{gap:6px;font-size:12.5px}
+ .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-item-actions{gap:3px}
+ .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-item-actions button{width:34px;height:38px}
+ .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-routing>label:not(.restaurant-quick-enable){grid-template-columns:1fr;gap:4px}
+ .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-routing select{max-width:none;width:100%}
+ .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-editor-row>.restaurant-quick-routing{align-items:flex-end}
+}
+/* Celular de 360 px: tira a coluna vazia e aperta a linha para caber sem rolar; "Urgente" desce se faltar espaço. */
+@media(max-width:380px){
+ .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-editor-row{grid-template-columns:auto auto minmax(0,1fr);grid-template-areas:"ativo destaque acoes" "nome nome nome" "rota rota rota" "opcoes opcoes opcoes" "subs subs subs";gap:6px 8px}
+ .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-editor-row>.restaurant-quick-enable{gap:5px;font-size:12px}
+ .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-item-actions{gap:2px}
+ .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-item-actions button{width:32px}
+ .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-editor-row>.restaurant-quick-routing{flex-wrap:wrap}
 }
 /* Histórico: cabeçalho de colunas e data. */
 .restaurant-portal[data-restaurant-design="blue-gray"] .history-row{font-size:13px;color:var(--ds-text);border-bottom-color:var(--ds-border)}
