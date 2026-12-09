@@ -81,3 +81,6 @@ Checkpoint: arquivo de turno encerrado (>90 dias) com cabeçalho, movimentos e v
 
 
 Testes adicionados: recuperação de turno, isolamento por operador/tenant, corrupção, idempotência, reconciliação de movimentos e preservação da origem; projeção diária comparada com leitura ao vivo e sem mistura de tenant. Execução CI pendente. Turno muito extenso permanece no D1; não se declara redução física de armazenamento.
+
+
+Gate de produção preparado para lote único 0041–0046, prefixo 0040; variável de autorização independente VERTICE_PDV_PRODUCTION_APPROVED_SHA, backup criptografado pré-escrita + restore/ensaio local, checks exatos, homologação e rechecagem do lote. Teste histórico MENU permanece validando seu próprio lote, novo teste cobre workflow PDV. Nenhuma autorização, backup remoto ou publicação foi executada. R2 opcional segue sem binding.

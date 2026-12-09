@@ -1,6 +1,6 @@
 # Publica a PRODUÇÃO do Vértice a partir da main. O primeiro deploy (criação do D1, chaves e
 # primeiro administrador) é feito uma vez pelo proprietário com scripts/vertice_provisionar_producao.mjs.
-# MENU-P7: somente o lote integral 0038–0040 a partir da 0037; qualquer outro
+# PDV: somente o lote integral 0041–0046 a partir da 0040; qualquer outro
 # conjunto pendente bloqueia. Aprovação de produção por SHA, backup e ensaio independentes.
 name: Vertice - deploy producao
 
@@ -62,26 +62,26 @@ jobs:
       - name: Build antes de qualquer escrita em producao
         if: steps.ready.outputs.ok == 'true'
         run: npm run build -w apps/web
-      - name: Conferir migracoes pendentes e permitir exclusivamente MENU-P7
+      - name: Conferir migracoes pendentes e permitir exclusivamente PDV
         id: migration
         if: steps.ready.outputs.ok == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           GH_TOKEN: ${{ github.token }}
-          APPROVED_MENU_SHA: ${{ vars.VERTICE_MENU_PRODUCTION_APPROVED_SHA }}
+          APPROVED_PDV_SHA: ${{ vars.VERTICE_PDV_PRODUCTION_APPROVED_SHA }}
         run: |
           set -euo pipefail
           grep -Fxq 'database_id = "e784f8aa-5d54-4ee0-b0f3-5711a3335d40"' "$CONFIG"
           npx --no-install wrangler d1 migrations list vertice-producao-db --remote --config "$CONFIG" > "$RUNNER_TEMP/pending.txt" 2>&1
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/chore/homolog-cloudflare" --jq .object.sha)" = "$GITHUB_SHA"
           gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&per_page=100" --jq '.workflow_runs[] | select(.name=="Orquestra - deploy homologacao" and .head_branch=="chore/homolog-cloudflare" and .conclusion=="success") | .id' | grep -q '[0-9]'
-          needed="$(python3 scripts/vertice_menu_release_gate.py pending "$RUNNER_TEMP/pending.txt")"
+          needed="$(python3 scripts/vertice_pdv_release_gate.py pending "$RUNNER_TEMP/pending.txt")"
           if test "$needed" = true; then
-            test "$APPROVED_MENU_SHA" = "$GITHUB_SHA" || { echo "MENU-P7: autorizacao separada de producao ausente para este SHA"; exit 1; }
+            test "$APPROVED_PDV_SHA" = "$GITHUB_SHA" || { echo "PDV: autorizacao separada de producao ausente para este SHA"; exit 1; }
           fi
           echo "needed=$needed" >> "$GITHUB_OUTPUT"
-      - name: Backup independente de producao antes das migracoes MENU-P7
+      - name: Backup independente de producao antes das migracoes PDV
         if: steps.migration.outputs.needed == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.VERTICE_PRODUCTION_BACKUP_API_TOKEN }}
@@ -104,7 +104,7 @@ jobs:
             ${{ runner.temp }}/prod-evidence/restore-report.json
           retention-days: 90
           if-no-files-found: error
-      - name: Ensaiar exclusivamente MENU-P7 sobre copia restaurada
+      - name: Ensaiar exclusivamente PDV sobre copia restaurada
         if: steps.migration.outputs.needed == 'true'
         env:
           BACKUP_PASSPHRASE: ${{ secrets.VERTICE_PRODUCTION_BACKUP_PASSPHRASE }}
@@ -119,11 +119,11 @@ jobs:
           assert r["databaseId"]=="e784f8aa-5d54-4ee0-b0f3-5711a3335d40" and r["sourceCommit"]==os.environ["GITHUB_SHA"]
           assert r["foreignKeyViolations"]==0
           PY
-          python3 scripts/vertice_menu_release_gate.py backup "$RUNNER_TEMP/prod-evidence/restore-report.json" database/migrations
+          python3 scripts/vertice_pdv_release_gate.py backup "$RUNNER_TEMP/prod-evidence/restore-report.json" database/migrations
           node --experimental-strip-types scripts/backup-crypto.ts decrypt "$RUNNER_TEMP/prod-evidence/d1.enc" "$RUNNER_TEMP/prod.sql" >/dev/null
           python3 scripts/vertice_rehearse_production_migrations.py "$RUNNER_TEMP/prod.sql" database/migrations "$RUNNER_TEMP/migrations.json"
-          python3 scripts/vertice_menu_release_gate.py rehearsal "$RUNNER_TEMP/migrations.json"
-      - name: Aplicar exclusivamente migracoes aditivas MENU-P7
+          python3 scripts/vertice_pdv_release_gate.py rehearsal "$RUNNER_TEMP/migrations.json"
+      - name: Aplicar exclusivamente migracoes aditivas PDV
         if: steps.migration.outputs.needed == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -133,10 +133,10 @@ jobs:
           set -euo pipefail
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
           npx --no-install wrangler d1 migrations list vertice-producao-db --remote --config "$CONFIG" > "$RUNNER_TEMP/pending.txt" 2>&1
-          test "$(python3 scripts/vertice_menu_release_gate.py pending "$RUNNER_TEMP/pending.txt")" = true
+          test "$(python3 scripts/vertice_pdv_release_gate.py pending "$RUNNER_TEMP/pending.txt")" = true
           npx --no-install wrangler d1 migrations apply vertice-producao-db --remote --config "$CONFIG" > "$RUNNER_TEMP/migrate.log" 2>&1
           npx --no-install wrangler d1 migrations list vertice-producao-db --remote --config "$CONFIG" > "$RUNNER_TEMP/pending.txt" 2>&1
-          test "$(python3 scripts/vertice_menu_release_gate.py pending "$RUNNER_TEMP/pending.txt")" = false
+          test "$(python3 scripts/vertice_pdv_release_gate.py pending "$RUNNER_TEMP/pending.txt")" = false
       - name: Limpar arquivos temporarios de backup
         if: always()
         run: rm -rf "$RUNNER_TEMP/prod.sql" "$RUNNER_TEMP/prod-evidence" "$RUNNER_TEMP/prod-export.log" "$RUNNER_TEMP/migrate.log"

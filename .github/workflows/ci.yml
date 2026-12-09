@@ -51,6 +51,7 @@ jobs:
         run: node scripts/vertice_pilot_simulation_local.mjs
       - run: python scripts/vertice_candidate_gate_test.py
       - run: python scripts/vertice_menu_release_gate_test.py
+      - run: python scripts/vertice_pdv_release_gate_test.py
       - run: python scripts/vertice_baseline_upgrade_test.py
       - run: python services/api/test/queries_test.py
       - run: python services/api/test/sprint02_integration_test.py
