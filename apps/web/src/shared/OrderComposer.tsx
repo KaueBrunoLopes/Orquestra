@@ -1,11 +1,13 @@
 import {useEffect,useRef,useState,type FormEvent,type ReactNode} from 'react';
 import {OptionFields,estimateOptions,type OptionGroup,type Selection} from './MenuOptionFields';
+import {StaffOrderWorkspace} from './StaffOrderWorkspace';
 import {api,post,ApiError,humanError,makeIdempotency} from '../shared/api';
 
 export type OrderProduct={id:string;name:string;priceCents:number;revision:number;availability:string;categoryId?:string;categoryName?:string;optionGroups?:OptionGroup[];offerRef?:string;regularPriceCents?:number};
 export type StaffConsumption={seatCount:number;groups:{seatNumber:number|null;grossCents:number;quantity:number}[];items:{id:string;name:string;quantity:number;seatNumber:number|null;state:string;grossCents:number}[];truncated:boolean};
 type Context={expectedVersion:number;occupancyRef:string;seatCount?:number;csrfToken:string;nfcNeedsApproval?:boolean;kdsEnabled?:boolean};
-type Line={key:string;productId:string;productRevision:number;quantity:number;seatNumber:number|null;note:string;name:string;priceCents:number;selections?:Selection[];optionLabels?:string[];offerRef?:string};
+export type StaffDraftLine={key:string;productId:string;productRevision:number;quantity:number;seatNumber:number|null;note:string;name:string;priceCents:number;selections?:Selection[];optionLabels?:string[];offerRef?:string};
+type Line=StaffDraftLine;
 type Command={idempotencyKey:string;occupancyRef:string;expectedVersion:number;items:Pick<Line,'productId'|'productRevision'|'quantity'|'seatNumber'|'note'|'selections'|'offerRef'>[]};
 type Receipt={roundId:string;revision:number;totalCents:number;reused:boolean;awaitingApproval?:boolean};
 export type PublicOrderControls={
@@ -111,6 +113,28 @@ export function OrderComposer({endpoint,products,online,onRefresh,onPendingChang
   setStaffSelections([]);
   setQuantity(1);setNote('');setError('');setNotice('');
  }
+ function addStaffLine(product:OrderProduct,seatNumber:number|null,qty:number,text:string,selections:Selection[],key?:string){
+  if(!staffView||!canPublicEdit||lock.current||commandRef.current||!navigator.onLine||!context||!Number.isSafeInteger(qty)||qty<1||qty>99||text.length>160||seatNumber!==null&&(!Number.isSafeInteger(seatNumber)||seatNumber<1||seatNumber>(context.seatCount??0)))return false;
+  const p=available.find(v=>v.id===product.id&&v.revision===product.revision&&v.offerRef===product.offerRef);
+  if(!p)return false;
+  const estimated=estimateOptions(p,selections);if(!estimated)return false;
+  const existing=key?lines.find(l=>l.key===key):undefined;
+  if(key&&(!existing||existing.productId!==p.id))return false;
+  const merge=!key&&!text.trim()&&!selections.length&&!p.optionGroups?.length;
+  const target=merge?lines.find(l=>l.productId===p.id&&l.productRevision===p.revision&&l.offerRef===p.offerRef&&l.seatNumber===seatNumber&&!l.note&&!l.selections?.length&&l.quantity+qty<=99):undefined;
+  if(!existing&&!target&&lines.length>=50)return false;
+  const line:Line={key:key??makeIdempotency(),productId:p.id,productRevision:p.revision,quantity:qty,seatNumber,note:text.trim(),name:p.name,priceCents:estimated.unit,...(p.offerRef?{offerRef:p.offerRef}:{}),...(selections.length?{selections,optionLabels:estimated.labels}:{})};
+  setLines(v=>{
+   if(key)return v.map(l=>l.key===key?line:l);
+   if(merge){const match=v.find(l=>l.productId===p.id&&l.productRevision===p.revision&&l.offerRef===p.offerRef&&l.seatNumber===seatNumber&&!l.note&&!l.selections?.length&&l.quantity+qty<=99);if(match)return v.map(l=>l.key===match.key?{...l,quantity:l.quantity+qty}:l);}
+   return v.length<50?[...v,line]:v;
+  });setError('');setNotice('');return true;
+ }
+ function quantityStaff(key:string,qty:number){
+  if(!staffView||!canPublicEdit||lock.current||commandRef.current||!Number.isSafeInteger(qty)||qty<1||qty>99)return;
+  setLines(v=>v.map(l=>l.key===key?{...l,quantity:qty}:l));setNotice('');
+ }
+ function removeStaff(key:string){if(!staffView||pending||busy||lock.current||commandRef.current)return;setLines(v=>v.filter(l=>l.key!==key));}
  async function send(){
   if(lock.current||!online||!context||!navigator.onLine||!commandRef.current&&availability!=='READY')return;
   const wasUncertain=!!commandRef.current;
@@ -143,6 +167,7 @@ export function OrderComposer({endpoint,products,online,onRefresh,onPendingChang
   confirm:()=>void send(),retryContext:()=>{if(online&&!busy&&!pending&&!lock.current){setError('');void loadContext();}}})}</>;
  if(unavailable&&!pending&&!staffView)return null;
  if(!context)return error?<section className="panel"><p role="alert">{error}</p><button type="button" className="btn secondary small" disabled={!online} onClick={()=>void loadContext()}>Verificar disponibilidade de pedidos</button></section>:staffView?<p role="status">Verificando disponibilidade do lançamento…</p>:null;
+ if(staffView)return <StaffOrderWorkspace key={context.occupancyRef} products={available} seatCount={context.seatCount??0} consumption={staffConsumption} lines={lines} online={online} busy={busy} pending={pending} canEdit={canPublicEdit} error={error} notice={notice} onAdd={addStaffLine} onQuantity={quantityStaff} onRemove={removeStaff} onSend={()=>void send()}/>;
  return <section className="panel" aria-label="Novo pedido"><h3>Novo pedido</h3>
   {!online&&<p className="notice warning" role="status">Sem conexão. Novos lançamentos estão bloqueados.</p>}
   {error&&<p className="notice error" role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}

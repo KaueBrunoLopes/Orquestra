@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react';
+import {ArrowLeft,RefreshCw,Search} from 'lucide-react';
 import {api,ApiError,humanError} from '../shared/api';
 import {OrderComposer,type OrderProduct,type StaffConsumption} from '../shared/OrderComposer';
 import {useStaffStream} from '../shared/useStaffStream';
@@ -21,7 +22,7 @@ export function StaffOrders({onPendingChange,requestedTable}:{onPendingChange:(p
  const version=useRef(0),detailVersion=useRef(0),locked=useRef(false);
  locked.current=pending||draft;
  const online=useOnline();
- const [navigationNotice,setNavigationNotice]=useState('');
+ const [navigationNotice,setNavigationNotice]=useState(''),[tableSearch,setTableSearch]=useState(''),[onlyOccupied,setOnlyOccupied]=useState(false);
  const handledRequest=useRef<{id:string}|null>(null);
  useEffect(()=>{if(!requestedTable||!data||handledRequest.current===requestedTable)return;handledRequest.current=requestedTable;
   if(locked.current&&requestedTable.id!==tableId){setNavigationNotice('Finalize ou remova os itens do pedido em edição antes de trocar de mesa.');return;}
@@ -45,19 +46,24 @@ export function StaffOrders({onPendingChange,requestedTable}:{onPendingChange:(p
  const stream=useStaffStream(!!data&&online,()=>{if(!locked.current)void load();if(tableId)void loadDetail(tableId);});
  const refresh=()=>{void load();if(tableId)void loadDetail(tableId);};
  const tables=data?.allTables??data?.tables.map(t=>({...t,occupied:1}))??[];
- return <section className="staff-comandas"><header className="staff-section-header"><div><h2>Pedidos por mesa</h2><p>Selecione uma mesa ocupada e depois a cadeira ou o consumo coletivo.</p></div><button type="button" className="btn secondary small" disabled={busy||pending||draft||!online} onClick={refresh}>Atualizar mesas e cardápio</button></header>
-  {error&&<p role="alert">{error}</p>}
-  {navigationNotice&&<p role="status">{navigationNotice}</p>}
-  {busy&&!data&&<p role="status">Carregando comandas…</p>}
-  {!online&&<p role="status">Sem conexão. Confira os dados antes de lançar.</p>}
+ const activeIds=new Set(data?.tables.map(t=>t.id)??[]),selected=tables.find(t=>t.id===tableId);
+ const shown=tables.filter(t=>(!onlyOccupied||activeIds.has(t.id))&&t.label.toLocaleLowerCase('pt-BR').includes(tableSearch.trim().toLocaleLowerCase('pt-BR')));
+ return <section className="staff-comandas waiter-workstation">
+  <header className="waiter-table-header">
+   {tableId&&<button type="button" className="waiter-icon-button" aria-label="Trocar mesa" disabled={pending||draft||busy} onClick={()=>{setTableId('');setNavigationNotice('');}}><ArrowLeft size={22}/></button>}
+   <div><h2>{tableId?selected?.label??'Mesa selecionada':'Pedidos por mesa'}</h2><small>{tableId?'Nova rodada de pedidos':(data?.tables.length??0)+' mesa(s) ocupada(s)'} · {stream==='live'?'Ao vivo':'Atualização automática'}</small></div>
+   <button type="button" className="waiter-icon-button" aria-label="Atualizar mesas e cardápio" disabled={busy||pending||draft||!online} onClick={refresh}><RefreshCw size={20}/></button>
+  </header>
+  {error&&<p role="alert">{error}</p>}{navigationNotice&&<p role="status">{navigationNotice}</p>}
+  {busy&&!data&&<p role="status">Carregando comandas…</p>}{!online&&<p role="status">Sem conexão. Confira os dados antes de lançar.</p>}
   {data&&<>
-   <p className="hint">{stream==='live'?'Atualização em tempo real':'Atualização automática quando conectado'} · {data.tables.length} mesa(s) ocupada(s)</p>
-   {!data.tables.length&&<p role="status">Nenhuma mesa ocupada. Inicie o atendimento pela placa NFC da mesa antes de lançar pedidos.</p>}
-   {!data.products.length&&<p role="status">Nenhum produto disponível. Cadastre produtos e publique suas categorias no Cardápio digital do painel do restaurante.</p>}
-   <div className="staff-comanda-table-grid">{tables.map(t=>{const active=data.tables.some(x=>x.id===t.id);return <button key={t.id} type="button" className="staff-comanda-tile" aria-pressed={tableId===t.id} disabled={!active||pending||draft||busy||!online} onClick={()=>{setNavigationNotice('');setTableId(t.id);}}><strong>{t.label}</strong><span>{t.status==='BLOCKED'?'Bloqueada':active?'Ocupada':'Livre'}</span>{active&&typeof t.grossCents==='number'&&<small>{money(t.grossCents)}</small>}</button>;})}</div>
-   <label>Mesa<select aria-label="Mesa" value={tableId} disabled={pending||draft||busy} onChange={e=>{setNavigationNotice('');setTableId(e.target.value);}}><option value="">Selecione uma mesa ocupada</option>{data.tables.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}{tableId&&!data.tables.some(t=>t.id===tableId)&&<option value={tableId}>Atendimento alterado — confira</option>}</select></label>
-   {draft&&<p className="hint">Confirme ou remova os itens do pedido em edição antes de trocar de mesa.</p>}
-   {tableId&&<><h3>{tables.find(t=>t.id===tableId)?.label??'Mesa selecionada'}</h3>{detailError&&<p role="status">Consumo não atualizado: {detailError}</p>}<OrderComposer key={tableId} endpoint={path+'/tables/'+encodeURIComponent(tableId)} products={data.products} online={online} onRefresh={refresh} staffView staffConsumption={detail?.tableId===tableId?detail.data:null} onDraftChange={setDraft} onPendingChange={v=>{setPending(v);onPendingChange(v);}}/></>}
+   {!tableId&&<><label className="waiter-search"><Search size={18}/><input type="search" aria-label="Buscar mesa" placeholder="Buscar mesa" value={tableSearch} onChange={e=>setTableSearch(e.target.value)}/></label>
+    <div className="waiter-category-strip" role="group" aria-label="Filtrar mesas"><button type="button" aria-pressed={!onlyOccupied} onClick={()=>setOnlyOccupied(false)}>Todas</button><button type="button" aria-pressed={onlyOccupied} onClick={()=>setOnlyOccupied(true)}>Ocupadas</button></div>
+    {!data.tables.length&&<p role="status">Nenhuma mesa ocupada. Inicie o atendimento pela placa NFC da mesa antes de lançar pedidos.</p>}
+    <div className="staff-comanda-table-grid waiter-table-grid">{shown.map(t=>{const active=activeIds.has(t.id);return <button key={t.id} type="button" className="staff-comanda-tile" aria-pressed={false} disabled={!active||pending||draft||busy||!online} onClick={()=>{setNavigationNotice('');setTableId(t.id);window.scrollTo({top:0});}}><strong>{t.label}</strong><span>{t.status==='BLOCKED'?'Bloqueada':active?'Ocupada':'Livre'}</span>{active&&typeof t.grossCents==='number'&&<small>{money(t.grossCents)}</small>}</button>;})}</div>
+    {!!tables.length&&!shown.length&&<p role="status">Nenhuma mesa neste filtro.</p>}
+   </>}
+   {tableId&&<>{draft&&<p className="waiter-draft-lock">Pedido em edição. Revise ou remova os itens antes de trocar de mesa.</p>}{detailError&&<p role="status">Consumo não atualizado: {detailError}</p>}<OrderComposer key={tableId} endpoint={path+'/tables/'+encodeURIComponent(tableId)} products={data.products} online={online} onRefresh={refresh} staffView staffConsumption={detail?.tableId===tableId?detail.data:null} onDraftChange={setDraft} onPendingChange={v=>{setPending(v);onPendingChange(v);}}/></>}
   </>}
  </section>;
 }
