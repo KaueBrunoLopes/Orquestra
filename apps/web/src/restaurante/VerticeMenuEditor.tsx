@@ -138,7 +138,7 @@ export function VerticeMenuEditor(){
     {catalog.canEdit&&!editingCategory&&selectedCategory&&<button className="vertice-menu-text-action" type="button" onClick={()=>setEditingCategory(catalog.categories.find(c=>c.id===selectedCategory)??null)}>Editar categoria selecionada</button>}
    </aside>
    <div className="vertice-menu-main">
-    <div className="vertice-menu-section-head"><h3>{view==='options'?'Complementos (rascunho)':view==='form'&&catalog.canEdit?(editingProduct?'Editar produto':'Cadastrar produto'):'Produtos'}</h3><small>{visibleCategories.length} categorias visíveis · {byCategory.length} produtos</small></div>
+    <div className="vertice-menu-section-head"><h3>{view==='options'?'Complementos e ofertas':view==='form'&&catalog.canEdit?(editingProduct?'Editar produto':'Cadastrar produto'):'Produtos'}</h3><small>{visibleCategories.length} categorias visíveis · {byCategory.length} produtos</small></div>
     <div className="vertice-menu-tabs" role="group" aria-label="Área do cardápio"><button type="button" className="btn secondary" aria-pressed={view==='list'} disabled={savingProduct} onClick={()=>setView('list')}>Ver produtos</button>{catalog.canEdit&&<button type="button" className="btn" aria-pressed={view==='form'} disabled={savingProduct} onClick={()=>{if(view!=='form'){if(!editingProduct&&!productForm.name)resetProduct();setView('form');}}}><Plus size={16}/>{editingProduct?'Continuar edição':'Cadastrar produto'}</button>}</div>
     {(view==='list'||!catalog.canEdit)&&<><label className="vertice-menu-search">Buscar produto<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Nome ou descrição"/></label>
     <div className="vertice-menu-product-grid">

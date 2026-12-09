@@ -111,3 +111,22 @@ test('P4B1: rascunho privado, isolamento, CSRF, revisão concorrente e catálogo
  assert.throws(()=>db.exec("UPDATE vertice_order_items SET option_snapshot_json='[]'"),/VERTICE_ITEM_SNAPSHOT_IMMUTABLE/);
  assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);await Promise.all(waits);
  });
+
+test('P4: promoção com vigência e referência, status próprio e combo configurado',async()=>{
+ const path='/api/v1/restaurant/vertice/menu/products/'+pid,portal='tooru_rest=portal-token-a',csrf=sha('vertice-csrf:v1:restaurant-catalog:portal-token-a');
+ const offer={priceCents:999,startsAt:new Date(Date.now()-60000).toISOString(),endsAt:new Date(Date.now()+60000).toISOString()};
+ const pres=await call(path+'/presentation',portal,{revision:2,featured:true,kind:'COMBO',offer},csrf,'PATCH');assert.equal(pres.status,200,JSON.stringify(pres.data));
+ const menu=await call('/api/v1/public/tags/'+tag('a')+'/vertice/menu',guest('a'));assert.equal(menu.data.products[0].priceCents,999);assert.equal(menu.data.products[0].regularPriceCents,1299);assert.equal(menu.data.products[0].kind,'COMBO');assert.equal(menu.data.products[0].featured,true);
+ const g=await call(pGuest('a')+'/context',guest('a'));
+ const body={...cmd('active-offer',g.data.expectedVersion,3,null),occupancyRef:g.data.occupancyRef};body.items[0]={...body.items[0],selections:[{groupId:'group_size_000001',optionIds:['option_large_0001']}]} as any;
+ assert.equal((await call(pGuest('a')+'/rounds',guest('a'),body,g.data.csrfToken)).status,409);
+ const sent={...body,items:[{...body.items[0],offerRef:pres.data.offer.id}]};const result=await call(pGuest('a')+'/rounds',guest('a'),sent,g.data.csrfToken);assert.equal(result.status,201,JSON.stringify(result.data));assert.equal(result.data.totalCents,2998);
+ const status=await call(pGuest('a')+'/status',guest('a'));assert.equal(status.status,200);assert.equal(status.data.items.length,3);assert.ok(status.data.items.some((i:any)=>i.roundId===result.data.roundId&&i.options.includes('Tamanho: Grande')));assert.ok(!JSON.stringify(status.data).includes('totalCents'));
+ assert.equal((await call(pGuest('a')+'/status',guest('b'))).status,409);
+ db.prepare('UPDATE vertice_menu_products SET offer_json=? WHERE id=?').run(JSON.stringify({...pres.data.offer,endsAt:new Date(Date.now()-1000).toISOString()}),pid);
+ const current=await call(pGuest('a')+'/context',guest('a'));
+ assert.equal((await call(pGuest('a')+'/rounds',guest('a'),{...sent,idempotencyKey:'expired-offer-0000000001',expectedVersion:current.data.expectedVersion},current.data.csrfToken)).status,409);
+ assert.equal((await call(pGuest('a')+'/rounds',guest('a'),sent,g.data.csrfToken)).data.roundId,result.data.roundId);
+ assert.equal((db.prepare('SELECT unit_price_cents FROM vertice_order_items WHERE round_id=?').get(result.data.roundId) as any).unit_price_cents,1499);
+ await Promise.all(waits);
+});

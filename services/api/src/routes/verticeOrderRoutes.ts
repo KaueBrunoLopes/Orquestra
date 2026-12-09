@@ -1,3 +1,4 @@
+import {publicMenuPricing} from '../domain/verticeMenuOffers';
 import type {Database,Prepared} from '../platform';
 import {csrfAllowed,sessionCsrfToken,equalCsrfToken} from '../auth/requestSecurity';
 import {verticeStaffAuth,staffMay,STAFF_SESSION_COOKIE,type StaffHelpers} from '../verticeStaffRoutes';
@@ -10,7 +11,7 @@ type Helpers=StaffHelpers&{
  notify:(rid:string)=>void;
 };
 const staffPath=/^\/api\/v1\/vertice\/orders\/tables\/(tbl_[A-Za-z0-9_-]{1,80})\/(context|rounds|consumption)$/;
-const publicPath=/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})\/vertice\/orders\/(context|rounds)$/;
+const publicPath=/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})\/vertice\/orders\/(context|rounds|status)$/;
 export async function handleVerticeOrderRoute(req:Request,url:URL,db:Database,h:Helpers):Promise<Response|null>{
  if(url.pathname==='/api/v1/vertice/orders/transfers'){
   const p=await verticeStaffAuth(req,db,h);
@@ -58,7 +59,7 @@ export async function handleVerticeOrderRoute(req:Request,url:URL,db:Database,h:
    const [tables,products,allTables]=await Promise.all([
     h.all(db,`SELECT t.id,t.label FROM tables t JOIN table_sessions s ON s.restaurant_id=t.restaurant_id AND s.table_id=t.id
      WHERE t.restaurant_id=? AND t.status='ACTIVE' AND s.closed_at IS NULL ORDER BY t.label,t.id`,rid),
-    h.all(db,`SELECT p.id,p.name,p.price_cents AS priceCents,p.revision,p.availability,c.id AS categoryId,c.name AS categoryName,p.option_groups_json FROM vertice_menu_products p
+    h.all(db,`SELECT p.id,p.name,p.price_cents AS priceCents,p.revision,p.availability,c.id AS categoryId,c.name AS categoryName,p.option_groups_json,p.offer_json FROM vertice_menu_products p
      JOIN vertice_menu_categories c ON c.restaurant_id=p.restaurant_id AND c.id=p.category_id
      WHERE p.restaurant_id=? AND c.visible=1 AND p.availability='AVAILABLE' ORDER BY c.position,p.position,p.id LIMIT 750`,rid),
     h.all(db,`SELECT t.id,t.label,t.status,CASE WHEN s.id IS NOT NULL THEN 1 ELSE 0 END AS occupied,
@@ -69,7 +70,7 @@ export async function handleVerticeOrderRoute(req:Request,url:URL,db:Database,h:
      LEFT JOIN vertice_table_seat_settings sc ON sc.restaurant_id=t.restaurant_id AND sc.table_id=t.id
      WHERE t.restaurant_id=? AND t.deleted_at IS NULL ORDER BY t.label,t.id`,rid)
    ]);
-   return h.json({tables,products:products.map(({option_groups_json,...p})=>({...p,...(option_groups_json!=='[]'?{optionGroups:JSON.parse(option_groups_json)}:{})})),allTables});
+   return h.json({tables,products:products.map(({option_groups_json,offer_json,...p})=>({...p,...publicMenuPricing(p.priceCents,offer_json,h.now()),...(option_groups_json!=='[]'?{optionGroups:JSON.parse(option_groups_json)}:{})})),allTables});
   }
   const csrfToken=await sessionCsrfToken('staff-session',h.cookies(req)[STAFF_SESSION_COOKIE],h.digest);
   if(req.method==='GET')return h.json({orderMode:current?.order_mode??null,nfcNeedsApproval:current?current.nfc_needs_approval===1:null,revision:current?.revision??0,csrfToken});
@@ -106,7 +107,7 @@ export async function handleVerticeOrderRoute(req:Request,url:URL,db:Database,h:
  const staff=url.pathname.match(staffPath),guest=url.pathname.match(publicPath);
  if(!staff&&!guest)return null;
  const action=(staff??guest)![2];
- if(((action==='context'||action==='consumption')&&req.method!=='GET')||(action==='rounds'&&req.method!=='POST'))h.fail(405,'METHOD_NOT_ALLOWED');
+ if(((action==='context'||action==='consumption'||action==='status')&&req.method!=='GET')||(action==='rounds'&&req.method!=='POST'))h.fail(405,'METHOD_NOT_ALLOWED');
  let actor:OrderActor,tableId:string,csrfScope:'staff-session'|'client-order',token:string;
  if(staff){
   const p=await verticeStaffAuth(req,db,h);
@@ -124,6 +125,20 @@ export async function handleVerticeOrderRoute(req:Request,url:URL,db:Database,h:
  if(!current||current.check_closed_at)h.fail(409,'OCCUPANCY_CLOSED');
  if(!current.menu_enabled||!current.orders_enabled||!current.order_mode||
    (actor.origin==='WAITER'&&!current.staff_enabled))h.fail(404,'ORDERS_UNAVAILABLE');
+
+ if(action==='status'){
+  if(actor.origin!=='NFC')h.fail(403,'ORDER_NOT_AUTHORIZED');
+  const actorRef=await h.digest('vertice-order-guest:'+actor.clientSessionId);
+  const rows=await h.all(db,`SELECT r.id AS roundId,r.created_at AS createdAt,i.id,i.product_name AS name,i.quantity,i.state,
+   i.option_snapshot_json AS optionsJson
+   FROM vertice_check_rounds r JOIN vertice_checks c ON c.restaurant_id=r.restaurant_id AND c.id=r.check_id
+   JOIN vertice_order_items i ON i.restaurant_id=r.restaurant_id AND i.round_id=r.id AND i.current_check_id=c.id
+   JOIN table_sessions ts ON ts.restaurant_id=c.restaurant_id AND ts.id=c.table_session_id
+   WHERE r.restaurant_id=? AND ts.id=? AND ts.closed_at IS NULL AND c.closed_at IS NULL AND r.origin='NFC' AND r.actor_ref=?
+   ORDER BY r.created_at DESC,r.id,i.created_at,i.id LIMIT 201`,actor.restaurantId,current.table_session_id,actorRef);
+  return h.json({items:rows.slice(0,200).map(({optionsJson,...row})=>({...row,options:optionsJson?JSON.parse(optionsJson).map((o:{groupName:string;optionName:string})=>o.groupName+': '+o.optionName):[]})),truncated:rows.length>200});
+ }
+
  // Consulta apenas da equipe autorizada; valor bruto dos itens ativos, não saldo financeiro.
  if(action==='consumption'){
   if(actor.origin!=='WAITER')h.fail(403,'ORDER_NOT_AUTHORIZED');

@@ -2,11 +2,11 @@ import {useEffect,useRef,useState,type FormEvent,type ReactNode} from 'react';
 import {OptionFields,estimateOptions,type OptionGroup,type Selection} from './MenuOptionFields';
 import {api,post,ApiError,humanError,makeIdempotency} from '../shared/api';
 
-export type OrderProduct={id:string;name:string;priceCents:number;revision:number;availability:string;categoryId?:string;categoryName?:string;optionGroups?:OptionGroup[]};
+export type OrderProduct={id:string;name:string;priceCents:number;revision:number;availability:string;categoryId?:string;categoryName?:string;optionGroups?:OptionGroup[];offerRef?:string;regularPriceCents?:number};
 export type StaffConsumption={seatCount:number;groups:{seatNumber:number|null;grossCents:number;quantity:number}[];items:{id:string;name:string;quantity:number;seatNumber:number|null;state:string;grossCents:number}[];truncated:boolean};
 type Context={expectedVersion:number;occupancyRef:string;seatCount?:number;csrfToken:string};
-type Line={key:string;productId:string;productRevision:number;quantity:number;seatNumber:number|null;note:string;name:string;priceCents:number;selections?:Selection[];optionLabels?:string[]};
-type Command={idempotencyKey:string;occupancyRef:string;expectedVersion:number;items:Pick<Line,'productId'|'productRevision'|'quantity'|'seatNumber'|'note'|'selections'>[]};
+type Line={key:string;productId:string;productRevision:number;quantity:number;seatNumber:number|null;note:string;name:string;priceCents:number;selections?:Selection[];optionLabels?:string[];offerRef?:string};
+type Command={idempotencyKey:string;occupancyRef:string;expectedVersion:number;items:Pick<Line,'productId'|'productRevision'|'quantity'|'seatNumber'|'note'|'selections'|'offerRef'>[]};
 type Receipt={roundId:string;revision:number;totalCents:number;reused:boolean};
 export type PublicOrderControls={
  enabled:boolean;canEdit:boolean;pending:boolean;busy:boolean;online:boolean;error:string;notice:string;
@@ -68,7 +68,7 @@ export function OrderComposer({endpoint,products,online,onRefresh,onPendingChang
   const p=available.find(x=>x.id===id&&x.revision===revision);
   if(!p||!Number.isSafeInteger(qty)||qty<1||qty>99||text.length>160)return false;
   const estimated=estimateOptions(p,selections);if(!estimated)return false;
-  const line:Line={key:makeIdempotency(),productId:p.id,productRevision:p.revision,quantity:qty,seatNumber:null,note:text.trim(),name:p.name,priceCents:estimated.unit,...(selections.length?{selections,optionLabels:estimated.labels}:{})};
+  const line:Line={key:makeIdempotency(),productId:p.id,productRevision:p.revision,quantity:qty,seatNumber:null,note:text.trim(),name:p.name,priceCents:estimated.unit,...(p.offerRef?{offerRef:p.offerRef}:{}),...(selections.length?{selections,optionLabels:estimated.labels}:{})};
   setLines(v=>v.length>=50?v:[...v,line]);setError('');setNotice('');return true;
  }
  function editPublic(key:string,qty:number,text:string){
@@ -86,7 +86,7 @@ export function OrderComposer({endpoint,products,online,onRefresh,onPendingChang
   if(!p||!Number.isSafeInteger(quantity)||quantity<1||quantity>99||note.length>160||
    (seatNumber!==null&&(!context.seatCount||seatNumber<1||seatNumber>context.seatCount)))return;
   const estimated=estimateOptions(p,staffSelections);if(!estimated){setError('Confira os complementos obrigatórios.');return;}
-  setLines(v=>[...v,{key:makeIdempotency(),productId:p.id,productRevision:p.revision,quantity,seatNumber,note:note.trim(),name:p.name,priceCents:estimated.unit,...(staffSelections.length?{selections:staffSelections,optionLabels:estimated.labels}:{})}]);
+  setLines(v=>[...v,{key:makeIdempotency(),productId:p.id,productRevision:p.revision,quantity,seatNumber,note:note.trim(),name:p.name,priceCents:estimated.unit,...(p.offerRef?{offerRef:p.offerRef}:{}),...(staffSelections.length?{selections:staffSelections,optionLabels:estimated.labels}:{})}]);
   setStaffSelections([]);
   setQuantity(1);setNote('');setError('');setNotice('');
  }
@@ -95,9 +95,9 @@ export function OrderComposer({endpoint,products,online,onRefresh,onPendingChang
   const wasUncertain=!!commandRef.current;
   if(!commandRef.current){
    if(!lines.length)return;
-   const stale=lines.some(l=>!available.some(p=>p.id===l.productId&&p.revision===l.productRevision));
+   const stale=lines.some(l=>!available.some(p=>p.id===l.productId&&p.revision===l.productRevision&&p.offerRef===l.offerRef));
    if(stale){setError('O cardápio mudou. Remova os itens desatualizados e selecione novamente.');return;}
-   commandRef.current={idempotencyKey:makeIdempotency(),expectedVersion:context.expectedVersion,occupancyRef:context.occupancyRef,items:lines.map(({productId,productRevision,quantity,seatNumber,note,selections})=>({productId,productRevision,quantity,seatNumber,note:note.trim(),...(selections?.length?{selections}:{})}))};
+   commandRef.current={idempotencyKey:makeIdempotency(),expectedVersion:context.expectedVersion,occupancyRef:context.occupancyRef,items:lines.map(({productId,productRevision,quantity,seatNumber,note,selections,offerRef})=>({productId,productRevision,quantity,seatNumber,note:note.trim(),...(selections?.length?{selections}:{}),...(offerRef?{offerRef}:{})}))};
   }
   lock.current=true;setBusy(true);markPending(true);setError('');setNotice('');
   try{

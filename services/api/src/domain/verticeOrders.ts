@@ -2,19 +2,20 @@
  * do servidor. Não é uma autorização HTTP nem substitui validação transacional D1.
  * Não há fila offline, mutações remotas ou ativação de módulos neste arquivo.
  */
+import {activeMenuOffer} from './verticeMenuOffers';
 import {normalizeMenuSelections,priceMenuSelection,type MenuSelection} from './verticeMenuOptions';
 import {isProductId,snapshotOrderItem,type MenuAvailability} from '../verticeCatalog';
 
 export type OrderOrigin='WAITER'|'NFC';
 export type OrderMode='WAITER'|'NFC'|'BOTH';
 export type OrderItemState='AWAITING_APPROVAL'|'RECEIVED';
-type RequestedItem={productId:string;productRevision:number;quantity:number;seatNumber:number|null;note:string;selections?:MenuSelection[]};
+type RequestedItem={productId:string;productRevision:number;quantity:number;seatNumber:number|null;note:string;selections?:MenuSelection[];offerRef?:string};
 export type RoundInput={idempotencyKey:string;expectedVersion:number;items:RequestedItem[]};
-type CatalogProduct={id:string;restaurantId:string;name:string;price_cents:number;availability:MenuAvailability;revision:number;categoryVisible:boolean;stationId:string|null;optionGroupsJson?:string};
+type CatalogProduct={id:string;restaurantId:string;name:string;price_cents:number;availability:MenuAvailability;revision:number;categoryVisible:boolean;stationId:string|null;optionGroupsJson?:string;offerJson?:string};
 type RoundContext={
  restaurantId:string;origin:OrderOrigin;mode:OrderMode;ordersEnabled:boolean;authorized:boolean;
  occupancyActive:boolean;seatCount:number;currentVersion:number;nfcNeedsApproval:boolean;
- catalog:ReadonlyMap<string,CatalogProduct>;
+ catalog:ReadonlyMap<string,CatalogProduct>;at?:string;
 };
 export type RoundFailure='ORDERS_UNAVAILABLE'|'ORDER_NOT_AUTHORIZED'|'ORDER_ORIGIN_DISABLED'|'OCCUPANCY_CLOSED'|'ROUND_INVALID'|'CHECK_VERSION_CONFLICT'|'PRODUCT_UNAVAILABLE'|'PRODUCT_CHANGED'|'SEAT_INVALID'|'OPTION_SELECTION_INVALID';
 const safeText=(v:string)=>!/[\u0000-\u001f\u007f<>]/.test(v);
@@ -31,11 +32,11 @@ export function normalizeRound(raw:unknown):RoundInput|null{
      !(i.seatNumber===null||Number.isSafeInteger(i.seatNumber)&&Number(i.seatNumber)>=1&&Number(i.seatNumber)<=60)||
      typeof i.note!=='string'||i.note.length>160||!safeText(i.note))return null;
   // Não aceitar valores financeiros, status, tenant ou estação fornecidos pelo cliente.
-  if(Object.keys(i).some(k=>!['productId','productRevision','quantity','seatNumber','note','selections'].includes(k)))return null;
+  if(Object.keys(i).some(k=>!['productId','productRevision','quantity','seatNumber','note','selections','offerRef'].includes(k)))return null;
   const selections=i.selections===undefined?[]:normalizeMenuSelections(i.selections);
-  if(!selections)return null;
+  if(!selections||i.offerRef!==undefined&&(typeof i.offerRef!=='string'||!/^[A-Za-z0-9_-]{16,80}$/.test(i.offerRef)))return null;
   items.push({productId:i.productId,productRevision:Number(i.productRevision),quantity:Number(i.quantity),
-   seatNumber:i.seatNumber===null?null:Number(i.seatNumber),note:i.note.trim(),...(selections.length?{selections}:{})});
+   seatNumber:i.seatNumber===null?null:Number(i.seatNumber),note:i.note.trim(),...(selections.length?{selections}:{}),...(typeof i.offerRef==='string'?{offerRef:i.offerRef}:{})});
  }
  return {idempotencyKey:raw.idempotencyKey,expectedVersion:Number(raw.expectedVersion),items};
 }
@@ -44,7 +45,7 @@ export function normalizeRound(raw:unknown):RoundInput|null{
  * existente ANTES de validar a versão atual, dentro da mesma operação atômica.
  */
 export function roundFingerprint(origin:OrderOrigin,tableSessionId:string,input:RoundInput):string{
- return JSON.stringify([origin,tableSessionId,input.expectedVersion,input.items.map(i=>[i.productId,i.productRevision,i.quantity,i.seatNumber,i.note,...(i.selections?.length?[i.selections]:[])])]);
+ return JSON.stringify([origin,tableSessionId,input.expectedVersion,input.items.map(i=>[i.productId,i.productRevision,i.quantity,i.seatNumber,i.note,...(i.selections?.length?[i.selections]:[]),...(i.offerRef?[{offerRef:i.offerRef}]:[])])]);
 }
 export function prepareOrderRound(raw:unknown,ctx:RoundContext){
  if(!ctx.ordersEnabled)return fail('ORDERS_UNAVAILABLE');
@@ -66,9 +67,13 @@ export function prepareOrderRound(raw:unknown,ctx:RoundContext){
   if(!frozen)return fail('PRODUCT_UNAVAILABLE');
   const optionGroupsJson=p.optionGroupsJson??'[]';
   let groups:unknown;try{groups=JSON.parse(optionGroupsJson);}catch{return fail('PRODUCT_CHANGED');}
-  const priced=priceMenuSelection(p.price_cents,i.quantity,groups,i.selections??[]);
+  const offerJson=p.offerJson??'null';
+  let offer;try{offer=activeMenuOffer(offerJson,p.price_cents,ctx.at??'');}catch{return fail('PRODUCT_CHANGED');}
+  if((offer?.id??undefined)!==i.offerRef)return fail('PRODUCT_CHANGED');
+  const effective=offer?.priceCents??p.price_cents;
+  const priced=priceMenuSelection(effective,i.quantity,groups,i.selections??[]);
   if(!priced.ok)return fail('OPTION_SELECTION_INVALID');
-  items.push(Object.freeze({...frozen,unitPriceCents:priced.unitPriceCents,totalCents:priced.totalCents,baseUnitPriceCents:p.price_cents,optionGroupsJson,optionSnapshot:optionGroupsJson==='[]'?null:priced.selections,productRevision:p.revision,stationId:p.stationId,
+  items.push(Object.freeze({...frozen,unitPriceCents:priced.unitPriceCents,totalCents:priced.totalCents,baseUnitPriceCents:effective,regularUnitPriceCents:p.price_cents,offerRef:offer?.id??null,offerJson,optionGroupsJson,optionSnapshot:optionGroupsJson==='[]'?null:priced.selections,productRevision:p.revision,stationId:p.stationId,
    origin:ctx.origin,seatNumber:i.seatNumber,allocation:i.seatNumber===null?'SHARED' as const:'SEAT' as const,
    note:i.note,state}));
  }

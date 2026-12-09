@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
+import {ProductPresentationEditor} from './ProductPresentationEditor';
 import {api,ApiError,humanError} from '../shared/api';
 
 type Option={id:string;name:string;extraCents:number;available:boolean};
@@ -77,5 +78,6 @@ export function MenuOptionDraftEditor({productId,productName,csrfToken,parseMone
    <button className="btn secondary" type="button" disabled={groups.length>=12} onClick={()=>update(gs=>[...gs,{id:crypto.randomUUID(),name:'',min:0,max:1,options:[newOption()]}])}>Adicionar grupo</button>
   </fieldset>}
   <div className="vertice-menu-actions"><button type="button" className="btn" disabled={busy||revision===null||!dirty} onClick={()=>void save()}>{busy?'Salvando…':'Salvar rascunho'}</button><button type="button" className="btn" disabled={busy||dirty||revision===null||revision<1} onClick={()=>void publish()}>Publicar complementos</button><button type="button" className="btn secondary" disabled={busy} onClick={()=>{if(confirmDiscard())setReload(n=>n+1);}}>Recarregar rascunho</button><button type="button" className="btn secondary" disabled={busy} onClick={()=>{if(confirmDiscard())onClose();}}>Voltar aos produtos</button></div>
+  <ProductPresentationEditor key={productId} productId={productId} csrfToken={csrfToken} parseMoney={parseMoney}/>
  </section>;
 }
