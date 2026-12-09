@@ -52,11 +52,12 @@ export function StaffFinance({csrfToken,permissions,managerVerified,onPendingCha
   catch(e){if(uncertain||!(e instanceof ApiError)||e.status===0||e.status>=500||e.status===429){setUncertain(true);setError('Envio não confirmado. Consulte o mesmo lançamento, sem registrar outro pagamento.');}else{pending.current=null;setUncertain(false);setError(e.code==='FINANCE_PENDING'?'Há saldo ou produção pendente.':e.code==='FINANCE_CONFLICT'?'Confira o saldo e a versão antes de tentar novamente.':humanError(e));await load(bill.id);}}
   finally{lock.current=false;setBusy(false);}
  }
- if(!checks&&!error)return <section className="staff-cashier cash-workstation"><h2>Contas e caixa</h2><p role="status">Carregando contas ou módulo indisponível.</p><button type="button" className="btn secondary" onClick={()=>void load()}>Atualizar contas</button></section>;
+
  const n=Number(participants),validN=Number.isSafeInteger(n)&&n>=1&&n<=1000,preview=bill&&validN?Array.from({length:n},(_,i)=>Math.floor(bill.collectiveCents/n)+(i<bill.collectiveCents%n?1:0)):[];
  const selectCheck=(id:string)=>{if(busy||uncertain||adjustmentPending||lock.current)return;setSelected(id);setBill(null);setItem('');setRelated('');setSeat('');setAmount('');setReason('');setParticipants('1');setItemFilter('ALL');setTender('');setNotice('');setError('');void load(id);};
  const handledCheck=useRef<{id:string}|null>(null);
  useEffect(()=>{if(requestedCheck&&handledCheck.current!==requestedCheck&&!busy&&!uncertain&&!adjustmentPending){handledCheck.current=requestedCheck;setFilter('ALL');setSearch('');selectCheck(requestedCheck.id);}},[requestedCheck,busy,uncertain,adjustmentPending]);
+ if(!checks&&!error)return <section className="staff-cashier cash-workstation"><h2>Contas e caixa</h2><p role="status">Carregando contas ou módulo indisponível.</p><button type="button" className="btn secondary" onClick={()=>void load()}>Atualizar contas</button></section>;
  const shown=(filter==='RECENT'?recent:checks??[]).filter(c=>c.tableLabel.toLocaleLowerCase('pt-BR').includes(search.trim().toLocaleLowerCase('pt-BR'))&&(filter==='REQUESTED'?!!c.requestedBill:filter==='ZERO'?c.balanceCents===0:true)).sort((a,b)=>filter==='RECENT'?String(b.closedAt??'').localeCompare(String(a.closedAt??'')):Number(!!b.requestedBill)-Number(!!a.requestedBill)||a.tableLabel.localeCompare(b.tableLabel,'pt-BR',{numeric:true}));
  const pendingProduction=bill?.items.filter(i=>!['READY','CANCELLED'].includes(i.state)).length??0;
  const cancelledCharged=bill?.items.filter(i=>i.state==='CANCELLED'&&i.netCents>0).length??0;
