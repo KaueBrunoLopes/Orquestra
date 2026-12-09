@@ -64,7 +64,7 @@ export async function financialEntry(db:Database,p:StaffPrincipal,checkId:string
  if(kind==='WRITE_OFF'&&p.role!=='MANAGER')return fail('FINANCE_FORBIDDEN');
  const auto=x.closeParticipants!==undefined;
  if(auto&&(basic||kind!=='PAYMENT'||!Number.isSafeInteger(x.closeParticipants)||Number(x.closeParticipants)<1||Number(x.closeParticipants)>1000))return fail('FINANCE_INVALID');
- if(basic&&kind!=='CANCEL_ADJUSTMENT')return fail('FINANCE_INVALID');
+ if(basic&&kind!=='CANCEL_ADJUSTMENT'&&kind!=='PAYMENT_REVERSAL')return fail('FINANCE_INVALID');
  const rid=p.restaurantId,id=randomId('vfe_'),guard=staffWriteGuard(p,permissionFor(kind),at),rev=Number(x.expectedRevision);
  const fingerprint=await digest(JSON.stringify([checkId,kind,amount,item,seat,method,related,reason,rev,...(auto?[x.closeParticipants]:[])]));
  async function replay(){

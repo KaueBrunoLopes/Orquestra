@@ -9,7 +9,7 @@ const fail=(error:string)=>({ok:false as const,error});
 const validKey=(x:unknown)=>typeof x==='string'&&/^[A-Za-z0-9_-]{16,80}$/.test(x);
 const clean=(x:unknown)=>typeof x==='string'&&x.trim().length>=2&&x.trim().length<=160&&!/[\u0000-\u001f\u007f<>]/.test(x)?x.trim():null;
 type PriorLine={id:string;discountCents:number;feeCents:number};
-type Snapshot={id:string;revision:number;discountType:BillDiscount;discountValue:number;feeBp:number;discountCents:number;feeCents:number;previousBaseCents:number;stale:number;paidCents:number;writeOffCents:number;itemsJson:string;previousJson:string;seatPaidJson:string};
+type Snapshot={id:string;revision:number;discountType:BillDiscount;discountValue:number;feeBp:number;discountCents:number;feeCents:number;previousBaseCents:number;stale:number;paidCents:number;writeOffCents:number;itemsJson:string;previousJson:string;seatPaidJson:string;paymentsJson:string};
 async function snapshot(db:Database,rid:string,checkId:string){
  return db.prepare(`SELECT c.id,c.revision,COALESCE(a.discount_type,'NONE') AS discountType,COALESCE(a.discount_value,0) AS discountValue,
  COALESCE(a.fee_bp,0) AS feeBp,COALESCE(a.discount_cents,0) AS discountCents,COALESCE(a.fee_cents,0) AS feeCents,COALESCE(a.base_cents,0) AS previousBaseCents,
@@ -20,17 +20,20 @@ async function snapshot(db:Database,rid:string,checkId:string){
  (SELECT * FROM vertice_bill_item_base b WHERE b.restaurant_id=c.restaurant_id AND b.check_id=c.id ORDER BY b.item_id LIMIT 501)) AS itemsJson,
  (SELECT json_group_array(json_object('id',item_id,'discountCents',discount_cents,'feeCents',fee_cents)) FROM vertice_bill_adjustment_lines l WHERE l.restaurant_id=c.restaurant_id AND l.adjustment_id=a.id) AS previousJson,
  (SELECT json_group_array(json_object('seatNumber',seat_number,'paidCents',paid)) FROM
- (SELECT e.seat_number,SUM(-e.signed_cents) AS paid FROM vertice_financial_effects e WHERE e.restaurant_id=c.restaurant_id AND e.check_id=c.id AND e.kind IN('PAYMENT','PAYMENT_REVERSAL') AND e.seat_number IS NOT NULL GROUP BY e.seat_number)) AS seatPaidJson
+ (SELECT e.seat_number,SUM(-e.signed_cents) AS paid FROM vertice_financial_effects e WHERE e.restaurant_id=c.restaurant_id AND e.check_id=c.id AND e.kind IN('PAYMENT','PAYMENT_REVERSAL') AND e.seat_number IS NOT NULL GROUP BY e.seat_number)) AS seatPaidJson,
+ (SELECT json_group_array(json_object('id',id,'seatNumber',seat_number,'method',payment_method,'remainingCents',remaining,'occurredAt',occurred_at)) FROM
+ (SELECT e.id,e.seat_number,e.payment_method,e.occurred_at,e.amount_cents-COALESCE((SELECT SUM(r.amount_cents) FROM vertice_financial_entries r WHERE r.restaurant_id=e.restaurant_id AND r.related_entry_id=e.id AND r.kind='PAYMENT_REVERSAL'),0) AS remaining FROM vertice_financial_entries e WHERE e.restaurant_id=c.restaurant_id AND e.check_id=c.id AND e.kind='PAYMENT' ORDER BY e.occurred_at DESC,e.id LIMIT 501)) AS paymentsJson
  FROM vertice_checks c JOIN table_sessions s ON s.restaurant_id=c.restaurant_id AND s.id=c.table_session_id
  JOIN vertice_restaurant_modules v ON v.restaurant_id=c.restaurant_id
  LEFT JOIN vertice_bill_adjustment_latest a ON a.restaurant_id=c.restaurant_id AND a.check_id=c.id
  WHERE c.restaurant_id=? AND c.id=? AND c.closed_at IS NULL AND s.closed_at IS NULL AND v.orders_enabled=1`).bind(rid,checkId).first<Snapshot>();
 }
-export async function billAdjustmentState(db:Database,rid:string,checkId:string){
+export async function billAdjustmentState(db:Database,rid:string,checkId:string,includeReversals=false){
  const row=await snapshot(db,rid,checkId);if(!row)return null;
  const items=JSON.parse(row.itemsJson) as (AdjustmentItem&{state:string})[];
  if(items.length>500)return {tooLarge:true as const};
- return {tooLarge:false as const,revision:row.revision,discountType:row.discountType,discountValue:row.discountValue,feeBp:row.feeBp,discountCents:row.discountCents,feeCents:row.feeCents,previousBaseCents:row.previousBaseCents,baseCents:items.reduce((n,i)=>n+i.baseCents,0),stale:!!row.stale,awaiting:items.some(i=>i.state==='AWAITING_APPROVAL'),defaultFeeBp:(await pdvPreferences(db,rid)).serviceFeeBp};
+ const payments=includeReversals?JSON.parse(row.paymentsJson) as {id:string;seatNumber:number|null;method:string;remainingCents:number;occurredAt:string}[]:[];
+ return {tooLarge:false as const,paidCents:row.paidCents,writeOffCents:row.writeOffCents,items:items.map(({id,seatNumber,baseCents})=>({id,seatNumber,baseCents})),seatPaid:JSON.parse(row.seatPaidJson) as {seatNumber:number;paidCents:number}[],reversiblePayments:payments.slice(0,500).filter(p=>p.remainingCents>0),paymentsTruncated:payments.length>500,revision:row.revision,discountType:row.discountType,discountValue:row.discountValue,feeBp:row.feeBp,discountCents:row.discountCents,feeCents:row.feeCents,previousBaseCents:row.previousBaseCents,baseCents:items.reduce((n,i)=>n+i.baseCents,0),stale:!!row.stale,awaiting:items.some(i=>i.state==='AWAITING_APPROVAL'),defaultFeeBp:(await pdvPreferences(db,rid)).serviceFeeBp};
 }
 export async function setBillAdjustment(db:Database,p:StaffPrincipal,checkId:string,raw:unknown,at:string,newEvent:EventFactory){
  if(!raw||typeof raw!=='object'||Array.isArray(raw))return fail('ADJUSTMENT_INVALID');

@@ -88,6 +88,25 @@ test('PDV ajustes: taxa após desconto, centavos, compensação, revisão e prot
  const removal=await set({expectedRevision:3,discountType:'NONE',discountValue:0,feeBp:0,reason:'Retirados'},'remove');assert.equal(removal.status,200,JSON.stringify(removal.data));
  const final=await call(base+'checks/'+check,staff('a'));assert.equal(final.data.balanceCents,2498);assert.equal(final.data.adjustmentStale,0);assert.equal(final.data.serviceFeeCents,0);assert.equal(final.data.generalDiscountCents,0);
  assert.equal(count('vertice_bill_adjustments'),2);
+ // Excedente por cadeira, mesmo que o total da conta ainda tenha saldo.
+ const seatPayment={...pay,expectedRevision:4,amountCents:1199,seatNumber:1,idempotencyKey:'seatpayment'.padEnd(24,'0')};
+ const paidSeat=await call(base+'checks/'+check+'/entries',staff('a'),seatPayment,csrf);assert.equal(paidSeat.status,201,JSON.stringify(paidSeat.data));
+ const proposal={expectedRevision:5,discountType:'PERCENT',discountValue:1000,feeBp:0,reason:'Revisar desconto'};
+ const blocked=await set(proposal,'seat-excess');assert.equal(blocked.status,409);assert.equal(blocked.data.error.code,'ADJUSTMENT_PAID');
+ const before=await get();assert.equal(before.data.paidCents,1199);assert.equal(before.data.seatPaid.find((s:any)=>s.seatNumber===1).paidCents,1199);assert.equal(before.data.reversiblePayments[0].remainingCents,1199);
+ const reversal={kind:'PAYMENT_REVERSAL',relatedEntryId:paidSeat.data.entryId,amountCents:120,reason:'Devolução confirmada',expectedRevision:5,idempotencyKey:'partial-reversal'.padEnd(24,'0')};
+ const rev=await call(base+'checks/'+check+'/entries',staff('a'),reversal,csrf);assert.equal(rev.status,201,JSON.stringify(rev.data));assert.equal((await call(base+'checks/'+check+'/entries',staff('a'),reversal,csrf)).data.reused,true);
+ const after=await get();assert.equal(after.data.paidCents,1079);assert.equal(after.data.reversiblePayments[0].remainingCents,1079);
+ assert.equal((await set({...proposal,expectedRevision:6},'seat-fixed')).status,200);
+ const reconciled=await call(base+'checks/'+check,staff('a'));assert.equal(reconciled.data.adjustmentStale,0);assert.equal(reconciled.data.paidCents,1079);assert.equal(reconciled.data.balanceCents,1169);
+ // Excedente global: ajuste de 100% deve ser recusado enquanto há dinheiro recebido.
+ const fullDiscount={expectedRevision:7,discountType:'PERCENT',discountValue:10000,feeBp:0,reason:'Revisar total'};
+ assert.equal((await set(fullDiscount,'global-blocked')).data.error.code,'ADJUSTMENT_PAID');
+ const rest={...reversal,amountCents:1079,expectedRevision:7,idempotencyKey:'rest-reversal'.padEnd(24,'0')};
+ assert.equal((await call(base+'checks/'+check+'/entries',staff('a'),rest,csrf)).status,201);
+ assert.equal((await set({...fullDiscount,expectedRevision:8},'global-fixed')).status,200);
+ const zero=await call(base+'checks/'+check,staff('a'));assert.equal(zero.data.paidCents,0);assert.equal(zero.data.balanceCents,0);
+ assert.equal((await get()).data.reversiblePayments.length,0);
  assert.throws(()=>db.exec('DELETE FROM vertice_bill_adjustments'),/VERTICE_FINANCIAL_IMMUTABLE/);
  await Promise.all(waits);
 });
