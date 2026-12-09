@@ -58,7 +58,7 @@ export async function handleVerticeOperationControls(req:Request,url:URL,db:Data
    ...h.newEvent(db,rid,'sync.required',{reason:'VERTICE_PERMISSION_CHANGED'},at,event,[rid,nonce])
   ]);
   if(Number(rs[0]?.meta?.changes??0)!==1)h.fail(409,'OPERATION_CONFLICT');
-  h.notify(rid);return h.json({revision:revision+1});
+  h.notifyRevocation?.(rid);h.notify(rid);return h.json({revision:revision+1});
  }
  const tableId=seat![1],count=raw.seatCount,reason=normalizeLabel(raw.reason,2,160);
  if(Object.keys(raw).some(k=>!['seatCount','revision','reason'].includes(k))||!autoSeatLayout(count)||!reason)h.fail(422,'OPERATION_INVALID');

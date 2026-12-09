@@ -19,3 +19,7 @@
 .restaurant-campaign-hours input{width:140px}
 .restaurant-portal[data-restaurant-theme="dark"] .restaurant-campaign{background:#161c27;border-color:#2e3748}
 .restaurant-portal[data-restaurant-theme="dark"] .restaurant-campaign :is(input:not([type=checkbox]),textarea),.restaurant-portal[data-restaurant-theme="dark"] .restaurant-campaign-days button:not(.is-on){background:#1b2230;border-color:#3a4456;color:#e8ecf2}
+/* UX7: mesas da campanha escolhidas tocando nelas. */
+.restaurant-campaign-tables{display:grid;gap:8px}
+.restaurant-campaign-tables-title{font-size:12px;font-weight:700}
+.restaurant-campaign-tables-title small{font-weight:500;color:var(--ds-secondary,#606b80);margin-left:6px}

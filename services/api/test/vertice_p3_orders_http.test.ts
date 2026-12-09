@@ -73,6 +73,8 @@ test('P3: módulos OFF, CSRF, rodada, replay, concorrência, NFC coletivo, preç
  assert.deepEqual(pair.map(x=>x.status).sort(),[201,409]);assert.equal(count('vertice_order_items'),2);
  db.exec("UPDATE vertice_menu_products SET price_cents=1500,revision=2 WHERE restaurant_id='rst_a'");
  assert.equal((await call(pStaff('a')+'/rounds',staff('a'),{...cmd('stale-price',2),occupancyRef:start.data.occupancyRef},csrf)).data.error.code,'PRODUCT_CHANGED');
+ const consumption=await call(pStaff('a')+'/consumption',staff('a'));assert.equal(consumption.status,200);assert.equal(consumption.data.groups[0].seatNumber,1);assert.equal(consumption.data.groups[0].grossCents,5196);assert.equal((await call(pStaff('a')+'/consumption',staff('b'))).status,409);
+ const categoryBoot=await call('/api/v1/vertice/orders/bootstrap',staff('a'));assert.equal(categoryBoot.status,200);assert.equal(categoryBoot.data.products[0].categoryId,cid);assert.equal(categoryBoot.data.products[0].categoryName,'Pratos');
  const gc=await call(pGuest('a')+'/context',guest('a'));assert.equal(gc.status,200);assert.equal(gc.data.expectedVersion,2);
  assert.equal('seatCount' in gc.data,false);assert.equal('totalCents' in gc.data,false);
  const nf={...cmd('nfc-order',2,2,null),occupancyRef:gc.data.occupancyRef};
@@ -334,6 +336,8 @@ test('P6: pagamentos parciais, estorno, cancelamento, divisão exata e fechament
  assert.equal((await call(path,staff('b'))).status,404);
  const entry=(kind:string,amountCents:number,key:string,extra:Record<string,unknown>={})=>({kind,amountCents,expectedRevision:s.revision,idempotencyKey:key.padEnd(24,'0'),reason:'Operação de teste',...extra});
  const pay=entry('PAYMENT',1000,'fin-pay-1',{paymentMethod:'PIX'});
+ assert.equal((await call(path+'/entries',staff('a'),{...pay,amountCents:3000,closeParticipants:1},csrf)).status,409);
+ assert.equal((await call(path,staff('a'))).data.balanceCents,3000);
  assert.equal((await call(path+'/entries',staff('a'),pay,null)).status,403);
  assert.equal((await call(path+'/entries',staff('a'),{...pay,amountCents:3001},csrf)).status,409);
  const first=await call(path+'/entries',staff('a'),pay,csrf);assert.equal(first.status,201,JSON.stringify(first.data));
@@ -368,12 +372,15 @@ test('P6: pagamentos parciais, estorno, cancelamento, divisão exata e fechament
  assert.equal(movedBack.status,201,JSON.stringify(movedBack.data));
  s=(await call(path,staff('a'))).data;assert.equal(s.balanceCents,2500);assert.equal(s.collectiveCents,2500);
  assert.equal(s.entries.filter((e:any)=>e.kind==='PAYMENT_REVERSAL').length,2);
- const finalPay=entry('PAYMENT',2500,'fin-pay-2',{paymentMethod:'CASH'});
+ const finalPay=entry('PAYMENT',2500,'fin-pay-2',{paymentMethod:'CASH',closeParticipants:3});
+ assert.equal((await call(path+'/entries',staff('a'),{...finalPay,amountCents:100},csrf)).status,409);
+ assert.ok([403,404,409].includes((await call(path+'/entries',staff('b'),finalPay,csrf)).status));
  assert.equal((await call(path+'/entries',staff('a'),finalPay,csrf)).status,201);
  s=(await call(path,staff('a'))).data;assert.equal(s.balanceCents,0);assert.equal(s.paidCents,2500);
- const closing=close();const done=await call(path+'/close',staff('a'),closing,csrf);
- assert.equal(done.status,201,JSON.stringify(done.data));assert.deepEqual(done.data.shares,[834,833,833]);
- assert.equal((await call(path+'/close',staff('a'),closing,csrf)).status,200);
+ assert.deepEqual(s.closure.shares,[834,833,833]);
+ assert.equal((await call(path+'/entries',staff('a'),finalPay,csrf)).status,200);
+ const indicators=await call(base+'indicators?days=1',staff('a'));assert.equal(indicators.status,200);assert.ok(indicators.data.closedCount>=1);assert.ok(indicators.data.methods.some((m:any)=>m.method==='CASH'&&m.netCents>=2500));
+ const recent=await call(base+'recent',staff('a'));assert.equal(recent.status,200);assert.ok(recent.data.checks.some((c:any)=>c.id===check.id&&c.paidCents===2500));const foreign=await call(base+'recent',staff('b'));assert.ok(foreign.status===404||foreign.status===403||!foreign.data.checks.some((c:any)=>c.id===check.id));
  assert.ok((db.prepare("SELECT closed_at FROM table_sessions WHERE id='occ_fin'").get() as any).closed_at);
  assert.equal((await call(path,staff('a'))).data.closure.participants,3);
  assert.throws(()=>db.exec('UPDATE vertice_financial_entries SET amount_cents=0'),/VERTICE_FINANCIAL_IMMUTABLE/);

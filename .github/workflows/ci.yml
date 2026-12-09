@@ -20,6 +20,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - run: python3 scripts/vertice_environment_parity.py
       - run: npm ci --no-audit --no-fund
       # Pacotes de produção são auditados; vulnerabilidades altas falham o CI.
       - run: npm audit --omit=dev --audit-level=high
@@ -95,6 +96,7 @@ jobs:
       - run: python services/api/test/admin_activity_sql_test.py
       - run: python services/api/test/admin_system_status_sql_test.py
       - run: python services/api/test/branding_schema_test.py
+      - run: python services/api/test/public_menu_mode_sql_test.py
       - run: python services/api/test/design37_nfc_subtitle_sql_test.py
       - run: python services/api/test/design37_table_view_mode_sql_test.py
       - run: python services/api/test/design38_guest_content_sql_test.py

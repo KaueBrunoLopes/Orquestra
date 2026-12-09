@@ -4,6 +4,7 @@ import {api,humanError} from '../shared/api';
 import {ClientThemeDecor,themeRootProps,useThemeFont} from '../cliente/ClientThemeDecor';
 import {THEME_FONTS,THEME_MOTIONS,THEME_BUTTONS,type ClientTheme} from '../../../../services/api/src/clientTheme';
 import './adminTheme.css';
+import {askConfirm} from '../shared/confirmDialog';
 
 type ThemeState={theme:ClientTheme|null;updatedAt:string|null;aiAvailable:boolean;model:string|null;csrfToken:string};
 type SuggestionsResult={suggestions:ClientTheme[];basedOnLogo:boolean;notice:string|null};
@@ -68,7 +69,7 @@ export function AdminThemeSuggestions({restaurantId,restaurantName,logoUrl,saved
  }
  async function apply(theme:ClientTheme){
   if(!state||busy)return;
-  if(!confirm(`Aplicar o tema "${theme.name}" na página do cliente? As cores principal e de apoio também serão trocadas.`))return;
+  if(!await askConfirm(`Aplicar o tema "${theme.name}" na página do cliente? As cores principal e de apoio também serão trocadas.`))return;
   setBusy('apply');setError('');
   try{
    const saved=await api<{theme:ClientTheme;updatedAt:string}>(base,{method:'PUT',headers:{'X-CSRF-Token':state.csrfToken},body:JSON.stringify({theme})});
@@ -80,7 +81,7 @@ export function AdminThemeSuggestions({restaurantId,restaurantName,logoUrl,saved
  }
  async function remove(){
   if(!state?.theme||busy)return;
-  if(!confirm('Remover o tema da página do cliente? As cores atuais continuam; somem a fonte, os ícones, os emojis e a animação.'))return;
+  if(!await askConfirm('Remover o tema da página do cliente? As cores atuais continuam; somem a fonte, os ícones, os emojis e a animação.'))return;
   setBusy('remove');setError('');
   try{
    await api(base,{method:'DELETE',headers:{'X-CSRF-Token':state.csrfToken}});

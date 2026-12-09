@@ -80,7 +80,7 @@ test('3.8-B: encerramento conta, suspensões, liberação e retenção também e
  assert.match(api,/const quickRows=await all\(db/);
  assert.match(api,/\['mesa','tipo','criado_em','status','encerrado_em','duracao_segundos','motivo_encerramento','id_chamado','item'\]/);
  assert.match(restaurant,/item\?\.type==='QUICK'\?`\/restaurant\/quick-requests/);
- assert.match(restaurant,/if\(item\?\.type==='BILL'&&!confirm/);
+ assert.match(restaurant,/if\(item\?\.type==='BILL'&&!await askConfirm/);
 });
 test('3.8-B: NFC e painel mantêm botão principal, modal de mesa e feedback',()=>{
  assert.match(client,/quickItems\?:QuickPublicItem\[\]/);
@@ -88,10 +88,12 @@ test('3.8-B: NFC e painel mantêm botão principal, modal de mesa e feedback',()
  assert.match(client,/quickStatusKnown/);
  assert.match(client,/makeIdempotency\(\)/);
  assert.match(client,/onClick=\{\(\)=>request\('WAITER'\)\}/);
- assert.match(client,/onClick=\{\(\)=>request\('BILL'\)\}/);
+ assert.match(client,/onClick=\{toggleBill\}/);
  assert.doesNotMatch(client,/Suas solicitações/);
  assert.match(sheet,/role="dialog" aria-modal="true"/);
- assert.match(sheet,/pendingItems.includes\(item.id\)/);
+ assert.match(sheet,/new Set\(pendingItems\)/);
+ assert.match(sheet,/pendingSet.has\(item.id\)/);
+ assert.match(sheet,/ownPendingSet.has\(item.id\)/);
  assert.match(sheet,/ownPending/);
  assert.match(restaurant,/\['quick-catalog','Solicitações rápidas',BellRing\]/);
  assert.match(restaurant,/className="restaurant-quick-call-label"/);
@@ -106,7 +108,7 @@ test('3.8-B: solicitações rápidas aparecem como quarto cartão principal com 
  assert.ok(start>=0&&end>start);
  const actions=client.slice(start,end);
  assert.match(actions,/buttonOrder\.map\(action=>\{/);
- assert.match(actions,/if\(action==='MENU'\)return restaurant.menuUrl\?<a/);
+ assert.match(actions,/\{restaurant\.menuUrl&&<a className="menu-link client-action client-action-light"/);
  assert.match(actions,/if\(action==='WAITER'\)return <button/);
  assert.match(actions,/if\(action==='BILL'\)return <button/);
  assert.match(actions,/if\(action==='QUICK'\)return restaurant.quickItems\?\.length\?<button/);

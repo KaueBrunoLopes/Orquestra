@@ -10,36 +10,33 @@ assert where_match and rows_match
 query=rows_match.group(1).replace("$"+"{ADMIN_CATALOG_WHERE}",where_match.group(1))
 conn=sqlite3.connect(":memory:")
 conn.row_factory=sqlite3.Row
-conn.executescript("""
-CREATE TABLE restaurants(
- id TEXT PRIMARY KEY,name TEXT,slug TEXT,status TEXT,timezone TEXT,
- menu_url TEXT,logo_url TEXT,cover_url TEXT,primary_color TEXT,
- accent_color TEXT,welcome_message TEXT,welcome_subtitle TEXT,deleted_at TEXT
-);
-CREATE TABLE tables(id TEXT,restaurant_id TEXT,deleted_at TEXT);
-CREATE TABLE service_requests(id TEXT,restaurant_id TEXT,created_at TEXT);
-CREATE TABLE quick_requests(id TEXT,restaurant_id TEXT,created_at TEXT);
-CREATE INDEX idx_service_tenant ON service_requests(restaurant_id,created_at);
-CREATE INDEX idx_quick_tenant ON quick_requests(restaurant_id,created_at);
-""")
+for migration in sorted((root/"database/migrations").glob("*.sql")):
+ conn.executescript(migration.read_text(encoding="utf8"))
+# Real schema, not a duplicate fixture that becomes outdated after migrations.
+at="2026-11-21T15:00:00.000Z"
 for i in range(5):
- conn.execute("INSERT INTO restaurants(id,name,slug,status) VALUES(?,?,?,?)",
-              (f"rst_{i}",f"Estabelecimento {i}",f"rest_{i}","SUSPENDED" if i==4 else "ACTIVE"))
- conn.execute("INSERT INTO tables(id,restaurant_id) VALUES(?,?)",(f"table_{i}",f"rst_{i}"))
-conn.executemany("INSERT INTO service_requests(id,restaurant_id,created_at) VALUES(?,?,?)",[
- ("a","rst_0","2026-11-21T16:00:00.000Z"),
- ("b","rst_1","2026-11-21T18:50:00.000Z"),
- ("c","rst_2","2026-11-21T19:20:00.000Z")
+ conn.execute("INSERT INTO restaurants(id,name,slug,status,created_at) VALUES(?,?,?,?,?)",
+              (f"rst_{i}",f"Estabelecimento {i}",f"rest_{i}","SUSPENDED" if i==4 else "ACTIVE",at))
+ conn.execute("INSERT INTO tables(id,restaurant_id,label,created_at) VALUES(?,?,?,?)",(f"table_{i}",f"rst_{i}","01",at))
+ conn.execute("INSERT INTO table_sessions(id,restaurant_id,table_id,opened_at) VALUES(?,?,?,?)",(f"occ_{i}",f"rst_{i}",f"table_{i}",at))
+conn.execute("UPDATE restaurants SET public_menu_mode='EXTERNAL' WHERE id='rst_0'")
+conn.execute("INSERT INTO vertice_restaurant_modules(restaurant_id,menu_enabled,updated_at) VALUES('rst_1',1,?)",(at,))
+conn.executemany("INSERT INTO service_requests(id,restaurant_id,table_session_id,type,status,retention_month,created_at) VALUES(?,?,?,'WAITER','PENDING','2026-11',?)",[
+ ("a","rst_0","occ_0","2026-11-21T16:00:00.000Z"),
+ ("b","rst_1","occ_1","2026-11-21T18:50:00.000Z"),
+ ("c","rst_2","occ_2","2026-11-21T19:20:00.000Z")
 ])
-conn.executemany("INSERT INTO quick_requests(id,restaurant_id,created_at) VALUES(?,?,?)",[
- ("q","rst_0","2026-11-21T19:40:00.000Z"),
- ("q2","rst_1","2026-11-21T17:10:00.000Z"),
- ("q3","rst_3","2026-11-21T19:25:00.000Z")
+conn.executemany("INSERT INTO quick_requests(id,restaurant_id,table_session_id,item_id,item_label,retention_month,created_at) VALUES(?,?,?,'qi_water','Água','2026-11',?)",[
+ ("q","rst_0","occ_0","2026-11-21T19:40:00.000Z"),
+ ("q2","rst_1","occ_1","2026-11-21T17:10:00.000Z"),
+ ("q3","rst_3","occ_3","2026-11-21T19:25:00.000Z")
 ])
 binds=("", "%%", "%%", "ALL", "ALL",10,0)
 rows=[dict(x) for x in conn.execute(query,binds)]
 assert len(rows)==5
 byid={x["id"]:x for x in rows}
+assert byid["rst_0"]["public_menu_mode"]=="EXTERNAL" and byid["rst_0"]["native_menu_enabled"]==0
+assert byid["rst_1"]["public_menu_mode"]=="AUTO" and byid["rst_1"]["native_menu_enabled"]==1
 assert byid["rst_0"]["last_request_at"]=="2026-11-21T19:40:00.000Z"
 assert byid["rst_1"]["last_request_at"]=="2026-11-21T18:50:00.000Z"
 assert byid["rst_2"]["last_request_at"]=="2026-11-21T19:20:00.000Z"

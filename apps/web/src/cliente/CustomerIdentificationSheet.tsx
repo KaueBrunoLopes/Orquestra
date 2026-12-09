@@ -1,4 +1,5 @@
-import {useEffect,useRef,useState,type FormEvent} from 'react';
+import {useContext,useEffect,useRef,useState,type FormEvent} from 'react';
+import {ClientStartupRevealed} from './ClientStartupGate';
 import {Check,ShieldCheck,UserRound,X} from 'lucide-react';
 import './CustomerIdentificationSheet.css';
 
@@ -9,7 +10,9 @@ export function CustomerIdentificationSheet({restaurant,onIdentify,onSkip,busy,e
 }){
  const [name,setName]=useState(''),[phone,setPhone]=useState('');
  const dialog=useRef<HTMLElement>(null),nameRef=useRef<HTMLInputElement>(null);
+ const revealed=useContext(ClientStartupRevealed);
  useEffect(()=>{
+  if(!revealed)return;
   const previous=document.activeElement instanceof HTMLElement?document.activeElement:null;
   const onKey=(event:KeyboardEvent)=>{
    if(event.key==='Escape'){event.preventDefault();onSkip();}
@@ -22,7 +25,7 @@ export function CustomerIdentificationSheet({restaurant,onIdentify,onSkip,busy,e
   nameRef.current?.focus();
   document.addEventListener('keydown',onKey);
   return()=>{document.removeEventListener('keydown',onKey);previous?.focus();};
- },[onSkip]);
+ },[onSkip,revealed]);
  const submit=(e:FormEvent)=>{
   e.preventDefault();
   if(busy||!online)return;

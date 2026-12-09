@@ -57,7 +57,7 @@ test('P3.1: clique só é capturado no link do cardápio já existente e não su
  const client=readFileSync(new URL('../../../apps/web/src/cliente/Cliente.tsx',import.meta.url),'utf8');
  const api=readFileSync(new URL('../src/index.ts',import.meta.url),'utf8');
  const rest=readFileSync(new URL('../../../apps/web/src/restaurante/Restaurante.tsx',import.meta.url),'utf8');
- assert.match(client,/if\(action==='MENU'\)return restaurant.menuUrl\?<a key=\{action\} className="menu-link client-action client-action-light"/);
+ assert.match(client,/\{restaurant\.menuUrl&&<a className="menu-link client-action client-action-light"/);
  assert.match(client,/target="_blank" rel="noopener noreferrer"\s+onClick=/);
  assert.match(client,/post\(`\/public\/tags\/\$\{encodeURIComponent\(publicTagId\)\}\/menu-view`,\{\}\)/);
  assert.match(api,/matched=p\.match\(\/\^\\\/api\\\/v1\\\/public\\\/tags\\\/\(\[A-Za-z0-9_-\]\{20,100\}\)\\\/menu-view\$\/\)/);
@@ -71,7 +71,7 @@ test('P3.1: clique só é capturado no link do cardápio já existente e não su
 test('P3.2: encerrar conta exige confirmação e fecha pendências registrando CLOSED sem perder ATTENDED',()=>{
  const api=readFileSync(new URL('../src/index.ts',import.meta.url),'utf8');
  const rest=readFileSync(new URL('../../../apps/web/src/restaurante/Restaurante.tsx',import.meta.url),'utf8');
- assert.match(rest,/item\?\.type==='BILL'&&!confirm\(/);
+ assert.match(rest,/item\?\.type==='BILL'&&!await askConfirm\(/);
  assert.match(rest,/conta libera a mesa, encerra os outros chamados pendentes e invalida os acessos NFC anteriores/);
  assert.match(rest,/Conta atendida\. Mesa liberada e demais pendências encerradas/);
  assert.match(api,/INSERT INTO request_events\(id,restaurant_id,request_id,action,occurred_at,actor_type,actor_ref\)/);

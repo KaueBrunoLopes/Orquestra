@@ -28,6 +28,12 @@ crons = ["0 * * * *"]
 APP_ORIGIN = "https://restaurante.toorusolucoes.com.br"
 PUBLIC_TAG_ORIGIN = "https://restaurante.toorusolucoes.com.br"
 ENVIRONMENT = "production"
+# Liberacao funcional expressa pelo proprietario em 07/12/2026. A chave de dados e os controles por restaurante permanecem obrigatorios.
+CUSTOMER_IDENTITY_LEGAL_APPROVED = "true"
+
+# Paridade funcional com homologacao; usa o binding da conta, sem chave externa.
+[ai]
+binding = "AI"
 
 [assets]
 directory = "../../apps/web/dist"

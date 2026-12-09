@@ -1,8 +1,9 @@
 import {useEffect,useState,type FormEvent} from 'react';
-import {Gift,RefreshCcw,Save,Plus,Trash2,FileText,Check,Search,X} from 'lucide-react';
+import {Gift,RefreshCcw,Save,Plus,Trash2,FileText,Check,Search,X,UserCheck} from 'lucide-react';
 import {api,ApiError,humanError} from '../shared/api';
 import {clubErrorText,clubRulesText,dateLabel,dateTimeLabel,moneyLabel,pointsLabel,type ClubRules} from './clubText';
 import {ClubMessages} from './ClubMessages';
+import {ClubDesk} from './ClubDesk';
 import './club.css';
 
 /** Aba "Clube de Benefícios" do /restaurante: regras, recompensas e clientes (decisões de 06/12/2026). */
@@ -28,6 +29,7 @@ export function RestaurantClub(){
  const [rewardForm,setRewardForm]=useState<RewardForm>(emptyReward),[editing,setEditing]=useState<Reward|null>(null);
  const [openMember,setOpenMember]=useState<string|null>(null),[history,setHistory]=useState<Entry[]>([]);
  const [deleting,setDeleting]=useState<Member|null>(null),[deleteReason,setDeleteReason]=useState('');
+ const [deskOpen,setDeskOpen]=useState(false);
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
 
  const send=(path:string,method:string,body:unknown)=>{
@@ -84,7 +86,7 @@ export function RestaurantClub(){
  return <section className="club-panel" aria-labelledby="club-title">
   <header className="club-header">
    <div><div className="restaurant-eyebrow">FIDELIDADE</div><h2 id="club-title"><Gift size={20}/> Clube de Benefícios</h2>
-    <p>Seus clientes juntam pontos a cada compra ou visita e trocam por recompensas que você escolhe. A equipe lança e confirma tudo pelo /equipe, com o PIN de cada um.</p></div>
+    <p>Seus clientes juntam pontos a cada compra ou visita e trocam por recompensas que você escolhe. A equipe lança e confirma pelo /equipe ou aqui em "Atender cliente", sempre com o PIN de cada um.</p></div>
    <button type="button" className="btn secondary small" disabled={loading||busy} onClick={()=>void load()}><RefreshCcw size={15}/> Atualizar</button>
   </header>
   {error&&<p className="notice error" role="alert">{error}</p>}
@@ -101,6 +103,11 @@ export function RestaurantClub(){
     <div className="club-stat"><strong>{data.stats.pointsEarned30d.toLocaleString('pt-BR')}</strong><span>Pontos dados em 30 dias</span></div>
     <div className="club-stat"><strong>{data.stats.redemptions30d.toLocaleString('pt-BR')}</strong><span>Recompensas trocadas em 30 dias</span></div>
    </div>
+   {data.staffEnabled&&data.settings.active&&(deskOpen?<ClubDesk csrfToken={data.csrfToken} onClose={()=>{setDeskOpen(false);void load();}}/>
+    :<div className="club-desk-cta">
+     <div><strong><UserCheck size={18}/> Atender cliente</strong><span>Lançar pontos, trocar recompensa e, na gerência, desfazer. Pede o PIN de quem está atendendo.</span></div>
+     <button type="button" className="btn" disabled={busy} onClick={()=>setDeskOpen(true)}><UserCheck size={16}/> Atender cliente</button>
+    </div>)}
    <div className="club-card" aria-labelledby="club-members-title">
     <h3 id="club-members-title">Clientes do Clube</h3>
     {members&&<form className="club-member-search" role="search" onSubmit={search}>

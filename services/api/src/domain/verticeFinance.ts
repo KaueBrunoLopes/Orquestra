@@ -38,7 +38,7 @@ export async function billSnapshot(db:Database,rid:string,checkId:string){
  return {...check,...totals,seats:seats.results,items:items.results,entries:entries.results,closure:closure?{...closure,shares:closure.settlementMode==='SINGLE'?[]:splitCollective(closure.collectiveCents,closure.participants)}:null};
 }
 export async function financeQueue(db:Database,rid:string){
- return (await db.prepare(`SELECT c.id,c.revision,t.label AS tableLabel,s.id AS occupancyId,
+ return (await db.prepare(`SELECT c.id,c.revision,t.label AS tableLabel,s.id AS occupancyId,EXISTS(SELECT 1 FROM service_requests r WHERE r.restaurant_id=c.restaurant_id AND r.table_session_id=s.id AND r.type='BILL' AND r.status='PENDING') AS requestedBill,
  COALESCE((SELECT SUM(e.signed_cents) FROM vertice_financial_effects e WHERE e.restaurant_id=c.restaurant_id AND e.check_id=c.id),0) AS balanceCents
  FROM vertice_checks c JOIN table_sessions s ON s.restaurant_id=c.restaurant_id AND s.id=c.table_session_id
  JOIN tables t ON t.restaurant_id=s.restaurant_id AND t.id=s.table_id
@@ -50,7 +50,7 @@ export async function financeQueue(db:Database,rid:string){
 export async function financialEntry(db:Database,p:StaffPrincipal,checkId:string,raw:unknown,at:string,newEvent:EventFactory,basic=false){
  if(!raw||typeof raw!=='object'||Array.isArray(raw))return fail('FINANCE_INVALID');
  const x=raw as Record<string,unknown>,kind=x.kind as Kind,reason=clean(x.reason,160);
- if(Object.keys(x).some(k=>!['kind','amountCents','itemId','seatNumber','paymentMethod','relatedEntryId','reason','expectedRevision','idempotencyKey'].includes(k))||
+ if(Object.keys(x).some(k=>!['kind','amountCents','itemId','seatNumber','paymentMethod','relatedEntryId','reason','expectedRevision','idempotencyKey','closeParticipants'].includes(k))||
  !FINANCIAL_KINDS.includes(kind)||!validKey(x.idempotencyKey)||!validRev(x.expectedRevision)||!Number.isSafeInteger(x.amountCents)||Number(x.amountCents)<1||Number(x.amountCents)>9000000000000||reason===null||reason.length<2)return fail('FINANCE_INVALID');
  const amount=Number(x.amountCents),item=x.itemId??null,seat=x.seatNumber??null,related=x.relatedEntryId??null,method=x.paymentMethod??null;
  if((kind==='ITEM_DISCOUNT'||kind==='CANCEL_ADJUSTMENT')!==validId(item,'voi_')||
@@ -59,12 +59,14 @@ export async function financialEntry(db:Database,p:StaffPrincipal,checkId:string
  (kind==='PAYMENT'?typeof method!=='string'||!['CASH','PIX','CARD','OTHER'].includes(method):method!==null)||
  (kind==='PAYMENT_REVERSAL'?!validId(related,'vfe_'):related!==null))return fail('FINANCE_INVALID');
  if(kind==='WRITE_OFF'&&p.role!=='MANAGER')return fail('FINANCE_FORBIDDEN');
+ const auto=x.closeParticipants!==undefined;
+ if(auto&&(basic||kind!=='PAYMENT'||!Number.isSafeInteger(x.closeParticipants)||Number(x.closeParticipants)<1||Number(x.closeParticipants)>1000))return fail('FINANCE_INVALID');
  if(basic&&kind!=='CANCEL_ADJUSTMENT')return fail('FINANCE_INVALID');
  const rid=p.restaurantId,id=randomId('vfe_'),guard=staffWriteGuard(p,permissionFor(kind),at),rev=Number(x.expectedRevision);
- const fingerprint=await digest(JSON.stringify([checkId,kind,amount,item,seat,method,related,reason,rev]));
+ const fingerprint=await digest(JSON.stringify([checkId,kind,amount,item,seat,method,related,reason,rev,...(auto?[x.closeParticipants]:[])]));
  async function replay(){
   const row=await db.prepare('SELECT id,actor_staff_id,fingerprint,result_revision FROM vertice_financial_entries WHERE restaurant_id=? AND idempotency_key=?').bind(rid,x.idempotencyKey).first<any>();
-  return !row?null:row.actor_staff_id===p.staffId&&row.fingerprint===fingerprint?{ok:true as const,reused:true,entryId:row.id,revision:row.result_revision}:fail('IDEMPOTENCY_CONFLICT');
+  return !row?null:row.actor_staff_id===p.staffId&&row.fingerprint===fingerprint?{ok:true as const,reused:true,entryId:row.id,revision:row.result_revision+(auto?1:0)}:fail('IDEMPOTENCY_CONFLICT');
  }
  const previous=await replay();if(previous)return previous;
  const balance=`COALESCE((SELECT SUM(signed_cents) FROM vertice_financial_effects WHERE restaurant_id=c.restaurant_id AND check_id=c.id),0)`;
@@ -75,18 +77,40 @@ export async function financialEntry(db:Database,p:StaffPrincipal,checkId:string
  `${balance}>=? ${itemGuard?`AND EXISTS(SELECT 1 FROM vertice_order_items i WHERE i.restaurant_id=c.restaurant_id AND i.current_check_id=c.id AND i.id=? AND ${kind==='CANCEL_ADJUSTMENT'?"i.state='CANCELLED'":"i.state<>'AWAITING_APPROVAL'"} AND COALESCE((SELECT SUM(signed_cents) FROM vertice_financial_effects WHERE restaurant_id=i.restaurant_id AND item_id=i.id),0)>=?)`:kind==='PAYMENT'&&seat!==null?`AND ?>=1 AND COALESCE((SELECT SUM(signed_cents) FROM vertice_financial_effects WHERE restaurant_id=c.restaurant_id AND check_id=c.id AND seat_number=?),0)>=?`:''}`;
  const extra=kind==='PAYMENT_REVERSAL'?[related,amount]:[amount,...(itemGuard?[item,amount]:kind==='PAYMENT'&&seat!==null?[seat,seat,amount]:[])];
  const exists='EXISTS(SELECT 1 FROM vertice_financial_entries WHERE restaurant_id=? AND id=?)';
+ const closureId=randomId('vfc_'),closureKey=auto?await digest('auto-close:'+String(x.idempotencyKey)):'',closedExists='EXISTS(SELECT 1 FROM vertice_financial_closures WHERE restaurant_id=? AND id=?)',occ='(SELECT table_session_id FROM vertice_checks WHERE restaurant_id=? AND id=?)';
+ const autoGuard=auto?` AND ${balance}=? AND NOT EXISTS(SELECT 1 FROM vertice_order_items WHERE restaurant_id=c.restaurant_id AND current_check_id=c.id AND state NOT IN ('READY','CANCELLED')) AND NOT EXISTS(SELECT 1 FROM vertice_financial_closures WHERE restaurant_id=c.restaurant_id AND idempotency_key=?)`:'';
  const rs=await db.batch([
  db.prepare(`INSERT INTO vertice_financial_entries(id,restaurant_id,check_id,item_id,actor_staff_id,kind,amount_cents,seat_number,payment_method,related_entry_id,reason,idempotency_key,fingerprint,result_revision,occurred_at)
  SELECT ?,c.restaurant_id,c.id,?,?,?,?,${seatExpr},?,?,?,?,?,?,? FROM vertice_checks c JOIN table_sessions s ON s.restaurant_id=c.restaurant_id AND s.id=c.table_session_id
  JOIN vertice_restaurant_modules v ON v.restaurant_id=c.restaurant_id WHERE c.restaurant_id=? AND c.id=? AND c.revision=? AND c.closed_at IS NULL AND s.closed_at IS NULL AND v.billing_enabled=${basic?0:1} AND v.orders_enabled=1 AND ${guard.sql}
  AND NOT EXISTS(SELECT 1 FROM vertice_financial_entries WHERE restaurant_id=c.restaurant_id AND idempotency_key=?)
  AND (?<>'WRITE_OFF' OR EXISTS(SELECT 1 FROM vertice_staff_members m JOIN vertice_staff_sessions ms ON ms.restaurant_id=m.restaurant_id AND ms.staff_id=m.id WHERE m.restaurant_id=c.restaurant_id AND m.id=? AND m.role='MANAGER' AND ms.id=?))
- AND ${more}`).bind(id,item,p.staffId,kind,amount,kind==='PAYMENT_REVERSAL'?related:seat,method,related,reason,x.idempotencyKey,fingerprint,rev+1,at,rid,checkId,rev,...guard.args,x.idempotencyKey,kind,p.staffId,p.sessionId,...extra),
+ AND ${more}${autoGuard}`).bind(id,item,p.staffId,kind,amount,kind==='PAYMENT_REVERSAL'?related:seat,method,related,reason,x.idempotencyKey,fingerprint,rev+1,at,rid,checkId,rev,...guard.args,x.idempotencyKey,kind,p.staffId,p.sessionId,...extra,...(auto?[amount,closureKey]:[])),
  db.prepare(`UPDATE vertice_checks SET revision=revision+1 WHERE restaurant_id=? AND id=? AND ${exists}`).bind(rid,checkId,rid,id),
- ...newEvent(db,rid,'sync.required',{reason:'VERTICE_FINANCIAL_CHANGED'},at,exists,[rid,id])
+ ...(!auto?newEvent(db,rid,'sync.required',{reason:'VERTICE_FINANCIAL_CHANGED'},at,exists,[rid,id]):[]),
+ ...(auto?[
+ db.prepare(`INSERT INTO vertice_financial_closures(id,restaurant_id,check_id,actor_staff_id,idempotency_key,fingerprint,result_revision,participants,collective_cents,total_cents,closed_at)
+ SELECT ?,c.restaurant_id,c.id,?,?,?,?,?,
+ COALESCE((SELECT SUM(signed_cents) FROM vertice_financial_effects WHERE restaurant_id=c.restaurant_id AND check_id=c.id AND item_id IS NOT NULL AND seat_number IS NULL),0),
+ COALESCE((SELECT SUM(signed_cents) FROM vertice_financial_effects WHERE restaurant_id=c.restaurant_id AND check_id=c.id AND item_id IS NOT NULL),0),?
+ FROM vertice_checks c JOIN table_sessions s ON s.restaurant_id=c.restaurant_id AND s.id=c.table_session_id JOIN vertice_restaurant_modules v ON v.restaurant_id=c.restaurant_id
+ WHERE c.restaurant_id=? AND c.id=? AND c.revision=? AND c.closed_at IS NULL AND s.closed_at IS NULL AND v.billing_enabled=1 AND v.orders_enabled=1 AND ${guard.sql}
+ AND COALESCE((SELECT SUM(signed_cents) FROM vertice_financial_effects WHERE restaurant_id=c.restaurant_id AND check_id=c.id),0)=0
+ AND NOT EXISTS(SELECT 1 FROM vertice_order_items WHERE restaurant_id=c.restaurant_id AND current_check_id=c.id AND state NOT IN ('READY','CANCELLED'))
+ AND EXISTS(SELECT 1 FROM vertice_financial_entries WHERE restaurant_id=? AND id=?) AND NOT EXISTS(SELECT 1 FROM vertice_financial_closures WHERE restaurant_id=c.restaurant_id AND idempotency_key=?)`).bind(closureId,p.staffId,closureKey,fingerprint,rev+2,Number(x.closeParticipants),at,rid,checkId,rev+1,...guard.args,rid,id,closureKey),
+ db.prepare(`UPDATE vertice_checks SET closed_at=?,revision=revision+1 WHERE restaurant_id=? AND id=? AND ${closedExists}`).bind(at,rid,checkId,rid,closureId),
+ db.prepare(`UPDATE table_sessions SET closed_at=?,close_reason='BILL_COMPLETED' WHERE restaurant_id=? AND id=${occ} AND closed_at IS NULL AND ${closedExists}`).bind(at,rid,rid,checkId,rid,closureId),
+ ...['service_requests','quick_requests'].flatMap((table,i)=>[
+ db.prepare(`UPDATE ${table} SET status='CLOSED',closed_at=?,close_reason='BILL_COMPLETED' WHERE restaurant_id=? AND table_session_id=${occ} AND status='PENDING' AND ${closedExists}`).bind(at,rid,rid,checkId,rid,closureId),
+ db.prepare(`INSERT INTO ${i?'quick_request_events':'request_events'}(id,restaurant_id,request_id,action,occurred_at,actor_type,actor_ref)
+ SELECT '${i?'qev':'rev'}_'||lower(hex(randomblob(16))),restaurant_id,id,'CLOSED',?,'STAFF',? FROM ${table} WHERE restaurant_id=? AND table_session_id=${occ} AND status='CLOSED' AND closed_at=? AND close_reason='BILL_COMPLETED' AND ${closedExists}`).bind(at,p.staffId,rid,rid,checkId,at,rid,closureId)
+ ]),
+ db.prepare(`UPDATE client_sessions SET revoked_at=? WHERE restaurant_id=? AND table_session_id=${occ} AND revoked_at IS NULL AND ${closedExists}`).bind(at,rid,rid,checkId,rid,closureId),
+ ...newEvent(db,rid,'sync.required',{reason:'VERTICE_FINANCIAL_CLOSED'},at,closedExists,[rid,closureId])
+ ]:[])
  ]);
  if(Number(rs[0]?.meta?.changes??0)!==1)return (await replay())??fail('FINANCE_CONFLICT');
- return {ok:true as const,reused:false,entryId:id,revision:rev+1};
+ return {ok:true as const,reused:false,entryId:id,revision:rev+(auto?2:1)};
 }
 export async function closeFinancialCheck(db:Database,p:StaffPrincipal,checkId:string,raw:unknown,at:string,newEvent:EventFactory){
  if(!raw||typeof raw!=='object'||Array.isArray(raw))return fail('FINANCE_INVALID');
@@ -123,4 +147,25 @@ export async function closeFinancialCheck(db:Database,p:StaffPrincipal,checkId:s
  ]);
  if(Number(rs[0]?.meta?.changes??0)!==1)return (await replay())??fail('FINANCE_PENDING');
  const result=await replay();return result?.ok?{...result,reused:false}:fail('FINANCE_CONFLICT');
+}
+
+/** Indicadores de recebimentos do restaurante, janela móvel, sem dados pessoais. */
+export async function cashIndicators(db:Database,rid:string,days:number,at:string){
+ const since=new Date(Date.parse(at)-days*86400000).toISOString();
+ const methods=await db.prepare(`SELECT COALESCE(e.payment_method,p.payment_method,'OTHER') AS method,SUM(CASE WHEN e.kind='PAYMENT' THEN e.amount_cents ELSE -e.amount_cents END) AS netCents FROM vertice_financial_entries e LEFT JOIN vertice_financial_entries p ON p.restaurant_id=e.restaurant_id AND p.id=e.related_entry_id WHERE e.restaurant_id=? AND e.occurred_at>=? AND e.occurred_at<=? AND e.kind IN ('PAYMENT','PAYMENT_REVERSAL') GROUP BY COALESCE(e.payment_method,p.payment_method,'OTHER')`).bind(rid,since,at).all<any>();
+ const totals=await db.prepare(`SELECT COALESCE(SUM(CASE WHEN kind IN ('ITEM_DISCOUNT','CANCEL_ADJUSTMENT') THEN amount_cents ELSE 0 END),0) AS discountsCents,COALESCE(SUM(CASE WHEN kind='PAYMENT_REVERSAL' THEN amount_cents ELSE 0 END),0) AS reversalsCents FROM vertice_financial_entries WHERE restaurant_id=? AND occurred_at>=? AND occurred_at<=?`).bind(rid,since,at).first<any>();
+ const closures=await db.prepare(`SELECT COUNT(*) AS closedCount,COALESCE(SUM(total_cents),0) AS closedConsumptionCents FROM vertice_financial_closures WHERE restaurant_id=? AND closed_at>=? AND closed_at<=?`).bind(rid,since,at).first<any>();
+ const flags=await db.prepare('SELECT loyalty_enabled FROM vertice_restaurant_modules WHERE restaurant_id=?').bind(rid).first<any>();
+ const club=flags?.loyalty_enabled===1?await db.prepare(`SELECT COALESCE(SUM(CASE WHEN kind='EARN' THEN points ELSE 0 END),0) AS pointsEarned,COALESCE(SUM(CASE WHEN kind='REDEEM' THEN 1 ELSE 0 END),0) AS rewardsRedeemed FROM vertice_club_ledger WHERE restaurant_id=? AND occurred_at>=? AND occurred_at<=?`).bind(rid,since,at).first<any>():null;
+ return {since,until:at,methods:methods.results,netCents:methods.results.reduce((n,r)=>n+Number(r.netCents),0),...totals,...closures,club};
+}
+
+/** Últimas 24 horas de comandas encerradas, somente leitura, sem identidade do cliente. */
+export async function recentCashChecks(db:Database,rid:string,at:string){
+ const since=new Date(Date.parse(at)-86400000).toISOString();
+ const rows=await db.prepare(`SELECT c.id,c.revision,t.label AS tableLabel,c.closed_at AS closedAt,0 AS balanceCents,
+ COALESCE((SELECT SUM(CASE WHEN e.kind='PAYMENT' THEN e.amount_cents WHEN e.kind='PAYMENT_REVERSAL' THEN -e.amount_cents ELSE 0 END) FROM vertice_financial_entries e WHERE e.restaurant_id=c.restaurant_id AND e.check_id=c.id AND e.kind IN ('PAYMENT','PAYMENT_REVERSAL')),0) AS paidCents
+ FROM vertice_checks c JOIN table_sessions s ON s.restaurant_id=c.restaurant_id AND s.id=c.table_session_id JOIN tables t ON t.restaurant_id=s.restaurant_id AND t.id=s.table_id
+ WHERE c.restaurant_id=? AND c.closed_at>=? AND c.closed_at<=? AND s.closed_at IS NOT NULL ORDER BY c.closed_at DESC,c.id DESC LIMIT 101`).bind(rid,since,at).all();
+ return {checks:rows.results.slice(0,100),truncated:rows.results.length>100};
 }

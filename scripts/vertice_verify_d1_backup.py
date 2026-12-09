@@ -27,7 +27,7 @@ def verify(dump, migrations, encrypted, report, commit, mode):
             # remote-export: prefixo continuo com pelo menos 30 migracoes (baseline pos-expansao).
             # Migracoes novas (0031+) entram depois do backup, sem editar constante.
             expected = baseline if mode == "synthetic" else available[:len(applied)]
-            if mode == "remote-export" and len(applied) < 30:
+            if mode in ("remote-export", "production-export") and len(applied) < 30:
                 raise ValueError("baseline homolog pos-expansao incompleta")
             if len(applied) < len(baseline) or not integrity or foreign or applied != expected or not core.issubset(tables):
                 raise ValueError("integridade, FK, esquema ou historico invalido")
@@ -56,8 +56,8 @@ def verify(dump, migrations, encrypted, report, commit, mode):
         "integrity": True, "foreignKeyViolations": 0,
         "appliedMigrations": applied, "encryptedSha256": digest,
         "encryptedBytes": encrypted.stat().st_size, "sourceCommit": commit,
-        "database": "orquestra-homolog-db" if mode in ("remote-export", "predeploy") else "synthetic",
-        "databaseId": "eb3fafcf-c853-40a1-8acb-38b5e9210284" if mode in ("remote-export", "predeploy") else None,
+        "database": "vertice-producao-db" if mode == "production-export" else "orquestra-homolog-db" if mode in ("remote-export", "predeploy") else "synthetic",
+        "databaseId": "e784f8aa-5d54-4ee0-b0f3-5711a3335d40" if mode == "production-export" else "eb3fafcf-c853-40a1-8acb-38b5e9210284" if mode in ("remote-export", "predeploy") else None,
         "remoteRestore": False
     }, indent=2) + "\n", encoding="utf-8")
 
@@ -68,7 +68,7 @@ if __name__ == "__main__":
     parser.add_argument("encrypted", type=pathlib.Path)
     parser.add_argument("report", type=pathlib.Path)
     parser.add_argument("commit")
-    parser.add_argument("mode", choices=["synthetic", "remote-export", "synthetic-prefix", "predeploy"])
+    parser.add_argument("mode", choices=["synthetic", "remote-export", "production-export", "synthetic-prefix", "predeploy"])
     try:
         verify(**vars(parser.parse_args()))
     except Exception:

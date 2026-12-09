@@ -43,7 +43,7 @@ try{
   assert.deepEqual(sent.at(-1),{itemId:'cp_cmp_happyhour01'});
   // Cardápio informativo (sem pedidos): "Tenho interesse" só no produto disponível.
   await page.locator('[data-action="menu"]').click();
-  await page.getByRole('heading',{name:'Explore o cardápio'}).waitFor();
+  await page.getByRole('dialog',{name:'Explore o cardápio'}).waitFor();
   await page.getByRole('button',{name:'Tenho interesse em Burger da casa'}).waitFor();
   assert.equal(await page.getByRole('button',{name:'Tenho interesse em Torta'}).count(),0,'esgotado sem botão');
   await page.getByText('Toque em “Tenho interesse” e a equipe vem até a mesa.').waitFor();

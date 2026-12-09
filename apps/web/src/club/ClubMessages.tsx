@@ -9,12 +9,12 @@ type Kind='BALANCE'|'EXPIRING'|'REWARDS';
 type Link={whatsappUrl:string;phoneMasked:string;text:string};
 const OPTIONS:readonly [Kind,string,typeof Wallet][]=[['BALANCE','Saldo',Wallet],['EXPIRING','Pontos vencendo',CalendarClock],['REWARDS','Recompensas ao alcance',Gift]];
 
-export function ClubMessages({path,csrfToken,disabled}:{path:string;csrfToken:string;disabled?:boolean}){
+export function ClubMessages({path,csrfToken,disabled,headers,onAuthLost}:{path:string;csrfToken:string;disabled?:boolean;headers?:Record<string,string>;onAuthLost?:()=>void}){
  const [link,setLink]=useState<Link|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
  async function prepare(kind:Kind){
   if(busy)return;setBusy(true);setError('');setLink(null);
-  try{setLink(await api<Link>(path,{method:'POST',headers:{'X-CSRF-Token':csrfToken},body:JSON.stringify({kind})}));}
-  catch(e){setError(e instanceof ApiError?clubErrorText[e.code]||humanError(e):humanError(e));}
+  try{setLink(await api<Link>(path,{method:'POST',headers:{...headers,'X-CSRF-Token':csrfToken},body:JSON.stringify({kind})}));}
+  catch(e){if(onAuthLost&&e instanceof ApiError&&e.code==='CLUB_DESK_PIN_REQUIRED'){onAuthLost();return;}setError(e instanceof ApiError?clubErrorText[e.code]||humanError(e):humanError(e));}
   finally{setBusy(false);}
  }
  return <div className="club-messages" aria-label="Mensagens pelo WhatsApp">

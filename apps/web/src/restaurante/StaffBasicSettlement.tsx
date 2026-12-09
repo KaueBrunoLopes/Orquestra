@@ -1,11 +1,12 @@
 import {useEffect,useRef,useState} from 'react';
 import {api,post,ApiError,humanError,makeIdempotency} from '../shared/api';
+import {askConfirm} from '../shared/confirmDialog';
 type Cancelled={id:string;productName:string;quantity:number;chargedCents:number};
 type Occupancy={occupancyId:string;tableId:string;tableLabel:string;revision:number;balanceCents:number;pendingItems:number;checkId?:string|null;cancelledItems?:Cancelled[]};
 type Queue={billing:boolean;occupancies:Occupancy[]};
 const base='/vertice/finance/basic/';
 const money=(c:number)=>(c/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-export function StaffBasicSettlement({csrfToken,onPendingChange,canAdjust=false}:{csrfToken:string;onPendingChange:(p:boolean)=>void;canAdjust?:boolean}){
+export function StaffBasicSettlement({csrfToken,onPendingChange,canAdjust=false,alwaysShow=false}:{csrfToken:string;onPendingChange:(p:boolean)=>void;canAdjust?:boolean;alwaysShow?:boolean}){
  const [data,setData]=useState<Queue|null>(null),[selection,setSelection]=useState(''),[method,setMethod]=useState('');
  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[uncertain,setUncertain]=useState(false);
  const [reason,setReason]=useState('');
@@ -21,7 +22,7 @@ export function StaffBasicSettlement({csrfToken,onPendingChange,canAdjust=false}
  // Item cancelado continua cobrado até caixa ou gerente registrar o ajuste (decisão de 02/12/2026; sem MFA de gerente desde 05/12/2026).
  async function adjust(item:Cancelled){
   if(lock.current||!navigator.onLine||!selected?.checkId||reason.trim().length<2)return;
-  if(!window.confirm('Descontar '+money(item.chargedCents)+' de '+item.productName+' cancelado?'))return;
+  if(!await askConfirm('Descontar '+money(item.chargedCents)+' de '+item.productName+' cancelado?'))return;
   lock.current=true;setBusy(true);setError('');setNotice('');
   try{
    await post(base+'adjust',{checkId:selected.checkId,kind:'CANCEL_ADJUSTMENT',itemId:item.id,amountCents:item.chargedCents,reason:reason.trim(),expectedRevision:selected.revision,idempotencyKey:makeIdempotency()},{'X-CSRF-Token':csrfToken});
@@ -33,7 +34,7 @@ export function StaffBasicSettlement({csrfToken,onPendingChange,canAdjust=false}
   if(lock.current||!navigator.onLine)return;
   if(!pending.current){
    if(!selected||selected.pendingItems||selected.balanceCents<0||selected.balanceCents>0&&!method)return;
-   if(!window.confirm(selected.balanceCents>0?'Confirmar recebimento integral externo de '+money(selected.balanceCents)+' e liberar a mesa?':'Confirmar atendimento sem saldo e liberar a mesa?'))return;
+   if(!await askConfirm(selected.balanceCents>0?'Confirmar recebimento integral externo de '+money(selected.balanceCents)+' e liberar a mesa?':'Confirmar atendimento sem saldo e liberar a mesa?'))return;
    pending.current={occupancyId:selected.occupancyId,tableId:selected.tableId,expectedRevision:selected.revision,amountCents:selected.balanceCents,paymentMethod:selected.balanceCents?method:null,idempotencyKey:makeIdempotency()};
   }
   lock.current=true;setBusy(true);setError('');setNotice('');
@@ -44,12 +45,13 @@ export function StaffBasicSettlement({csrfToken,onPendingChange,canAdjust=false}
    else{pending.current=null;setUncertain(false);setError(e.code==='FINANCE_PENDING'?'Saldo, mesa ou produção mudou. Confira novamente.':humanError(e));await load();}
   }finally{lock.current=false;setBusy(false);}
  }
- if(!data&&!error)return null;
- if(data?.billing&&!data.occupancies.length&&!uncertain&&!notice&&!error)return null;
+ if(!data&&!error&&!alwaysShow)return null;
+ if(data?.billing&&!data.occupancies.length&&!uncertain&&!notice&&!error&&!alwaysShow)return null;
  return <section aria-label="Encerramento simplificado"><h2>{data?.billing?'Atendimentos sem consumo':'Consumo e encerramento'}</h2>
  <p>Confirme somente o recebimento já efetuado fora do sistema. Não há processamento bancário nem rateio neste fluxo.</p>
  {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
  <button type="button" className="btn secondary small" disabled={busy||uncertain} onClick={()=>void load()}>Atualizar atendimentos</button>
+ {alwaysShow&&data?.occupancies.length===0&&<p role="status">Nenhum atendimento sem consumo para encerrar.</p>}
  {data&&<label>Mesa para encerramento<select value={selection} disabled={busy||uncertain} onChange={e=>{setSelection(e.target.value);setMethod('');}}><option value="">Selecione</option>{data.occupancies.map(x=><option key={x.occupancyId} value={x.occupancyId}>Mesa {x.tableLabel} — {money(x.balanceCents)}</option>)}</select></label>}
  {selected&&<><strong>Saldo a quitar: {money(selected.balanceCents)}</strong>{selected.pendingItems>0&&<p>Produção pendente: {selected.pendingItems} item(ns). Encerre a produção antes de quitar.</p>}
  {canAdjust&&!!selected.cancelledItems?.length&&<div aria-label="Itens cancelados ainda cobrados"><p>Itens cancelados que continuam no saldo. Desconte somente se o cliente não deve pagar por eles.</p>

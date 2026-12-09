@@ -184,7 +184,7 @@ test('Admin UI: dois botões acessíveis, confirmação dupla e filtro de catál
   'onClick={()=>void deleteTable(table)}','onClick={()=>void deleteRestaurant()'])
   assert.ok(admin.includes(text),text);
  assert.match(admin,/const typed=window\.prompt/);
- assert.match(admin,/window\.confirm\('EXCLUIR/);
+ assert.match(admin,/await askConfirm\('EXCLUIR/);
  assert.match(catalog,/r\.deleted_at IS NULL/);
  assert.match(catalog,/t\.deleted_at IS NULL/);
  assert.match(overview,/restaurants WHERE deleted_at IS NULL/);

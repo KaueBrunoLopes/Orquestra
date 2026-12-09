@@ -13,6 +13,8 @@ import {BillThankYou} from './BillThankYou';
 import {CustomerIdentificationSheet} from './CustomerIdentificationSheet';
 import {FloatingBrand,useBrandOffscreen,useFadeUnderBrand} from './FloatingBrand';
 import {ClientThemeDecor,themeRootProps,useThemeFont} from './ClientThemeDecor';
+import {ClientCover} from './ClientCover';
+import {ClientStartupGate} from './ClientStartupGate';
 import type {ClientTheme} from '../../../../services/api/src/clientTheme';
 import '../shared/blueGray.css';
 import './clienteBlueGray.css';
@@ -26,7 +28,7 @@ import {DEFAULT_NFC_BUTTON_ORDER,normalizeNfcButtonOrder,type NfcButtonId} from 
 import {safeGoogleReviewUrl} from '../../../../services/api/src/googleReview';
 import {safeTooruContactUrl} from '../../../../services/api/src/tooruContact';
 
-type PublicInfo={restaurant:string;logoUrl:string|null;coverUrl:string|null;menuUrl:string|null;table:string;primaryColor:string;accentColor:string;welcomeMessage:string;welcomeSubtitle:string;guestInfo?:PublicGuestInfo;quickItems?:QuickPublicItem[];buttonOrder?:NfcButtonId[];tooruContactUrl?:string|null;identificationEnabled?:boolean;nativeMenuEnabled?:boolean;clubName?:string|null;theme?:ClientTheme|null;campaigns?:PublicCampaign[]};
+export type PublicInfo={restaurant:string;logoUrl:string|null;coverUrl:string|null;menuUrl:string|null;table:string;primaryColor:string;accentColor:string;welcomeMessage:string;welcomeSubtitle:string;guestInfo?:PublicGuestInfo;quickItems?:QuickPublicItem[];buttonOrder?:NfcButtonId[];tooruContactUrl?:string|null;identificationEnabled?:boolean;nativeMenuEnabled?:boolean;clubName?:string|null;theme?:ClientTheme|null;campaigns?:PublicCampaign[]};
 type MyRequest={id:string;type:ServiceType;status:'PENDING'|'ATTENDED'|'CLOSED'};
 type TablePending=Record<ServiceType,boolean>;
 
@@ -40,7 +42,7 @@ function ClientIdentity({name,logoUrl}:{name:string;logoUrl:string|null}){
    :<span className="client-experience-wordmark">{name}</span>}
  </div>;
 }
-export function Cliente({publicTagId}:{publicTagId:string}){
+export function Cliente({publicTagId,initialInfo}:{publicTagId:string;initialInfo?:Promise<PublicInfo>}){
  // Pedido do proprietário (06/12/2026): a página do cliente segue sempre as cores do restaurante,
  // sem acompanhar o modo claro/escuro do celular.
  const colorScheme='light';
@@ -56,7 +58,19 @@ export function Cliente({publicTagId}:{publicTagId:string}){
  const loadVersion=useRef(0),sessionGeneration=useRef(0),reviewLookupVersion=useRef(0);
  const billThanksDismissed=useRef(false);
  const identityEnabledRef=useRef(false),identityChecked=useRef(false),identityChecking=useRef(false);
- const [restaurant,setRestaurant]=useState<PublicInfo|null>(null);
+ const [restaurantSource,setRestaurant]=useState<PublicInfo|null>(null);
+ const [omittedStartupMedia,setOmittedStartupMedia]=useState<Set<string>>(()=>new Set());
+ const omitStartupMedia=useCallback((urls:string[])=>setOmittedStartupMedia(previous=>new Set([...previous,...urls])),[]);
+ // Não reinserir mídias que excederam o limite durante esta abertura; novas URLs continuam válidas.
+ const omit=(url:string|null|undefined)=>!!url&&omittedStartupMedia.has(url);
+ const restaurant=restaurantSource&&omittedStartupMedia.size?{...restaurantSource,logoUrl:omit(restaurantSource.logoUrl)?null:restaurantSource.logoUrl,coverUrl:omit(restaurantSource.coverUrl)?null:restaurantSource.coverUrl,campaigns:restaurantSource.campaigns?.map(c=>omit(c.photoUrl)?{...c,photoUrl:undefined}:c),guestInfo:restaurantSource.guestInfo?.highlight&&omit(restaurantSource.guestInfo.highlight.photoUrl)?{...restaurantSource.guestInfo,highlight:{...restaurantSource.guestInfo.highlight,photoUrl:undefined}}:restaurantSource.guestInfo}:restaurantSource;
+ const metadataSignature=useRef('');
+ function applyMetadata(info:PublicInfo){
+  // O GET continua sem cache e os controles de autorização são reavaliados em cada sincronização.
+  // Evita remontar cálculos de tema e decoração quando o conteúdo não mudou.
+  const signature=JSON.stringify(info);
+  if(metadataSignature.current!==signature){metadataSignature.current=signature;setRestaurant(info);}
+ }
  // Tema sugerido por IA e aplicado no Admin (06/12/2026): fonte carregada uma vez; só aparência.
  useThemeFont(restaurant?.theme);
  const [requests,setRequests]=useState<MyRequest[]>([]);
@@ -71,6 +85,8 @@ export function Cliente({publicTagId}:{publicTagId:string}){
  const [unavailable,setUnavailable]=useState(false);
  const [online,setOnline]=useState(navigator.onLine);
  const [initialLoading,setInitialLoading]=useState(true);
+ const initialPending=useRef(true);
+ useEffect(()=>{initialPending.current=initialLoading;},[initialLoading]);
  const [guestOpen,setGuestOpen]=useState(false),[quickOpen,setQuickOpen]=useState(false);
  const [nativeMenuOpen,setNativeMenuOpen]=useState(false);
  const [clubOpen,setClubOpen]=useState(false);
@@ -78,7 +94,7 @@ export function Cliente({publicTagId}:{publicTagId:string}){
  const closeGuestInfo=useCallback(()=>closeSheetSmoothly(()=>setGuestOpen(false)),[]);
  const [wifiOpen,setWifiOpen]=useState(false),closeWifi=useCallback(()=>closeSheetSmoothly(()=>setWifiOpen(false)),[]);
  const closeQuickRequests=useCallback(()=>closeSheetSmoothly(()=>setQuickOpen(false)),[]);
- const [optionsFor,setOptionsFor]=useState<string|null>(null),closeQuickOptions=useCallback(()=>closeSheetSmoothly(()=>{setOptionsFor(null);setSubFor(null);}),[]);
+ const [optionsFor,setOptionsFor]=useState<string|null>(null),closeQuickOptions=useCallback(()=>closeSheetSmoothly(()=>{setOptionsFor(null);setSubFor(null);setQuickQty({});}),[]);
  // Subgrupo aberto dentro do botão próprio (índice da opção); fechar volta para a lista de opções.
  const [subFor,setSubFor]=useState<number|null>(null),closeSubOptions=useCallback(()=>closeSheetSmoothly(()=>setSubFor(null)),[]);
  const closeNativeMenu=useCallback(()=>closeSheetSmoothly(()=>setNativeMenuOpen(false)),[]);
@@ -87,6 +103,8 @@ export function Cliente({publicTagId}:{publicTagId:string}){
  const interestRef=useRef(false);
  const [quickRequests,setQuickRequests]=useState<QuickOwnRequest[]>([]);
  const [quickPending,setQuickPending]=useState<string[]>([]);
+ // Quantidade nas opções do botão próprio (07/12/2026): quanto já foi pedido e quantas unidades vão no próximo toque.
+ const [pendingQuantities,setPendingQuantities]=useState<Record<string,number>>({}),[quickQty,setQuickQty]=useState<Record<string,number>>({});
  const [quickStatusKnown,setQuickStatusKnown]=useState(false);
  useEffect(()=>{if(closed||unavailable){setGuestOpen(false);setQuickOpen(false);setNativeMenuOpen(false);setClubOpen(false);setIdentityOpen(false);setQuickPending([]);setQuickRequests([]);setQuickStatusKnown(false);}},[closed,unavailable]);
  async function checkIdentification(){
@@ -125,10 +143,10 @@ export function Cliente({publicTagId}:{publicTagId:string}){
   if(!quickCatalogRef.current.length&&!interestRef.current){setQuickStatusKnown(true);setQuickPending([]);setQuickRequests([]);return;}
   const version=++quickLoadVersion.current,generation=sessionGeneration.current;
   try{
-   const result=await api<{requests:QuickOwnRequest[];pendingItems:string[]}>(`/public/tags/${encodeURIComponent(publicTagId)}/quick-requests`);
+   const result=await api<{requests:QuickOwnRequest[];pendingItems:string[];pendingQuantities?:Record<string,number>}>(`/public/tags/${encodeURIComponent(publicTagId)}/quick-requests`);
    if(version!==quickLoadVersion.current||generation!==sessionGeneration.current)return;
    if(!Array.isArray(result.pendingItems)||!Array.isArray(result.requests))throw Error('INVALID_QUICK_RESPONSE');
-   setQuickPending(result.pendingItems);setQuickRequests(result.requests);setQuickStatusKnown(true);
+   setQuickPending(result.pendingItems);setPendingQuantities(result.pendingQuantities&&typeof result.pendingQuantities==='object'?result.pendingQuantities:{});setQuickRequests(result.requests);setQuickStatusKnown(true);
   }catch{
    if(version!==quickLoadVersion.current||generation!==sessionGeneration.current)return;
    setQuickStatusKnown(false);
@@ -166,7 +184,7 @@ async function load(){
     WAITER:result.tablePending.WAITER?previous.WAITER:undefined,
     BILL:result.tablePending.BILL?previous.BILL:undefined
    }));
-   setError('');void loadQuick();
+   setError('');if(initialPending.current)await Promise.all([loadQuick(),checkIdentification()]);else void loadQuick();
   }
   catch(e){
    if(version!==loadVersion.current||generation!==sessionGeneration.current)return;
@@ -198,7 +216,7 @@ async function load(){
       if(mounted){
        initialOpened=true;blockedRef.current=false;closedRef.current=false;sessionGeneration.current++;identityChecked.current=false;setIdentityOpen(false);setIdentityNotice('');reviewLookupVersion.current++;setReviewUrl(null);billThanksDismissed.current=false;setBillThankYouOpen(false);setSurvey(null);
        setUnavailable(false);setClosed(false);setReady(true);setStatusKnown(false);setError('');
-       await load();setInitialLoading(false);void checkIdentification();
+       await load();setInitialLoading(false);
       }
     }catch(e){
      if(mounted){
@@ -215,11 +233,11 @@ async function load(){
   (async()=>{
     try{
       // Previews usam apenas GET; o POST ocorre automaticamente na página visível.
-      const info=await api<PublicInfo>(`/public/tags/${encodeURIComponent(publicTagId)}`);
+      const info=await (initialInfo??api<PublicInfo>(`/public/tags/${encodeURIComponent(publicTagId)}`));
       if(!mounted)return;
       quickCatalogRef.current=info.quickItems||[];interestRef.current=!!info.nativeMenuEnabled||!!info.campaigns?.some(c=>c.interest);
       identityEnabledRef.current=!!info.identificationEnabled;
-      setRestaurant(info);metadataReady=true;await openWhenVisible();
+      applyMetadata(info);metadataReady=true;await openWhenVisible();
     }catch(e){
      if(mounted){
       if(e instanceof ApiError&&e.code==='TABLE_BLOCKED'){blockedRef.current=true;setUnavailable(true);}
@@ -233,7 +251,7 @@ async function load(){
  useEffect(()=>{
   let active=true;
   const syncMetadata=async()=>{
-   if(!active||!navigator.onLine||document.visibilityState!=='visible'||metadataSync.current||closedRef.current)return;
+   if(!active||initialPending.current||!navigator.onLine||document.visibilityState!=='visible'||metadataSync.current||closedRef.current)return;
    metadataSync.current=true;
    try{
     const info=await api<PublicInfo>(`/public/tags/${encodeURIComponent(publicTagId)}`);
@@ -241,7 +259,7 @@ async function load(){
     quickCatalogRef.current=info.quickItems||[];interestRef.current=!!info.nativeMenuEnabled||!!info.campaigns?.some(c=>c.interest);
     identityEnabledRef.current=!!info.identificationEnabled;
     if(!identityEnabledRef.current)setIdentityOpen(false);
-    setRestaurant(info);
+    applyMetadata(info);
     if(identityEnabledRef.current&&!opening.current&&!closedRef.current&&!blockedRef.current)void checkIdentification();
     if(blockedRef.current&&!closedRef.current&&!opening.current){
      // O bloqueio revogou a sessão anterior. Somente após confirmar a reativação
@@ -281,11 +299,24 @@ async function load(){
  },[publicTagId]);
  useEffect(()=>{
   const connection=()=>setOnline(navigator.onLine);
-  const refresh=()=>{if(document.visibilityState==='visible'&&ready&&navigator.onLine)void load();};
+  const refresh=()=>{if(!initialPending.current&&document.visibilityState==='visible'&&ready&&navigator.onLine)void load();};
   window.addEventListener('online',connection);window.addEventListener('offline',connection);document.addEventListener('visibilitychange',refresh);
   const interval=setInterval(refresh,10_000);
   return()=>{clearInterval(interval);window.removeEventListener('online',connection);window.removeEventListener('offline',connection);document.removeEventListener('visibilitychange',refresh);};
  },[ready]);
+ // UX8 (07/12/2026): "Pedir a Conta" espera 5 s no próprio celular; tocar de novo nesse tempo desfaz. O servidor não muda.
+ const [billCountdown,setBillCountdown]=useState<number|null>(null);
+ useEffect(()=>{
+  if(billCountdown===null)return;
+  if(billCountdown<=0){setBillCountdown(null);void request('BILL');return;}
+  const timer=setTimeout(()=>setBillCountdown(n=>n===null?null:n-1),1000);
+  return()=>clearTimeout(timer);
+ },[billCountdown]);
+ function toggleBill(){
+  if(billCountdown!==null){setBillCountdown(null);return;}
+  if(!ready||!online||busy||!statusKnown||tablePending.BILL)return;
+  setError('');setBillCountdown(5);
+ }
  async function request(type:ServiceType){
   // UI bloqueia preventivamente; D1 continua deduplicando cliques concorrentes.
   if(!ready||!online||busy||!statusKnown||tablePending[type])return;
@@ -308,10 +339,14 @@ async function load(){
   const item=quickCatalogRef.current.find(i=>i.id===itemId),index=option===undefined?-1:item?.options?.indexOf(option)??-1;
   const subIndex=sub===undefined||index<0?-1:item?.suboptions?.[index]?.indexOf(sub)??-1;
   const key=option===undefined?itemId:sub===undefined?quickOptionId(itemId,index):quickSubId(itemId,index,subIndex);
-  if(!ready||!online||busy||!quickStatusKnown||quickPending.includes(key)||!item||option!==undefined&&index<0||sub!==undefined&&subIndex<0)return;
+  // Opção do botão próprio pode ser pedida de novo: o servidor soma a quantidade no mesmo chamado da mesa.
+  if(!ready||!online||busy||!quickStatusKnown||option===undefined&&quickPending.includes(key)||!item||option!==undefined&&index<0||sub!==undefined&&subIndex<0)return;
+  const quantity=option===undefined?1:(quickQty[key]??1);
   setBusy(key);setError('');
   try{
-   await post(`/public/tags/${encodeURIComponent(publicTagId)}/quick-requests`,option===undefined?{itemId}:sub===undefined?{itemId,option}:{itemId,option,sub},{'Idempotency-Key':makeIdempotency()});
+   const extra=quantity>1?{quantity}:{};
+   await post(`/public/tags/${encodeURIComponent(publicTagId)}/quick-requests`,option===undefined?{itemId}:sub===undefined?{itemId,option,...extra}:{itemId,option,sub,...extra},{'Idempotency-Key':makeIdempotency()});
+   setQuickQty(prev=>({...prev,[key]:1}));
    await loadQuick();
   }catch(e){setError(humanError(e));}finally{setBusy(null);}
  }
@@ -335,22 +370,7 @@ async function load(){
  const theme={'--restaurant-primary':restaurant?.primaryColor||'#8B0F14','--restaurant-accent':restaurant?.accentColor||'#F4EDE4'} as CSSProperties;
  const restaurantName=restaurant?.restaurant||'Restaurante';
  const themed=themeRootProps(restaurant?.theme,!!restaurant?.coverUrl);
- if(initialLoading)return <div className="client-app client-experience client-loading" data-ui="blue-gray" data-ui-theme={colorScheme} role="status" aria-live="polite" aria-label="Preparando atendimento do restaurante">
-  <div className="client-experience-overlay" aria-hidden="true"/>
-  <div className="client-experience-surface">
-   <div className="client-skeleton client-skeleton-logo" aria-hidden="true"/>
-   <div className="client-skeleton client-skeleton-chip" aria-hidden="true"/>
-   <div className="client-skeleton client-skeleton-heading" aria-hidden="true"/>
-   <div className="client-skeleton client-skeleton-description" aria-hidden="true"/>
-   <div className="client-skeleton client-skeleton-description short" aria-hidden="true"/>
-   <div className="client-skeleton-actions" aria-hidden="true">
-    <div className="client-skeleton client-skeleton-action"/>
-    <div className="client-skeleton client-skeleton-action"/>
-    <div className="client-skeleton client-skeleton-action"/>
-   </div>
-   <span className="client-skeleton-caption">Preparando sua experiência…</span>
-  </div>
- </div>;
+ if(initialLoading&&!restaurant)return <ClientStartupGate info={null} initialLoading={initialLoading} onOmit={omitStartupMedia}/>;
  if(!restaurant)return <div className="client-app client-experience client-load-error" data-ui="blue-gray" data-ui-theme={colorScheme}>
   <main className="client-load-error-content" role="alert">
    <img src="/tooru-mark.svg" alt="" width={44} height={44}/>
@@ -359,9 +379,8 @@ async function load(){
    <button type="button" onClick={()=>window.location.reload()}><RefreshCw size={17}/> Tentar novamente</button>
   </main>
  </div>;
- return <div className="client-app client-experience" style={{...theme,...themed.style}} {...themed.attrs} data-ui="blue-gray" data-ui-theme={colorScheme} data-cover={restaurant?.coverUrl?'full':undefined} data-brand-floating={brandFloating?'true':'false'}>
-  <div className="client-experience-backdrop" aria-hidden="true"
-   style={restaurant?.coverUrl?{backgroundImage:`url(${JSON.stringify(restaurant.coverUrl)})`}:undefined}/>
+ return <ClientStartupGate info={restaurant} initialLoading={initialLoading} onOmit={omitStartupMedia}><div className="client-app client-experience" style={{...theme,...themed.style}} {...themed.attrs} data-ui="blue-gray" data-ui-theme={colorScheme} data-cover={restaurant?.coverUrl?'full':undefined} data-brand-floating={brandFloating?'true':'false'}>
+  <ClientCover key={restaurant.coverUrl??'sem-capa'} src={restaurant.coverUrl}/>
   <div className="client-experience-overlay" aria-hidden="true"/>
   <ClientThemeDecor theme={restaurant?.theme}/>
   <FloatingBrand key={`flutuante-${restaurant?.logoUrl??'sem-logo'}`} name={restaurantName} logoUrl={restaurant?.logoUrl??null} visible={brandFloating}/>
@@ -378,6 +397,7 @@ async function load(){
     </section>}
     {!online&&<div className="notice warning client-experience-notice" role="status"><WifiOff size={18}/> Sem internet. Aguarde a reconexão antes de solicitar.</div>}
     {error&&<div className="notice error client-experience-notice" role="alert">{error}</div>}
+    {!initialLoading&&!ready&&!closed&&!unavailable&&error&&<button type="button" className="btn secondary" onClick={()=>window.location.reload()}>Tentar novamente</button>}
     {identityNotice&&<div className="notice success client-experience-notice" role="status">{identityNotice}</div>}
     {unavailable?<div className="card centered client-experience-state" role="status"><WifiOff size={32}/><h2>Mesa indisponível</h2><p>Assim que o restaurante reativar a tag, esta página será atualizada automaticamente.</p></div>:
      closed?<BillThankYou restaurantName={restaurantName} reviewUrl={reviewUrl} completed/>:
@@ -396,23 +416,23 @@ async function load(){
       <div className={'client-swipe-hint'+(swipeHint?'':' is-hidden')} aria-hidden="true"><span>Deslize para ver as opções</span><ChevronDown size={14}/></div>
       <div className="client-experience-actions" aria-label="Opções de atendimento">
        {buttonOrder.map(action=>{
-        if(action==='MENU'&&restaurant.nativeMenuEnabled)return <button type="button" key={action}
+        if(action==='MENU')return <Fragment key={action}>{restaurant.nativeMenuEnabled&&<button type="button"
           className="menu-link client-action client-action-light" data-action="menu" disabled={!ready}
           onClick={()=>{
            setNativeMenuOpen(true);
            if(ready&&online)void post(`/public/tags/${encodeURIComponent(publicTagId)}/menu-view`,{}).catch(()=>{});
           }} aria-haspopup="dialog" aria-expanded={nativeMenuOpen}>
           <span className="client-action-icon"><BookOpen size={28} aria-hidden="true"/></span>
-          <span className="client-action-copy"><strong>Ver Cardápio</strong><small>Veja nossos produtos e disponibilidade.</small></span>
+          <span className="client-action-copy"><strong>{restaurant.menuUrl?'Cardápio Orquestra':'Ver Cardápio'}</strong><small>Veja nossos produtos e disponibilidade.</small></span>
           <ChevronRight size={18} className="client-action-chevron" aria-hidden="true"/>
-         </button>;
-         if(action==='MENU')return restaurant.menuUrl?<a key={action} className="menu-link client-action client-action-light" data-action="menu" href={restaurant.menuUrl}
+         </button>}
+         {restaurant.menuUrl&&<a className="menu-link client-action client-action-light" data-action="menu" href={restaurant.menuUrl}
          target="_blank" rel="noopener noreferrer"
          onClick={()=>{if(ready&&online)void post(`/public/tags/${encodeURIComponent(publicTagId)}/menu-view`,{}).catch(()=>{/* cardápio continua disponível mesmo se o registro de atividade falhar */});}}>
          <span className="client-action-icon"><BookOpen size={28} aria-hidden="true"/></span>
-         <span className="client-action-copy"><strong>Ver Cardápio</strong><small>Conheça nossos pratos, bebidas e sobremesas.</small></span>
+         <span className="client-action-copy"><strong>{restaurant.nativeMenuEnabled?'Cardápio externo':'Ver Cardápio'}</strong><small>Conheça nossos pratos, bebidas e sobremesas.</small></span>
          <ExternalLink size={18} className="client-action-chevron" aria-hidden="true"/>
-        </a>:null;
+        </a>}</Fragment>;
         if(action==='WAITER')return <button type="button" key={action} className="service-tile client-action client-action-primary" data-action="waiter"
          disabled={!ready||!online||!!busy||!statusKnown||tablePending.WAITER||hasPending('WAITER')}
          onClick={()=>request('WAITER')}>
@@ -422,9 +442,9 @@ async function load(){
         </button>;
         if(action==='BILL')return <button type="button" key={action} className="service-tile client-action client-action-light" data-action="bill"
          disabled={!ready||!online||!!busy||!statusKnown||tablePending.BILL||hasPending('BILL')}
-         onClick={()=>request('BILL')}>
+         onClick={toggleBill} aria-live="polite">
          <span className="client-action-icon"><Receipt size={28} aria-hidden="true"/></span>
-         <span className="client-action-copy"><strong>Pedir a Conta</strong><small>{busy==='BILL'?'Enviando solicitação…':hasPending('BILL')?'Solicitação enviada':tablePending.BILL?'Conta já solicitada por esta mesa':!statusKnown?'Consultando solicitações…':'Solicite o fechamento da sua conta.'}</small></span>
+         <span className="client-action-copy"><strong>{billCountdown!==null?'Desfazer':'Pedir a Conta'}</strong><small>{billCountdown!==null?`Enviando em ${billCountdown} s. Toque para desfazer.`:busy==='BILL'?'Enviando solicitação…':hasPending('BILL')?'Solicitação enviada':tablePending.BILL?'Conta já solicitada por esta mesa':!statusKnown?'Consultando solicitações…':'Solicite o fechamento da sua conta.'}</small></span>
          <ChevronRight size={21} className="client-action-chevron" aria-hidden="true"/>
         </button>;
         if(action==='QUICK'&&restaurant.quickItems?.some(i=>i.featured))return <Fragment key={action}>
@@ -494,16 +514,16 @@ async function load(){
    {(()=>{const item=optionsFor&&ready&&!closed&&!unavailable?restaurant.quickItems?.find(i=>i.id===optionsFor&&i.featured&&i.options?.length):undefined;
     if(!item?.options)return null;const opts=item.options,subs=(i:number)=>item.suboptions?.[i]??[];
     if(subFor!==null&&subs(subFor).length){const list=subs(subFor),option=opts[subFor];
-     return <QuickRequestSheet key={'sub-'+subFor} title={option} kicker="ESCOLHA O ITEM" intro="Toque no item. A equipe recebe o pedido e traz até a sua mesa."
-      items={list.map((label,m)=>({id:quickSubId(item.id,subFor,m),label}))} pendingItems={quickPending} requests={quickRequests}
+     return <QuickRequestSheet key={'sub-'+subFor} title={option} kicker="ESCOLHA O ITEM" intro="Escolha a quantidade de cada item e toque no item para enviar à equipe."
+      items={list.map((label,m)=>({id:quickSubId(item.id,subFor,m),label}))} pendingItems={quickPending} requests={quickRequests} quantity={{values:quickQty,set:(id,n)=>setQuickQty(prev=>({...prev,[id]:n}))}} pendingQuantities={pendingQuantities}
       ready={quickStatusKnown} online={online} busy={busy} onClose={closeSubOptions}
       onRequest={id=>{const m=list.findIndex((_,n)=>quickSubId(item.id,subFor,n)===id);if(m>=0)void requestQuick(item.id,option,list[m]);}}/>;}
-    return <QuickRequestSheet key="options" title={item.label} kicker="ESCOLHA UMA OPÇÃO" intro="Toque na opção. A equipe recebe o pedido e traz até a sua mesa."
-     items={opts.map((label,i)=>({id:quickOptionId(item.id,i),label,drill:subs(i).length}))} pendingItems={quickPending} requests={quickRequests}
+    return <QuickRequestSheet key="options" title={item.label} kicker="ESCOLHA UMA OPÇÃO" intro="Escolha a quantidade de cada bebida e toque na opção para enviar."
+     items={opts.map((label,i)=>({id:quickOptionId(item.id,i),label,drill:subs(i).length}))} pendingItems={quickPending} requests={quickRequests} quantity={{values:quickQty,set:(id,n)=>setQuickQty(prev=>({...prev,[id]:n}))}} pendingQuantities={pendingQuantities}
      ready={quickStatusKnown} online={online} busy={busy} onClose={closeQuickOptions}
      onRequest={id=>{const i=opts.findIndex((_,n)=>quickOptionId(item.id,n)===id);if(i<0)return;if(subs(i).length)setSubFor(i);else void requestQuick(item.id,opts[i]);}}/>;})()}
-    {clubOpen&&restaurant.clubName&&ready&&!closed&&!unavailable&&<ClubSheet tagId={publicTagId} online={online} onClose={closeClub}/>}
-    {nativeMenuOpen&&restaurant.nativeMenuEnabled&&ready&&!closed&&!unavailable&&<VerticePublicMenu tagId={publicTagId} onClose={closeNativeMenu} online={online}
+    {clubOpen&&restaurant.clubName&&ready&&!closed&&!unavailable&&<ClubSheet tagId={publicTagId} online={online} onClose={closeClub} primaryColor={restaurant.primaryColor}/>}
+    {nativeMenuOpen&&restaurant.nativeMenuEnabled&&ready&&!closed&&!unavailable&&<VerticePublicMenu tagId={publicTagId} onClose={closeNativeMenu} online={online} branding={restaurant} initialDark={themed.attrs['data-theme-ink']==='light'}
      interest={{pendingItems:quickPending,busy,disabled:!ready||!quickStatusKnown,onRequest:id=>void requestInterest(id)}}/>}
    <footer className="client-footer client-experience-footer">
     <div className="client-footer-brand"><img src="/tooru-mark.svg" alt="" width={27} height={27}/><span>Orquestra Restaurante, uma experiência criada pela <strong>TOORU</strong></span></div>
@@ -514,7 +534,7 @@ async function load(){
     <a className="client-privacy-link" href="/privacidade" referrerPolicy="no-referrer">Privacidade</a>
    </footer>
   </div>
- </div>;
+ </div></ClientStartupGate>;
 }
 
 /** Foto do "Destaque da casa": link HTTPS; se não carregar, some sem deixar espaço vazio. */

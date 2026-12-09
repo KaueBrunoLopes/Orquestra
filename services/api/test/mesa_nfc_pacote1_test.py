@@ -157,7 +157,7 @@ assert one("SELECT retired_at FROM nfc_tags WHERE id='nfc_a1'")[0]==NOW
 assert one("SELECT public_tag_id FROM nfc_tags WHERE id='nfc_a3'")[0]=="tag-dddddddddddddddddddddddddddd"
 
 # Suspensao de rst_b: encerra todos os acessos daquela unidade, sem afetar rst_a.
-assert db.execute(SUSP_RESTAURANT,("rst_b","SUSPENDED","America/Sao_Paulo",None,None,None,"#8B0F14","#F4EDE4","Como podemos ajudar?","Acesse nosso cardápio, chame o garçom ou peça a conta com facilidade.","rst_b")).rowcount==1
+assert db.execute(SUSP_RESTAURANT,("rst_b","SUSPENDED","America/Sao_Paulo",None,"AUTO",None,None,"#8B0F14","#F4EDE4","Como podemos ajudar?","Acesse nosso cardápio, chame o garçom ou peça a conta com facilidade.","rst_b")).rowcount==1
 db.execute(SUSP_OCC,(NOW,"rst_b"))
 db.execute(SUSP_REQUESTS,(NOW,"rst_b","rst_b",NOW))
 db.execute(SUSP_CLIENTS,(NOW,"rst_b"))

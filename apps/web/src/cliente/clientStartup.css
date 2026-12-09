@@ -1,0 +1,19 @@
+/* UX20: a tela de espera é opaca, separada da página e respeita redução de movimento. */
+.client-startup-screen{position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;overflow:auto;box-sizing:border-box;padding:28px;min-height:100vh;min-height:100svh;background:#f7f5f2;background:radial-gradient(ellipse at 50% 24%,#fff 0%,color-mix(in srgb,var(--restaurant-primary,#8b0f14) 11%,#fff) 100%);color:#231f20;font-family:system-ui,-apple-system,sans-serif;text-align:center}
+.client-startup-inner{width:min(100%,340px);display:grid;justify-items:center;gap:15px}
+.client-startup-logo{width:142px;height:142px;display:grid;place-items:center;border-radius:30px;background:#fff;box-shadow:0 12px 42px #0000000d;overflow:hidden}
+.client-startup-logo img{width:82%;height:82%;object-fit:contain}
+.client-startup-initial{font-size:46px;line-height:1;font-weight:750;color:#302a2b}
+.client-startup-name{margin:0;font:650 clamp(19px,5vw,25px)/1.25 system-ui,sans-serif;overflow-wrap:anywhere;color:#231f20}
+.client-startup-copy{margin:0;font:400 13px/1.5 system-ui,sans-serif;color:#5d5557}
+.client-startup-track{margin-top:7px;width:76px;height:3px;border-radius:99px;overflow:hidden;background:#ded9d7}
+.client-startup-track::after{content:"";display:block;width:43%;height:100%;border-radius:99px;background:#51494b;animation:client-startup-slide 1.2s ease-in-out infinite}
+@keyframes client-startup-slide{0%{transform:translateX(-100%)}100%{transform:translateX(235%)}}
+.client-startup-retry{border:0;border-radius:12px;background:#302a2b;color:#fff;padding:12px 20px;font:650 14px/1.2 system-ui,sans-serif;cursor:pointer}
+body:has(.client-startup-screen){overflow:hidden}
+.client-startup-content[data-preparing="true"]{visibility:hidden;pointer-events:none}
+.client-startup-content[data-font-fallback="true"] :is(.client-experience,.client-experience h1,.client-experience h2,.client-experience h3,.client-experience strong,.client-experience button,.client-experience a,.client-experience span,.client-experience p,.client-experience small){font-family:system-ui,-apple-system,sans-serif!important;--ds-font:system-ui,-apple-system,sans-serif}
+.client-startup-content img[data-startup-omit]{display:none!important}
+.client-startup-content[data-revealed="true"]{animation:client-startup-reveal .24s ease-out both}
+@keyframes client-startup-reveal{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.client-startup-track::after,.client-startup-content[data-revealed="true"]{animation:none}}

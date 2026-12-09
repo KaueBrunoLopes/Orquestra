@@ -9,7 +9,7 @@ type Helpers=StaffHelpers&{
  newEvent:(db:Database,rid:string,type:string,payload:unknown,at:string,predicate?:string,params?:unknown[])=>Prepared[];
  notify:(rid:string)=>void;
 };
-const staffPath=/^\/api\/v1\/vertice\/orders\/tables\/(tbl_[A-Za-z0-9_-]{1,80})\/(context|rounds)$/;
+const staffPath=/^\/api\/v1\/vertice\/orders\/tables\/(tbl_[A-Za-z0-9_-]{1,80})\/(context|rounds|consumption)$/;
 const publicPath=/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})\/vertice\/orders\/(context|rounds)$/;
 export async function handleVerticeOrderRoute(req:Request,url:URL,db:Database,h:Helpers):Promise<Response|null>{
  if(url.pathname==='/api/v1/vertice/orders/transfers'){
@@ -55,14 +55,21 @@ export async function handleVerticeOrderRoute(req:Request,url:URL,db:Database,h:
    if(req.method!=='GET')h.fail(405,'METHOD_NOT_ALLOWED');
    if(!current)h.fail(404,'ORDERS_UNAVAILABLE');
    if(current.order_mode==='NFC')h.fail(403,'ORDER_ORIGIN_DISABLED');
-   const [tables,products]=await Promise.all([
+   const [tables,products,allTables]=await Promise.all([
     h.all(db,`SELECT t.id,t.label FROM tables t JOIN table_sessions s ON s.restaurant_id=t.restaurant_id AND s.table_id=t.id
      WHERE t.restaurant_id=? AND t.status='ACTIVE' AND s.closed_at IS NULL ORDER BY t.label,t.id`,rid),
-    h.all(db,`SELECT p.id,p.name,p.price_cents AS priceCents,p.revision,p.availability FROM vertice_menu_products p
+    h.all(db,`SELECT p.id,p.name,p.price_cents AS priceCents,p.revision,p.availability,c.id AS categoryId,c.name AS categoryName FROM vertice_menu_products p
      JOIN vertice_menu_categories c ON c.restaurant_id=p.restaurant_id AND c.id=p.category_id
-     WHERE p.restaurant_id=? AND c.visible=1 AND p.availability='AVAILABLE' ORDER BY c.position,p.position,p.id LIMIT 750`,rid)
+     WHERE p.restaurant_id=? AND c.visible=1 AND p.availability='AVAILABLE' ORDER BY c.position,p.position,p.id LIMIT 750`,rid),
+    h.all(db,`SELECT t.id,t.label,t.status,CASE WHEN s.id IS NOT NULL THEN 1 ELSE 0 END AS occupied,
+     COALESCE(sc.seat_count,4) AS seatCount,
+     COALESCE((SELECT SUM(i.unit_price_cents*i.quantity) FROM vertice_order_items i WHERE i.restaurant_id=t.restaurant_id AND i.current_check_id=c.id AND i.state NOT IN ('CANCELLED','AWAITING_APPROVAL')),0) AS grossCents
+     FROM tables t LEFT JOIN table_sessions s ON s.restaurant_id=t.restaurant_id AND s.table_id=t.id AND s.closed_at IS NULL
+     LEFT JOIN vertice_checks c ON c.restaurant_id=s.restaurant_id AND c.table_session_id=s.id AND c.closed_at IS NULL
+     LEFT JOIN vertice_table_seat_settings sc ON sc.restaurant_id=t.restaurant_id AND sc.table_id=t.id
+     WHERE t.restaurant_id=? AND t.deleted_at IS NULL ORDER BY t.label,t.id`,rid)
    ]);
-   return h.json({tables,products});
+   return h.json({tables,products,allTables});
   }
   const csrfToken=await sessionCsrfToken('staff-session',h.cookies(req)[STAFF_SESSION_COOKIE],h.digest);
   if(req.method==='GET')return h.json({orderMode:current?.order_mode??null,nfcNeedsApproval:current?current.nfc_needs_approval===1:null,revision:current?.revision??0,csrfToken});
@@ -99,7 +106,7 @@ export async function handleVerticeOrderRoute(req:Request,url:URL,db:Database,h:
  const staff=url.pathname.match(staffPath),guest=url.pathname.match(publicPath);
  if(!staff&&!guest)return null;
  const action=(staff??guest)![2];
- if((action==='context'&&req.method!=='GET')||(action==='rounds'&&req.method!=='POST'))h.fail(405,'METHOD_NOT_ALLOWED');
+ if(((action==='context'||action==='consumption')&&req.method!=='GET')||(action==='rounds'&&req.method!=='POST'))h.fail(405,'METHOD_NOT_ALLOWED');
  let actor:OrderActor,tableId:string,csrfScope:'staff-session'|'client-order',token:string;
  if(staff){
   const p=await verticeStaffAuth(req,db,h);
@@ -117,6 +124,24 @@ export async function handleVerticeOrderRoute(req:Request,url:URL,db:Database,h:
  if(!current||current.check_closed_at)h.fail(409,'OCCUPANCY_CLOSED');
  if(!current.menu_enabled||!current.orders_enabled||!current.order_mode||
    (actor.origin==='WAITER'&&!current.staff_enabled))h.fail(404,'ORDERS_UNAVAILABLE');
+ // Consulta apenas da equipe autorizada; valor bruto dos itens ativos, não saldo financeiro.
+ if(action==='consumption'){
+  if(actor.origin!=='WAITER')h.fail(403,'ORDER_NOT_AUTHORIZED');
+  const [items,groups]=await Promise.all([
+   h.all(db,`SELECT i.id,i.product_name AS name,i.quantity,i.seat_number AS seatNumber,i.state,
+    i.unit_price_cents*i.quantity AS grossCents FROM vertice_order_items i
+    JOIN vertice_checks c ON c.restaurant_id=i.restaurant_id AND c.id=i.current_check_id
+    JOIN table_sessions s ON s.restaurant_id=c.restaurant_id AND s.id=c.table_session_id
+    WHERE i.restaurant_id=? AND s.id=? AND s.closed_at IS NULL AND c.closed_at IS NULL
+    ORDER BY i.created_at,i.id LIMIT 501`,actor.restaurantId,current.table_session_id),
+   h.all(db,`SELECT i.seat_number AS seatNumber,SUM(i.unit_price_cents*i.quantity) AS grossCents,SUM(i.quantity) AS quantity
+    FROM vertice_order_items i JOIN vertice_checks c ON c.restaurant_id=i.restaurant_id AND c.id=i.current_check_id
+    JOIN table_sessions s ON s.restaurant_id=c.restaurant_id AND s.id=c.table_session_id
+    WHERE i.restaurant_id=? AND s.id=? AND s.closed_at IS NULL AND c.closed_at IS NULL
+    AND i.state NOT IN ('CANCELLED','AWAITING_APPROVAL') GROUP BY i.seat_number`,actor.restaurantId,current.table_session_id)
+  ]);
+  return h.json({seatCount:current.seat_count,groups,items:items.slice(0,500),truncated:items.length>500});
+ }
  const occupancyRef=await h.digest('vertice-order-occupancy:v1:'+JSON.stringify([csrfScope,token,actor.restaurantId,tableId,current.table_session_id]));
  if(action==='context'){
   if(current.order_mode!=='BOTH'&&current.order_mode!==actor.origin)h.fail(403,'ORDER_ORIGIN_DISABLED');

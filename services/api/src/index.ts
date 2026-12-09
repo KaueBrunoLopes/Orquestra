@@ -1,5 +1,5 @@
 import {originAllowed} from './auth/requestSecurity';
-import {RestaurantHub} from './hub';
+import {RestaurantHub,revalidateRestaurantSockets} from './hub';
 import {getCapacitySnapshot} from './platformCapacity';
 import {BodyReadError,parseBoundedJson} from './body';
 import {ADMIN_OVERVIEW_SQL,adminOverviewDayWindow,overviewCounts} from './adminOverview';
@@ -11,14 +11,16 @@ import {normalizeSatisfaction,summarizeSatisfaction} from './satisfaction';
 import {INDICATOR_QUICK_MINUTES,INDICATOR_WAITLIST_HOURS,indicatorSince,localHourHistogram,parseIndicatorPeriod,percent,rankedLabels,roundMinutes} from './indicators';
 import {WAITLIST_ACTIONS,WAITLIST_KEEP_DAYS,WAITLIST_MAX_ACTIVE,normalizeWaitlistJoin,waitlistWhatsapp,type WaitlistAction} from './waitlist';
 import {activeCampaigns,interestLabel,isCampaignActive,normalizeCampaigns,parseCampaigns} from './campaigns';
-import {DEFAULT_QUICK_ITEMS,callRouting,normalizeQuickCatalog,parseQuickCatalog,publicQuickItems,quickRequestTarget,sortedOperationalRequests} from './quickCatalog';
+import {DEFAULT_QUICK_ITEMS,callRouting,normalizeQuickCatalog,parseQuickCatalog,publicQuickItems,quickRequestTarget,sortedOperationalRequests,QUICK_MAX_QUANTITY} from './quickCatalog';
 import {DEFAULT_NFC_BUTTON_ORDER,normalizeNfcButtonOrder,parseNfcButtonOrder} from './nfcButtonOrder';
 import {eligibleAfterBillClose,normalizeGoogleReviewSettings,parseGoogleReviewSettings} from './googleReview';
 import {normalizeTooruContactSettings,parseTooruContactSettings,publicTooruContactUrl} from './tooruContact';
 import {canPurge, clientSessionRevocationCode, csvRows, immutableTagUrl, monthKey, purgeCutoff, safeMonth} from './domain';
+import {publicMenuSelection,validPublicMenuMode} from './publicMenuMode';
 import {DEFAULT_BRAND,normalizedColor,validBrandColors,validBrandUrl,validWelcomeMessage,validWelcomeSubtitle,validTimezone} from './branding';
 import {createRecoveryCodes,decryptTotp,digest,hashPassword,normalizeRecoveryCode,randomId,randomToken,verifyPassword,verifyTotp} from './crypto';
 import {cleanupInactiveSessions} from './privacyRetention';
+import {createMfaSetup,readMfaSetup,encryptAdminTotp} from './adminMfaSetup';
 import {handleCustomerRoute} from './customerRoutes';
 import {handleAdminModules} from './routes/verticeAdminModules';
 import {handleAdminClientTheme} from './routes/clientThemeAdmin';
@@ -168,6 +170,8 @@ function closeTableStatements(db:Database,restaurantId:string,tableId:string,rea
 async function route(req:Request,env:Env,ctx:ExecutionContextLike){
  const url=new URL(req.url),p=url.pathname,m=req.method,db=env.DB;
  checkOrigin(req,env);
+ // Revalidação best-effort em background, após a gravação. D1 continua sendo a autoridade.
+ const notifyRevocation=(rid:string)=>ctx.waitUntil(revalidateRestaurantSockets(env,rid));
  // X-Forwarded-For é informável pelo cliente e não pode contornar os limites de tentativa.
  // Sem IP atribuído pela borda Cloudflare, usar bucket conservador comum.
  const ip=req.headers.get('cf-connecting-ip')||'unknown';
@@ -182,7 +186,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
  if(club)return club;
  // P2: equipe individual (PIN + aparelho pareado), módulo staff OFF por padrão; sem efeito no legado.
  const verticeStaff=await handleVerticeStaffRoute(req,url,db,env,{
-   restaurantAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies
+   restaurantAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies,notifyRevocation
  });
  if(verticeStaff)return verticeStaff;
  const finance=await handleVerticeFinanceRoute(req,url,db,{restaurantAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies,newEvent,notify:(rid:string)=>ctx.waitUntil(drainEvents(env,rid))});
@@ -193,7 +197,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
  if(kitchen)return kitchen;
  const staffCalls=await handleVerticeStaffCalls(req,url,db,{restaurantAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies,newEvent,notify:(rid:string)=>ctx.waitUntil(drainEvents(env,rid))});
  if(staffCalls)return staffCalls;
- const controls=await handleVerticeOperationControls(req,url,db,{restaurantAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies,newEvent,notify:(rid:string)=>ctx.waitUntil(drainEvents(env,rid))});
+ const controls=await handleVerticeOperationControls(req,url,db,{restaurantAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies,newEvent,notifyRevocation,notify:(rid:string)=>ctx.waitUntil(drainEvents(env,rid))});
  if(controls)return controls;
  const verticeOrder=await handleVerticeOrderRoute(req,url,db,{restaurantAuth,clientAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies,newEvent,notify:(rid:string)=>ctx.waitUntil(drainEvents(env,rid))});
  if(verticeOrder)return verticeOrder;
@@ -210,7 +214,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
 
  let matched=p.match(/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})$/);
  if(m==='GET'&&matched){
-  const tag=await one(db,`SELECT n.public_tag_id,n.status AS tag_status,n.retired_at AS tag_retired_at,t.id AS table_id,t.label,t.status AS table_status,r.name,r.logo_url,r.cover_url,r.menu_url,r.primary_color,r.accent_color,r.welcome_message,r.welcome_subtitle,r.status AS restaurant_status,r.timezone,rc.content_json AS campaigns_json,gc.content_json AS guest_content_json,ct.theme_json AS client_theme_json,qc.content_json AS quick_catalog_json,bo.order_json AS nfc_button_order_json,tc.enabled AS tooru_contact_enabled,tc.url AS tooru_contact_url,ci.enabled AS identification_enabled,COALESCE(vm.menu_enabled,0) AS native_menu_enabled,
+  const tag=await one(db,`SELECT n.public_tag_id,n.status AS tag_status,n.retired_at AS tag_retired_at,t.id AS table_id,t.label,t.status AS table_status,r.name,r.logo_url,r.cover_url,r.menu_url,r.public_menu_mode,r.primary_color,r.accent_color,r.welcome_message,r.welcome_subtitle,r.status AS restaurant_status,r.timezone,rc.content_json AS campaigns_json,gc.content_json AS guest_content_json,ct.theme_json AS client_theme_json,qc.content_json AS quick_catalog_json,bo.order_json AS nfc_button_order_json,tc.enabled AS tooru_contact_enabled,tc.url AS tooru_contact_url,ci.enabled AS identification_enabled,COALESCE(vm.menu_enabled,0) AS native_menu_enabled,
    CASE WHEN COALESCE(vm.loyalty_enabled,0)=1 AND COALESCE(vm.staff_enabled,0)=1 AND COALESCE(cs.active,1)=1 THEN COALESCE(cs.program_name,'Clube de Benefícios') END AS club_name
    FROM nfc_tags n JOIN tables t ON t.id=n.table_id AND t.restaurant_id=n.restaurant_id JOIN restaurants r ON r.id=n.restaurant_id
    LEFT JOIN restaurant_guest_content gc ON gc.restaurant_id=n.restaurant_id
@@ -225,7 +229,8 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    WHERE n.public_tag_id=?`,matched[1]);
   if(!tag)fail(404,'TAG_INVALID');
   if(tag.tag_status!=='ACTIVE'||tag.tag_retired_at||tag.table_status!=='ACTIVE'||tag.restaurant_status!=='ACTIVE')fail(403,'TABLE_BLOCKED');
-  return json({restaurant:tag.name,logoUrl:tag.logo_url,coverUrl:tag.cover_url,menuUrl:tag.menu_url,primaryColor:tag.primary_color,accentColor:tag.accent_color,welcomeMessage:tag.welcome_message,welcomeSubtitle:tag.welcome_subtitle,table:tag.label,guestInfo:publicGuestInfo(parseGuestContent(tag.guest_content_json)),quickItems:publicQuickItems(parseQuickCatalog(tag.quick_catalog_json)),buttonOrder:parseNfcButtonOrder(tag.nfc_button_order_json),tooruContactUrl:publicTooruContactUrl(tag.tooru_contact_enabled,tag.tooru_contact_url),identificationEnabled:!!tag.identification_enabled&&customerCollectionReady(env),nativeMenuEnabled:tag.native_menu_enabled===1,clubName:tag.club_name??null,theme:parseClientTheme(tag.client_theme_json),campaigns:activeCampaigns(parseCampaigns(tag.campaigns_json),new Date(now()),String(tag.timezone||'America/Sao_Paulo'),String(tag.label))});
+  const menuSelection=publicMenuSelection(tag.public_menu_mode,tag.menu_url,tag.native_menu_enabled===1);
+  return json({restaurant:tag.name,logoUrl:tag.logo_url,coverUrl:tag.cover_url,menuUrl:menuSelection.external,primaryColor:tag.primary_color,accentColor:tag.accent_color,welcomeMessage:tag.welcome_message,welcomeSubtitle:tag.welcome_subtitle,table:tag.label,guestInfo:publicGuestInfo(parseGuestContent(tag.guest_content_json)),quickItems:publicQuickItems(parseQuickCatalog(tag.quick_catalog_json)),buttonOrder:parseNfcButtonOrder(tag.nfc_button_order_json),tooruContactUrl:publicTooruContactUrl(tag.tooru_contact_enabled,tag.tooru_contact_url),identificationEnabled:!!tag.identification_enabled&&customerCollectionReady(env),nativeMenuEnabled:menuSelection.native,publicMenuMode:tag.public_menu_mode??'AUTO',clubName:tag.club_name??null,theme:parseClientTheme(tag.client_theme_json),campaigns:activeCampaigns(parseCampaigns(tag.campaigns_json),new Date(now()),String(tag.timezone||'America/Sao_Paulo'),String(tag.label))});
  }
  // 3.8-C: somente a sessão REVOGADA por conta concluída pode ler o convite.
  // Não reabre mesa, não reautoriza POST e não altera cookie ou sessão.
@@ -312,9 +317,9 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
      AND cs.revoked_at IS NULL AND ts.closed_at IS NULL AND cs.access_epoch=t.access_epoch
      AND cs.tag_access_epoch=n.access_epoch AND n.status='ACTIVE' AND n.retired_at IS NULL
      AND t.status='ACTIVE' AND r.status='ACTIVE'
-     AND ((r.menu_url IS NOT NULL AND length(trim(r.menu_url))>0)
-       OR EXISTS(SELECT 1 FROM vertice_restaurant_modules vm
-         WHERE vm.restaurant_id=r.id AND vm.menu_enabled=1))
+     AND ((r.public_menu_mode IN ('AUTO','EXTERNAL','BOTH') AND r.menu_url IS NOT NULL AND length(trim(r.menu_url))>0)
+       OR (r.public_menu_mode IN ('AUTO','NATIVE','BOTH') AND EXISTS(SELECT 1 FROM vertice_restaurant_modules vm
+         WHERE vm.restaurant_id=r.id AND vm.menu_enabled=1)))
    )`;
   const results=await db.batch(newEvent(db,client.restaurant_id,'menu.viewed',
     {tableId:client.table_id,occupancyId:client.table_session_id,viewedAt:at},at,
@@ -435,8 +440,13 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    position:entry.status==='WAITING'?Number(entry.ahead)+1:null,calledAt:entry.called_at??null}:null;
   if(m==='GET'&&!queueMatch[2]){
    const waiting=await one(db,`SELECT COUNT(*) AS n FROM waitlist_entries WHERE restaurant_id=? AND status='WAITING'`,place.restaurant_id);
+   // UX7 (07/12/2026): espera média de quem foi chamado nas últimas 3 horas (só um número, sem nomes). Com menos de 3 chamados, não mostra.
+   const paceSince=new Date(Date.parse(now())-3*3600000).toISOString();
+   const pace=await one(db,`SELECT COUNT(*) AS n,AVG((julianday(called_at)-julianday(created_at))*1440) AS avg_wait FROM waitlist_entries
+     WHERE restaurant_id=? AND called_at IS NOT NULL AND called_at>=?`,place.restaurant_id,paceSince);
+   const averageWaitMinutes=Number(pace?.n??0)>=3&&Number.isFinite(Number(pace?.avg_wait))?Math.max(1,Math.round(Number(pace?.avg_wait))):null;
    return json({restaurant:place.name,logoUrl:place.logo_url??null,primaryColor:place.primary_color??null,accentColor:place.accent_color??null,
-    enabled:place.enabled===1,waiting:Number(waiting?.n??0),mine:view(await mine())});
+    enabled:place.enabled===1,waiting:Number(waiting?.n??0),averageWaitMinutes,mine:view(await mine())});
   }
   if(m==='POST'&&queueMatch[2]){
    const entry=await mine();
@@ -466,12 +476,12 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
  const scopedQuick=p.match(/^\/api\/v1\/public\/tags\/([A-Za-z0-9_-]{20,100})\/quick-requests$/);
  if(m==='GET'&&scopedQuick){
   const client=await clientAuth(req,db,scopedQuick[1]);
-  const requests=await all(db,`SELECT q.id,q.item_id AS itemId,q.item_label AS label,q.status,q.created_at
+  const requests=await all(db,`SELECT q.id,q.item_id AS itemId,q.item_label AS label,q.quantity,q.status,q.created_at
     FROM quick_requests q JOIN quick_request_participants qp ON qp.request_id=q.id AND qp.restaurant_id=q.restaurant_id
     WHERE qp.client_session_id=? AND q.restaurant_id=? ORDER BY q.created_at DESC LIMIT 50`,client.id,client.restaurant_id);
-  const pending=await all(db,`SELECT item_id AS itemId FROM quick_requests
+  const pending=await all(db,`SELECT item_id AS itemId,quantity FROM quick_requests
     WHERE restaurant_id=? AND table_session_id=? AND status='PENDING'`,client.restaurant_id,client.table_session_id);
-  return json({requests,pendingItems:pending.map(p=>p.itemId)});
+  return json({requests,pendingItems:pending.map(p=>p.itemId),pendingQuantities:Object.fromEntries(pending.map(p=>[p.itemId,Number(p.quantity)||1]))});
  }
  if(m==='POST'&&scopedQuick){
   const client=await clientAuth(req,db,scopedQuick[1]),body=await readBody(req);
@@ -484,7 +494,13 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
   const key=req.headers.get('idempotency-key');if(!key||key.length<12||key.length>128)fail(400,'IDEMPOTENCY_KEY_REQUIRED');
   if(body.option!==undefined&&(kind!=='QUICK'||typeof body.option!=='string'||body.option.length>60))fail(422,'INVALID_QUICK_OPTION');
   if(body.sub!==undefined&&(body.option===undefined||typeof body.sub!=='string'||body.sub.length>60))fail(422,'INVALID_QUICK_OPTION');
-  const keyDigest=await digest(key),bodyDigest=await digest(JSON.stringify(body.option===undefined?{itemId}:body.sub===undefined?{itemId,option:body.option}:{itemId,option:body.option,sub:body.sub})),scope=`client:${client.id}:quick`;
+  // Quantidade (07/12/2026): só nas opções do botão próprio (ex.: 2× Cerveja: Heineken), de 1 a 10 por pedido.
+  const rawQuantity:unknown=body.quantity;
+  if(rawQuantity!==undefined&&(body.option===undefined||typeof rawQuantity!=='number'||!Number.isInteger(rawQuantity)||rawQuantity<1||rawQuantity>QUICK_MAX_QUANTITY))fail(422,'INVALID_QUICK_QUANTITY');
+  const quantity=typeof rawQuantity==='number'?rawQuantity:1;
+  const digestBody:Record<string,unknown>=body.option===undefined?{itemId}:body.sub===undefined?{itemId,option:body.option}:{itemId,option:body.option,sub:body.sub};
+  if(quantity!==1)digestBody.quantity=quantity;
+  const keyDigest=await digest(key),bodyDigest=await digest(JSON.stringify(digestBody)),scope=`client:${client.id}:quick`;
   const existing=await one(db,'SELECT * FROM idempotency_records WHERE scope=? AND key_digest=?',scope,keyDigest);
   if(existing){
    if(existing.body_digest!==bodyDigest)fail(409,'IDEMPOTENCY_CONFLICT');
@@ -525,8 +541,8 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
   if(!target)fail(409,'QUICK_ITEM_UNAVAILABLE');
   const at=now(),id=randomId('qreq_');
   const results=await db.batch([
-   db.prepare(`INSERT OR IGNORE INTO quick_requests(id,restaurant_id,table_session_id,item_id,item_label,status,retention_month,created_at)
-    SELECT ?,cs.restaurant_id,cs.table_session_id,?,?,'PENDING',?,? FROM client_sessions cs
+   db.prepare(`INSERT OR IGNORE INTO quick_requests(id,restaurant_id,table_session_id,item_id,item_label,quantity,status,retention_month,created_at)
+    SELECT ?,cs.restaurant_id,cs.table_session_id,?,?,?,'PENDING',?,? FROM client_sessions cs
     JOIN table_sessions ts ON ts.id=cs.table_session_id AND ts.restaurant_id=cs.restaurant_id
     JOIN tables t ON t.id=ts.table_id AND t.restaurant_id=cs.restaurant_id
     JOIN restaurants rr ON rr.id=cs.restaurant_id
@@ -535,7 +551,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
       AND t.status='ACTIVE' AND rr.status='ACTIVE'
       AND (cs.nfc_tag_id IS NULL OR (n.status='ACTIVE' AND n.retired_at IS NULL AND n.access_epoch=cs.tag_access_epoch))
       AND ${guardSql}`)
-      .bind(id,target.itemId,target.label,monthKey(new Date(at),client.timezone),at,client.id,...guardArgs),
+      .bind(id,target.itemId,target.label,quantity,monthKey(new Date(at),client.timezone),at,client.id,...guardArgs),
    db.prepare(`INSERT OR IGNORE INTO quick_request_participants(restaurant_id,request_id,client_session_id,joined_at)
     SELECT q.restaurant_id,q.id,cs.id,? FROM quick_requests q
     JOIN client_sessions cs ON cs.table_session_id=q.table_session_id AND cs.restaurant_id=q.restaurant_id
@@ -553,19 +569,30 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
     WHERE q.restaurant_id=? AND q.table_session_id=? AND q.item_id=? AND q.status='PENDING'
      AND qp.client_session_id=? LIMIT 1`)
       .bind(scope,keyDigest,bodyDigest,at,new Date(today()+35*86400000).toISOString(),client.restaurant_id,client.table_session_id,target.itemId,client.id),
+   // Mesmo pedido já pendente na mesa: soma a quantidade, uma vez por chave de idempotência (o registro acabou de ser gravado por este POST).
+   db.prepare(`UPDATE quick_requests SET quantity=MIN(quantity+?,99)
+    WHERE restaurant_id=? AND table_session_id=? AND item_id=? AND status='PENDING' AND id<>?
+     AND EXISTS(SELECT 1 FROM idempotency_records ir WHERE ir.scope=? AND ir.key_digest=? AND ir.request_id=quick_requests.id AND ir.created_at=?)`)
+      .bind(quantity,client.restaurant_id,client.table_session_id,target.itemId,id,scope,keyDigest,at),
    db.prepare(`INSERT INTO quick_request_events(id,restaurant_id,request_id,action,occurred_at,actor_type,actor_ref)
     SELECT ?,restaurant_id,id,'CREATED',?,'CLIENT',? FROM quick_requests WHERE id=?`)
       .bind(randomId('qev_'),at,client.id,id),
-   ...newEvent(db,client.restaurant_id,'request.created',{requestId:id,type:'QUICK',itemId:target.itemId,itemLabel:target.label,tableId:client.table_id,tableLabel:client.table_label,createdAt:at,...callRouting(quickCatalog,'QUICK',target.itemId)},at,
-    'EXISTS(SELECT 1 FROM quick_requests WHERE id=? AND restaurant_id=?)',[id,client.restaurant_id])
+   ...newEvent(db,client.restaurant_id,'request.created',{requestId:id,type:'QUICK',itemId:target.itemId,itemLabel:target.label,quantity,tableId:client.table_id,tableLabel:client.table_label,createdAt:at,...callRouting(quickCatalog,'QUICK',target.itemId)},at,
+    'EXISTS(SELECT 1 FROM quick_requests WHERE id=? AND restaurant_id=?)',[id,client.restaurant_id]),
+   ...newEvent(db,client.restaurant_id,'request.quantity',{itemId:target.itemId,tableId:client.table_id,added:quantity},at,
+    `EXISTS(SELECT 1 FROM quick_requests q JOIN idempotency_records ir ON ir.request_id=q.id
+      WHERE q.restaurant_id=? AND q.table_session_id=? AND q.item_id=? AND q.status='PENDING' AND q.id<>? AND ir.scope=? AND ir.key_digest=? AND ir.created_at=?)`,
+    [client.restaurant_id,client.table_session_id,target.itemId,id,scope,keyDigest,at])
   ]);
   const record=await one(db,'SELECT * FROM idempotency_records WHERE scope=? AND key_digest=?',scope,keyDigest);
   if(!record)fail(409,'REQUEST_STATE_CONFLICT');
   if(record.body_digest!==bodyDigest)fail(409,'IDEMPOTENCY_CONFLICT');
-  const selected=await one(db,'SELECT id,item_id AS itemId,status FROM quick_requests WHERE id=? AND restaurant_id=?',record.request_id,client.restaurant_id);
+  const selected=await one(db,'SELECT id,item_id AS itemId,status,quantity FROM quick_requests WHERE id=? AND restaurant_id=?',record.request_id,client.restaurant_id);
   if(!selected)fail(409,'REQUEST_STATE_CONFLICT');
   if(changes(results[0]))ctx.waitUntil(drainEvents(env,client.restaurant_id));
-  return json({requestId:selected.id,itemId:selected.itemId,status:selected.status,sharedOperationalRequest:selected.id!==id},changes(results[0])?201:200);
+  const added=!changes(results[0])&&changes(results[3]);
+  if(added)ctx.waitUntil(drainEvents(env,client.restaurant_id));
+  return json({requestId:selected.id,itemId:selected.itemId,status:selected.status,quantity:Number(selected.quantity)||1,sharedOperationalRequest:selected.id!==id},changes(results[0])?201:200);
  }
 
  // Restaurante: login e revogação de sessões
@@ -582,6 +609,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
  }
  if(m==='POST'&&p==='/api/v1/auth/logout'){
   const auth=await restaurantAuth(req,db);await exec(db,'UPDATE auth_sessions SET revoked_at=? WHERE id=?',now(),auth.id);
+  notifyRevocation(auth.restaurant_id);
   return withCookie(new Response(null,{status:204}),noCookie(env,'tooru_rest'));
  }
  if(m==='GET'&&p==='/api/v1/restaurant/sessions'){
@@ -599,6 +627,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
     'EXISTS(SELECT 1 FROM auth_sessions WHERE id=? AND restaurant_id=? AND revoked_at=?)',[target,auth.restaurant_id,at])
   ]);
   if(!changes(results[0]))fail(404,'SESSION_NOT_ACTIVE');
+  notifyRevocation(auth.restaurant_id);
   ctx.waitUntil(drainEvents(env,auth.restaurant_id));
   const response=new Response(null,{status:204});
   return target===auth.id?withCookie(response,noCookie(env,'tooru_rest')):response;
@@ -613,7 +642,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    ...newEvent(db,auth.restaurant_id,'sync.required',{reason:'OTHER_SESSIONS_REVOKED'},at,
      'EXISTS(SELECT 1 FROM auth_sessions WHERE restaurant_id=? AND id<>? AND revoked_at=?)',[auth.restaurant_id,auth.id,at])
   ]);
-  if(changes(results[0]))ctx.waitUntil(drainEvents(env,auth.restaurant_id));
+  if(changes(results[0])){notifyRevocation(auth.restaurant_id);ctx.waitUntil(drainEvents(env,auth.restaurant_id));}
   return json({revoked:changes(results[0]),currentSessionPreserved:true});
  }
  if(m==='POST'&&p==='/api/v1/restaurant/password'){
@@ -640,6 +669,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
      [account.id,auth.restaurant_id,newHash,newVersion])
   ]);
   if(!changes(results[0]))fail(409,'PASSWORD_UPDATE_CONFLICT');
+  notifyRevocation(auth.restaurant_id);
   ctx.waitUntil(drainEvents(env,auth.restaurant_id));
   return withCookie(json({saved:true,reauthenticate:true,sessionsRevoked:true}),noCookie(env,'tooru_rest'));
  }
@@ -677,7 +707,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
     JOIN table_sessions ts ON ts.id=r.table_session_id JOIN tables t ON t.id=ts.table_id
     WHERE r.restaurant_id=? AND r.status='PENDING'
     ORDER BY CASE WHEN r.type='BILL' THEN 0 ELSE 1 END,r.created_at LIMIT 250`,auth.restaurant_id);
-  const quickPending=await all(db,`SELECT q.id,q.table_session_id,'QUICK' AS type,q.item_id AS itemId,q.item_label AS itemLabel,q.created_at,
+  const quickPending=await all(db,`SELECT q.id,q.table_session_id,'QUICK' AS type,q.item_id AS itemId,q.item_label AS itemLabel,q.quantity,q.created_at,
     t.id AS table_id,t.label AS table_label FROM quick_requests q
     JOIN table_sessions ts ON ts.id=q.table_session_id AND ts.restaurant_id=q.restaurant_id
     JOIN tables t ON t.id=ts.table_id AND t.restaurant_id=q.restaurant_id
@@ -1085,7 +1115,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    COALESCE(r.completed_at,r.closed_at) AS encerrado_em,r.close_reason AS motivo_encerramento
    FROM service_requests r JOIN table_sessions ts ON ts.id=r.table_session_id JOIN tables t ON t.id=ts.table_id
    WHERE r.restaurant_id=? AND r.retention_month=? AND r.status<>'PENDING' ORDER BY r.created_at DESC LIMIT 10001`,auth.restaurant_id,month);
-   const quickRows=await all(db,`SELECT q.id AS id_chamado,COALESCE(ts.table_label_snapshot,t.label) AS mesa,'QUICK' AS tipo,q.item_label AS item,q.created_at AS criado_em,q.status AS status,
+   const quickRows=await all(db,`SELECT q.id AS id_chamado,COALESCE(ts.table_label_snapshot,t.label) AS mesa,'QUICK' AS tipo,CASE WHEN q.quantity>1 THEN q.quantity||'× '||q.item_label ELSE q.item_label END AS item,q.created_at AS criado_em,q.status AS status,
    COALESCE(q.completed_at,q.closed_at) AS encerrado_em,q.close_reason AS motivo_encerramento
    FROM quick_requests q JOIN table_sessions ts ON ts.id=q.table_session_id AND ts.restaurant_id=q.restaurant_id
    JOIN tables t ON t.id=ts.table_id AND t.restaurant_id=q.restaurant_id
@@ -1140,8 +1170,8 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
     const step=await verifyTotp(secret,code);
     if(step===null)fail(401,'INVALID_MFA_CODE');
     const result=await db.batch([
-      db.prepare('UPDATE admin_sessions SET mfa_verified=1,expires_at=? WHERE id=? AND admin_id=? AND mfa_verified=0 AND EXISTS(SELECT 1 FROM admin_accounts WHERE id=? AND totp_last_step<?)').bind(extended,session.id,admin!.id,admin!.id,step),
-      db.prepare('UPDATE admin_accounts SET totp_last_step=? WHERE id=? AND totp_last_step<?').bind(step,admin!.id,step)
+      db.prepare('UPDATE admin_sessions SET mfa_verified=1,expires_at=? WHERE id=? AND admin_id=? AND mfa_verified=0 AND EXISTS(SELECT 1 FROM admin_accounts WHERE id=? AND totp_secret_enc=? AND totp_last_step<?)').bind(extended,session.id,admin!.id,admin!.id,admin!.totp_secret_enc,step),
+      db.prepare('UPDATE admin_accounts SET totp_last_step=? WHERE id=? AND totp_secret_enc=? AND totp_last_step<?').bind(step,admin!.id,admin!.totp_secret_enc,step)
     ]);
     if(!changes(result[0])||!changes(result[1]))fail(409,'MFA_REPLAYED');
   }
@@ -1156,28 +1186,110 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    const modulePath=p.match(/^\/api\/v1\/admin\/restaurants\/(rst_[A-Za-z0-9_-]{1,100})\/vertice\/modules$/);
    // 05/12/2026: a TOORU cria o acesso da gerência (nome + PIN) e o código do primeiro aparelho.
    const teamPath=p.match(/^\/api\/v1\/admin\/restaurants\/(rst_[A-Za-z0-9_-]{1,100})\/vertice(\/team(?:\/vst_[a-f0-9-]{16,64}(?:\/pin)?)?|\/pairings)$/);
-   if(teamPath)return handleAdminVerticeTeam(req,teamPath[1],teamPath[2],db,env,{id:admin.id,admin_id:admin.admin_id},{restaurantAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies});
+   if(teamPath)return handleAdminVerticeTeam(req,teamPath[1],teamPath[2],db,env,{id:admin.id,admin_id:admin.admin_id},{restaurantAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies,notifyRevocation});
    // 06/12/2026: tema da página do cliente sugerido por IA a partir da logo.
    const themePath=p.match(/^\/api\/v1\/admin\/restaurants\/(rst_[A-Za-z0-9_-]{1,100})\/client-theme(\/suggestions)?$/);
    if(themePath)return handleAdminClientTheme(req,themePath[1],themePath[2]??'',db,env,{id:admin.id,admin_id:admin.admin_id},{one,readBody,fail,json,now,digest,cookies,throttle});
-   if(modulePath)return handleAdminModules(req,modulePath[1],db,env,{id:admin.id,admin_id:admin.admin_id},{one,readBody,fail,json,now,digest,cookies,newEvent,notify:rid=>ctx.waitUntil(drainEvents(env,rid))});
+   if(modulePath)return handleAdminModules(req,modulePath[1],db,env,{id:admin.id,admin_id:admin.admin_id},{one,readBody,fail,json,now,digest,cookies,newEvent,notifyRevocation,notify:rid=>ctx.waitUntil(drainEvents(env,rid))});
+
+   // SEC01: adminAuth com MFA e verificação de Origin já executados.
+   if(m==='GET'&&p==='/api/v1/admin/auth/security'){
+    const counts=await one(db,'SELECT COUNT(*) AS n FROM admin_recovery_codes WHERE admin_id=? AND used_at IS NULL',admin.admin_id);
+    const sessions=await all(db,'SELECT id,expires_at FROM admin_sessions WHERE admin_id=? AND revoked_at IS NULL AND expires_at>? AND mfa_verified=1 ORDER BY expires_at DESC LIMIT 100',admin.admin_id,now());
+    const events=await all(db,"SELECT action,occurred_at FROM audit_logs WHERE actor_type='ADMIN' AND actor_ref=? AND action IN ('ADMIN_MFA_ROTATED','RECOVERY_CODES_ROTATED','ADMIN_SESSIONS_REVOKED') ORDER BY occurred_at DESC LIMIT 20",admin.admin_id);
+    return json({environment:env.ENVIRONMENT,recoveryRemaining:Number(counts?.n??0),sessions:sessions.map(s=>({current:s.id===admin.id,expiresAt:s.expires_at})),events});
+   }
+   if(m==='POST'&&p==='/api/v1/admin/auth/security/setup'){
+    await throttle(db,'admin-mfa-setup',admin.admin_id,6,15*60000);
+    if(!env.ADMIN_ENCRYPTION_KEY)fail(503,'MFA_NOT_CONFIGURED');
+    const account=await one(db,"SELECT email_normalized,totp_secret_enc FROM admin_accounts WHERE id=? AND status='ACTIVE'",admin.admin_id);
+    if(!account)fail(401,'AUTH_EXPIRED');
+    const setup=await createMfaSetup(env.ADMIN_ENCRYPTION_KEY,{sessionId:admin.id,adminId:admin.admin_id,currentCiphertext:account.totp_secret_enc});
+    const issuer=env.ENVIRONMENT==='production'?'TOORU Orquestra PRODUCAO':'TOORU Orquestra '+env.ENVIRONMENT.toUpperCase();
+    return json({...setup,accountLabel:issuer+' ('+account.email_normalized+')'});
+   }
+   if(m==='POST'&&p==='/api/v1/admin/auth/security/rotate'){
+    await throttle(db,'admin-security-rotate',admin.admin_id,6,15*60000);
+    const body=await readBody(req),mode=body.mode;
+    if(mode!=='TOTP'&&mode!=='RECOVERY')fail(422,'INVALID_SECURITY_REQUEST');
+    const password=String(body.password??''),factor=String(body.factor??'').trim();
+    if(password.length>128||factor.length>35)fail(422,'INVALID_SECURITY_REQUEST');
+    if(!env.ADMIN_ENCRYPTION_KEY)fail(503,'MFA_NOT_CONFIGURED');
+    const account=await one(db,"SELECT password_hash,totp_secret_enc,totp_last_step FROM admin_accounts WHERE id=? AND status='ACTIVE'",admin.admin_id);
+    if(!account||!await verifyPassword(password,account.password_hash))fail(401,'INVALID_CREDENTIALS');
+    let newCipher=String(account.totp_secret_enc),newStep=Number(account.totp_last_step);
+    if(mode==='TOTP'){
+     if(body.savedAuthenticator!==true)fail(422,'MFA_SETUP_NOT_SAVED');
+     const secret=await readMfaSetup(env.ADMIN_ENCRYPTION_KEY,{sessionId:admin.id,adminId:admin.admin_id,currentCiphertext:account.totp_secret_enc},String(body.challenge??''));
+     if(!secret)fail(409,'MFA_SETUP_EXPIRED');
+     const step=await verifyTotp(secret,String(body.newCode??'').trim());
+     if(step===null)fail(401,'INVALID_NEW_MFA_CODE');
+     newCipher=await encryptAdminTotp(secret,env.ADMIN_ENCRYPTION_KEY);newStep=step;
+    }
+    // Código consumido no login: reautenticação apenas na sessão que o
+    // consumiu, com senha atual; nunca reutilizável para novo login.
+    const recovery=normalizeRecoveryCode(factor);
+    let proofSql:string,proofArgs:unknown[];
+    if(recovery&&mode==='TOTP'){
+     const codeDigest=await digest(recovery);
+     proofSql='EXISTS(SELECT 1 FROM admin_recovery_codes WHERE admin_id=a.id AND code_digest=? AND (used_at IS NULL OR (used_at IS NOT NULL AND used_by_session_id=?)))';
+     proofArgs=[codeDigest,admin.id];
+    }else{
+     const oldSecret=await decryptTotp(account.totp_secret_enc,env.ADMIN_ENCRYPTION_KEY);
+     const step=await verifyTotp(oldSecret,factor);
+     if(step===null)fail(401,'INVALID_MFA_CODE');
+     if(step<=Number(account.totp_last_step))fail(409,'MFA_REPLAYED');
+     proofSql='a.totp_last_step<?';proofArgs=[step];
+     if(mode==='RECOVERY')newStep=step;
+    }
+    const issued=await createRecoveryCodes(),at=now(),auditId=randomId('aud_');
+    // Batch atômico; o marcador de auditoria só existe se conta, sessão
+    // e fator ainda forem válidos. Nenhuma mutação ocorre sem o marcador.
+    const guard='EXISTS(SELECT 1 FROM audit_logs WHERE id=?)';
+    const statements:Prepared[]=[
+     db.prepare("INSERT INTO audit_logs(id,actor_type,actor_ref,action,target_type,target_id,occurred_at) SELECT ?,'ADMIN',a.id,?,'ADMIN',a.id,? FROM admin_accounts a WHERE a.id=? AND a.status='ACTIVE' AND a.password_hash=? AND a.totp_secret_enc=? AND a.totp_last_step=? AND EXISTS(SELECT 1 FROM admin_sessions s WHERE s.id=? AND s.admin_id=a.id AND s.mfa_verified=1 AND s.revoked_at IS NULL AND s.expires_at>?) AND "+proofSql).bind(auditId,mode==='TOTP'?'ADMIN_MFA_ROTATED':'RECOVERY_CODES_ROTATED',at,admin.admin_id,account.password_hash,account.totp_secret_enc,account.totp_last_step,admin.id,at,...proofArgs),
+     db.prepare('UPDATE admin_accounts SET totp_secret_enc=?,totp_last_step=? WHERE id=? AND '+guard).bind(newCipher,newStep,admin.admin_id,auditId),
+     db.prepare('DELETE FROM admin_recovery_codes WHERE admin_id=? AND '+guard).bind(admin.admin_id,auditId)
+    ];
+    for(const codeDigest of issued.digests)statements.push(db.prepare('INSERT INTO admin_recovery_codes(admin_id,code_digest) SELECT ?,? WHERE '+guard).bind(admin.admin_id,codeDigest,auditId));
+    if(mode==='TOTP')statements.push(db.prepare('UPDATE admin_sessions SET revoked_at=? WHERE admin_id=? AND id<>? AND revoked_at IS NULL AND '+guard).bind(at,admin.admin_id,admin.id,auditId));
+    const results=await db.batch(statements);
+    if(changes(results[0])!==1)fail(409,'MFA_SECURITY_CONFLICT');
+    return json({codes:issued.codes,displayOnce:true});
+   }
+   if(m==='POST'&&p==='/api/v1/admin/auth/security/revoke-others'){
+    await throttle(db,'admin-security-revoke',admin.admin_id,5,15*60000);
+    const body=await readBody(req),password=String(body.password??'');
+    const account=await one(db,"SELECT password_hash FROM admin_accounts WHERE id=? AND status='ACTIVE'",admin.admin_id);
+    if(!account||password.length>128||!await verifyPassword(password,account.password_hash))fail(401,'INVALID_CREDENTIALS');
+    const at=now(),auditId=randomId('aud_');
+    const result=await db.batch([
+     db.prepare("INSERT INTO audit_logs(id,actor_type,actor_ref,action,target_type,target_id,occurred_at) SELECT ?,'ADMIN',a.id,'ADMIN_SESSIONS_REVOKED','ADMIN',a.id,? FROM admin_accounts a WHERE a.id=? AND a.status='ACTIVE' AND a.password_hash=? AND EXISTS(SELECT 1 FROM admin_sessions s WHERE s.id=? AND s.admin_id=a.id AND s.mfa_verified=1 AND s.revoked_at IS NULL AND s.expires_at>?)").bind(auditId,at,admin.admin_id,account.password_hash,admin.id,at),
+     db.prepare('UPDATE admin_sessions SET revoked_at=? WHERE admin_id=? AND id<>? AND revoked_at IS NULL AND EXISTS(SELECT 1 FROM audit_logs WHERE id=?)').bind(at,admin.admin_id,admin.id,auditId)
+    ]);
+    if(changes(result[0])!==1)fail(409,'MFA_SECURITY_CONFLICT');
+    return json({revoked:changes(result[1])});
+   }
    if(m==='POST'&&p==='/api/v1/admin/auth/recovery-codes'){
      const body=await readBody(req),code=String(body.totpCode||'');
      await throttle(db,'recovery-rotation',admin.admin_id,5,15*60000);
      if(!env.ADMIN_ENCRYPTION_KEY)fail(503,'MFA_NOT_CONFIGURED');
-     const account=await one(db,"SELECT totp_secret_enc FROM admin_accounts WHERE id=? AND status='ACTIVE'",admin.admin_id);
+     const account=await one(db,"SELECT totp_secret_enc,totp_last_step FROM admin_accounts WHERE id=? AND status='ACTIVE'",admin.admin_id);
      if(!account)fail(401,'AUTH_EXPIRED');
      const secret=await decryptTotp(account.totp_secret_enc,env.ADMIN_ENCRYPTION_KEY);
      const step=await verifyTotp(secret,code);
      if(step===null)fail(401,'INVALID_MFA_CODE');
-     const used=await exec(db,'UPDATE admin_accounts SET totp_last_step=? WHERE id=? AND totp_last_step<?',step,admin.admin_id,step);
-     if(!changes(used))fail(409,'MFA_REPLAYED');
-     const at=now(),recovery=await createRecoveryCodes();
-     const statements:Prepared[]=[db.prepare('DELETE FROM admin_recovery_codes WHERE admin_id=?').bind(admin.admin_id)];
-     for(const codeDigest of recovery.digests)statements.push(db.prepare('INSERT INTO admin_recovery_codes(admin_id,code_digest) VALUES(?,?)').bind(admin.admin_id,codeDigest));
-     statements.push(db.prepare('INSERT INTO audit_logs(id,actor_type,actor_ref,action,target_type,target_id,occurred_at) VALUES(?,?,?,?,?,?,?)')
-       .bind(randomId('aud_'),'ADMIN',admin.admin_id,'RECOVERY_CODES_ROTATED','ADMIN',admin.admin_id,at));
-     await db.batch(statements);
+     if(step<=Number(account.totp_last_step))fail(409,'MFA_REPLAYED');
+     const at=now(),recovery=await createRecoveryCodes(),auditId=randomId('aud_');
+     const guard='EXISTS(SELECT 1 FROM audit_logs WHERE id=?)';
+     const statements:Prepared[]=[
+      db.prepare("INSERT INTO audit_logs(id,actor_type,actor_ref,action,target_type,target_id,occurred_at) SELECT ?,'ADMIN',a.id,'RECOVERY_CODES_ROTATED','ADMIN',a.id,? FROM admin_accounts a WHERE a.id=? AND a.status='ACTIVE' AND a.totp_secret_enc=? AND a.totp_last_step<? AND EXISTS(SELECT 1 FROM admin_sessions s WHERE s.id=? AND s.admin_id=a.id AND s.mfa_verified=1 AND s.revoked_at IS NULL AND s.expires_at>?)").bind(auditId,at,admin.admin_id,account.totp_secret_enc,step,admin.id,at),
+      db.prepare('UPDATE admin_accounts SET totp_last_step=? WHERE id=? AND '+guard).bind(step,admin.admin_id,auditId),
+      db.prepare('DELETE FROM admin_recovery_codes WHERE admin_id=? AND '+guard).bind(admin.admin_id,auditId)
+     ];
+     for(const codeDigest of recovery.digests)statements.push(db.prepare('INSERT INTO admin_recovery_codes(admin_id,code_digest) SELECT ?,? WHERE '+guard).bind(admin.admin_id,codeDigest,auditId));
+     const results=await db.batch(statements);
+     if(changes(results[0])!==1)fail(409,'MFA_REPLAYED');
      return json({codes:recovery.codes,displayOnce:true});
    }
    // Endereço de divulgação da TOORU, global. Só Admin com MFA pode modificar.
@@ -1259,7 +1371,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
        totalPages:Math.ceil(total/filters.pageSize),computedAt:now()});
    }
    if(m==='GET'&&p==='/api/v1/admin/restaurants'){
-     return json({restaurants:await all(db,'SELECT id,slug,name,status,timezone,menu_url,logo_url,cover_url,primary_color,accent_color,welcome_message,welcome_subtitle FROM restaurants WHERE deleted_at IS NULL ORDER BY name LIMIT 200')});
+     return json({restaurants:await all(db,'SELECT id,slug,name,status,timezone,menu_url,public_menu_mode,logo_url,cover_url,primary_color,accent_color,welcome_message,welcome_subtitle,COALESCE((SELECT menu_enabled FROM vertice_restaurant_modules WHERE restaurant_id=restaurants.id),0) AS native_menu_enabled FROM restaurants WHERE deleted_at IS NULL ORDER BY name LIMIT 200')});
    }
    if(m==='POST'&&p==='/api/v1/admin/restaurants'){
      const body=await readBody(req),name=String(body.name||'').trim(),slug=String(body.slug||'').toLowerCase(),tz=String(body.timezone||'America/Sao_Paulo');
@@ -1297,6 +1409,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
          .bind(randomId('aud_'),id,'ADMIN',admin.admin_id,'RESTAURANT_ARCHIVED','RESTAURANT',id,at,JSON.stringify({slug:target.slug,name:target.name,method:'logical_archive'}),id,at)
      ]);
      if(!changes(results[0]))fail(409,'RESTAURANT_STATE_CONFLICT');
+     notifyRevocation(id);
      ctx.waitUntil(drainEvents(env,id));
      return json({archived:true,historyPreserved:true,nfcRetired:true});
    }
@@ -1306,6 +1419,8 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
      const name=body.name===undefined?r.name:String(body.name).trim();const status=body.status===undefined?r.status:String(body.status);
      const tz=body.timezone===undefined?r.timezone:body.timezone;
      const menu=body.menuUrl===undefined?r.menu_url:body.menuUrl;
+     const menuMode=body.publicMenuMode===undefined?r.public_menu_mode:body.publicMenuMode;
+     if(!validPublicMenuMode(menuMode)||((body.publicMenuMode!==undefined||body.menuUrl!==undefined)&&(menuMode==='EXTERNAL'||menuMode==='BOTH')&&!menu))fail(422,'INVALID_RESTAURANT_BRANDING');
      const logo=body.logoUrl===undefined?r.logo_url:body.logoUrl;
      const cover=body.coverUrl===undefined?r.cover_url:body.coverUrl;
      const primary=normalizedColor(body.primaryColor===undefined?r.primary_color:body.primaryColor);
@@ -1329,8 +1444,8 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
      }
      const at=now(),suspending=r.status==='ACTIVE'&&status==='SUSPENDED';
      const updates:Prepared[]=[
-      db.prepare("UPDATE restaurants SET name=?,status=?,timezone=?,menu_url=?,logo_url=?,cover_url=?,primary_color=?,accent_color=?,welcome_message=?,welcome_subtitle=? WHERE id=?")
-       .bind(name,status,tz,menu,logo,cover,primary,accent,welcome.trim(),subtitle.trim(),id)
+      db.prepare("UPDATE restaurants SET name=?,status=?,timezone=?,menu_url=?,public_menu_mode=?,logo_url=?,cover_url=?,primary_color=?,accent_color=?,welcome_message=?,welcome_subtitle=? WHERE id=?")
+       .bind(name,status,tz,menu,menuMode,logo,cover,primary,accent,welcome.trim(),subtitle.trim(),id)
      ];
      if(suspending){
       // Suspensao revoga acesso e encerra TODAS as ocupacoes/pendencias sem apagar cadastro, tags nem historico.
@@ -1348,7 +1463,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
      updates.push(db.prepare("INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at) VALUES(?,?,?,?,?,?,?,?)")
        .bind(randomId('aud_'),id,'ADMIN',admin.admin_id,suspending?'RESTAURANT_SUSPENDED':r.status==='SUSPENDED'&&status==='ACTIVE'?'RESTAURANT_REACTIVATED':'RESTAURANT_UPDATED','RESTAURANT',id,at));
      await db.batch(updates);
-     if(suspending)ctx.waitUntil(drainEvents(env,id));
+     if(suspending){notifyRevocation(id);ctx.waitUntil(drainEvents(env,id));}
      return json({saved:true,sessionsRevoked:suspending});
    }
    matched=p.match(/^\/api\/v1\/admin\/restaurants\/(rst_[a-f0-9-]+)\/credentials\/reset$/);
@@ -1362,6 +1477,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
        db.prepare('UPDATE auth_sessions SET revoked_at=? WHERE restaurant_id=? AND revoked_at IS NULL').bind(at,matched[1]),
        db.prepare('INSERT INTO audit_logs(id,restaurant_id,actor_type,actor_ref,action,target_type,target_id,occurred_at) VALUES(?,?,?,?,?,?,?,?)').bind(randomId('aud_'),matched[1],'ADMIN',admin.admin_id,'CREDENTIALS_RESET','RESTAURANT',matched[1],at)
      ]);
+     notifyRevocation(matched[1]);
      return json({temporaryPassword:tempPassword,displayOnce:true});
    }
    matched=p.match(/^\/api\/v1\/admin\/restaurants\/(rst_[a-f0-9-]+)\/tables$/);

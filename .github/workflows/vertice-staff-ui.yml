@@ -13,7 +13,7 @@ concurrency:
 jobs:
   browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,11 +24,15 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Instalar ferramenta de teste isolada (mesma versao Revendas)
         run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.65.1
-      - run: npx --no-install playwright install --with-deps chromium
-      - name: Testar navegador apenas local com API simulada
+      - run: npx --no-install playwright install --with-deps chromium webkit firefox
+      - name: Build real e limite de bytes da pagina publica
+        run: |
+          npm run build -w apps/web
+          node scripts/vertice_client_bundle_budget.mjs
+      - name: Testar build de producao local com API simulada
         run: |
           set -euo pipefail
-          npm exec -w apps/web -- vite --host 127.0.0.1 --port 4173 --strictPort > "$RUNNER_TEMP/vertice-vite.log" 2>&1 &
+          npm exec -w apps/web -- vite preview --host 127.0.0.1 --port 4173 --strictPort > "$RUNNER_TEMP/vertice-vite.log" 2>&1 &
           server=$!
           trap 'kill "$server" 2>/dev/null || true' EXIT
           for i in $(seq 1 30); do
@@ -36,9 +40,12 @@ jobs:
             sleep 1
           done
           curl -fsS http://127.0.0.1:4173/equipe >/dev/null
+          node scripts/vertice_public_menu_mode_ui.e2e.mjs
+          node scripts/vertice_nfc_cover_ui.e2e.mjs
           node scripts/vertice_staff_ui.e2e.mjs
           node scripts/vertice_staff_floor_ui.e2e.mjs
           node scripts/vertice_order_ui.e2e.mjs
+          node scripts/vertice_public_bag_ui.e2e.mjs
           node scripts/vertice_integrated_ui.e2e.mjs
           node scripts/vertice_blue_gray_ui.e2e.mjs
           node scripts/vertice_p7_recovery_settlement_ui.e2e.mjs
@@ -48,5 +55,16 @@ jobs:
           node scripts/vertice_waitlist_ui.e2e.mjs
           node scripts/vertice_quick_subgroups_ui.e2e.mjs
           node scripts/vertice_indicators_ui.e2e.mjs
+          node scripts/vertice_permissions_ui.e2e.mjs
           # Varredura de todas as telas com a API real (SQLite descartável): layout, contraste, erros e menu.
           node scripts/vertice_full_ui_sweep.e2e.mjs
+          # REF-04: baseline informativa; mantem todos os gates e testes anteriores.
+          REF04_REPORT="$RUNNER_TEMP/ref04-performance.json" node scripts/vertice_ref04_performance.e2e.mjs
+      - name: Publicar baseline REF-04 sem dados reais
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ref04-performance-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ref04-performance.json
+          if-no-files-found: warn
+          retention-days: 30

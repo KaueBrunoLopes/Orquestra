@@ -1,6 +1,7 @@
 import {useEffect,useState,type FormEvent} from 'react';
 import {KeyRound,Smartphone,UserPlus} from 'lucide-react';
 import {api,humanError} from '../shared/api';
+import {askConfirm} from '../shared/confirmDialog';
 
 type Manager={id:string;displayName:string;role:'MANAGER';status:'ACTIVE'|'DISABLED';revision:number;locked:boolean};
 type TeamSnapshot={staff:Manager[];restaurantSlug:string;csrfToken:string};
@@ -42,7 +43,7 @@ export function AdminVerticeManager({restaurantId,active,onChanged}:{restaurantI
     <span><strong>{m.displayName}</strong><small>{m.status==='ACTIVE'?'Ativo':'Desativado'}{m.locked?' · PIN bloqueado por tentativas':''}</small></span>
     <span className="tag-actions">
      <button type="button" className="btn secondary small" disabled={busy} onClick={()=>{setReset(m);setNewPin('');}}><KeyRound size={15} aria-hidden="true"/> Novo PIN</button>
-     <button type="button" className="btn secondary small" disabled={busy} onClick={()=>{const status=m.status==='ACTIVE'?'DISABLED':'ACTIVE';if(!window.confirm(status==='DISABLED'?`Desativar ${m.displayName} e encerrar os turnos abertos?`:`Reativar ${m.displayName}?`))return;void run(async()=>{await send('team/'+m.id,{revision:m.revision,status},'PATCH');await load();onChanged?.();});}}>{m.status==='ACTIVE'?'Desativar':'Reativar'}</button>
+     <button type="button" className="btn secondary small" disabled={busy} onClick={async()=>{const status=m.status==='ACTIVE'?'DISABLED':'ACTIVE';if(!await askConfirm(status==='DISABLED'?`Desativar ${m.displayName} e encerrar os turnos abertos?`:`Reativar ${m.displayName}?`))return;void run(async()=>{await send('team/'+m.id,{revision:m.revision,status},'PATCH');await load();onChanged?.();});}}>{m.status==='ACTIVE'?'Desativar':'Reativar'}</button>
     </span>
    </li>)}</ul>}
    {reset&&<form className="admin-manager-form" onSubmit={e=>{e.preventDefault();void run(async()=>{try{await send('team/'+reset.id+'/pin',{pin:newPin,revision:reset.revision});setNotice(`PIN de ${reset.displayName} redefinido. Os turnos abertos foram encerrados.`);setReset(null);}finally{setNewPin('');}await load();});}}>

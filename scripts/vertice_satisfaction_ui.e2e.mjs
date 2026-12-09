@@ -69,7 +69,7 @@ try{
   await page.routeWebSocket('**/api/v1/restaurant/stream',socket=>socket.onMessage(message=>{if(message==='ping')socket.send('pong');}));
   await page.goto('http://127.0.0.1:4173/restaurante');
   await page.getByRole('button',{name:'Satisfação'}).click();
-  await page.getByRole('heading',{name:'Satisfação dos clientes'}).waitFor();
+  await page.getByRole('heading',{name:'Satisfação',exact:true}).waitFor();
   await page.getByText('12 respostas').waitFor();
   assert.match(await page.locator('.restaurant-satisfaction-average').innerText(),/4,3/);
   assert.match(await page.locator('.restaurant-satisfaction-card',{hasText:'O que mais gostaram'}).innerText(),/Comida\s*7[\s\S]*Atendimento\s*5/);

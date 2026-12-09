@@ -15,7 +15,7 @@ test('3.7-B1: sidebar recolhível, branding existente e navegação real',()=>{
  assert.match(ui,/RestaurantBrand key=\{data\?\.logoUrl\?\?'sem-logo'\}/);
  assert.match(ui,/name=\{data\?\.restaurant\|\|'Restaurante'\} logoUrl=\{data\?\.logoUrl\}/);
  assert.match(ui,/onError=\{\(\)=>setImageError\(true\)\}/);
- assert.match(ui,/const navItems=\[\['dashboard','Mesas e chamados',LayoutGrid\]/);
+ assert.match(ui,/caption:'TURNO',items:\[\['dashboard','Mesas e chamados',LayoutGrid\]/);
  assert.match(ui,/if\(key!=='settings'\)clearPasswordFields\(\)/);
  assert.match(ui,/if\(key==='history'\)void loadHistory\(\)/);
  assert.match(ui,/if\(key==='devices'\)void loadSessions\(\)/);
@@ -43,7 +43,7 @@ test('3.7-B1: mapa de mesas à esquerda, coluna de chamados à direita e cartõe
  assert.match(ui,/waitTimeLabel\(r\.created_at,clockMs\+serverOffsetMs\.current\)/);
 });
 test('3.7-B1: atendimento e liberação continuam na mesma API com confirmação de contas',()=>{
- assert.match(ui,/if\(item\?\.type==='BILL'&&!confirm\(/);
+ assert.match(ui,/if\(item\?\.type==='BILL'&&!await askConfirm\(/);
  assert.match(ui,/\/restaurant\/requests\/\$\{id\}\/complete/);
  assert.match(ui,/await refresh\(\);setSelectedTableId\(null\)/);
  assert.match(ui,/disabled=\{busy\|\|!data\} onClick=\{\(\)=>void releaseAllTables\(\)\}/);
@@ -83,7 +83,7 @@ test('3.7-B1: cabeçalho horizontal compacto e mapa sem título Mesas duplicado'
  const context=heading.indexOf('{tab!==\'dashboard\'&&<span className="restaurant-heading-context"');
  const description=heading.indexOf('Acompanhe mesas e chamados em tempo real.');
  assert.ok(title>=0&&context>title&&description>context,'título operacional e descrição ficam na mesma região do cabeçalho');
- assert.ok(heading.includes("'CENTRAL OPERACIONAL / '+(data?.restaurant||'Restaurante')"),'título usa o nome público do restaurante');
+ assert.ok(heading.includes('<span className="restaurant-central-prefix">CENTRAL OPERACIONAL / </span>{data?.restaurant||\'Restaurante\'}'),'título usa o nome público do restaurante');
  assert.ok(!heading.includes("'Gestão de mesas'"),'título anterior deve ser removido');
  assert.match(css,/\.restaurant-portal \.restaurant-heading-inline \.restaurant-central-title\{/);
  assert.match(ui,/<section className="restaurant-rooms-glass" aria-labelledby="restaurant-tables-title">/);

@@ -1,0 +1,155 @@
+name: Vertice - release producao Tomschef
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches: [chore/homolog-cloudflare]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  rehearsal:
+    if: github.event.sender.login == 'KaueBrunoLopes' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'release/production-tomschef-2026-12-07'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python3 scripts/vertice_import_tomschef_profile_test.py
+      - name: Ensaiar importacao sobre backup real de producao
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HOMOLOG_PASSPHRASE: ${{ secrets.VERTICE_HOMOLOG_BACKUP_PASSPHRASE }}
+          PROD_PASSPHRASE: ${{ secrets.VERTICE_PRODUCTION_BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$RUNNER_TEMP/source" "$RUNNER_TEMP/destination"
+          gh run download 47834135991 --repo "$GITHUB_REPOSITORY" --name vertice-tomschef-profile-47834135991 --dir "$RUNNER_TEMP/source"
+          gh run download 47834135991 --repo "$GITHUB_REPOSITORY" --name vertice-producao-d1-47834135991-2 --dir "$RUNNER_TEMP/destination"
+          (cd "$RUNNER_TEMP/destination"; sha256sum -c d1.enc.sha256)
+          BACKUP_PASSPHRASE="$HOMOLOG_PASSPHRASE" node --experimental-strip-types scripts/backup-crypto.ts decrypt "$RUNNER_TEMP/source/tomschef.enc" "$RUNNER_TEMP/profile.json" >/dev/null
+          BACKUP_PASSPHRASE="$PROD_PASSPHRASE" node --experimental-strip-types scripts/backup-crypto.ts decrypt "$RUNNER_TEMP/destination/d1.enc" "$RUNNER_TEMP/prod.sql" >/dev/null
+          python3 scripts/vertice_import_tomschef_profile.py prepare "$RUNNER_TEMP/profile.json" "$RUNNER_TEMP/prod.sql" database/migrations "$RUNNER_TEMP/plan.json" "$RUNNER_TEMP/import-report.json"
+          cat "$RUNNER_TEMP/import-report.json" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vertice-tomschef-import-rehearsal-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/import-report.json
+          retention-days: 7
+          if-no-files-found: error
+      - if: always()
+        run: rm -rf "$RUNNER_TEMP/source" "$RUNNER_TEMP/destination" "$RUNNER_TEMP/profile.json" "$RUNNER_TEMP/prod.sql" "$RUNNER_TEMP/plan.json" "$RUNNER_TEMP/import-report.json"
+  release:
+    if: github.event.action == 'ready_for_review' && github.event.sender.login == 'KaueBrunoLopes' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'release/production-tomschef-2026-12-07'
+    needs: rehearsal
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    concurrency:
+      group: vertice-deploy-producao
+      cancel-in-progress: false
+    env:
+      CI: 'true'
+      WRANGLER_SEND_METRICS: 'false'
+      CONFIG: services/api/wrangler.production.toml
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Gate do SHA exato e bases imutaveis
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "9457adef22de061e6c1c02a5c5b842f2ce508250"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/chore/homolog-cloudflare" --jq .object.sha)" = "1d9a20d40f926cb387fb4098f42f3d6a792e271f"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$CANDIDATE_SHA" --jq .status)" = ahead
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$CANDIDATE_SHA&per_page=100" > "$RUNNER_TEMP/runs.json"
+          python3 scripts/vertice_verify_candidate_checks.py "$RUNNER_TEMP/runs.json" "$GITHUB_REPOSITORY" "$CANDIDATE_SHA"
+          grep -Fxq 'name = "vertice-producao"' "$CONFIG"
+          grep -Fxq 'database_name = "vertice-producao-db"' "$CONFIG"
+          grep -Fxq 'database_id = "e784f8aa-5d54-4ee0-b0f3-5711a3335d40"' "$CONFIG"
+          grep -Fxq 'ENVIRONMENT = "production"' "$CONFIG"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - name: Exportar backup independente fresco antes de qualquer escrita
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.VERTICE_PRODUCTION_BACKUP_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          BACKUP_PASSPHRASE: ${{ secrets.VERTICE_PRODUCTION_BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$CLOUDFLARE_API_TOKEN" && test -n "$CLOUDFLARE_ACCOUNT_ID" && test "${#BACKUP_PASSPHRASE}" -ge 20
+          npx --no-install wrangler d1 export vertice-producao-db --remote --config "$CONFIG" --output "$RUNNER_TEMP/prod.sql" > "$RUNNER_TEMP/prod-export.log" 2>&1 || { echo "Exportacao falhou"; exit 1; }
+          bash scripts/vertice_backup_actions.sh production-export "$RUNNER_TEMP/prod.sql" "$RUNNER_TEMP/prod-evidence"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vertice-producao-prewrite-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/prod-evidence/d1.enc
+            ${{ runner.temp }}/prod-evidence/d1.enc.sha256
+            ${{ runner.temp }}/prod-evidence/d1.enc.manifest.json
+            ${{ runner.temp }}/prod-evidence/restore-report.json
+          retention-days: 90
+          if-no-files-found: error
+      - name: Validar backup e repetir ensaio do perfil e migracoes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HOMOLOG_PASSPHRASE: ${{ secrets.VERTICE_HOMOLOG_BACKUP_PASSPHRASE }}
+          PROD_PASSPHRASE: ${{ secrets.VERTICE_PRODUCTION_BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          umask 077
+          (cd "$RUNNER_TEMP/prod-evidence"; sha256sum -c d1.enc.sha256)
+          python3 - "$RUNNER_TEMP/prod-evidence/restore-report.json" <<'PY'
+          import json,os,sys
+          r=json.load(open(sys.argv[1]))
+          assert r["ok"] and r["localD1Restore"] and r["database"]=="vertice-producao-db"
+          assert r["databaseId"]=="e784f8aa-5d54-4ee0-b0f3-5711a3335d40" and r["sourceCommit"]==os.environ["CANDIDATE_SHA"]
+          assert r["foreignKeyViolations"]==0
+          PY
+          mkdir -p "$RUNNER_TEMP/source"
+          gh run download 47834135991 --repo "$GITHUB_REPOSITORY" --name vertice-tomschef-profile-47834135991 --dir "$RUNNER_TEMP/source"
+          BACKUP_PASSPHRASE="$HOMOLOG_PASSPHRASE" node --experimental-strip-types scripts/backup-crypto.ts decrypt "$RUNNER_TEMP/source/tomschef.enc" "$RUNNER_TEMP/profile.json" >/dev/null
+          BACKUP_PASSPHRASE="$PROD_PASSPHRASE" node --experimental-strip-types scripts/backup-crypto.ts decrypt "$RUNNER_TEMP/prod-evidence/d1.enc" "$RUNNER_TEMP/prod.sql" >/dev/null
+          python3 scripts/vertice_rehearse_production_migrations.py "$RUNNER_TEMP/prod.sql" database/migrations "$RUNNER_TEMP/migrations.json"
+          python3 scripts/vertice_import_tomschef_profile.py prepare "$RUNNER_TEMP/profile.json" "$RUNNER_TEMP/prod.sql" database/migrations "$RUNNER_TEMP/plan.json" "$RUNNER_TEMP/import-report.json"
+          cat "$RUNNER_TEMP/migrations.json" "$RUNNER_TEMP/import-report.json" >> "$GITHUB_STEP_SUMMARY"
+      - name: Aplicar migracoes pendentes exclusivamente em producao
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          npx --no-install wrangler d1 migrations apply vertice-producao-db --remote --config "$CONFIG" > "$RUNNER_TEMP/migrate.log" 2>&1 || { echo "Migracao nao confirmada; parar"; exit 1; }
+          npx --no-install wrangler d1 migrations list vertice-producao-db --remote --config "$CONFIG" > "$RUNNER_TEMP/pending.txt" 2>&1
+          grep -q "No migrations to apply" "$RUNNER_TEMP/pending.txt"
+      - name: Importar perfil novo suspenso e conferir cada registro
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: python3 scripts/vertice_import_tomschef_profile.py apply "$RUNNER_TEMP/plan.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vertice-production-release-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/migrations.json
+            ${{ runner.temp }}/import-report.json
+          retention-days: 90
+          if-no-files-found: error
+      - name: Registrar gate final
+        run: echo "Migracoes e perfil confirmados. Avancar main somente por fast-forward para $CANDIDATE_SHA, apos conferir este run." >> "$GITHUB_STEP_SUMMARY"
+      - name: Limpar dados temporarios
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/source" "$RUNNER_TEMP/profile.json" "$RUNNER_TEMP/prod.sql" "$RUNNER_TEMP/prod-evidence" "$RUNNER_TEMP/prod-export.log" "$RUNNER_TEMP/plan.json" "$RUNNER_TEMP/migrate.log" "$RUNNER_TEMP/pending.txt"

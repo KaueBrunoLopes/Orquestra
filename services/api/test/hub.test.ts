@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {RestaurantHub} from '../src/hub.ts';
+import {RestaurantHub,revalidateRestaurantSockets} from '../src/hub.ts';
 import type {Env} from '../src/platform.ts';
 function fakeSocket(sessionId:string,restaurantId='rst_1'){
  const record:{sent:string[];closed:Array<{code:number;message:string}>}={sent:[],closed:[]};
@@ -79,4 +79,34 @@ test('P4: staff recebe somente invalidação e perde acesso após revogação; p
  enabled=false;
  assert.equal((await (await run()).json() as any).delivered,1);
  assert.equal(sent.length,1);assert.equal(closed[0],1008);assert.equal(reads,4);
+});
+
+test('REF-02: revalidacao explicita sem evento fecha portal e staff revogados, preserva sessoes validas e nao transmite dados',async()=>{
+ const valid=fakeSocket('rs_valid'),expired=fakeSocket('rs_revoked'),other=fakeSocket('rs_other','rst_other');
+ const staffSent:string[]=[],staffClosed:number[]=[];
+ const staff={deserializeAttachment:()=>({sessionId:'vss_revoked',restaurantId:'rst_1',kind:'staff'}),send:(value:string)=>staffSent.push(value),close:(code:number)=>staffClosed.push(code)} as unknown as WebSocket;
+ let reads=0;
+ const db={prepare:(sql:string)=>({bind:(...args:unknown[])=>({all:async()=>{
+  reads++;assert.equal(args[0],'rst_1');
+  assert.match(sql,/s.revoked_at IS NULL/);
+  return {results:sql.includes('vertice_staff_sessions')?[]:[{id:'rs_valid'}]};
+ }})})} as unknown as Env['DB'];
+ const hub=new RestaurantHub({getWebSockets:()=>[valid.socket,expired.socket,other.socket,staff],acceptWebSocket:()=>{}},{DB:db} as Env);
+ const result=await hub.fetch(new Request('https://internal/revalidate',{method:'POST',body:JSON.stringify({restaurantId:'rst_1'})}));
+ assert.equal(result.status,200);assert.deepEqual(await result.json(),{delivered:0});
+ assert.equal(reads,2);assert.equal(valid.closed.length,0);assert.equal(valid.sent.length,0);
+ assert.equal(expired.closed[0]?.code,1008);assert.equal(other.closed[0]?.code,1008);
+ assert.deepEqual(staffClosed,[1008]);assert.deepEqual(staffSent,[]);
+});
+test('REF-02: notificacao usa somente o DO do tenant autorizado e POST interno',async()=>{
+ const seen:Array<{rid:unknown;url:string;body:unknown}>=[];
+ const env={ROOMS:{idFromName:(name:string)=>name,get:(rid:unknown)=>({fetch:async(url:string,init:RequestInit)=>{
+  assert.equal(init.method,'POST');seen.push({rid,url,body:JSON.parse(String(init.body))});return Response.json({delivered:0});
+ }})}} as unknown as Env;
+ await revalidateRestaurantSockets(env,'rst_alpha');
+ assert.deepEqual(seen,[{rid:'rst_alpha',url:'https://internal/revalidate',body:{restaurantId:'rst_alpha'}}]);
+});
+test('REF-02: indisponibilidade do DO nao reverte revogacao confirmada',async()=>{
+ const env={ROOMS:{idFromName:(name:string)=>name,get:()=>({fetch:async()=>{throw Error('offline');}})}} as unknown as Env;
+ await assert.doesNotReject(revalidateRestaurantSockets(env,'rst_alpha'));
 });

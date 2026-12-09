@@ -272,3 +272,119 @@ test('Clube: busca por nome ou parte do número e mensagens pelo WhatsApp do res
  assert.equal(count("SELECT count(*) AS n FROM audit_logs WHERE action='VERTICE_CLUB_MESSAGE_LINK' AND restaurant_id='rst_b'"),3);
  assert.equal(count("SELECT count(*) AS n FROM audit_logs WHERE action='VERTICE_CLUB_MESSAGE_LINK' AND (instr(COALESCE(metadata,''),'1234')>0 OR instr(target_id,'1234')>0)"),0);
 });
+
+test('Clube no painel do restaurante: lançar, trocar e desfazer só com o PIN individual de quem atende',async()=>{
+ const {createStaffPinHash}=await load('verticeStaffSeats.ts');
+ const pepper=env.STAFF_PIN_PEPPER;
+ const setPin=async(id:string,pin:string)=>db.prepare('UPDATE vertice_staff_members SET pin_hash=?,failed_pin_attempts=0,locked_until=NULL WHERE id=?')
+  .run(await createStaffPinHash(pin,pepper,new Uint8Array(16).fill(id.length)),id);
+ // IDs no formato real (vst_ + UUID): o login recusa outros formatos antes de olhar o banco.
+ const W='vst_b0000000-0000-4000-8000-000000000001',M='vst_b0000000-0000-4000-8000-000000000002',K='vst_b0000000-0000-4000-8000-000000000003',A='vst_a0000000-0000-4000-8000-000000000004';
+ for(const [id,rid,role] of [[W,'rst_b','WAITER'],[M,'rst_b','MANAGER'],[K,'rst_b','KITCHEN'],[A,'rst_a','WAITER']])
+  db.prepare("INSERT INTO vertice_staff_members(id,restaurant_id,display_name,role,pin_hash,pin_salt,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)").run(id,rid,'Pessoa '+role,role,'x'.repeat(64),'y'.repeat(24),at,at);
+ await setPin(W,'482913');await setPin(M,'715264');await setPin(K,'305918');await setPin(A,'482913');
+ const D=R+'/desk';
+ const carla=(await call(R+'/members?q=carla',portal('b'))).data.members[0].id as string;
+ // Lista quem pode atender (cozinha fora) sem expor nada do PIN.
+ let r=await call(D,portal('b'));assert.equal(r.status,200);
+ const listed=r.data.staff.map((s:any)=>s.id);
+ assert.ok(listed.includes(W)&&listed.includes(M)&&!listed.includes(K)&&!listed.includes(A));
+ assert.ok(!JSON.stringify(r.data).includes('pbkdf2'));
+ const login=(staffId:string,pin:string,csrf:string|null=clubCsrf('b'),t='b')=>call(D+'/login',portal(t),{staffId,pin},csrf);
+ assert.equal((await login(W,'482913',null)).status,403,'sem CSRF');
+ assert.equal((await login(K,'305918')).status,401,'cozinha não opera o Clube');
+ assert.equal((await login(A,'482913')).status,401,'funcionário de outro restaurante');
+ r=await login(W,'000111');assert.equal(r.status,401);
+ assert.equal(count("SELECT failed_pin_attempts AS n FROM vertice_staff_members WHERE id=?",W),1,'erro conta no mesmo bloqueio do /equipe');
+ r=await login(W,'482913');assert.equal(r.status,201,JSON.stringify(r.data));
+ assert.equal(r.data.operator.canReverse,false);
+ assert.equal(count("SELECT failed_pin_attempts AS n FROM vertice_staff_members WHERE id=?",W),0);
+ const waiter=r.data.operator.pass as string;
+ const manager=(await login(M,'715264')).data.operator.pass as string;
+ const desk=async(path:string,pass:string|null,body?:unknown,csrf:string|null=clubCsrf('b'),t='b')=>{
+  const headers:Record<string,string>={cookie:portal(t)};if(pass)headers['x-club-operator']=pass;
+  if(body!==undefined){headers.origin=origin;headers['content-type']='application/json';if(csrf)headers['x-csrf-token']=csrf;}
+  const res=await worker.fetch(new Request(origin+D+path,{method:body===undefined?'GET':'POST',headers,body:body===undefined?undefined:JSON.stringify(body)}),env,ctx);
+  return {status:res.status,data:await res.json() as any};
+ };
+ // Sem passe, passe adulterado ou de outro restaurante/sessão: pede o PIN de novo.
+ assert.equal((await desk('/info',null)).data.error.code,'CLUB_DESK_PIN_REQUIRED');
+ assert.equal((await desk('/info',waiter.slice(0,-2)+'xx')).status,401);
+ assert.equal((await desk('/info',waiter,undefined,null,'a')).status,401,'passe do restaurante B não vale no A');
+ db.prepare('INSERT INTO auth_sessions(id,restaurant_id,account_id,token_digest,created_at,expires_at,last_seen_at) VALUES(?,?,?,?,?,?,?)').run('rs_b2','rst_b','acc_b',sha('portal-token-b2'),at,later,at);
+ r=await worker.fetch(new Request(origin+D+'/info',{headers:{cookie:'tooru_rest=portal-token-b2','x-club-operator':waiter}}),env,ctx);
+ assert.equal(r.status,401,'passe preso à sessão do painel que digitou o PIN');
+ r=await desk('/info',waiter);assert.equal(r.status,200);assert.equal(r.data.canReverse,false);assert.equal(r.data.rewards[0].name,'Café grátis');
+ // Lança pontos: CSRF obrigatório e o lançamento fica no nome de quem digitou o PIN.
+ assert.equal((await desk('/earn',waiter,{memberId:carla,basis:'AMOUNT',amountCents:3000,operationId:op()},null)).status,403);
+ r=await desk('/lookup',waiter,{phone:'(21) 97777-1234'});assert.equal(r.status,200);assert.equal(r.data.member.id,carla);
+ const before=r.data.member.balance as number;
+ r=await desk('/earn',waiter,{memberId:carla,basis:'AMOUNT',amountCents:3000,operationId:op()});assert.equal(r.status,201,JSON.stringify(r.data));
+ assert.equal(r.data.member.balance,before+30);
+ const entry=db.prepare("SELECT id,actor_type,actor_ref FROM vertice_club_ledger WHERE restaurant_id='rst_b' AND member_id=? AND kind='EARN' ORDER BY seq DESC LIMIT 1").get(carla) as any;
+ assert.deepEqual([entry.actor_type,entry.actor_ref],['STAFF',W]);
+ // Resgate pelo código do WhatsApp, como no /equipe.
+ const reward=(await desk('/info',waiter)).data.rewards[0].id;
+ r=await desk('/redeem-code',waiter,{memberId:carla,rewardId:reward});assert.equal(r.status,200,JSON.stringify(r.data));
+ r=await desk('/redeem',waiter,{memberId:carla,rewardId:reward,code:codeFrom(r.data.whatsappUrl),operationId:op()});assert.equal(r.status,201,JSON.stringify(r.data));
+ assert.equal(r.data.member.balance,before+30-100);
+ // Desfazer: atendente não, gerente sim (com motivo).
+ assert.equal((await desk('/reverse',waiter,{entryId:entry.id,reason:'Valor digitado errado',operationId:op()})).status,403);
+ r=await desk('/reverse',manager,{entryId:entry.id,reason:'Valor digitado errado',operationId:op()});assert.equal(r.status,201,JSON.stringify(r.data));
+ assert.equal(r.data.member.balance,before-100);
+ // Passe vencido com assinatura válida é recusado.
+ const b64=(v:Buffer|string)=>Buffer.from(v).toString('base64url');
+ const {createHmac}=await import('node:crypto');
+ const pinHash=(db.prepare("SELECT pin_hash FROM vertice_staff_members WHERE id=?").get(W) as any).pin_hash;
+ const body=b64(JSON.stringify({r:'rst_b',a:'rs_b',s:W,e:Date.now()-1000,p:sha('club-desk-pin:'+pinHash)}));
+ const expired='v1.'+body+'.'+b64(createHmac('sha256','club-desk:v1:'+pepper).update('v1.'+body).digest());
+ assert.equal((await desk('/info',expired)).status,401);
+ // Trocar o PIN ou desativar a pessoa derruba o passe na hora.
+ await setPin(W,'482914');
+ assert.equal((await desk('/info',waiter)).status,401,'PIN trocado');
+ db.prepare("UPDATE vertice_staff_members SET status='DISABLED' WHERE id=?").run(M);
+ assert.equal((await desk('/info',manager)).status,401,'pessoa desativada');
+ db.prepare("UPDATE vertice_staff_members SET status='ACTIVE' WHERE id=?").run(M);
+ // Erros seguidos bloqueiam o PIN (o mesmo bloqueio do /equipe).
+ for(let i=0;i<5;i++)assert.equal((await login(M,'999000')).status,401);
+ assert.equal((await login(M,'715264')).status,423);
+ assert.equal(count("SELECT count(*) AS n FROM vertice_staff_audit WHERE restaurant_id='rst_b' AND action='CLUB_DESK_PIN_FAILED'"),6);
+ // Sem a Equipe ligada, o balcão não abre.
+ db.prepare('UPDATE vertice_restaurant_modules SET staff_enabled=0 WHERE restaurant_id=?').run('rst_b');
+ assert.equal((await call(D,portal('b'))).data.error.code,'VERTICE_CLUB_DESK_UNAVAILABLE');
+ db.prepare('UPDATE vertice_restaurant_modules SET staff_enabled=1 WHERE restaurant_id=?').run('rst_b');
+});
+
+
+test('UX13: pontos do caixa usam a comanda quitada e valor do servidor; uma vez por comanda',async()=>{
+ const rid='rst_b',cookie=staff('b','m'),csrf=staffCsrf('b','m');
+ db.exec("UPDATE vertice_restaurant_modules SET menu_enabled=1,orders_enabled=1,kds_enabled=1,billing_enabled=1,loyalty_enabled=1 WHERE restaurant_id='rst_b'");
+ db.prepare("INSERT OR REPLACE INTO vertice_order_settings(restaurant_id,order_mode,nfc_needs_approval,updated_at) VALUES(?,'BOTH',0,?)").run(rid,at);
+ const cid='vmc_22222222-2222-4222-8222-222222222222',pid='vmp_22222222-2222-4222-8222-222222222222';
+ db.prepare("INSERT INTO vertice_menu_categories(id,restaurant_id,name,created_at,updated_at) VALUES(?,?,'Pratos',?,?)").run(cid,rid,at,at);
+ db.prepare("INSERT INTO vertice_menu_products(id,restaurant_id,category_id,name,price_cents,created_at,updated_at) VALUES(?,?,?,'Prato',2000,?,?)").run(pid,rid,cid,at,at);
+ db.prepare("INSERT INTO tables(id,restaurant_id,label,created_at) VALUES('tbl_cash',?,'Caixa',?)").run(rid,at);
+ db.prepare("INSERT INTO table_sessions(id,restaurant_id,table_id,opened_at) VALUES('occ_cash',?,'tbl_cash',?)").run(rid,at);
+ const member=await call(S+'/members',cookie,{name:'Cliente caixa',phone:'11999998888',consent:true},csrf);assert.equal(member.status,201,JSON.stringify(member.data));
+ const orderPath='/api/v1/vertice/orders/tables/tbl_cash';const oc=await call(orderPath+'/context',cookie);assert.equal(oc.status,200,JSON.stringify(oc.data));
+ const ord=await call(orderPath+'/rounds',cookie,{idempotencyKey:op(),expectedVersion:0,occupancyRef:oc.data.occupancyRef,items:[{productId:pid,productRevision:1,quantity:1,seatNumber:1,note:''}]},csrf);assert.equal(ord.status,201,JSON.stringify(ord.data));
+ const checkId=ord.data.checkId;
+ const memberRow=db.prepare('SELECT name_cipher,phone_cipher,phone_lookup_digest FROM vertice_club_members WHERE restaurant_id=? AND id=?').get(rid,member.data.member.id) as any;
+ db.prepare('INSERT INTO restaurant_customers(id,restaurant_id,name_cipher,phone_cipher,phone_lookup_digest,first_seen_at,last_seen_at) VALUES(?,?,?,?,?,?,?)').run('customer_cash',rid,memberRow.name_cipher,memberRow.phone_cipher,memberRow.phone_lookup_digest,at,at);
+ db.prepare('INSERT INTO nfc_tags(id,restaurant_id,table_id,public_tag_id,created_at) VALUES(?,?,?,?,?)').run('tag_cash',rid,'tbl_cash',tag('cash'),at);
+ db.prepare('INSERT INTO client_sessions(id,restaurant_id,table_session_id,token_digest,access_epoch,created_at,nfc_tag_id,tag_access_epoch) VALUES(?,?,?,?,1,?,?,1)').run('guest_cash',rid,'occ_cash',sha('guest-cash-token'),at,'tag_cash');
+ db.prepare("INSERT INTO customer_identifications(restaurant_id,client_session_id,table_session_id,customer_id,status,created_at) VALUES(?,?,?,?,'IDENTIFIED',?)").run(rid,'guest_cash','occ_cash','customer_cash',at);
+ const linked=await call(S+'/checkout/'+checkId,cookie);assert.equal(linked.status,200,JSON.stringify(linked.data));assert.equal(linked.data.members[0].id,member.data.member.id);assert.equal(linked.data.credited,false);assert.equal((await call(S+'/checkout/'+checkId,staff('b'))).status,403);assert.equal((await call(S+'/checkout/'+checkId,staff('a','m'))).status,404);
+ const earn={memberId:member.data.member.id,basis:'AMOUNT',amountCents:999999,reference:checkId,checkId,operationId:op()};
+ assert.equal((await call(S+'/earn',cookie,earn,csrf)).status,409);
+ const kitchen='/api/v1/vertice/kitchen/',q=await call(kitchen+'queue',cookie);assert.equal(q.status,200,JSON.stringify(q.data));const it=q.data.items.find((x:any)=>x.tableId==='tbl_cash');
+ for(let i=0;i<it.flow.length-1;i++){const r=await call(kitchen+'items/'+it.id+'/advance',cookie,{expectedRevision:it.revision+i,idempotencyKey:op()},csrf);assert.equal(r.status,201,JSON.stringify(r.data));}
+ const finance='/api/v1/vertice/finance/checks/'+checkId,bill=await call(finance,cookie);assert.equal(bill.data.balanceCents,2000);
+ const pay=await call(finance+'/entries',cookie,{kind:'PAYMENT',amountCents:2000,reason:'Recebimento externo',paymentMethod:'PIX',expectedRevision:bill.data.revision,idempotencyKey:op(),closeParticipants:1},csrf);assert.equal(pay.status,201,JSON.stringify(pay.data));
+ const r=await call(S+'/earn',cookie,earn,csrf);assert.equal(r.status,201,JSON.stringify(r.data));assert.equal(r.data.points,20);
+ assert.equal((await call(S+'/earn',cookie,earn,csrf)).status,200);
+ assert.equal((await call(S+'/earn',cookie,{...earn,operationId:op()},csrf)).data.error.code,'CLUB_REFERENCE_USED');
+ assert.equal(count("SELECT count(*) AS n FROM vertice_club_ledger WHERE restaurant_id=? AND reference=?",rid,checkId),1);
+ assert.equal((await call(S+'/checkout/'+checkId,cookie)).data.credited,true);
+ assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
+});

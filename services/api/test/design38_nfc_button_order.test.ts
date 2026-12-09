@@ -47,10 +47,10 @@ test('NFC renderiza botões segundo ordem real do DOM sem afetar as ações',()=
  assert.match(client,/normalizeNfcButtonOrder\(restaurant\?\.buttonOrder\)\?\?\[\.\.\.DEFAULT_NFC_BUTTON_ORDER\]/);
  assert.match(client,/buttonOrder.map\(action=>\{/);
  for(const id of DEFAULT_NFC_BUTTON_ORDER)assert.match(client,new RegExp("if\\(action==='"+id+"'\\)return"));
- assert.match(client,/if\(action==='MENU'\)return restaurant.menuUrl\?<a/);
+ assert.match(client,/\{restaurant\.menuUrl&&<a className="menu-link client-action client-action-light"/);
  assert.match(client,/if\(action==='QUICK'\)return restaurant.quickItems\?\.length\?<button/);
  assert.match(client,/onClick=\{\(\)=>request\('WAITER'\)\}/);
- assert.match(client,/onClick=\{\(\)=>request\('BILL'\)\}/);
+ assert.match(client,/onClick=\{toggleBill\}/);
  assert.match(client,/onClick=\{\(\)=>setQuickOpen\(true\)\}/);
  assert.match(client,/aria-haspopup="dialog" aria-expanded=\{quickOpen\}/);
  assert.match(client,/className="client-guest-launch" onClick=\{\(\)=>setGuestOpen\(true\)\}/);
@@ -60,7 +60,7 @@ test('NFC renderiza botões segundo ordem real do DOM sem afetar as ações',()=
 
 test('configuração do restaurante tem salvamento, conflito, ordem padrão e controle de saída',()=>{
  assert.match(rest,/NfcButtonOrderEditor onDirtyChange=\{setNfcOrderDirty\}/);
- assert.match(rest,/tab==='settings'&&\(nfcOrderDirty\|\|googleReviewDirty\)&&key!=='settings'/);
+ assert.match(rest,/tab==='client-page'&&\(nfcOrderDirty\|\|googleReviewDirty\)&&key!=='client-page'/);
  assert.match(editor,/\/restaurant\/nfc-button-order/);
  assert.match(editor,/body:JSON.stringify\(\{order:draft,version\}\)/);
  assert.match(editor,/NFC_BUTTON_ORDER_CONFLICT/);

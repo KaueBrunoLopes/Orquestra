@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {api,post,ApiError,humanError,makeIdempotency} from '../shared/api';
+import {askConfirm} from '../shared/confirmDialog';
 type Table={id:string;label:string;seatCount:number;occupancyId:string|null;checkId:string|null;revision:number;financialLocked?:number};
 type Item={id:string;checkId:string;name:string;quantity:number;seatNumber:number|null;origin:'WAITER'|'NFC';state:string};
 type Data={tables:Table[];items:Item[]};
@@ -16,7 +17,7 @@ export function StaffTransfers({csrfToken}:{csrfToken:string}){
   if(lock.current||!navigator.onLine)return;
   if(!command.current){
    if(!src?.checkId||!dest||(kind!=='TABLE'&&(src.financialLocked||dest.financialLocked))||reason.trim().length<2||(kind==='ITEM'&&!item)||(kind==='SEAT'&&(!fromSeat||!toSeat)))return;
-   if(!window.confirm(kind==='TABLE'?'Transferir a ocupação inteira? Os clientes devem aproximar o celular da placa da nova mesa.':'Transferir o consumo selecionado sem alterar os preços?'))return;
+   if(!await askConfirm(kind==='TABLE'?'Transferir a ocupação inteira? Os clientes devem aproximar o celular da placa da nova mesa.':'Transferir o consumo selecionado sem alterar os preços?'))return;
    command.current={kind,sourceCheckId:src.checkId,destinationTableId:dest.id,destinationOccupancyId:kind==='TABLE'?null:dest.occupancyId,sourceRevision:src.revision,destinationRevision:dest.revision,sourceSeat:kind==='SEAT'?Number(fromSeat):null,destinationSeat:kind==='TABLE'||!toSeat?null:Number(toSeat),itemId:kind==='ITEM'?itemId:null,idempotencyKey:makeIdempotency(),reason:reason.trim()};
   }
   lock.current=true;setBusy(true);setError('');setNotice('');

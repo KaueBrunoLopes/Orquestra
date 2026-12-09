@@ -140,7 +140,7 @@ test('3.8-C2: agradecimento acessível e avaliação voluntária sem confirmaç�
  assert.match(client,/safeGoogleReviewUrl\(result\.reviewUrl\)/);
  assert.match(farewell,/aria-labelledby="client-farewell-title"/);
  assert.match(farewell,/role="status"/);
- assert.match(farewell,/completed\?'Atendimento concluído':'Sua conta foi solicitada!'/);
+ assert.match(farewell,/completed\?'Atendimento concluído':'Conta solicitada'/);
  assert.match(farewell,/reviewUrl&&<div className="client-farewell-review"/);
  assert.match(farewell,/target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"/);
  assert.match(farewell,/Avaliar no Google/);

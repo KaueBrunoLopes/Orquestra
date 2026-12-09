@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useRef,useState,type CSSProperties} from 'react';
-import {Bell,Check,Clock3,LogOut,RefreshCcw,Settings2,Volume2,VolumeX,Wifi,WifiOff,Download,LockKeyhole,Monitor,DoorOpen,PanelLeftClose,PanelLeftOpen,LayoutGrid,BarChart3,BellRing,UsersRound,Gift,Megaphone,Star,ListOrdered,Armchair,ReceiptText,BookOpen,X,ChevronRight,Info,CheckCircle2,Sun,Moon} from 'lucide-react';
+import {Bell,Check,Clock3,LogOut,RefreshCcw,Settings2,Volume2,VolumeX,Wifi,WifiOff,Download,LockKeyhole,Monitor,DoorOpen,PanelLeftClose,PanelLeftOpen,LayoutGrid,BarChart3,BellRing,UsersRound,Gift,Megaphone,Star,ListOrdered,Armchair,ReceiptText,BookOpen,X,ChevronRight,Info,CheckCircle2,Contact,Smartphone,Sun,Moon} from 'lucide-react';
 import {api,post,patch,humanError,localized,ApiError} from '../shared/api';
-import {applyRestaurantEvent,hasNewPendingRequests,parseStreamEvent,shouldRefreshSnapshot,type Dashboard,type Table} from './live';
+import {applyRestaurantEvent,groupCalls,hasNewPendingRequests,parseStreamEvent,quickLabel,shouldRefreshSnapshot,type Dashboard,type Table} from './live';
 import {RestaurantNotificationSound} from './sound';
 import {serverClockOffset,waitTimeLabel} from './waitTime';
 import {pendingForTable} from './tableWaits';
@@ -16,6 +16,7 @@ import {WaitlistPanel} from './WaitlistPanel';
 import {NfcButtonOrderEditor} from './NfcButtonOrderEditor';
 import {GoogleReviewEditor} from './GoogleReviewEditor';
 import {RestaurantCustomers} from './RestaurantCustomers';
+import {CentralOperacoes} from './CentralOperacoes';
 import {VerticeStaffEditor} from './VerticeStaff';
 import {VerticeMenuEditor} from './VerticeMenuEditor';
 import {RestaurantClub} from '../club/RestaurantClub';
@@ -23,9 +24,11 @@ import {compactWaitTimeLabel,isTableViewMode,resolveTableViewMode,type TableView
 import './restaurantDark.css';
 import './restaurantCustomerNames.css';
 import './restaurantBlueGray.css';
+import './restaurantUx.css';
 import '../shared/blueGray.css';
 import {SECTOR_LABEL,isLate,lateMinutes,routingOf,sortCalls} from '../shared/calls';
 import './callRouting.css';
+import {askConfirm} from '../shared/confirmDialog';
 type RestaurantColorMode='light'|'dark';
 const RESTAURANT_COLOR_MODE_KEY='orquestra.restaurant.color-mode';
 /** Preferência local do dispositivo, distinta de identidade visual e configurações do restaurante. */
@@ -76,7 +79,7 @@ export function Restaurante(){
   return()=>window.removeEventListener('storage',sync);
  },[]);
  const [data,setData]=useState<Dashboard|null>(null),[settings,setSettings]=useState<Settings>({soundEnabled:true,soundId:'soft',sounds:['soft','classic','discreet'],tableViewMode:'AUTO'});
- const [tab,setTab]=useState<'dashboard'|'history'|'settings'|'devices'|'guest-info'|'quick-catalog'|'customers'|'vertice-menu'|'vertice-staff'|'club'|'campaigns'|'satisfaction'|'waitlist'|'indicators'>('dashboard'),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ const [tab,setTab]=useState<'dashboard'|'history'|'settings'|'devices'|'guest-info'|'quick-catalog'|'customers'|'vertice-menu'|'vertice-staff'|'club'|'campaigns'|'satisfaction'|'waitlist'|'indicators'|'client-page'|'operations'>('dashboard'),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  // Avisos temporários ficam fora do fluxo de layout.
  const [actionNotice,setActionNotice]=useState<{message:string}|null>(null);
  useEffect(()=>{
@@ -93,6 +96,8 @@ export function Restaurante(){
  const [verticeStaffEnabled,setVerticeStaffEnabled]=useState(false);
  const [verticeOrdersEnabled,setVerticeOrdersEnabled]=useState(false);
  const [clubEnabled,setClubEnabled]=useState(false);
+ const [operationModules,setOperationModules]=useState<{staff:boolean;orders:boolean;kds?:boolean;billing?:boolean;manualPrint?:boolean;loyalty?:boolean}|null>(null);
+ const [operationSlug,setOperationSlug]=useState('');
  const [tableViewSaving,setTableViewSaving]=useState(false);
  const [guestContentDirty,setGuestContentDirty]=useState(false);
  const [quickCatalogDirty,setQuickCatalogDirty]=useState(false);
@@ -229,11 +234,11 @@ export function Restaurante(){
  },[auth]);
  // Novo catálogo somente quando contratado. Falhas não interrompem o painel legado.
  useEffect(()=>{
-  if(!auth){setVerticeMenuEnabled(false);setVerticeStaffEnabled(false);setVerticeOrdersEnabled(false);setClubEnabled(false);return;}
+  if(!auth){setVerticeMenuEnabled(false);setVerticeStaffEnabled(false);setVerticeOrdersEnabled(false);setClubEnabled(false);setOperationModules(null);setOperationSlug('');return;}
   let active=true;
-  void api<{modules:{menu:boolean;staff:boolean;orders:boolean;loyalty?:boolean}}>('/restaurant/vertice/modules')
-   .then(r=>{if(active){setVerticeMenuEnabled(r.modules.menu===true);setVerticeStaffEnabled(r.modules.staff===true);setVerticeOrdersEnabled(r.modules.orders===true);setClubEnabled(r.modules.loyalty===true);}})
-   .catch(()=>{if(active){setVerticeMenuEnabled(false);setVerticeStaffEnabled(false);setVerticeOrdersEnabled(false);setClubEnabled(false);}});
+  void api<{modules:{menu:boolean;staff:boolean;orders:boolean;kds?:boolean;billing?:boolean;manualPrint?:boolean;loyalty?:boolean};restaurantSlug?:string}>('/restaurant/vertice/modules')
+   .then(r=>{if(active){setVerticeMenuEnabled(r.modules.menu===true);setVerticeStaffEnabled(r.modules.staff===true);setVerticeOrdersEnabled(r.modules.orders===true);setClubEnabled(r.modules.loyalty===true);setOperationModules(r.modules);setOperationSlug(r.restaurantSlug??'');}})
+   .catch(()=>{if(active){setVerticeMenuEnabled(false);setVerticeStaffEnabled(false);setVerticeOrdersEnabled(false);setClubEnabled(false);setOperationModules(null);setOperationSlug('');}});
   return()=>{active=false;};
  },[auth]);
  useEffect(()=>{
@@ -366,7 +371,7 @@ export function Restaurante(){
  async function logout(){try{await post('/auth/logout',{});}finally{clearPasswordFields();setActionNotice(null);authGeneration.current++;snapshot.current=null;setAuth(false);setData(null);}}
  async function complete(id:string){
   const item=data?.pendingRequests.find(r=>r.id===id);
-  if(item?.type==='BILL'&&!confirm('Confirmar atendimento da conta? Sem comanda ativa, concluir a conta libera a mesa, encerra os outros chamados pendentes e invalida os acessos NFC anteriores. No modo de pedidos, a mesa só é liberada após fechamento no caixa.'))return;
+  if(item?.type==='BILL'&&!await askConfirm('Confirmar atendimento da conta? Sem comanda ativa, concluir a conta libera a mesa, encerra os outros chamados pendentes e invalida os acessos NFC anteriores. No modo de pedidos, a mesa só é liberada após fechamento no caixa.'))return;
   setBusy(true);setError('');setActionNotice(null);
   try{
    const endpoint=item?.type==='QUICK'?`/restaurant/quick-requests/${id}/complete`:`/restaurant/requests/${id}/complete`;
@@ -375,14 +380,24 @@ export function Restaurante(){
    showActionNotice(result.tableReleased?'Conta atendida. Mesa liberada e demais pendências encerradas.':item?.type==='BILL'?'Solicitação de conta atendida. A mesa permanece ocupada até o fechamento financeiro.':'Chamado atendido.');
   }catch(e){setError(humanError(e));}finally{setBusy(false);}
  }
- async function release(table:Table){const reason=window.prompt(`Motivo da liberação manual da mesa ${table.label}:`,'Atendimento encerrado pela equipe');if(!reason)return;if(!confirm('Liberar a mesa e encerrar TODOS os chamados pendentes?'))return;setBusy(true);setActionNotice(null);try{await post(`/restaurant/tables/${table.id}/release`,{reason});await refresh();showActionNotice(`Mesa ${table.label} liberada. Chamados pendentes encerrados e acessos NFC anteriores invalidados.`);}catch(e){setError(humanError(e));}finally{setBusy(false);}}
+ async function completeMany(ids:string[],tableLabel:string){
+  if(busy)return;
+  setBusy(true);setError('');setActionNotice(null);
+  let done=0;
+  try{
+   for(const id of ids){await post(`/restaurant/quick-requests/${id}/complete`,{});done++;}
+   showActionNotice(`${done} pedidos da mesa ${tableLabel} atendidos.`);
+  }catch(e){setError(humanError(e)+(done?` (${done} de ${ids.length} já atendidos)`:''));}
+  finally{await refresh().catch(()=>{});setBusy(false);}
+ }
+ async function release(table:Table){const reason=window.prompt(`Motivo da liberação manual da mesa ${table.label}:`,'Atendimento encerrado pela equipe');if(!reason)return;if(!await askConfirm('Liberar a mesa e encerrar TODOS os chamados pendentes?'))return;setBusy(true);setActionNotice(null);try{await post(`/restaurant/tables/${table.id}/release`,{reason});await refresh();showActionNotice(`Mesa ${table.label} liberada. Chamados pendentes encerrados e acessos NFC anteriores invalidados.`);}catch(e){setError(humanError(e));}finally{setBusy(false);}}
  async function releaseAllTables(){
   if(busy)return;
   const count=data?.tables.filter(t=>!!t.occupancy_id).length||0;
   setError('');setActionNotice(null);
   if(!count){showActionNotice('Não há mesas ocupadas para liberar.');return;}
-  if(!window.confirm(`1/2 — Deseja liberar TODAS as ${count} mesas ocupadas deste restaurante?`))return;
-  if(!window.confirm('2/2 — ATENÇÃO: esta ação ENCERRARÁ todos os chamados pendentes e INVALIDARÁ as sessões NFC dessas mesas. Confirmar a liberação de TODAS as mesas?'))return;
+  if(!await askConfirm(`1/2 — Deseja liberar TODAS as ${count} mesas ocupadas deste restaurante?`))return;
+  if(!await askConfirm('2/2 — ATENÇÃO: esta ação ENCERRARÁ todos os chamados pendentes e INVALIDARÁ as sessões NFC dessas mesas. Confirmar a liberação de TODAS as mesas?'))return;
   setBusy(true);
   try{
    const result=await post<{released:number;tableReleased:boolean}>('/restaurant/tables/release-all',{confirmation:'RELEASE_ALL_TABLES'});
@@ -393,7 +408,7 @@ export function Restaurante(){
  async function loadHistory(){try{const r=await api<{requests:any[]}>(`/restaurant/history?month=${month}`);setHistory(r.requests);setError('');}catch(e){setHistory([]);setError(humanError(e));}}
  async function loadSessions(){try{const r=await api<{sessions:any[];currentSessionId:string}>('/restaurant/sessions');setSessions(r.sessions);setCurrentSession(r.currentSessionId);}catch(e){setError(humanError(e));}}
  async function revokeSession(id:string){
-  if(!confirm(id===currentSession?'Encerrar a sessão deste dispositivo?':'Encerrar o acesso deste dispositivo?'))return;
+  if(!await askConfirm(id===currentSession?'Encerrar a sessão deste dispositivo?':'Encerrar o acesso deste dispositivo?'))return;
   setBusy(true);setError('');
   try{
    await api(`/restaurant/sessions/${id}`,{method:'DELETE'});
@@ -402,7 +417,7 @@ export function Restaurante(){
   }catch(e){setError(humanError(e));}finally{setBusy(false);}
  }
  async function revokeOtherSessions(){
-  if(!confirm('Encerrar todas as outras sessões operacionais? Este dispositivo permanecerá conectado.'))return;
+  if(!await askConfirm('Encerrar todas as outras sessões operacionais? Este dispositivo permanecerá conectado.'))return;
   setBusy(true);setError('');
   try{await post('/restaurant/sessions/revoke-others',{});await loadSessions();}
   catch(e){setError(humanError(e));}finally{setBusy(false);}
@@ -412,7 +427,7 @@ export function Restaurante(){
   if(newPassword!==confirmPassword){
    clearPasswordFields();setError('A confirmação da nova senha não confere.');return;
   }
-  if(!confirm('Alterar a senha e encerrar TODAS as sessões operacionais, inclusive esta?')){
+  if(!await askConfirm('Alterar a senha e encerrar TODAS as sessões operacionais, inclusive esta?')){
    clearPasswordFields();return;
   }
   setBusy(true);setError('');
@@ -449,19 +464,33 @@ export function Restaurante(){
  const occupiedCount=data?.tables.filter(t=>t.occupancy_id).length||0;
  const freeCount=data?.tables.filter(t=>t.status==='ACTIVE'&&!t.occupancy_id).length||0;
  const effectiveTableView=resolveTableViewMode(settings.tableViewMode,data?.tables.length||0);
- const navItems=[['dashboard','Mesas e chamados',LayoutGrid],['indicators','Indicadores',BarChart3],...(verticeMenuEnabled?[['vertice-menu','Cardápio digital',BookOpen] as const]:[]),...(verticeStaffEnabled?[['vertice-staff','Equipe e aparelhos',UsersRound] as const]:[]),...(clubEnabled?[['club','Clube de Benefícios',Gift] as const]:[]),['customers','Clientes',UsersRound],['history','Histórico',Clock3],['guest-info','Informações aos clientes',Info],['quick-catalog','Solicitações rápidas',BellRing],['campaigns','Campanhas',Megaphone],['satisfaction','Satisfação',Star],['waitlist','Fila de espera',ListOrdered],['settings','Configurações',Settings2],['devices','Dispositivos',LockKeyhole]] as const;
- const navigate=(key:typeof tab)=>{
-     if(tab==='guest-info'&&guestContentDirty&&key!=='guest-info'&&!window.confirm('Você tem informações públicas não salvas. Descartar e sair desta seção?'))return;
-     if(tab==='quick-catalog'&&quickCatalogDirty&&key!=='quick-catalog'&&!window.confirm('Você tem alterações não salvas no catálogo. Descartar e sair desta seção?'))return;
-     if(tab==='campaigns'&&campaignsDirty&&key!=='campaigns'&&!window.confirm('Você tem campanhas não salvas. Descartar e sair desta seção?'))return;
-     if(tab==='settings'&&(nfcOrderDirty||googleReviewDirty)&&key!=='settings'&&!window.confirm('Você tem alterações de configuração não salvas. Descartar e sair desta seção?'))return;
+ // Menu em quatro grupos (análise de UX de 07/12/2026): turno, página do cliente, resultados e equipe/conta.
+ // O título de cada página é o mesmo rótulo do menu.
+ type NavItem=readonly [typeof tab,string,typeof LayoutGrid];
+ const navGroups:{caption:string;items:NavItem[]}[]=[
+  {caption:'TURNO',items:[['dashboard','Mesas e chamados',LayoutGrid],...(verticeStaffEnabled?[['operations','Central de Operações',Monitor] as const]:[]),['waitlist','Fila de espera',ListOrdered],...(clubEnabled?[['club','Clube de Benefícios',Gift] as const]:[])]},
+  {caption:'PÁGINA DO CLIENTE',items:[...(verticeMenuEnabled?[['vertice-menu','Cardápio digital',BookOpen] as const]:[]),['quick-catalog','Solicitações rápidas',BellRing],['campaigns','Campanhas',Megaphone],['guest-info','Informações aos clientes',Info],['client-page','Botões e avaliação',Smartphone]]},
+  {caption:'RESULTADOS',items:[['indicators','Indicadores',BarChart3],['satisfaction','Satisfação',Star],['history','Histórico',Clock3],['customers','Clientes',Contact]]},
+  {caption:'EQUIPE E CONTA',items:[...(verticeStaffEnabled?[['vertice-staff','Equipe e aparelhos',UsersRound] as const]:[]),['devices','Sessões do painel',LockKeyhole],['settings','Configurações',Settings2]]}
+ ];
+ const navItems=navGroups.flatMap(g=>g.items);
+ const campaignTables=(data?.tables??[]).map(t=>t.label);
+ const tabLabel=navItems.find(([key])=>key===tab)?.[1]??'Painel';
+ const navigate=async(key:typeof tab)=>{
+     if(tab==='guest-info'&&guestContentDirty&&key!=='guest-info'&&!await askConfirm('Você tem informações públicas não salvas. Descartar e sair desta seção?'))return;
+     if(tab==='quick-catalog'&&quickCatalogDirty&&key!=='quick-catalog'&&!await askConfirm('Você tem alterações não salvas no catálogo. Descartar e sair desta seção?'))return;
+     if(tab==='campaigns'&&campaignsDirty&&key!=='campaigns'&&!await askConfirm('Você tem campanhas não salvas. Descartar e sair desta seção?'))return;
+     if(tab==='client-page'&&(nfcOrderDirty||googleReviewDirty)&&key!=='client-page'&&!await askConfirm('Você tem alterações de configuração não salvas. Descartar e sair desta seção?'))return;
      if(key!=='settings')clearPasswordFields();
      setTab(key);setSelectedTableId(null);
      if(key==='history')void loadHistory();if(key==='devices')void loadSessions();
      if(window.matchMedia('(max-width: 899px)').matches)setSidebarCollapsed(true);
     
  };
- const mobileItems=navItems.filter(([key])=>['dashboard','customers','history','settings'].includes(key));
+ // Barra do celular só com o que se usa no turno; o resto fica em "Mais".
+ const mobileOrder:(typeof tab)[]=['dashboard','vertice-menu','waitlist','club','indicators','quick-catalog'];
+ const mobileShort:Partial<Record<typeof tab,string>>={dashboard:'Mesas','vertice-menu':'Cardápio',waitlist:'Fila',club:'Clube',indicators:'Números','quick-catalog':'Rápidos'};
+ const mobileItems=mobileOrder.map(key=>navItems.find(([k])=>k===key)).filter((x):x is NavItem=>!!x).slice(0,4);
  const closeTableDialog=()=>{const previousId=selectedTableId;setSelectedTableId(null);if(previousId)window.requestAnimationFrame(()=>document.getElementById('restaurant-table-'+previousId)?.focus());};
  return <div className={'portal restaurant-portal '+(sidebarCollapsed?'is-collapsed':'is-expanded')} style={theme} data-restaurant-theme={restaurantColorMode} data-restaurant-design="blue-gray">
   {actionNotice&&<div className="restaurant-toast-layer">
@@ -479,24 +508,27 @@ export function Restaurante(){
      {sidebarCollapsed?<PanelLeftOpen size={21}/>:<PanelLeftClose size={21}/>}
     </button>
    </div>
-   <div className="restaurant-sidebar-caption">OPERAÇÃO EM TEMPO REAL</div>
    <nav className="nav restaurant-navigation" aria-label="Seções do painel">
-    {navItems.map(([key,label,Icon])=><button type="button" key={key} title={label} aria-label={label} aria-current={tab===key?'page':undefined} className={tab===key?'active':''} onClick={()=>navigate(key)}><Icon size={20}/><span className="restaurant-nav-label">{label}</span></button>)}
+    {navGroups.map(group=><div className="restaurant-nav-group" key={group.caption} role="group" aria-label={group.caption}>
+     <div className="restaurant-sidebar-caption" aria-hidden="true">{group.caption}</div>
+     {group.items.map(([key,label,Icon])=><button type="button" key={key} title={label} aria-label={label} aria-current={tab===key?'page':undefined} className={tab===key?'active':''} onClick={()=>navigate(key)}><Icon size={20}/><span className="restaurant-nav-label">{label}</span></button>)}
+    </div>)}
    </nav>
    <div className="restaurant-sidebar-bottom">
     <span className="restaurant-sidebar-powered">ORQUESTRA RESTAURANTE <small>por TOORU</small></span>
     <button type="button" className="logout restaurant-logout" aria-label="Sair" title="Sair" onClick={()=>void logout()}><LogOut size={19}/><span className="restaurant-nav-label">Sair</span></button>
    </div>
   </aside>
-  <main className="portal-main restaurant-shell">
+  <main className="portal-main restaurant-shell" data-tab={tab}>
    <header className="restaurant-topbar">
     <div className="restaurant-title-row">
      <button type="button" className="restaurant-menu-trigger" onClick={()=>setSidebarCollapsed(v=>!v)} aria-controls="restaurant-navigation" aria-expanded={!sidebarCollapsed} aria-label={sidebarCollapsed?'Abrir menu':'Recolher menu'}>{sidebarCollapsed?<PanelLeftOpen size={21}/>:<PanelLeftClose size={21}/>}</button>
      <div className="restaurant-page-heading">
       <div className="restaurant-heading-inline">
-       <h1 className={tab==='dashboard'?'restaurant-central-title':undefined}>{tab==='dashboard'?'CENTRAL OPERACIONAL / '+(data?.restaurant||'Restaurante'):tab==='history'?'Histórico de atendimentos':tab==='settings'?'Configurações':tab==='guest-info'?'Informações do restaurante':tab==='quick-catalog'?'Solicitações rápidas':tab==='campaigns'?'Campanhas':tab==='satisfaction'?'Satisfação dos clientes':tab==='waitlist'?'Fila de espera':tab==='indicators'?'Indicadores':tab==='customers'?'Clientes':tab==='vertice-staff'?'Equipe e aparelhos':tab==='vertice-menu'?'Cardápio digital':tab==='club'?'Clube de Benefícios':'Dispositivos autorizados'}</h1>
+       <h1 className={tab==='dashboard'?'restaurant-central-title':undefined}>{tab==='dashboard'?<><span className="restaurant-central-prefix">CENTRAL OPERACIONAL / </span>{data?.restaurant||'Restaurante'}</>:tabLabel}</h1>
        {tab!=='dashboard'&&<span className="restaurant-heading-context">CENTRAL OPERACIONAL <span aria-hidden="true">/</span> {data?.restaurant||'Restaurante'}</span>}
-       <p>{tab==='dashboard'?'Acompanhe mesas e chamados em tempo real.':'Gerencie sua operação com segurança.'}</p>
+       {(tab==='vertice-menu'||tab==='club'||tab==='vertice-staff')&&<span className="restaurant-contracted-tag" title="Módulo liberado pela TOORU para este restaurante">Contratado com a TOORU</span>}
+       {tab==='dashboard'&&<p>Acompanhe mesas e chamados em tempo real.</p>}
       </div>
      </div>
     </div>
@@ -517,6 +549,7 @@ export function Restaurante(){
    </header>
    {minutes>0&&minutes<=15&&<div className="notice warning"><Clock3 size={18}/> Sua sessão expira em aproximadamente {minutes} minutos. Será necessário entrar novamente.</div>}
    {error&&<div className="notice error" role="alert">{error}</div>}
+   {tab==='operations'&&verticeStaffEnabled&&operationModules&&<CentralOperacoes modules={operationModules} restaurantSlug={operationSlug} onSetup={()=>void navigate('vertice-staff')}/>}
    {tab==='dashboard'&&(!data||!settingsLoaded?<section className="restaurant-inline-loading restaurant-panel-loading" role="status" aria-label="Carregando mesas e chamados"><RestaurantDashboardSkeleton/></section>:<>
     <section className="restaurant-kpis" aria-label="Indicadores da operação">
      <div className="restaurant-kpi"><span className="restaurant-kpi-icon"><LayoutGrid size={21}/></span><div><strong>{data.tables.length}</strong><span>Mesas cadastradas</span></div></div>
@@ -584,7 +617,7 @@ export function Restaurante(){
            <strong className="restaurant-tile-number">{t.label}</strong>
            <span className="restaurant-tile-state">{state}</span>
            {identifiedName&&<span className="restaurant-tile-customer" title={identifiedName}>Cliente: {identifiedName}</span>}
-           <span className="restaurant-tile-extra">{pending.length>0?pending.map(r=><span key={r.id}>{r.type==='BILL'?'Conta':r.type==='QUICK'?r.itemLabel||'Item rápido':'Garçom'} · {waitTimeLabel(r.created_at,clockMs+serverOffsetMs.current)}</span>):t.occupancy_id&&t.opened_at?'Ocupada · '+waitTimeLabel(t.opened_at,clockMs+serverOffsetMs.current).replace('Aguardando há ',''):t.status==='BLOCKED'?'Acesso suspenso':'Pronta para atender'}</span>
+           <span className="restaurant-tile-extra">{pending.length>0?pending.map(r=><span key={r.id}>{r.type==='BILL'?'Conta':r.type==='QUICK'?quickLabel(r):'Garçom'} · {waitTimeLabel(r.created_at,clockMs+serverOffsetMs.current)}</span>):t.occupancy_id&&t.opened_at?'Ocupada · '+waitTimeLabel(t.opened_at,clockMs+serverOffsetMs.current).replace('Aguardando há ',''):t.status==='BLOCKED'?'Acesso suspenso':'Pronta para atender'}</span>
           </>}
         </button>;
        })}
@@ -600,13 +633,31 @@ export function Restaurante(){
       </div>
       {settings.soundEnabled&&!audioUnlocked&&<p className="restaurant-sound-hint" role="status">Som não liberado neste dispositivo. Toque em “Ativar som” para receber alertas.</p>}
       <div className="restaurant-call-list" aria-live="polite">
-       {data.pendingRequests.length?sortCalls(data.pendingRequests,clockMs+serverOffsetMs.current).map(r=>{const route=routingOf(r),overdue=isLate(r,clockMs+serverOffsetMs.current);return <article key={r.id} className={'restaurant-call-item '+(r.type==='BILL'?'bill':r.type==='QUICK'?'quick':'waiter')+(overdue?' is-late':'')}>
+       {data.pendingRequests.length?groupCalls(sortCalls(data.pendingRequests,clockMs+serverOffsetMs.current)).map(group=>{const nowMs=clockMs+serverOffsetMs.current;
+        // Vários pedidos e solicitações rápidas da mesma mesa ficam num card só (pedido do proprietário, 07/12/2026).
+        if(group.length>1){const first=group[0],names=[...new Set(group.flatMap(g=>g.customerNames??[]))],anyLate=group.some(g=>isLate(g,nowMs));
+         return <article key={'mesa-'+first.table_id} className={'restaurant-call-item quick restaurant-call-group'+(anyLate?' is-late':'')} aria-label={`Mesa ${first.table_label}: ${group.length} pedidos`}>
+          <div className="restaurant-call-head">
+           <span className="restaurant-call-type"><BellRing size={16}/> {group.length} pedidos da mesa</span>
+           <span className="restaurant-call-duration">{waitTimeLabel(group.reduce((a,g)=>g.created_at<a?g.created_at:a,first.created_at),nowMs)}</span>
+          </div>
+          <strong>Mesa {first.table_label}</strong>
+          <ul className="restaurant-call-group-items">{group.map(r=>{const route=routingOf(r),overdue=isLate(r,nowMs);return <li key={r.id} className={overdue?'is-late':''}>
+           <div><strong className="restaurant-quick-call-label">{quickLabel(r)}</strong>
+            <span className="restaurant-call-tags"><span className="restaurant-call-sector">{SECTOR_LABEL[route.sector]}</span>{route.urgent&&<span className="restaurant-call-urgent">Urgente</span>}{overdue&&<span className="restaurant-call-late">Atrasado{lateMinutes(r,nowMs)>0?` ${lateMinutes(r,nowMs)} min`:''}</span>}</span>
+            <small>Solicitado em {localized(r.created_at)}</small></div>
+           <button type="button" className="btn secondary small" disabled={busy} aria-label={'Atender '+quickLabel(r)} onClick={()=>void complete(r.id)}><Check size={15}/> Atender</button>
+          </li>;})}</ul>
+          {operationalCustomerLabel(names)&&<p className="restaurant-call-customer">Cliente: <strong>{operationalCustomerLabel(names)}</strong></p>}
+          <button type="button" className="restaurant-attend" disabled={busy} onClick={()=>void completeMany(group.map(g=>g.id),first.table_label)}><Check size={16}/> Atender todos ({group.length})</button>
+         </article>;}
+        const r=group[0];const route=routingOf(r),overdue=isLate(r,nowMs);return <article key={r.id} className={'restaurant-call-item '+(r.type==='BILL'?'bill':r.type==='QUICK'?'quick':'waiter')+(overdue?' is-late':'')}>
         <div className="restaurant-call-head">
          <span className="restaurant-call-type">{r.type==='BILL'?<ReceiptText size={16}/>:<BellRing size={16}/>} {r.type==='BILL'?'Pediram a conta':r.type==='QUICK'?'Solicitação rápida':'Chamaram o garçom'}</span>
          <span className="restaurant-call-duration">{waitTimeLabel(r.created_at,clockMs+serverOffsetMs.current)}</span>
         </div>
         <strong>Mesa {r.table_label}</strong>
-        {r.type==='QUICK'&&<strong className="restaurant-quick-call-label">{r.itemLabel}</strong>}
+        {r.type==='QUICK'&&<strong className="restaurant-quick-call-label">{quickLabel(r)}</strong>}
         <span className="restaurant-call-tags"><span className="restaurant-call-sector">{SECTOR_LABEL[route.sector]}</span>{route.urgent&&<span className="restaurant-call-urgent">Urgente</span>}{overdue&&<span className="restaurant-call-late">Atrasado{lateMinutes(r,clockMs+serverOffsetMs.current)>0?` ${lateMinutes(r,clockMs+serverOffsetMs.current)} min`:''}</span>}</span>
         {operationalCustomerLabel(r.customerNames)&&<p className="restaurant-call-customer">Cliente: <strong>{operationalCustomerLabel(r.customerNames)}</strong></p>}
         <p>Solicitado em {localized(r.created_at)}</p>
@@ -618,7 +669,7 @@ export function Restaurante(){
    </>)}
   {tab==='guest-info'&&<GuestContentEditor onDirtyChange={setGuestContentDirty}/>}
   {tab==='quick-catalog'&&<QuickCatalogEditor onDirtyChange={setQuickCatalogDirty}/>}
-  {tab==='campaigns'&&<CampaignsEditor onDirtyChange={setCampaignsDirty}/>}
+  {tab==='campaigns'&&<CampaignsEditor onDirtyChange={setCampaignsDirty} tableLabels={campaignTables}/>}
   {tab==='satisfaction'&&<SatisfactionPanel/>}
   {tab==='waitlist'&&<WaitlistPanel/>}
   {tab==='indicators'&&<IndicatorsPanel/>}
@@ -626,8 +677,9 @@ export function Restaurante(){
    {tab==='vertice-staff'&&verticeStaffEnabled&&<VerticeStaffEditor/>}
    {tab==='club'&&clubEnabled&&<RestaurantClub/>}
   {tab==='customers'&&<RestaurantCustomers/>}
-  {tab==='history'&&<section className="panel"><div className="eyebrow">CONSULTA MENSAL</div><h2>Histórico de chamados</h2><p>Os chamados encerrados de um mês ficam disponíveis até o dia 4 do mês seguinte. O expurgo começa no dia 5.</p><div className="inline-controls"><input type="month" value={month} onChange={e=>setMonth(e.target.value)}/><button className="btn small" onClick={()=>void loadHistory()}>Consultar</button><a className="btn secondary small" href={`/api/v1/restaurant/history/export.csv?month=${month}`}><Download size={16}/> Exportar CSV</a></div><div className="history-list">{history.map(r=><div className="history-row" key={r.id_chamado}><span>Mesa {r.mesa}</span><span>{r.tipo==='BILL'?'Conta':r.tipo==='QUICK'?'Rápido · '+r.item:'Garçom'}</span><span>{r.status==='ATTENDED'?'Atendido':'Encerrado'}</span><span>{localized(r.criado_em)}</span></div>)}{!history.length&&<p className="hint">Nenhum registro nesta consulta.</p>}</div></section>}
-  {tab==='settings'&&<><NfcButtonOrderEditor onDirtyChange={setNfcOrderDirty}/><GoogleReviewEditor onDirtyChange={setGoogleReviewDirty}/><section className="panel restaurant-table-preferences">
+  {tab==='history'&&<section className="panel"><div className="eyebrow">CONSULTA MENSAL</div><h2>Histórico de chamados</h2><p>Os chamados de um mês ficam aqui até o dia 4 do mês seguinte e são apagados a partir do dia 5. Exporte a planilha antes, se quiser guardar.</p><div className="inline-controls"><input type="month" value={month} onChange={e=>setMonth(e.target.value)}/><button className="btn small" onClick={()=>void loadHistory()}>Consultar</button><a className="btn secondary small" href={`/api/v1/restaurant/history/export.csv?month=${month}`}><Download size={16}/> Exportar planilha</a></div><div className="history-list" role="table" aria-label="Chamados do mês">{history.length>0&&<div className="history-row history-head" role="row"><span role="columnheader">Mesa</span><span role="columnheader">Chamado</span><span role="columnheader">Situação</span><span role="columnheader">Data e hora</span></div>}{history.map(r=><div className="history-row" role="row" key={r.id_chamado}><span role="cell">Mesa {r.mesa}</span><span role="cell">{r.tipo==='BILL'?'Conta':r.tipo==='QUICK'?'Rápido · '+r.item:'Garçom'}</span><span role="cell">{r.status==='ATTENDED'?'Atendido':'Encerrado'}</span><span role="cell">{new Date(r.criado_em).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})} · {localized(r.criado_em)}</span></div>)}{!history.length&&<p className="hint">Nenhum registro nesta consulta.</p>}</div></section>}
+  {tab==='client-page'&&<><NfcButtonOrderEditor onDirtyChange={setNfcOrderDirty}/><GoogleReviewEditor onDirtyChange={setGoogleReviewDirty}/></>}
+  {tab==='settings'&&<><section className="panel restaurant-table-preferences">
     <div className="eyebrow">VISUALIZAÇÃO DO SALÃO</div><h2>Tamanho dos cartões</h2>
     <p>O modo automático mostra cartões confortáveis até 12 mesas e compactos a partir de 13. A escolha manual fica salva para todos os dispositivos do restaurante.</p>
     <label>Preferência do mapa de mesas
@@ -664,7 +716,7 @@ export function Restaurante(){
      <div className="restaurant-modal-state"><span>{currentTable.status==='BLOCKED'?'Bloqueada':currentRequests.some(r=>r.type==='BILL')?'Solicitou a conta':currentRequests.length?'Chamado pendente':currentTable.occupancy_id?'Ocupada':'Livre'}</span>{currentTable.occupancy_id&&<small>Ocupação ativa</small>}</div>
      <div className="restaurant-modal-requests">
       {currentRequests.length?currentRequests.map(r=><div key={r.id} className={'restaurant-modal-request '+(r.type==='BILL'?'bill':r.type==='QUICK'?'quick':'waiter')}>
-       <div><strong>{r.type==='BILL'?'Pedido de conta':r.type==='QUICK'?r.itemLabel||'Solicitação rápida':'Chamado de garçom'}</strong>{operationalCustomerLabel(r.customerNames)&&<span className="restaurant-modal-customer">Cliente: {operationalCustomerLabel(r.customerNames)}</span>}<span>{waitTimeLabel(r.created_at,clockMs+serverOffsetMs.current)}</span></div>
+       <div><strong>{r.type==='BILL'?'Pedido de conta':r.type==='QUICK'?quickLabel(r):'Chamado de garçom'}</strong>{operationalCustomerLabel(r.customerNames)&&<span className="restaurant-modal-customer">Cliente: {operationalCustomerLabel(r.customerNames)}</span>}<span>{waitTimeLabel(r.created_at,clockMs+serverOffsetMs.current)}</span></div>
        <button type="button" className="restaurant-attend" disabled={busy} onClick={()=>void complete(r.id)}><Check size={16}/> Atender chamado</button>
       </div>):<div className="restaurant-modal-empty">Nenhum chamado pendente para esta mesa.</div>}
      </div>
@@ -673,7 +725,7 @@ export function Restaurante(){
    </div>}
   </main>
   <nav className="restaurant-mobile-navigation" aria-label="Atalhos da operação">
-   {mobileItems.map(([key,label,Icon])=><button type="button" key={key} aria-label={label} aria-current={tab===key?'page':undefined} onClick={()=>navigate(key)}><Icon size={19}/><span>{key==='dashboard'?'Mesas':key==='settings'?'Ajustes':label}</span></button>)}
+   {mobileItems.map(([key,label,Icon])=><button type="button" key={key} aria-label={label} aria-current={tab===key?'page':undefined} onClick={()=>navigate(key)}><Icon size={19}/><span>{mobileShort[key]??label}</span></button>)}
    <button type="button" aria-label="Mais seções" aria-controls="restaurant-navigation" aria-expanded={!sidebarCollapsed} onClick={()=>setSidebarCollapsed(v=>!v)}><PanelLeftOpen size={19}/><span>Mais</span></button>
   </nav>
  </div>;

@@ -8,13 +8,13 @@ import './callRouting.css';
  * A equipe marca "Chamar garçom" e pedidos rápidos como atendidos (decisão de 05/12/2026).
  * Pedido de conta e liberar mesa continuam no painel do restaurante (legado intacto). */
 type FloorTable={id:string;label:string;status:'ACTIVE'|'BLOCKED';occupied:boolean;openedAt:string|null;waiterPending:number;billPending:number;quickPending:number};
-type FloorRequest={id:string;type:'BILL'|'WAITER'|'QUICK';itemLabel:string|null;createdAt:string;tableId:string;tableLabel:string}&Partial<CallRouting>;
+type FloorRequest={id:string;type:'BILL'|'WAITER'|'QUICK';itemLabel:string|null;quantity?:number;createdAt:string;tableId:string;tableLabel:string}&Partial<CallRouting>;
 /** Setor escolhido fica guardado só neste aparelho (cada garçom vê o seu). */
 const SECTOR_KEY='orquestra.equipe.setor';
 const savedSector=():CallSector|'ALL'=>{try{const v=localStorage.getItem(SECTOR_KEY);return v&&CALL_SECTORS.includes(v as CallSector)?v as CallSector:'ALL';}catch{return 'ALL';}};
 type Floor={tables:FloorTable[];requests:FloorRequest[];serverTime:string};
 
-const requestTitle=(r:FloorRequest)=>r.type==='BILL'?'Pediu a conta':r.type==='WAITER'?'Chamou o garçom':'Pedido rápido'+(r.itemLabel?': '+r.itemLabel:'');
+const requestTitle=(r:FloorRequest)=>r.type==='BILL'?'Pediu a conta':r.type==='WAITER'?'Chamou o garçom':'Pedido rápido'+(r.itemLabel?': '+((r.quantity??1)>1?r.quantity+'× ':'')+r.itemLabel:'');
 function tableState(t:FloorTable):{key:string;label:string}{
  if(t.status==='BLOCKED')return {key:'blocked',label:'Bloqueada'};
  if(t.billPending)return {key:'bill',label:'Pediu a conta'};
@@ -27,7 +27,7 @@ function elapsed(from:string,nowMs:number){
  return minutes<1?'agora':minutes<60?`há ${minutes} min`:`há ${Math.floor(minutes/60)} h ${minutes%60} min`;
 }
 
-export function StaffFloor({csrfToken}:{csrfToken:string}){
+export function StaffFloor({csrfToken,canOpenOrders=false,restaurantSlug='',onOpenOrders}:{csrfToken:string;canOpenOrders?:boolean;restaurantSlug?:string;onOpenOrders?:(id:string)=>void}){
  const [floor,setFloor]=useState<Floor|null>(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[online,setOnline]=useState(navigator.onLine);
  const [attending,setAttending]=useState(''),[sector,setSector]=useState<CallSector|'ALL'>(savedSector);
  const chooseSector=(v:CallSector|'ALL')=>{setSector(v);try{if(v==='ALL')localStorage.removeItem(SECTOR_KEY);else localStorage.setItem(SECTOR_KEY,v);}catch{/* aparelho sem armazenamento */}};
@@ -87,7 +87,7 @@ export function StaffFloor({csrfToken}:{csrfToken:string}){
    <p className="hint">Pedido de conta e liberação da mesa continuam no painel do restaurante.</p>
    <h3>Mesas</h3>
    {tables.length?<ul className="staff-table-grid">{tables.map(t=>{const s=tableState(t);return <li key={t.id} className={'staff-table '+s.key}>
-    <strong>{t.label}</strong><span>{s.label}</span>{t.occupied&&t.openedAt&&<small>Aberta {elapsed(t.openedAt,nowMs)}</small>}
+    <strong>{t.label}</strong><span>{s.label}</span>{t.occupied&&t.openedAt&&<small>Aberta {elapsed(t.openedAt,nowMs)}</small>}{canOpenOrders&&t.occupied&&t.status==='ACTIVE'&&(onOpenOrders?<button className="btn secondary small" type="button" aria-label={'Abrir comanda '+t.label} onClick={()=>onOpenOrders(t.id)}>Abrir comanda</button>:<a className="btn secondary small" href={'/equipe?'+new URLSearchParams({restaurante:restaurantSlug,area:'comandas',mesa:t.id})}>Abrir comanda</a>)}
    </li>;})}</ul>:<p className="staff-empty">Nenhuma mesa cadastrada.</p>}
   </>}
  </section>;

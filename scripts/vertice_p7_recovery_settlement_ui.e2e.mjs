@@ -26,10 +26,12 @@ try{
  await page.routeWebSocket(/\/api\/v1\/vertice\/stream$/,ws=>ws.close({code:1011}));
  await page.goto(url);
  const teamSection=page.getByRole('region',{name:'Equipe',exact:true});
+ // /equipe em abas (07/12/2026): o turno abre em "Atender" (mesas e chamados); o cadastro da equipe fica em "Gerência".
+ await page.getByRole('tab',{name:'Atender'}).waitFor();
+ assert.equal(await page.getByRole('tab',{name:'Atender'}).getAttribute('aria-selected'),'true');
+ assert.equal(await teamSection.isVisible(),false);
+ await page.getByRole('tab',{name:'Gerência'}).click();
  await teamSection.getByRole('heading',{name:'Novo funcionário'}).waitFor();
- // Cadastro da equipe é a primeira coisa que o gerente vê, antes das mesas.
- const order=await page.evaluate(()=>{const t=document.getElementById('staff-team-title'),m=[...document.querySelectorAll('h2')].find(h=>h.textContent==='Mesas e chamados');return !!t&&!!m&&!!(t.compareDocumentPosition(m)&Node.DOCUMENT_POSITION_FOLLOWING);});
- assert.equal(order,true);
  await page.getByText('Teste P7 (você)').waitFor();
  await teamSection.getByLabel('Nome').fill('Garçom Novo');
  await teamSection.getByLabel('Perfil').selectOption('WAITER');
@@ -65,7 +67,7 @@ try{
   }
   return json(404,{error:{code:'NOT_FOUND'}});
  });
- p2.on('dialog',d=>d.accept());await p2.goto(url);
+ await p2.addInitScript(()=>{new MutationObserver(()=>{const ok=document.querySelector('dialog.ui-confirm[open] .ui-confirm-ok');if(ok)ok.click();}).observe(document,{subtree:true,childList:true});});await p2.goto(url);
  const basic=p2.getByRole('region',{name:'Encerramento simplificado'});
  await basic.getByLabel('Mesa para encerramento').selectOption('occ_test');
  await basic.getByLabel('Meio externo').selectOption('PIX');
@@ -95,7 +97,7 @@ try{
   }
   return json(404,{error:{code:'NOT_FOUND'}});
  });
- p3.on('dialog',d=>d.accept());await p3.goto(url);
+ await p3.addInitScript(()=>{new MutationObserver(()=>{const ok=document.querySelector('dialog.ui-confirm[open] .ui-confirm-ok');if(ok)ok.click();}).observe(document,{subtree:true,childList:true});});await p3.goto(url);
  const b3=p3.getByRole('region',{name:'Encerramento simplificado'});
  await b3.getByLabel('Mesa para encerramento').selectOption('occ_adj');
  const discount=b3.getByRole('button',{name:'Descontar'});

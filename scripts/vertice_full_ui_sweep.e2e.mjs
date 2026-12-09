@@ -59,8 +59,10 @@ run("INSERT INTO service_requests(id,restaurant_id,table_session_id,type,status,
 run("INSERT INTO request_participants(restaurant_id,request_id,client_session_id,joined_at) VALUES('rst_demo','req_w','cs_2',?),('rst_demo','req_b','cs_3',?)",iso(3),iso(9));
 const quick=[{id:'qi_drink',label:'Pedir mais uma bebida',enabled:true,featured:true,sector:'BAR',slaMinutes:5,urgent:false,options:['Cerveja','Refrigerante','Água'],suboptions:[['Pilsen da casa','IPA artesanal'],[],[]]},
  {id:'qi_gelo',label:'Gelo e limão',enabled:true,sector:'BAR',slaMinutes:5,urgent:false},{id:'qi_talher',label:'Talheres',enabled:true,sector:'SALAO',slaMinutes:5,urgent:false}];
-run('INSERT INTO restaurant_quick_catalog(restaurant_id,content_json,version,updated_at) VALUES(?,?,1,?)',RID,JSON.stringify({items:quick}),iso(800));
+run('INSERT INTO restaurant_quick_catalog(restaurant_id,content_json,version,updated_at) VALUES(?,?,1,?)',RID,JSON.stringify(quick),iso(800));
 run("INSERT INTO quick_requests(id,restaurant_id,table_session_id,item_id,item_label,status,retention_month,created_at) VALUES('qr_1','rst_demo','occ_5','qi_gelo','Gelo e limão','PENDING',?,?)",month,iso(2));
+// Segundo pedido pendente da mesma mesa (com quantidade): o painel mostra os dois num card só (07/12/2026).
+run("INSERT INTO quick_requests(id,restaurant_id,table_session_id,item_id,item_label,quantity,status,retention_month,created_at) VALUES('qr_3','rst_demo','occ_5','qi_drink.o1.s1','Cerveja: Pilsen da casa',3,'PENDING',?,?)",month,iso(1));
 run("INSERT INTO quick_requests(id,restaurant_id,table_session_id,item_id,item_label,status,retention_month,created_at,completed_at) VALUES('qr_2','rst_demo','occ_5','qi_drink.o1.s2','Cerveja: IPA artesanal','ATTENDED',?,?,?)",month,iso(70),iso(67));
 run('INSERT INTO restaurant_campaigns(restaurant_id,content_json,version,updated_at) VALUES(?,?,1,?)',RID,JSON.stringify([{id:'cmp_happyhour',title:'Chope em dobro',text:'Das 17h às 19h, o segundo chope sai por nossa conta.',enabled:true,interest:true,days:[0,1,2,3,4,5,6],start:'00:00',end:'23:59',tables:[]}]),iso(700));
 run("INSERT INTO restaurant_satisfaction_settings(restaurant_id,enabled,updated_at) VALUES(?,1,?)",RID,iso(700));
@@ -68,6 +70,11 @@ run("INSERT INTO satisfaction_responses(id,restaurant_id,client_session_id,table
 run('INSERT INTO restaurant_waitlist_settings(restaurant_id,enabled,public_id,updated_at) VALUES(?,1,?,?)',RID,WL,iso(300));
 run("INSERT INTO waitlist_entries(id,restaurant_id,token_digest,name,party_size,phone,status,created_at) VALUES('wle_demo01',?,?,'Família Exemplo',4,'11999990000','WAITING',?)",RID,sha('wl1'),iso(12));
 run("INSERT INTO waitlist_entries(id,restaurant_id,token_digest,name,party_size,status,created_at,called_at) VALUES('wle_demo02',?,?,'Grupo Teste',2,'CALLED',?,?)",RID,sha('wl2'),iso(25),iso(2));
+// UX7: mais dois chamados recentes da fila para a página pública mostrar a espera estimada (média 20 min).
+run("INSERT INTO waitlist_entries(id,restaurant_id,token_digest,name,party_size,status,created_at,called_at) VALUES('wle_demo03',?,?,'Grupo Três',2,'SEATED',?,?),('wle_demo04',?,?,'Grupo Quatro',3,'SEATED',?,?)",RID,sha('wl3'),iso(60),iso(45),RID,sha('wl4'),iso(90),iso(68));
+// UX8: cardápio com duas categorias para o atalho fixo de categorias.
+run("INSERT INTO vertice_menu_categories(id,restaurant_id,name,position,created_at,updated_at) VALUES('vmc_pratos',?,'Pratos',1,?,?),('vmc_bebidas',?,'Bebidas',2,?,?)",RID,iso(800),iso(800),RID,iso(800),iso(800));
+run("INSERT INTO vertice_menu_products(id,restaurant_id,category_id,name,description,price_cents,position,created_at,updated_at) VALUES('vmp_massa',?,'vmc_pratos','Massa da casa','Molho de tomate fresco e manjericão.',4290,1,?,?),('vmp_risoto',?,'vmc_pratos','Risoto de cogumelos','',5190,2,?,?),('vmp_suco',?,'vmc_bebidas','Suco natural','Laranja ou limão.',1200,1,?,?)",RID,iso(800),iso(800),RID,iso(800),iso(800),RID,iso(800),iso(800));
 run("INSERT INTO vertice_club_settings(restaurant_id,active,program_name,updated_at) VALUES(?,1,'Clube Cantina',?)",RID,iso(600));
 run("INSERT INTO vertice_club_rewards(id,restaurant_id,name,description,points_cost,created_at,updated_at) VALUES('vcr_sobremesa','rst_demo','Sobremesa grátis','Uma sobremesa do dia',100,?,?)",iso(600),iso(600));
 const prot=await protectIdentity(env.CUSTOMER_DATA_KEY,RID,{name:'Ana Exemplo',phone:'+5511988887777'});
@@ -76,6 +83,10 @@ run("INSERT INTO vertice_club_ledger(id,restaurant_id,member_id,seq,kind,points,
 run('INSERT INTO vertice_staff_devices(id,restaurant_id,device_token_digest,label,authorized_at) VALUES(?,?,?,?,?)','vsd_demo',RID,sha('device-token-demo'),'Balcão',iso(800));
 run("INSERT INTO vertice_staff_members(id,restaurant_id,display_name,role,pin_hash,pin_salt,created_at,updated_at) VALUES('vst_m',?,'Gerente Exemplo','MANAGER',?,?,?,?)",RID,'x'.repeat(64),'y'.repeat(24),iso(800),iso(800));
 run('INSERT INTO vertice_staff_sessions(id,restaurant_id,staff_id,device_id,token_digest,created_at,expires_at) VALUES(?,?,?,?,?,?,?)','vss_m',RID,'vst_m','vsd_demo',sha('staff-token-demo'),iso(5),later);
+// Atendente com PIN de verdade para o "Atender cliente" do painel (ID no formato real vst_ + UUID).
+const {createStaffPinHash}=await load('verticeStaffSeats.ts');
+run("INSERT INTO vertice_staff_members(id,restaurant_id,display_name,role,pin_hash,pin_salt,created_at,updated_at) VALUES(?,?,'Bruna Atendente','WAITER',?,?,?,?)",
+ 'vst_d0000000-0000-4000-8000-000000000001',RID,await createStaffPinHash('482913',env.STAFF_PIN_PEPPER,new Uint8Array(16).fill(7)),'y'.repeat(24),iso(800),iso(800));
 
 // ---------- API local ----------
 const server=createServer(async(req,res)=>{
@@ -95,7 +106,7 @@ await new Promise(r=>server.listen(API_PORT,'127.0.0.1',r));
 
 // Depuração: SWEEP_SERVE_ONLY=1 só sobe a API com os dados fictícios, para abrir o painel no navegador.
 if(process.env.SWEEP_SERVE_ONLY){console.log('api pronta');await new Promise(()=>{});}
-const NAV=['Mesas e chamados','Indicadores','Cardápio digital','Equipe e aparelhos','Clube de Benefícios','Clientes','Histórico','Informações aos clientes','Solicitações rápidas','Campanhas','Satisfação','Fila de espera','Configurações','Dispositivos'];
+const NAV=['Mesas e chamados','Central de Operações','Indicadores','Cardápio digital','Equipe e aparelhos','Clube de Benefícios','Clientes','Histórico','Informações aos clientes','Solicitações rápidas','Campanhas','Satisfação','Fila de espera','Configurações','Sessões do painel','Botões e avaliação'];
 const slug=s=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 const problems=[];
 const browser=await chromium.launch({headless:true});
@@ -106,7 +117,8 @@ async function open(viewport,theme,cookies=[]){
  const page=await context.newPage(),label=()=>`${viewport.width}x${viewport.height} ${theme} ${page.url().replace(APP,'')}`;
  await page.route(/^https?:\/\/(?!127\.0\.0\.1)/,r=>r.abort());
  page.on('pageerror',e=>problems.push(`erro JS em ${label()}: ${e.message}`));
- page.on('response',r=>{const u=r.url();if(u.includes('/api/')&&(r.status()>=500||r.status()===401||r.status()===403))problems.push(`API ${r.status()} ${u.replace(APP,'')} em ${label()}`);});
+ // Aparelho ainda não autorizado no /equipe recebe 401 da equipe por definição (é assim que a tela sabe que deve pedir o código).
+ page.on('response',r=>{const u=r.url();if(!cookies.length&&r.status()===401&&u.includes('/api/v1/vertice/staff/'))return;if(u.includes('/api/')&&(r.status()>=500||r.status()===401||r.status()===403))problems.push(`API ${r.status()} ${u.replace(APP,'')} em ${label()}`);});
  return {context,page};
 }
 async function noOverflow(page,where){
@@ -187,6 +199,16 @@ try{
    await page.locator('.restaurant-sidebar nav').getByRole('button',{name,exact:true}).click();
    if(mobile)await page.locator('.restaurant-sidebar').waitFor({state:'hidden'}).catch(()=>problems.push(`menu não fechou ao abrir ${name} em ${tag}`));
    await page.waitForLoadState('networkidle').catch(()=>{});await page.waitForTimeout(350);
+   if(name==='Mesas e chamados'){
+    if(await page.getByRole('button',{name:'Abrir Central de Operações',exact:true}).count())problems.push('Card duplicado da Central de Operações em Mesas e chamados '+tag);
+    if(await page.getByRole('heading',{name:'Central de Operações',exact:true}).count())problems.push('Título duplicado da Central de Operações em Mesas e chamados '+tag);
+   }
+   if(name==='Central de Operações'){
+    const links=page.locator('.central-operations a');
+    const hrefs=await links.evaluateAll(items=>items.map(a=>a.getAttribute('href')));
+    const expected=['salao','clube','gerencia'];
+    if(hrefs.length!==expected.length||expected.some(area=>!hrefs.some(h=>h==='/equipe?restaurante=cantina-ficticia&area='+area)))problems.push('Central de Operações: atalhos ou módulos incorretos em '+tag);
+   }
    await noOverflow(page,`${name} ${tag}`);
    if(shots)await page.screenshot({path:`${shots}/restaurante-${slug(name)}-${tag}.png`,fullPage:true});
   }
@@ -197,6 +219,39 @@ try{
   const {context,page}=await open(viewport,theme,[['tooru_rest','portal-token-demo']]);
   const tag=`${viewport.width}-${theme}`;
   await page.goto(APP+'/restaurante');await page.getByRole('heading',{name:/CENTRAL OPERACIONAL/}).waitFor();
+  // Chamados: os dois pedidos rápidos da mesa 05 aparecem num card só, com a quantidade.
+  const groupCard=page.locator('.restaurant-call-group');
+  await groupCard.waitFor();
+  const groupText=await groupCard.innerText();
+  if(!/2 pedidos da mesa/.test(groupText)||!groupText.includes('3× Cerveja: Pilsen da casa')||!groupText.includes('Gelo e limão')||!/Atender todos \(2\)/.test(groupText))problems.push('card agrupado da mesa errado em '+tag+': '+groupText.replace(/\s+/g,' '));
+  if(await page.locator('.restaurant-call-item').count()!==3)problems.push(`esperava 3 cards de chamado (conta, garçom, mesa 05) em ${tag}, veio ${await page.locator('.restaurant-call-item').count()}`);
+  if(shots){await groupCard.scrollIntoViewIfNeeded();await groupCard.screenshot({path:`${shots}/chamados-agrupados-${tag}.png`});}
+  // UX6: alteração pendente prende a barra de salvar ao pé da tela; sair pede confirmação Blue Gray (não a do navegador).
+  const menuOpen=async()=>{if(viewport.width<900){await page.getByRole('button',{name:'Mais seções'}).click();await page.locator('.restaurant-sidebar').waitFor({state:'visible'});}};
+  await menuOpen();await page.locator('.restaurant-sidebar nav').getByRole('button',{name:'Solicitações rápidas',exact:true}).click();
+  const footer=page.locator('.restaurant-guest-form-footer');await footer.waitFor();
+  if(await footer.evaluate(el=>getComputedStyle(el).position)!=='static')problems.push('barra de salvar presa sem alteração pendente em '+tag);
+  await page.locator('.restaurant-quick-routing').first().getByText('Urgente').click();
+  if(await footer.evaluate(el=>getComputedStyle(el).position)!=='sticky')problems.push('barra de salvar não ficou presa com alteração pendente em '+tag);
+  if(shots)await page.screenshot({path:`${shots}/salvar-pendente-${tag}.png`});
+  page.once('dialog',d=>{problems.push('janela nativa do navegador em '+tag);void d.dismiss();});
+  await menuOpen();await page.locator('.restaurant-sidebar nav').getByRole('button',{name:'Histórico',exact:true}).click();
+  const confirmBox=page.getByRole('dialog',{name:'Confirmação'});await confirmBox.waitFor();await page.waitForTimeout(200);
+  await noOverflow(page,'confirmação '+tag);
+  if(shots)await page.screenshot({path:`${shots}/confirmacao-${tag}.png`});
+  await confirmBox.getByRole('button',{name:'Cancelar'}).click();await confirmBox.waitFor({state:'detached'});
+  if(viewport.width<900&&await page.locator('.restaurant-sidebar').isVisible()){await page.locator('.restaurant-mobile-backdrop').click({position:{x:viewport.width-10,y:viewport.height/2}});await page.locator('.restaurant-sidebar').waitFor({state:'hidden'});}
+  await page.locator('h1',{hasText:'Solicitações rápidas'}).waitFor();
+  await menuOpen();await page.locator('.restaurant-sidebar nav').getByRole('button',{name:'Histórico',exact:true}).click();
+  await confirmBox.getByRole('button',{name:'Confirmar'}).click();
+  await page.getByRole('heading',{name:'Histórico de chamados'}).waitFor();
+  if(viewport.width<900){await page.getByRole('button',{name:'Mais seções'}).click();await page.locator('.restaurant-sidebar').waitFor({state:'visible'});}
+  // Link do /equipe para mandar aos funcionários.
+  await page.locator('.restaurant-sidebar nav').getByRole('button',{name:'Equipe e aparelhos',exact:true}).click();
+  const linkBox=page.locator('.staff-link-box');await linkBox.waitFor();
+  if(!(await linkBox.locator('code').innerText()).endsWith('/equipe?restaurante=cantina-ficticia'))problems.push('link do /equipe errado em '+tag);
+  await linkBox.getByRole('button',{name:'Copiar link'}).waitFor();
+  await noOverflow(page,'Equipe link '+tag);
   if(viewport.width<900){await page.getByRole('button',{name:'Mais seções'}).click();await page.locator('.restaurant-sidebar').waitFor({state:'visible'});}
   await page.locator('.restaurant-sidebar nav').getByRole('button',{name:'Clube de Benefícios',exact:true}).click();
   const searchBox=page.getByRole('searchbox',{name:'Buscar por nome ou WhatsApp'});await searchBox.waitFor();
@@ -212,9 +267,26 @@ try{
   const wa=page.getByRole('link',{name:/Abrir WhatsApp para ••••7777/});await wa.waitFor();
   const href=await wa.getAttribute('href');
   if(!href?.startsWith('https://wa.me/5511988887777?text='))problems.push(`link do WhatsApp inesperado em Clube ${tag}: ${href}`);
-  if(!/Olá, Ana! Você tem 80 pontos no Clube Cantina/.test(await page.locator('.club-message-text').innerText()))problems.push('prévia da mensagem do Clube errada em '+tag);
+  if(!/Olá, Ana! Você tem \d+ pontos no Clube Cantina/.test(await page.locator('.club-message-text').innerText()))problems.push('prévia da mensagem do Clube errada em '+tag);
   await page.waitForTimeout(250);await noOverflow(page,'Clube ficha '+tag);
   if(shots)await page.screenshot({path:`${shots}/clube-ficha-${tag}.png`,fullPage:true});
+  // Atender cliente no próprio painel: PIN individual, consulta pelo WhatsApp e lançamento pelo valor.
+  await page.getByRole('button',{name:'Atender cliente',exact:true}).click();
+  await page.getByLabel('Quem está atendendo').selectOption({label:'Bruna Atendente · Garçom'});
+  await page.getByLabel('PIN',{exact:true}).fill('482913');
+  await page.getByRole('button',{name:'Entrar com PIN'}).click();
+  await page.getByText('Atendendo como').waitFor();
+  const desk=page.locator('.club-desk');
+  await desk.getByLabel('WhatsApp do cliente').fill('(11) 98888-7777');
+  await desk.getByRole('button',{name:'Consultar'}).click();
+  await desk.getByText('WhatsApp ••••7777').waitFor();
+  await desk.getByLabel('Valor da compra (R$)').fill('25,90');
+  await desk.getByRole('button',{name:'Lançar pelo valor'}).click();
+  await desk.getByText(/25 pontos lançados para Ana/).waitFor();
+  await page.waitForTimeout(250);await noOverflow(page,'Clube atender '+tag);
+  if(shots)await page.screenshot({path:`${shots}/clube-atender-${tag}.png`,fullPage:true});
+  await desk.getByRole('button',{name:'Encerrar atendimento'}).click();
+  await desk.getByLabel('Quem está atendendo').waitFor();
   await context.close();
  }
  // ---------- /equipe ----------
@@ -224,6 +296,32 @@ try{
   await noOverflow(page,`/equipe ${viewport.width} ${theme}`);
   if(shots)await page.screenshot({path:`${shots}/equipe-${viewport.width}-${theme}.png`,fullPage:true});
   await context.close();
+ }
+ // ---------- UX9: login contextual em aparelho autorizado e sessão direta ----------
+ {
+  const scoped=await open({width:390,height:780},'dark');
+  // A ausência de sessão individual é esperada: somente o aparelho foi autorizado.
+  await scoped.context.addCookies([{name:'tooru_vdev',value:'device-token-demo',url:APP}]);
+  await scoped.page.goto(APP+'/equipe?restaurante=cantina-ficticia&area=gerencia');
+  await scoped.page.getByRole('heading',{name:'Acessar Gerência',exact:true}).waitFor();
+  const names=scoped.page.locator('.staff-login-names button');
+  await names.first().waitFor();
+  if(await names.count()!==1||!(await names.first().innerText()).includes('Gerente Exemplo'))problems.push('UX9: lista da Gerência contém funcionário sem autorização');
+  await noOverflow(scoped.page,'UX9 login Gerência');
+  await scoped.page.goto(APP+'/equipe?restaurante=cantina-ficticia&area=salao');
+  await scoped.page.getByRole('button',{name:/Bruna Atendente/}).click();
+  await scoped.page.getByLabel('PIN',{exact:true}).fill('482913');
+  await scoped.page.getByRole('button',{name:'Entrar',exact:true}).click();
+  await scoped.page.getByRole('heading',{name:'Mesas e chamados',exact:true}).waitFor();
+  if(await scoped.page.getByRole('heading',{name:'Equipe',exact:true}).count())problems.push('UX9: o atalho de Salão exibiu o painel de gerência');
+  await noOverflow(scoped.page,'UX9 salão');
+  await scoped.context.close();
+  const manager=await open({width:1280,height:800},'light',[['tooru_staff','staff-token-demo'],['tooru_vdev','device-token-demo']]);
+  await manager.page.goto(APP+'/equipe?restaurante=cantina-ficticia&area=gerencia');
+  await manager.page.getByRole('heading',{name:'Equipe',exact:true}).waitFor();
+  if(await manager.page.getByRole('heading',{name:'Mesas e chamados',exact:true}).count())problems.push('UX9: a Gerência exibiu ferramentas de outro atalho');
+  await noOverflow(manager.page,'UX9 gerente em sessão ativa');
+  await manager.context.close();
  }
  // ---------- NFC e fila (página do cliente segue sempre o visual claro do restaurante) ----------
  for(const viewport of [{width:360,height:740},{width:430,height:900}]){
@@ -237,7 +335,47 @@ try{
   await page.getByRole('dialog',{name:'Clube Cantina'}).waitFor();await page.waitForTimeout(400);
   await noOverflow(page,'NFC clube '+viewport.width);
   if(shots)await page.screenshot({path:`${shots}/nfc-clube-${viewport.width}.png`});
+  await page.keyboard.press('Escape');await page.getByRole('dialog',{name:'Clube Cantina'}).waitFor({state:'detached'});
+  // UX8: "Pedir a Conta" espera 5 s e pode ser desfeito sem chegar à equipe.
+  if(viewport.width===360){
+   const bill=page.locator('[data-action="bill"]');
+   await page.waitForFunction(()=>{const b=document.querySelector('[data-action="bill"]');return b&&!b.disabled&&!/Consultando/.test(b.textContent||'');});
+   await bill.click();await bill.getByText('Desfazer',{exact:true}).waitFor();
+   await bill.getByText('Enviando em 4 s. Toque para desfazer.').waitFor();
+   if(shots)await bill.screenshot({path:`${shots}/nfc-desfazer-conta-${viewport.width}.png`});
+   await bill.click();await bill.getByText('Pedir a Conta',{exact:true}).waitFor();
+   await page.waitForTimeout(5000);
+   if((await bill.innerText()).includes('Solicitação enviada'))problems.push('conta enviada mesmo depois de desfazer');
+  }
+  // UX8: cardápio com atalho de categorias preso no topo e "Tenho interesse" ao lado do preço.
+  await page.getByRole('button',{name:/Ver Cardápio/}).first().click();
+  const menuDialog=page.getByRole('dialog',{name:'Explore o cardápio'});await menuDialog.waitFor();
+  await menuDialog.getByRole('navigation',{name:'Categorias do cardápio'}).waitFor();await page.waitForTimeout(500);
+  await noOverflow(page,'NFC cardápio '+viewport.width);
+  if(shots)await page.screenshot({path:`${shots}/nfc-cardapio-${viewport.width}.png`});
+  await menuDialog.getByRole('button',{name:'Fechar cardápio'}).click();await menuDialog.waitFor({state:'detached'});
+  // Bebida com quantidade: Cerveja > Pilsen da casa, 3 unidades; tocar de novo soma no mesmo pedido.
+  await page.getByRole('button',{name:/Pedir mais uma bebida/}).first().click();
+  await page.getByRole('dialog',{name:'Pedir mais uma bebida'}).waitFor();
+  await page.getByRole('button',{name:'Cerveja — ver opções'}).click();
+  const beer=page.getByRole('dialog',{name:'Cerveja'});await beer.waitFor();
+  await beer.getByRole('button',{name:'Aumentar quantidade de Pilsen da casa',exact:true}).click();await beer.getByRole('button',{name:'Aumentar quantidade de Pilsen da casa',exact:true}).click();
+  // A mesa 01 é a mesma nos dois tamanhos de tela: o segundo passa já com o pedido do primeiro e soma.
+  const firstRound=viewport.width===360,before=firstRound?0:4;
+  if(shots)await page.screenshot({path:`${shots}/nfc-quantidade-escolha-${viewport.width}.png`});
+  await beer.getByRole('button',{name:/^Pilsen da casa — /}).click();
+  await beer.getByText(`Já pedido: ${before+3}. Toque para pedir mais 1`).waitFor();
+  await page.waitForTimeout(300);await noOverflow(page,'NFC quantidade '+viewport.width);
+  if(shots)await page.screenshot({path:`${shots}/nfc-quantidade-${viewport.width}.png`});
+  await beer.getByRole('button',{name:new RegExp(`Pilsen da casa — já pedido ${before+3}`)}).click();
+  await beer.getByText(`Já pedido: ${before+4}. Toque para pedir mais 1`).waitFor();
   await context.close();
+  // Link enviado aos funcionários já preenche o restaurante na tela de autorização do aparelho.
+  const pair=await open(viewport,'light');
+  await pair.page.goto(APP+'/equipe?restaurante=cantina-ficticia');
+  const slugField=pair.page.getByLabel('Identificador do restaurante');await slugField.waitFor();
+  if(await slugField.inputValue()!=='cantina-ficticia')problems.push('link do /equipe não preencheu o restaurante');
+  await pair.context.close();
   const fila=await open(viewport,'light');
   await fila.page.goto(APP+'/fila/'+WL);
   await fila.page.getByText('Cantina Fictícia').first().waitFor();await fila.page.waitForTimeout(400);

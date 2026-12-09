@@ -40,7 +40,7 @@ test('A5: todos os controles anteriores permanecem conectados, sem novas operaç
  assert.match(admin,/\[credential,setCredential\]=useState/);
  assert.match(admin,/role="tabpanel"/);
  assert.match(admin,/selectRestaurant\(id:string\)/);
- assert.match(admin,/hasUnsavedEdits&&!confirm\(/);
+ assert.match(admin,/hasUnsavedEdits&&!await askConfirm\(/);
  assert.match(admin,/setRestaurantTab\('brand'\)/);
  assert.match(admin,/setRestaurants\(previous=>previous.map\(item=>item.id===selected/);
 });

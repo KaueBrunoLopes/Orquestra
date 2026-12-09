@@ -25,8 +25,11 @@ for suffix in ("a", "b"):
 source.commit()
 validate(source)
 tables = ["restaurants","tables","nfc_tags","table_sessions","service_requests","quick_requests","restaurant_accounts","auth_sessions","client_sessions"]
+# Colunas que existiam no baseline: migrações aditivas (ex.: 0036 quantity em quick_requests) podem acrescentar colunas,
+# mas nenhum valor legado pode mudar.
+legacy_columns = {table: [r[1] for r in source.execute("PRAGMA table_info("+table+")")] for table in tables}
 def snapshot(db):
-    return {table: db.execute("SELECT * FROM "+table+" ORDER BY id").fetchall() for table in tables}
+    return {table: db.execute("SELECT "+",".join(legacy_columns[table])+" FROM "+table+" ORDER BY id").fetchall() for table in tables}
 before = snapshot(source)
 target = sqlite3.connect(":memory:")
 source.backup(target)
@@ -35,6 +38,7 @@ for p in migrations[15:]:
     target.executescript(p.read_text(encoding="utf-8"))
     assert target.execute("PRAGMA foreign_key_check").fetchall() == [], p.name
 assert snapshot(target) == before, "legacy data changed during upgrade"
+assert {r[0] for r in target.execute("SELECT quantity FROM quick_requests")} <= {1}, "pedidos antigos ficam com quantidade 1"
 validate(target)
 assert target.execute("SELECT COUNT(*) FROM vertice_restaurant_modules").fetchone()[0] == 0
 for rid in ("rst_a","rst_b"):

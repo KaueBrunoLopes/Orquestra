@@ -2,6 +2,7 @@ import {useEffect,useState,type FormEvent} from 'react';
 import {Check,ExternalLink,MessageCircle,RefreshCcw,ShieldCheck} from 'lucide-react';
 import {api,ApiError,humanError} from '../shared/api';
 import {EMPTY_TOORU_CONTACT,safeTooruContactUrl,type TooruContactSettings} from '../../../../services/api/src/tooruContact';
+import {askConfirm} from '../shared/confirmDialog';
 
 type TooruContactResponse={settings:TooruContactSettings;version:number};
 
@@ -31,7 +32,7 @@ export function AdminTooruContactEditor({onDirtyChange}:{onDirtyChange:(dirty:bo
   return()=>{active=false;};
  },[]);
  async function reload(){
-  if(dirty&&!window.confirm('Descartar alterações do link TOORU que ainda não foram salvas?'))return;
+  if(dirty&&!await askConfirm('Descartar alterações do link TOORU que ainda não foram salvas?'))return;
   setLoading(true);setError('');setMessage('');
   try{
    const result=await api<TooruContactResponse>('/admin/tooru-contact');

@@ -4,7 +4,7 @@ import {api} from '../shared/api';
 import {newlyActiveAlertIds,operationalAlerts} from './operationalAlertRules';
 
 
-/** A verificação ocorre enquanto System Analytics permanece aberto/visível.
+/** A verificação ocorre enquanto Uso da plataforma permanece aberto/visível.
  * NÃO é monitoramento 24h, não consulta Worker DO/WS nem atesta LGPD/segurança global.
  */
 export type AdminSystemStatusData={

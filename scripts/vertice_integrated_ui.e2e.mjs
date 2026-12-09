@@ -4,39 +4,53 @@ const browser=await chromium.launch({headless:true});
 try{
  const context=await browser.newContext({viewport:{width:393,height:852}}),page=await context.newPage(),csrf='a'.repeat(64);
  const flow=[{state:'RECEIVED',label:'Recebido'},{state:'IN_PREPARATION',label:'Em preparo'},{state:'READY',label:'Pronto'}];
- let step=0,printAttempts=0,events=[],paid=0,closed=false,commands=[];
- const item=()=>({id:'voi_test',name:'Prato de teste',quantity:1,note:'Sem cebola',state:flow[step].state,step,revision:step+1,flow,stationId:null,stationName:'Fila central',tableId:'tbl_a',tableLabel:'01',seatNumber:null,deliveryEvidence:step===2?'AUTO_ASSUMED':null});
+ let step=0,printAttempts=0,events=[],paid=0,closed=false,commands=[],credited=false;
+ const clubMember=()=>({id:'vcm_test',name:'Cliente teste',phoneMasked:'••••1234',balance:credited?35:25,expiringSoon:{points:0,date:null},visitedToday:false,redeemedToday:false});
+ const item=()=>({id:'voi_test',roundId:'vrd_test',createdAt:new Date(Date.now()-17*60000).toISOString(),name:'Prato de teste',quantity:1,note:'Sem cebola',state:flow[step].state,step,revision:step+1,flow,stationId:null,stationName:'Fila central',tableId:'tbl_a',tableLabel:'01',seatNumber:null,deliveryEvidence:step===2?'AUTO_ASSUMED':null});
  const ticket=[{id:'voi_test',name:'Prato de teste',quantity:1,note:'Sem cebola',tableLabel:'01',seatNumber:null,cancelled:0,stationName:'Fila central'}];
  const bill=()=>({id:'vck_test',tableLabel:'01',revision:step+paid+(closed?1:0),grossCents:1000,adjustmentsCents:0,paidCents:paid,balanceCents:1000-paid,collectiveCents:1000,seats:[],items:[{id:'voi_test',name:'Prato de teste',quantity:1,state:flow[step].state,seatNumber:null,netCents:1000}],entries:paid?[{id:'vfe_test',kind:'PAYMENT',amountCents:paid,paymentMethod:'PIX',reason:'Pagamento de teste',occurredAt:new Date().toISOString()}]:[],closedAt:closed?new Date().toISOString():null,closure:closed?{participants:3,shares:[334,333,333]}:null});
  await page.addInitScript(()=>{window.print=()=>{window.__printCalled=(window.__printCalled??0)+1;};});
  await page.route('**/api/v1/**',async route=>{
   const req=route.request(),p=new URL(req.url()).pathname,method=req.method();
   const json=(status,data)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
-  if(p.endsWith('/staff/me'))return json(200,{staffId:'vst_test',displayName:'Equipe teste',role:'CASHIER',expiresAt:new Date(Date.now()+3600000).toISOString(),modules:{menu:true,orders:true,kds:true,billing:true,manualPrint:true},csrfToken:csrf,permissions:['VIEW_TABLES','VIEW_KDS','UPDATE_KDS','PRINT_ORDER','REPRINT_ORDER','VIEW_BILL','REGISTER_PAYMENT']});
+  if(p.endsWith('/staff/me'))return json(200,{staffId:'vst_test',displayName:'Equipe teste',role:'CASHIER',expiresAt:new Date(Date.now()+3600000).toISOString(),modules:{menu:true,orders:true,kds:true,billing:true,manualPrint:true,loyalty:true},csrfToken:csrf,permissions:['VIEW_TABLES','VIEW_KDS','UPDATE_KDS','PRINT_ORDER','REPRINT_ORDER','VIEW_BILL','REGISTER_PAYMENT']});
   if(method==='GET'){
    if(p.endsWith('/kitchen/queue'))return json(200,{items:[item()],truncated:false});
    if(p.endsWith('/kitchen/salon'))return json(200,{items:step===2?[item()]:[],truncated:false});
    if(p.endsWith('/print/jobs'))return json(200,{jobs:[{id:'vpj_test',roundId:'vrd_test',stationKey:'central',ticketVersion:1,ticket,stale:false,attemptCount:printAttempts,lastAttemptId:printAttempts?'vpa_test':null,events}],profiles:{},truncated:false});
+   if(p.endsWith('/staff/club'))return json(200,{programName:'Clube de teste',earnMode:'AMOUNT',pointsPerReal:1,visitPoints:10,validityMonths:12,rulesNote:'',rewards:[],canReverse:false,joinAvailable:true});
+   if(p.endsWith('/staff/club/checkout/vck_test'))return json(200,{members:[],credited});
+   if(p.endsWith('/finance/indicators'))return json(200,{netCents:paid,discountsCents:0,reversalsCents:0,closedCount:closed?1:0,closedConsumptionCents:1000,methods:[],club:null});
+   if(p.endsWith('/finance/recent'))return json(200,{checks:closed?[{...bill(),closedAt:new Date().toISOString()}]:[],truncated:false});
    if(p.endsWith('/finance/queue'))return json(200,{checks:closed?[]:[bill()]});
    if(p.endsWith('/finance/checks/vck_test'))return json(200,bill());
   }else{
    assert.equal(req.headers()['x-csrf-token'],csrf);
    const body=req.postDataJSON();
+   if(p.endsWith('/staff/club/lookup')){assert.equal(body.phone,'11999991234');return json(200,{member:clubMember()});}
+   if(p.endsWith('/staff/club/earn')){assert.equal(closed,true);assert.equal(body.checkId,'vck_test');assert.equal(body.amountCents,1000);assert.equal(credited,false);credited=true;return json(201,{points:10,member:clubMember()});}
    if(p.endsWith('/advance')){assert.equal(body.expectedRevision,step+1);step++;return json(201,{revision:step+1,state:flow[step].state});}
    if(p.endsWith('/print/jobs/vpj_test/attempts')){printAttempts++;assert.equal(body.action,printAttempts===1?'PRINT':'REPRINT');return json(201,{attemptId:'vpa_test',action:body.action,printerSlot:'BROWSER',printerLabel:null,ticket,ticketVersion:1});}
    if(p.endsWith('/print/attempts/vpa_test/events')){events.push({eventType:body.eventType});return json(201,{ok:true});}
    if(p.endsWith('/finance/checks/vck_test/entries')){
     commands.push(body);assert.equal(body.amountCents,1000);assert.equal(body.paymentMethod,'PIX');
-    if(commands.length===1){paid=1000;return route.abort('failed');}
+    assert.equal(body.closeParticipants,3);if(commands.length===1){paid=1000;closed=true;return route.abort('failed');}
     assert.deepEqual(commands[0],commands[1]);return json(200,{entryId:'vfe_test',revision:step+paid,reused:true});
    }
    if(p.endsWith('/finance/checks/vck_test/close')){assert.equal(paid,1000);assert.equal(step,2);assert.equal(body.participants,3);closed=true;return json(201,{shares:[334,333,333]});}
   }
   return json(404,{error:{code:'NOT_FOUND'}});
  });
- page.on('dialog',dialog=>dialog.accept());
+ // Aceita as confirmações Blue Gray (UX6) como antes aceitava as do navegador.
+ await page.addInitScript(()=>{new MutationObserver(()=>{const ok=document.querySelector('dialog.ui-confirm[open] .ui-confirm-ok');if(ok)ok.click();}).observe(document,{subtree:true,childList:true});});
  await page.goto('http://127.0.0.1:4173/equipe');
  await page.getByRole('heading',{name:'Produção e salão'}).waitFor();
+ await page.locator('.staff-kds-ticket.critical').waitFor();
+ await page.getByRole('button',{name:'Tela cheia — somente cards'}).click();
+ await page.locator('.staff-kds-board.cards-only .staff-kds-ticket').waitFor();
+ assert.equal(await page.getByRole('heading',{name:'Cozinha digital'}).isVisible(),false);
+ await page.getByRole('button',{name:'Sair da tela cheia'}).click();
+ await page.getByRole('heading',{name:'Cozinha digital'}).waitFor();
  await page.getByRole('button',{name:'Avançar: Em preparo'}).click();
  await page.getByRole('button',{name:'Avançar: Pronto'}).click();
  await page.getByText('Pronto · entrega presumida pelo sistema (não confirmação física)',{exact:true}).waitFor();
@@ -51,18 +65,48 @@ try{
  await page.getByRole('heading',{name:'2ª VIA — REIMPRESSÃO'}).waitFor();
  await page.getByRole('button',{name:'Resultado desconhecido'}).click();
  await page.getByRole('combobox',{name:'Comanda'}).selectOption('vck_test');
+ await page.getByLabel('WhatsApp do cliente').fill('11999991234');
+ await page.getByRole('button',{name:'Consultar',exact:true}).click();
+ await page.getByText('Pontos previstos pelo valor',{exact:true}).waitFor();
+ assert.equal(await page.locator('.club-checkout-preview').getByText('25 pontos',{exact:true}).count(),1);
+ assert.equal(await page.locator('.club-checkout-preview').getByText('+10 pontos',{exact:true}).count(),1);
+ assert.equal(await page.getByRole('button',{name:'Lançar pelo valor'}).count(),0);
+ await page.getByRole('button',{name:'Dinheiro',exact:true}).click();
+ await page.getByRole('button',{name:'Receber saldo integral'}).click();
+ await page.getByLabel('Dinheiro entregue (opcional)').fill('20,00');
+ assert.match(await page.locator('.cash-change').innerText(),/R\$\s*10,00/);
+ await page.getByRole('button',{name:'Pix',exact:true}).click();
  await page.getByLabel('Valor em reais').fill('10,00');
  await page.getByLabel('Justificativa').fill('Pagamento de teste');
  assert.equal(await page.getByRole('button',{name:'Fechar conta e liberar mesa'}).isDisabled(),true);
+ await page.getByLabel('Participantes no consumo coletivo').fill('3');
  await page.getByRole('button',{name:'Registrar lançamento'}).click();
  await page.getByText('Envio não confirmado. Consulte o mesmo lançamento, sem registrar outro pagamento.').waitFor();
  assert.equal(commands.length,1);
  await page.getByRole('button',{name:'Consultar mesmo lançamento'}).click();
  await page.getByText('Operação registrada.',{exact:true}).waitFor();
  assert.equal(commands.length,2);
- await page.getByLabel('Participantes no consumo coletivo').fill('3');
- await page.getByRole('button',{name:'Fechar conta e liberar mesa'}).click();
+ await page.getByText('Mesa liberada',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Lançar pelo valor'}).click();
+ await page.getByText('Esta comanda já recebeu pontos.',{exact:true}).waitFor();
+ assert.equal(credited,true);
+ assert.equal(await page.locator('.club-checkout-preview').getByText('35 pontos',{exact:true}).count(),1);
  await page.getByText('Encerrada · rateio registrado para 3 participantes.').waitFor();
+ await page.getByRole('button',{name:'Encerradas',exact:true}).click();
+ await page.locator('.cash-table-card').filter({hasText:'Encerrada'}).waitFor();
+ await page.getByRole('tab',{name:'Indicadores'}).click();await page.getByText('Recebimentos líquidos',{exact:true}).waitFor();
+ // Desktop dedicado: quatro colunas reais, histórico reaberto e sem overflow horizontal.
+ await page.setViewportSize({width:1440,height:900});
+ await page.goto('http://127.0.0.1:4173/equipe?restaurante=rest-teste&area=caixa');
+ await page.locator('.staff-shell-cashier .cash-workstation').waitFor();
+ await page.getByRole('button',{name:'Encerradas',exact:true}).click();
+ await page.locator('.cash-table-card').filter({hasText:'Encerrada'}).click();
+ await page.locator('.cash-workspace-grid .cash-loyalty').waitFor();
+ assert.equal(await page.locator('.cash-workspace-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),4);
+ const bounds=await page.locator('.cash-workspace-grid .cash-pane').evaluateAll(els=>els.map(e=>({left:e.getBoundingClientRect().left,top:e.getBoundingClientRect().top,right:e.getBoundingClientRect().right})));
+ assert.equal(bounds.length,4);assert.ok(bounds.every(b=>Math.abs(b.top-bounds[0].top)<2&&b.right<=1440));
+ for(const width of [1440,1280,1024,900,393]){await page.setViewportSize({width,height:900});await page.waitForFunction(w=>innerWidth===w,width);const layout=await page.evaluate(()=>({width:innerWidth,scrollWidth:document.documentElement.scrollWidth,overflow:[...document.querySelectorAll('.staff-shell-cashier, .staff-shell-cashier *')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&(r.right>innerWidth+1||r.left< -1)&&!e.closest('.cash-pane-scroll');}).slice(0,12).map(e=>({tag:e.tagName,cls:String(e.className),left:e.getBoundingClientRect().left,right:e.getBoundingClientRect().right}))}));assert.ok(layout.scrollWidth<=layout.width+1,JSON.stringify(layout));}
+
  assert.equal(closed,true);assert.equal(paid,1000);assert.equal(printAttempts,2);
  assert.equal(await page.evaluate(()=>localStorage.length+sessionStorage.length),0);
  console.log('P7: produção, entrega presumida, impressão manual, falha, reimpressão, pagamento idempotente e encerramento no navegador com API simulada: OK.');

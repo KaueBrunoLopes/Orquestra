@@ -3,6 +3,7 @@
  * O portal do restaurante (login compartilhado atual) administra equipe e aparelhos.
  * Funcionários entram com PIN somente em aparelho pareado; nenhuma rota aqui abre mesa, conclui BILL ou libera sessão NFC.
  */
+import {isOperationArea,operationAvailable,operationAllowed,type OperationArea} from './verticeOperationAreas';
 import {staffWriteGuard} from './auth/staffWriteGuard';
 import {handleStaffMfa} from './auth/staffMfaRoutes';
 import {csrfAllowed,sessionCsrfToken} from './auth/requestSecurity';
@@ -29,6 +30,8 @@ export type StaffHelpers={
  digest:(value:string)=>Promise<string>;
  randomToken:()=>string;
  cookies:(req:Request)=>Record<string,string>;
+ /** Após revogação confirmada, solicita ao Hub a revalidação sem transmitir eventos. */
+ notifyRevocation?:(rid:string)=>void;
 };
 export const STAFF_SESSION_COOKIE='tooru_staff';
 export const STAFF_DEVICE_COOKIE='tooru_vdev';
@@ -110,6 +113,27 @@ export function allowedPermissions(p:StaffPrincipal):Permission[]{
  return STAFF_PERMISSIONS.filter(x=>staffMay(p,x));
 }
 
+// O identificador do link nunca escolhe o tenant: apenas confere o tenant já autenticado.
+async function operationScope(db:Database,h:StaffHelpers,rid:string,rawArea:unknown,rawSlug:unknown):Promise<OperationArea|null>{
+ if(rawArea===null||rawArea===undefined)return null;
+ if(!isOperationArea(rawArea)||typeof rawSlug!=='string'||!(/^[a-z0-9-]{2,80}$/).test(rawSlug))h.fail(400,'STAFF_OPERATION_INVALID');
+ const restaurant=await h.one(db,'SELECT slug FROM restaurants WHERE id=?',rid);
+ if(!restaurant||restaurant.slug!==rawSlug)h.fail(403,'STAFF_OPERATION_RESTAURANT_MISMATCH');
+ return rawArea;
+}
+async function operationModules(db:Database,h:StaffHelpers,rid:string){
+ return readVerticeModules(await h.one(db,MODULES_SQL,rid) as ModuleDatabaseRow|null);
+}
+function memberMayOperate(area:OperationArea,modules:ReturnType<typeof readVerticeModules>,member:Row,grants:Row[],overrides:Row[]){
+ const permissions=effectivePermissionOverrides(grants.filter(g=>g.role===member.role) as any,overrides.filter(g=>g.staff_id===member.id) as any);
+ return operationAllowed(area,modules,member.role,p=>canStaffPerform({role:member.role,active:true,deviceAuthorized:true,permissions},p));
+}
+async function operationGrants(db:Database,h:StaffHelpers,rid:string){
+ return Promise.all([
+  h.all(db,'SELECT role,permission,allowed FROM vertice_role_grants WHERE restaurant_id=?',rid),
+  h.all(db,'SELECT staff_id,permission,allowed FROM vertice_staff_overrides WHERE restaurant_id=?',rid)
+ ]);
+}
 const PORTAL_STAFF='/api/v1/restaurant/vertice/staff';
 const PORTAL_DEVICES='/api/v1/restaurant/vertice/devices';
 export async function handleVerticeStaffRoute(req:Request,url:URL,db:Database,env:Env,h:StaffHelpers):Promise<Response|null>{
@@ -153,7 +177,12 @@ export async function handleVerticeStaffRoute(req:Request,url:URL,db:Database,en
   const device=await deviceAuth(req,db,h);
   const staff=await h.all(db,`SELECT id,display_name AS displayName,role FROM vertice_staff_members
    WHERE restaurant_id=? AND status='ACTIVE' ORDER BY display_name,id LIMIT ${MAX_STAFF_PER_RESTAURANT}`,device.restaurant_id);
-  return h.json({staff});
+  const area=await operationScope(db,h,device.restaurant_id,url.searchParams.get('area'),url.searchParams.get('restaurante'));
+  if(!area)return h.json({staff});
+  const modules=await operationModules(db,h,device.restaurant_id);
+  if(!operationAvailable(area,modules))return h.json({staff:[]});
+  const [grants,overrides]=await operationGrants(db,h,device.restaurant_id);
+  return h.json({staff:staff.filter(member=>memberMayOperate(area,modules,member,grants,overrides))});
  }
  if(path==='/api/v1/vertice/staff/login'){
   if(m!=='POST')h.fail(405,'METHOD_NOT_ALLOWED');
@@ -162,10 +191,11 @@ export async function handleVerticeStaffRoute(req:Request,url:URL,db:Database,en
   if(!staffPepperReady(env.STAFF_PIN_PEPPER))h.fail(503,'STAFF_AUTH_NOT_CONFIGURED');
   const pepper=env.STAFF_PIN_PEPPER;
   const body=await h.readBody(req);
+  const area=await operationScope(db,h,rid,body.area,body.restaurantSlug);
   const pin=typeof body.pin==='string'?body.pin:'';
   const staffId=isStaffId(body.staffId)?body.staffId:null;
   const at=h.now();
-  const staff=staffId?await h.one(db,`SELECT id,pin_hash,failed_pin_attempts,locked_until FROM vertice_staff_members
+  const staff=staffId?await h.one(db,`SELECT id,role,pin_hash,failed_pin_attempts,locked_until FROM vertice_staff_members
    WHERE id=? AND restaurant_id=? AND status='ACTIVE'`,staffId,rid):null;
   if(!staff){
    // Custo equivalente ao caminho válido: não revela quais IDs existem pela latência.
@@ -187,6 +217,11 @@ export async function handleVerticeStaffRoute(req:Request,url:URL,db:Database,en
      'EXISTS(SELECT 1 FROM vertice_staff_members WHERE id=? AND restaurant_id=? AND locked_until=?)',[staff.id,rid,lockUntil])
    ]);
    h.fail(401,'INVALID_CREDENTIALS');
+  }
+  if(area){
+   const modules=await operationModules(db,h,rid);
+   const [grants,overrides]=await operationGrants(db,h,rid);
+   if(!memberMayOperate(area,modules,staff,grants,overrides))h.fail(403,'STAFF_PERMISSION_DENIED');
   }
   const token=h.randomToken(),sessionId=uuid('vss_'),expiresAt=new Date(Date.parse(at)+STAFF_SESSION_TTL_MS).toISOString();
   const rs=await db.batch([
@@ -210,6 +245,7 @@ export async function handleVerticeStaffRoute(req:Request,url:URL,db:Database,en
  if(path==='/api/v1/vertice/staff/me'){
   if(m!=='GET')h.fail(405,'METHOD_NOT_ALLOWED');
   const p=await verticeStaffAuth(req,db,h);
+  await operationScope(db,h,p.restaurantId,url.searchParams.get('area'),url.searchParams.get('restaurante'));
   // Só os interruptores contratados (sem dados de outros restaurantes): o painel explica o que está desligado.
   const modules=readVerticeModules(await h.one(db,MODULES_SQL,p.restaurantId) as ModuleDatabaseRow|null);
   return h.json({staffId:p.staffId,displayName:p.displayName,role:p.role,deviceId:p.deviceId,
@@ -235,13 +271,13 @@ export async function handleVerticeStaffRoute(req:Request,url:URL,db:Database,en
     JOIN table_sessions ts ON ts.id=r.table_session_id AND ts.restaurant_id=r.restaurant_id AND ts.closed_at IS NULL
     JOIN tables t ON t.id=ts.table_id AND t.restaurant_id=r.restaurant_id
     WHERE r.restaurant_id=? AND r.status='PENDING' ORDER BY r.created_at LIMIT 250`,rid);
-  const quick=await h.all(db,`SELECT q.id,'QUICK' AS type,q.item_id AS itemId,q.item_label AS itemLabel,q.created_at,t.id AS tableId,t.label AS tableLabel FROM quick_requests q
+  const quick=await h.all(db,`SELECT q.id,'QUICK' AS type,q.item_id AS itemId,q.item_label AS itemLabel,q.quantity,q.created_at,t.id AS tableId,t.label AS tableLabel FROM quick_requests q
     JOIN table_sessions ts ON ts.id=q.table_session_id AND ts.restaurant_id=q.restaurant_id AND ts.closed_at IS NULL
     JOIN tables t ON t.id=ts.table_id AND t.restaurant_id=q.restaurant_id
     WHERE q.restaurant_id=? AND q.status='PENDING' ORDER BY q.created_at LIMIT 250`,rid);
   const catalogRow=await h.one(db,'SELECT content_json FROM restaurant_quick_catalog WHERE restaurant_id=?',rid),catalog=parseQuickCatalog(catalogRow?.content_json);
   const requests=sortedOperationalRequests([...service,...quick]).slice(0,250)
-   .map(r=>({id:r.id,type:r.type,itemLabel:r.itemLabel??null,createdAt:r.created_at,tableId:r.tableId,tableLabel:r.tableLabel,...callRouting(catalog,String(r.type),r.itemId)}));
+   .map(r=>({id:r.id,type:r.type,itemLabel:r.itemLabel??null,quantity:Number(r.quantity)||1,createdAt:r.created_at,tableId:r.tableId,tableLabel:r.tableLabel,...callRouting(catalog,String(r.type),r.itemId)}));
   return h.json({tables:tables.map(t=>({id:t.id,label:t.label,status:t.status,occupied:!!t.openedAt,openedAt:t.openedAt??null,
    waiterPending:Number(t.waiterPending)||0,billPending:Number(t.billPending)||0,quickPending:Number(t.quickPending)||0})),
    requests,serverTime:h.now()});
@@ -253,6 +289,7 @@ export async function handleVerticeStaffRoute(req:Request,url:URL,db:Database,en
    db.prepare('UPDATE vertice_staff_sessions SET revoked_at=? WHERE id=? AND restaurant_id=? AND revoked_at IS NULL').bind(at,p.sessionId,p.restaurantId),
    audit(db,p.restaurantId,'STAFF',p.staffId,'STAFF_LOGOUT','SESSION',p.sessionId,at)
   ]);
+  h.notifyRevocation?.(p.restaurantId);
   const response=new Response(null,{status:204});
   response.headers.append('Set-Cookie',staffCookie(env,STAFF_SESSION_COOKIE,'',0));
   return response;
@@ -267,7 +304,8 @@ export async function handleVerticeStaffRoute(req:Request,url:URL,db:Database,en
   const rid=p.restaurantId;
   return runTeamOp(req,db,env,h,teamOp,{rid,kind:'MANAGER',selfStaffId:p.staffId,selfDeviceId:p.deviceId,
    authorize:staffAuthorizer(db,rid,'STAFF',p.staffId,at=>staffWriteGuard(p,'MANAGE_STAFF',at)),
-   extra:async()=>({})});
+   // Identificador público do restaurante para o botão "Copiar link do /equipe" (07/12/2026); não é segredo.
+   extra:async()=>({restaurantSlug:(await h.one(db,'SELECT slug FROM restaurants WHERE id=?',rid))?.slug??null})});
  }
  if(isStaff)h.fail(404,'NOT_FOUND');
 
@@ -283,7 +321,7 @@ export async function handleVerticeStaffRoute(req:Request,url:URL,db:Database,en
   authorize:staffAuthorizer(db,rid,'RESTAURANT',auth.id,at=>({sql:`EXISTS(SELECT 1 FROM auth_sessions a JOIN restaurants r ON r.id=a.restaurant_id
    JOIN vertice_restaurant_modules v ON v.restaurant_id=r.id
    WHERE a.id=? AND a.restaurant_id=? AND a.revoked_at IS NULL AND a.expires_at>? AND r.status='ACTIVE' AND v.staff_enabled=1)`,args:[auth.id,rid,at]})),
-  extra:async()=>({csrfToken:await sessionCsrfToken('restaurant-staff-management',portalToken,h.digest)})});
+  extra:async()=>({restaurantSlug:(await h.one(db,'SELECT slug FROM restaurants WHERE id=?',rid))?.slug??null,csrfToken:await sessionCsrfToken('restaurant-staff-management',portalToken,h.digest)})});
 }
 
 type TeamOp={op:'list'|'create'|'patch'|'pin'|'pair'|'revoke';id?:string};
@@ -362,6 +400,7 @@ async function runTeamOp(req:Request,db:Database,env:Env,h:StaffHelpers,op:TeamO
     .bind(at,rid,id,...proof.args,id,rid,next,patch.role!==undefined?1:0)
   ]);
   if(!changed(rs[proof.statements.length]))h.fail(409,'STAFF_REVISION_CONFLICT');
+  if(changed(rs[proof.statements.length+1]))h.notifyRevocation?.(rid);
   return h.json(await h.one(db,'SELECT id,display_name AS displayName,role,status,revision FROM vertice_staff_members WHERE id=? AND restaurant_id=?',id,rid));
  }
  if(op.op==='pin'&&op.id){
@@ -381,6 +420,7 @@ async function runTeamOp(req:Request,db:Database,env:Env,h:StaffHelpers,op:TeamO
     .bind(at,rid,id,...proof.args)
   ]);
   if(!changed(rs[proof.statements.length]))h.fail(409,'STAFF_REVISION_CONFLICT');
+  h.notifyRevocation?.(rid);
   return h.json({id,revision:next});
  }
  if(op.op==='pair'){
@@ -409,6 +449,7 @@ async function runTeamOp(req:Request,db:Database,env:Env,h:StaffHelpers,op:TeamO
    db.prepare(`UPDATE vertice_staff_sessions SET revoked_at=? WHERE restaurant_id=? AND device_id=? AND revoked_at IS NULL AND ${proof.sql}`).bind(at,rid,id,...proof.args)
   ]);
   if(!changed(rs[proof.statements.length]))h.fail(404,'DEVICE_NOT_ACTIVE');
+  h.notifyRevocation?.(rid);
   return new Response(null,{status:204});
  }
  return h.fail(405,'METHOD_NOT_ALLOWED');

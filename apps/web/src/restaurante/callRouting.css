@@ -38,3 +38,13 @@
 .restaurant-quick-subgroup textarea{width:100%;min-height:72px;padding:10px 12px;font:inherit;font-size:16px;font-weight:400;border:1px solid var(--ds-border,#dadee6);border-radius:10px;background:var(--ds-surface,#fff);color:inherit;resize:vertical;box-sizing:border-box}
 .restaurant-portal[data-restaurant-theme="dark"] .restaurant-quick-subgroup,.restaurant-portal[data-restaurant-theme="dark"] .restaurant-quick-subgroup textarea{background:#1b2230;border-color:#3a4456;color:#e8ecf2}
 .restaurant-portal[data-restaurant-theme="dark"] .restaurant-quick-subgroup summary{color:#e8ecf2}
+/* Card único com os pedidos rápidos da mesma mesa (07/12/2026) */
+.restaurant-call-group-items{list-style:none;margin:6px 0 2px;padding:0;display:grid;gap:6px}
+.restaurant-call-group-items>li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border:1px solid var(--ds-border,#d7dde3);border-radius:var(--ds-small-radius,6px);background:var(--ds-background,#f6f8fa)}
+.restaurant-call-group-items>li.is-late{border-color:#dc2626}
+.restaurant-call-group-items>li>div{display:grid;gap:2px;min-width:0}
+.restaurant-call-group-items small{font-size:12px;color:var(--ds-text,#475569)}
+.restaurant-call-group-items .restaurant-call-tags{margin-top:2px}
+.restaurant-call-group-items .btn{flex:none}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-call-group-items>li{background:var(--rest-dark-control);border-color:var(--rest-dark-line)}
+.restaurant-portal[data-restaurant-theme="dark"] .restaurant-call-group-items small{color:var(--rest-dark-sub)}

@@ -1,7 +1,7 @@
 import type {Database,Prepared} from '../platform';
 import {verticeStaffAuth,staffMay,type StaffHelpers} from '../verticeStaffRoutes';
 import {basicSettlementQueue,settleBasicOccupancy} from '../domain/verticeBasicSettlement';
-import {financeQueue,billSnapshot,financialEntry,closeFinancialCheck,FINANCIAL_KINDS,permissionFor} from '../domain/verticeFinance';
+import {financeQueue,cashIndicators,recentCashChecks,billSnapshot,financialEntry,closeFinancialCheck,FINANCIAL_KINDS,permissionFor} from '../domain/verticeFinance';
 type Helpers=StaffHelpers&{newEvent:(db:Database,rid:string,type:string,payload:unknown,at:string,predicate?:string,params?:unknown[])=>Prepared[];notify:(rid:string)=>void};
 export async function handleVerticeFinanceRoute(req:Request,url:URL,db:Database,h:Helpers):Promise<Response|null>{
  const base='/api/v1/vertice/finance/';if(!url.pathname.startsWith(base))return null;
@@ -31,6 +31,8 @@ export async function handleVerticeFinanceRoute(req:Request,url:URL,db:Database,
  }
  if(!flags||flags.billing_enabled!==1||flags.orders_enabled!==1)h.fail(404,'FINANCE_UNAVAILABLE');
  if(!staffMay(p,'VIEW_BILL'))h.fail(403,'FINANCE_FORBIDDEN');
+ if(route==='indicators'&&req.method==='GET'){const days=Number(url.searchParams.get('days')??1);if(![1,7,30].includes(days))h.fail(422,'FINANCE_INVALID');return h.json(await cashIndicators(db,rid,days,h.now()));}
+ if(route==='recent'&&req.method==='GET')return h.json(await recentCashChecks(db,rid,h.now()));
  if(route==='queue'&&req.method==='GET')return h.json({checks:await financeQueue(db,rid)});
  const match=route.match(/^checks\/(vck_[a-f0-9-]{16,64})(?:\/(entries|close))?$/);if(!match)h.fail(404,'NOT_FOUND');
  if(!match[2]&&req.method==='GET'){const result=await billSnapshot(db,rid,match[1]);if(!result)h.fail(404,'NOT_FOUND');return h.json(result);}

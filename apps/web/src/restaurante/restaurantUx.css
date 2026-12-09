@@ -1,0 +1,75 @@
+/* Análise de UX de 07/12/2026: menu em grupos e cabeçalho compacto no celular. Só apresentação; nenhuma regra muda. */
+.restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-nav-group{display:grid;gap:inherit;min-width:0}
+.restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-nav-group:first-child .restaurant-sidebar-caption{margin-top:8px}
+.restaurant-portal[data-restaurant-design="blue-gray"].is-collapsed .restaurant-nav-group+.restaurant-nav-group{border-top:1px solid var(--ds-border);margin-top:6px;padding-top:6px}
+@media(max-width:899px){
+ /* Uma linha só: menu, título e ações em ícone. Antes eram ~145 px fixos com caminho e frase repetidos em toda seção. */
+ .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-topbar{min-height:0;padding-block:8px;flex-wrap:nowrap;align-items:center;gap:8px}
+ .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-title-row{width:auto;flex:1 1 auto;min-width:0}
+ .restaurant-portal[data-restaurant-design="blue-gray"] :is(.restaurant-heading-context,.restaurant-heading-inline p){display:none}
+ .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-heading-inline h1{font-size:16px;line-height:20px;overflow-wrap:normal;word-break:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+ .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-toolbar{flex-wrap:nowrap;flex:none;gap:6px;width:auto;justify-content:flex-end}
+ .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-live-indicator{padding:0;width:40px;height:40px;display:grid;place-items:center}
+ .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-live-indicator>span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+ .restaurant-portal[data-restaurant-design="blue-gray"] :is(.restaurant-theme-toggle,.restaurant-menu-trigger,.restaurant-refresh){width:40px;height:40px;min-height:40px;padding:0;flex:none}
+}
+@media(max-width:899px){
+ /* No celular o título mostra só o nome do restaurante; "Central operacional" continua para leitores de tela. */
+ .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-central-prefix{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+}
+
+/* ---- UX6: um só modelo de seção (07/12/2026) ---- */
+/* Abertura da seção: sem cartão próprio e com "Recarregar" pequeno à direita. Quando a aba tem um só editor, o título
+   repetido some da tela (continua para leitores de tela), porque o cabeçalho já mostra o mesmo nome. */
+.restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-guest-heading{background:transparent;border:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;padding:0 0 4px;align-items:flex-end;flex-wrap:nowrap}
+.restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-guest-heading>.btn{flex:none;width:auto;min-width:0}
+.restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-guest-heading h2{font-size:18px;margin:2px 0 4px}
+.restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-guest-heading p{font-size:13px;color:var(--ds-secondary)}
+.restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-shell:not([data-tab="client-page"]) .restaurant-guest-heading :is(h2,.restaurant-eyebrow){position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* Salvar: barra presa ao pé da tela enquanto se edita; salva aparece neutra, não como botão desbotado. */
+.restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-guest-form-footer{position:sticky;bottom:12px;z-index:5;padding:10px 12px 10px 16px;border-radius:8px;border:1px solid var(--ds-border);background:var(--ds-surface);box-shadow:0 4px 16px #1018281f}
+.restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-guest-form-footer>span{font-size:12px;color:var(--ds-secondary)}
+/* Sem nada pendente, a barra volta ao fim da página e não ocupa a tela. */
+.restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-guest-form-footer:has(.btn:disabled){position:static;box-shadow:none}
+.restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-guest-form-footer{justify-content:space-between}
+.restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-guest-form-footer .btn{width:auto;min-width:180px}
+.restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-guest-form-footer .btn:disabled{background:var(--ds-raised);color:var(--ds-secondary);border-color:var(--ds-border);opacity:1}
+@media(max-width:899px){
+ .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-guest-form-footer{bottom:calc(72px + env(safe-area-inset-bottom));gap:8px}
+ .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-guest-form-footer>span{display:none}
+ .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-guest-form-footer .btn{width:100%;min-width:0}
+}
+/* Caixas de seleção: todas na cor da marca (algumas eram azuis do navegador) e visíveis no modo escuro. */
+.restaurant-portal[data-restaurant-design="blue-gray"] input[type="checkbox"]{accent-color:var(--brand)}
+.restaurant-portal[data-restaurant-design="blue-gray"][data-restaurant-theme="dark"]{color-scheme:dark}
+/* Textos de ajuda: no modo escuro cada linha ganhava uma faixa marrom. */
+.restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-warning{background:transparent;border:0;color:var(--ds-secondary);font-size:12px;line-height:1.55;padding:0}
+/* Solicitações rápidas em linhas compactas: nome e ações na primeira linha; liga/desliga, setor e prazo na segunda. */
+.restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-editor-row{grid-template-columns:auto auto minmax(0,1fr) auto;grid-template-areas:"ativo destaque nome acoes" "rota rota rota rota" "opcoes opcoes opcoes opcoes" "subs subs subs subs";align-items:end;gap:8px 14px;padding:12px 14px;border-radius:8px}
+.restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-editor-row>.restaurant-quick-enable{grid-area:ativo;flex-direction:row;min-height:44px;font-size:13px;font-weight:600}
+.restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-editor-row>.restaurant-quick-featured{grid-area:destaque}
+.restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-editor-row>.restaurant-quick-name{grid-area:nome;font-size:12px}
+.restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-editor-row>.restaurant-quick-name input{font-size:15px;margin-top:4px}
+.restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-editor-row>.restaurant-quick-item-actions{grid-area:acoes}
+.restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-editor-row>.restaurant-quick-routing{grid-area:rota;gap:8px 12px}
+.restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-editor-row>.restaurant-quick-options{grid-area:opcoes}
+.restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-editor-row>.restaurant-quick-subgroups{grid-area:subs}
+.restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-routing>label:not(.restaurant-quick-enable){grid-template-columns:auto auto;align-items:center;font-size:12px;font-weight:600}
+.restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-routing .restaurant-quick-enable{font-size:13px;font-weight:600}
+.restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-item-actions button{width:40px;height:40px;border-radius:6px}
+@media(max-width:770px){
+ .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-editor-row{grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"ativo . acoes" "nome nome nome" "destaque destaque destaque" "rota rota rota" "opcoes opcoes opcoes" "subs subs subs";padding:10px 12px;gap:6px 12px}
+ .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-editor-row>.restaurant-quick-featured{justify-self:start}
+ .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-item-actions{gap:4px}
+ .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-editor-row>.restaurant-quick-enable{grid-column:auto;min-height:40px}
+ .restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-quick-editor-row>.restaurant-quick-item-actions{justify-self:end;align-self:center;padding-bottom:0}
+}
+/* Histórico: cabeçalho de colunas e data. */
+.restaurant-portal[data-restaurant-design="blue-gray"] .history-row{font-size:13px;color:var(--ds-text);border-bottom-color:var(--ds-border)}
+.restaurant-portal[data-restaurant-design="blue-gray"] .history-head{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--ds-secondary)}
+@media(max-width:550px){.restaurant-portal[data-restaurant-design="blue-gray"] .history-head{display:none}}
+/* UX7: seções que vêm de módulo contratado levam a etiqueta (só no computador, para o cabeçalho do celular seguir em uma linha). */
+.restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-contracted-tag{display:inline-flex;align-items:center;align-self:center;min-height:22px;padding:0 8px;border-radius:999px;border:1px solid var(--ds-border);background:var(--ds-raised);color:var(--ds-secondary);font-size:11px;font-weight:700;white-space:nowrap}
+@media(max-width:899px){.restaurant-portal[data-restaurant-design="blue-gray"] .restaurant-contracted-tag{display:none}}
+/* Cardápio digital: o link "Editar categoria selecionada" usava a cor principal pura e sumia no modo escuro. */
+.restaurant-portal[data-restaurant-design="blue-gray"][data-restaurant-theme="dark"] .vertice-menu-text-action{color:var(--ds-title)}

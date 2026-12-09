@@ -14,7 +14,11 @@ test('Blue Gray em todos os painéis: Admin, logins, NFC, página inicial e priv
  assert.match(admin,/brand-preview" style=\{previewTheme\} \{...previewThemed.attrs\} data-ui="blue-gray"/);
  assert.match(restaurant,/<div className="auth-screen" data-ui="blue-gray" data-ui-theme=\{restaurantColorMode\}>/);
  assert.match(restaurant,/<a href="\/equipe">Sou funcionário: entrar com meu PIN<\/a>/);
- assert.equal((client.match(/data-ui="blue-gray" data-ui-theme=\{colorScheme\}/g)||[]).length,3,'carregando, erro e experiência NFC');
+ assert.equal((client.match(/data-ui="blue-gray" data-ui-theme=\{colorScheme\}/g)||[]).length,2,'erro e experiência NFC');
+ const startup=read('cliente/ClientStartupGate.tsx');
+ assert.match(startup,/className="client-startup-screen" data-ui="blue-gray" data-ui-theme="light"/,'splash personalizado mantém tema claro');
+ const bootstrap=read('bootstrap.ts');
+ assert.match(bootstrap,/screen.dataset.ui='blue-gray';screen.dataset.uiTheme='light'/,'splash inicial também mantém tema claro');
  // 06/12/2026: a página do cliente não segue o modo claro/escuro do celular; usa sempre as cores do restaurante.
  assert.doesNotMatch(client,/useSystemColorScheme/);
  assert.match(main,/className="landing" data-ui="blue-gray"/);

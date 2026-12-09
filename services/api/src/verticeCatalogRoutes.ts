@@ -1,6 +1,7 @@
 /** Vértice P0/P1 — API de catálogo isolada por restaurante, inativa sem entitlement.
  * Contrato novo. Não altera rotas NFC, WAITER, BILL ou quick requests já existentes.
  */
+import {publicNativeMenuAllowed} from './publicMenuMode';
 import {type StaffHelpers} from './verticeStaffRoutes';
 import {csrfAllowed,sessionCsrfToken} from './auth/requestSecurity';
 import type {Database,Prepared} from './platform';
@@ -39,7 +40,7 @@ export async function handleVerticeCatalogRoute(req:Request,url:URL,db:Database,
  if(publicTag){
   if(m!=='GET')return h.fail(405,'METHOD_NOT_ALLOWED');
   const tag=await h.one(db,`SELECT n.restaurant_id,n.status AS tag_status,n.retired_at,
-   t.status AS table_status,r.status AS restaurant_status,
+   t.status AS table_status,r.status AS restaurant_status,r.public_menu_mode,
    COALESCE(v.menu_enabled,0) AS menu_enabled
    FROM nfc_tags n JOIN tables t ON t.id=n.table_id AND t.restaurant_id=n.restaurant_id
    JOIN restaurants r ON r.id=n.restaurant_id
@@ -48,7 +49,7 @@ export async function handleVerticeCatalogRoute(req:Request,url:URL,db:Database,
   if(!tag)return h.fail(404,'TAG_INVALID');
   if(tag.tag_status!=='ACTIVE'||tag.retired_at||tag.table_status!=='ACTIVE'||tag.restaurant_status!=='ACTIVE')
    return h.fail(403,'TABLE_BLOCKED');
-  if(tag.menu_enabled!==1)return h.fail(404,'VERTICE_MENU_NOT_AVAILABLE');
+  if(tag.menu_enabled!==1||!publicNativeMenuAllowed(tag.public_menu_mode))return h.fail(404,'VERTICE_MENU_NOT_AVAILABLE');
   const categories=await h.all(db,`SELECT ${categoryFields} FROM vertice_menu_categories WHERE restaurant_id=? AND visible=1 ORDER BY position,id LIMIT 150`,tag.restaurant_id);
   const products=await h.all(db,`SELECT p.id,p.category_id AS categoryId,p.name,p.description,p.price_cents AS priceCents,
     p.photo_url AS photoUrl,p.availability,p.position,p.revision
@@ -67,7 +68,8 @@ export async function handleVerticeCatalogRoute(req:Request,url:URL,db:Database,
  const modules=readVerticeModules(row as ModuleDatabaseRow|null);
  if(path==='/api/v1/restaurant/vertice/modules'){
   if(m!=='GET')return h.fail(405,'METHOD_NOT_ALLOWED');
-  return h.json({modules});
+  const restaurant=modules.staff?await h.one(db,'SELECT slug FROM restaurants WHERE id=?',rid):null;
+  return h.json({modules,...(restaurant?.slug?{restaurantSlug:restaurant.slug}:{})});
  }
  if(!modules.menu)return h.fail(404,'VERTICE_MENU_NOT_AVAILABLE');
  const portalToken=h.cookies(req).tooru_rest;

@@ -8,7 +8,7 @@ const css=readFileSync(new URL('../../../apps/web/src/style.css',import.meta.url
 
 test('3.7-A1: foto/cores/logo/mensagem reais, fallback e prévia ilustrativa no Admin',()=>{
  assert.match(client,/className="client-app client-experience" style=\{\{...theme,...themed.style\}\}/);
- assert.match(client,/backgroundImage:\x60url\(\$\{JSON\.stringify\(restaurant\.coverUrl\)\}\)\x60/);
+ assert.match(client,/<ClientCover key=.*src=\{restaurant\.coverUrl\}/);
  assert.match(client,/restaurant\?\.primaryColor/);
  assert.match(client,/restaurant\?\.accentColor/);
  assert.match(client,/name=\{restaurantName\} logoUrl=\{restaurant\?\.logoUrl\?\?null\}/);
@@ -17,16 +17,16 @@ test('3.7-A1: foto/cores/logo/mensagem reais, fallback e prévia ilustrativa no 
  assert.match(client,/restaurant\?\.welcomeMessage\|\|'Como podemos ajudar\?'/);
  assert.match(client,/MESA \{restaurant\?\.table\|\|'—'\}/);
  assert.match(admin,/className="client-app client-experience brand-preview"/);
- assert.match(admin,/editCover\?\{backgroundImage:/);
+ assert.match(admin,/<ClientCover key=.*src=\{editCover\}/);
  assert.match(admin,/editLogo\?<img src=\{editLogo\}/);
  assert.match(admin,/className="service-tile client-action client-action-primary" data-action="waiter" disabled/);
  assert.match(admin,/className="service-tile client-action client-action-light" data-action="bill" disabled/);
  assert.match(admin,/Prévia das alterações ainda não salvas; botões ilustrativos/);
 });
 test('3.7-A1: cardápio opcional, chamado garçom e conta com as mesmas operações',()=>{
- const menu=client.indexOf("if(action==='MENU')return restaurant.menuUrl?");
+ const menu=client.indexOf("if(action==='MENU')return <Fragment");
  const waiter=client.indexOf("onClick={()=>request('WAITER')}",menu);
- const bill=client.indexOf("onClick={()=>request('BILL')}",waiter);
+ const bill=client.indexOf("onClick={toggleBill}",waiter);
  assert.ok(menu>0&&waiter>menu&&bill>waiter,'cartões MENU, WAITER e BILL preservados no renderizador de ordem configurável');
  assert.match(client,/post\(\x60\/public\/tags\/\$\{encodeURIComponent\(publicTagId\)\}\/menu-view\x60,\{\}\)/);
  assert.match(client,/target="_blank" rel="noopener noreferrer"/);

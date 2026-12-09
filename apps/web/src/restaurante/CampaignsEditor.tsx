@@ -2,6 +2,7 @@ import {useEffect,useState,type FormEvent} from 'react';
 import {Check,Megaphone,Plus,RefreshCcw,Trash2} from 'lucide-react';
 import {api,humanError} from '../shared/api';
 import './campaignsEditor.css';
+import {askConfirm} from '../shared/confirmDialog';
 
 /** Campanhas da página do cliente (E6, 06/12/2026): aparecem no NFC só nos dias, horários e mesas escolhidos.
  * "Quero aproveitar" avisa a equipe como um chamado; o restaurante aplica a oferta no próprio caixa. */
@@ -12,7 +13,7 @@ const LIMIT=6;
 const blank=():Campaign=>({id:'cmp_'+crypto.randomUUID().replace(/-/g,'').slice(0,20),enabled:false,title:'',text:'',days:[1,2,3,4,5],start:'11:00',end:'15:00',tables:[],interest:true});
 /** Campos vazios opcionais não vão para o servidor; mesas digitadas separadas por vírgula. */
 const clean=(list:Campaign[])=>list.map(({photoUrl,...c})=>({...c,title:c.title.trim(),text:c.text.trim(),tables:c.tables.map(t=>t.trim()).filter(Boolean),...(photoUrl?.trim()?{photoUrl:photoUrl.trim()}:{})}));
-export function CampaignsEditor({onDirtyChange}:{onDirtyChange:(dirty:boolean)=>void}){
+export function CampaignsEditor({onDirtyChange,tableLabels=[]}:{onDirtyChange:(dirty:boolean)=>void;tableLabels?:string[]}){
  const [items,setItems]=useState<Campaign[]>([]),[saved,setSaved]=useState<Campaign[]>([]),[version,setVersion]=useState(0);
  const [counts,setCounts]=useState<Record<string,number>>({}),[loading,setLoading]=useState(true),[saving,setSaving]=useState(false);
  const [error,setError]=useState(''),[message,setMessage]=useState('');
@@ -22,7 +23,7 @@ export function CampaignsEditor({onDirtyChange}:{onDirtyChange:(dirty:boolean)=>
  useEffect(()=>()=>onDirtyChange(false),[onDirtyChange]);
  const apply=(r:Response)=>{setItems(r.campaigns);setSaved(r.campaigns);setVersion(r.version);setCounts(r.interestThisMonth||{});setTablesText(Object.fromEntries(r.campaigns.map(c=>[c.id,c.tables.join(', ')])));};
  const load=async()=>{
-  if(dirty&&!window.confirm('Descartar alterações não salvas e carregar as campanhas atuais?'))return;
+  if(dirty&&!await askConfirm('Descartar alterações não salvas e carregar as campanhas atuais?'))return;
   setLoading(true);setError('');setMessage('');
   try{apply(await api<Response>('/restaurant/campaigns'));}catch(e){setError(humanError(e));}finally{setLoading(false);}
  };
@@ -64,8 +65,20 @@ export function CampaignsEditor({onDirtyChange}:{onDirtyChange:(dirty:boolean)=>
      <label>Começa<input type="time" value={c.start} onChange={e=>change(c.id,{start:e.target.value})}/></label>
      <label>Termina<input type="time" value={c.end} onChange={e=>change(c.id,{end:e.target.value})}/></label>
     </div>
+    {tableLabels.length>0?(()=>{
+     // UX7 (07/12/2026): mesas escolhidas tocando nelas. Nenhuma marcada = todas as mesas. Nome antigo que não existe mais continua visível para poder tirar.
+     const labels=[...tableLabels,...c.tables.filter(t=>!tableLabels.includes(t))];
+     const toggleTable=(label:string)=>change(c.id,{tables:c.tables.includes(label)?c.tables.filter(t=>t!==label):[...c.tables,label]});
+     return <div className="restaurant-campaign-tables" role="group" aria-label={'Mesas da campanha '+(c.title||'nova')}>
+      <span className="restaurant-campaign-tables-title">Mesas <small>{c.tables.length?`${c.tables.length} escolhida${c.tables.length>1?'s':''}`:'todas'}</small></span>
+      <div className="restaurant-campaign-days">
+       <button type="button" className={c.tables.length===0?'is-on':''} aria-pressed={c.tables.length===0} onClick={()=>change(c.id,{tables:[]})}>Todas</button>
+       {labels.map(label=><button type="button" key={label} className={c.tables.includes(label)?'is-on':''} aria-pressed={c.tables.includes(label)} onClick={()=>toggleTable(label)}>{label}</button>)}
+      </div>
+     </div>;
+    })():
     <label>Mesas (opcional, separadas por vírgula; vazio = todas)<input value={tablesText[c.id]??''} placeholder="Ex.: 01, 02, Varanda"
-     onChange={e=>{const v=e.target.value;setTablesText(t=>({...t,[c.id]:v}));change(c.id,{tables:v.split(',').map(x=>x.trim()).filter(Boolean)});}}/></label>
+     onChange={e=>{const v=e.target.value;setTablesText(t=>({...t,[c.id]:v}));change(c.id,{tables:v.split(',').map(x=>x.trim()).filter(Boolean)});}}/></label>}
     <label className="restaurant-quick-enable"><input type="checkbox" checked={c.interest} onChange={e=>change(c.id,{interest:e.target.checked})}/><span>Mostrar botão “Quero aproveitar”</span></label>
    </fieldset>)}
   </div>
