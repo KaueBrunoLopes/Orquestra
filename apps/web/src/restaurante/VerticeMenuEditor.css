@@ -45,3 +45,5 @@
 
 /* MENU-P4B1 — editor de rascunhos, sem publicação. */
 .vm-option-draft p{margin:0;line-height:1.5;overflow-wrap:anywhere}.vm-option-draft-fields,.vm-option-group{display:grid;gap:12px;min-width:0;margin:0;padding:12px;border:1px solid color-mix(in srgb,currentColor 18%,transparent);border-radius:12px}.vm-option-group legend{padding:0 6px;font-weight:600}.vm-option-row{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:10px;border-top:1px solid color-mix(in srgb,currentColor 15%,transparent);padding-top:12px;align-items:center}.vm-option-draft .vm-option-toggle{display:flex;align-items:center;gap:8px}.vm-option-toggle input{width:auto}.vm-option-row .btn{white-space:normal}@media(max-width:520px){.vm-option-row{grid-template-columns:1fr}.vm-option-draft-fields,.vm-option-group{padding:8px}}
+
+.vm-order-setup{display:grid;gap:8px;padding:14px;border:1px solid color-mix(in srgb,currentColor 20%,transparent);border-radius:12px;margin-bottom:16px}.vm-order-setup h3,.vm-order-setup p{margin:0;line-height:1.45}.vm-order-setup .btn{justify-self:start;white-space:normal}

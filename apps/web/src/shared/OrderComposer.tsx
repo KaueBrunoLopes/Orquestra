@@ -90,8 +90,9 @@ export function OrderComposer({endpoint,products,online,onRefresh,onPendingChang
  }
  function replacePublic(key:string,qty:number,text:string,selections:Selection[]){
   if(!renderPublic||staffView||!canPublicEdit||lock.current||commandRef.current||!navigator.onLine||!Number.isSafeInteger(qty)||qty<1||qty>99||text.length>160)return false;
-  const old=lines.find(l=>l.key===key),p=available.find(p=>p.id===old?.productId&&p.revision===old.productRevision&&p.offerRef===old.offerRef);
-  if(!old||!p){setError('O produto mudou. Remova o item e selecione novamente.');return false;}
+  const old=lines.find(l=>l.key===key);if(!old)return false;
+  const p=available.find(p=>p.id===old.productId&&p.revision===old.productRevision&&p.offerRef===old.offerRef);
+  if(!p){setError('O produto mudou. Remova o item e selecione novamente.');return false;}
   const estimated=estimateOptions(p,selections);if(!estimated)return false;
   setLines(v=>v.map(l=>l.key===key?{...l,quantity:qty,note:text.trim(),priceCents:estimated.unit,selections:selections.length?selections:undefined,optionLabels:estimated.labels}:l));setError('');return true;
  }

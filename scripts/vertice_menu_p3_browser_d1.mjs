@@ -211,9 +211,9 @@ try{
  assert.deepEqual(c.sent[0].body.items,[{productId:pid,productRevision:3,quantity:2,seatNumber:null,note:'Sem cebola',selections:[{groupId,optionIds:[optionId]}],offerRef:promo.offer.id}]);
  const stored=await first('SELECT unit_price_cents,base_unit_price_cents,regular_unit_price_cents,offer_ref,option_snapshot_json FROM vertice_order_items WHERE round_id=?',receipt4.roundId);
  assert.equal(stored.unit_price_cents,1499);assert.equal(stored.base_unit_price_cents,999);assert.equal(stored.regular_unit_price_cents,1299);assert.equal(stored.offer_ref,promo.offer.id);assert.equal(JSON.parse(stored.option_snapshot_json)[0].optionName,'Grande');
- const own=expectStatus(await call(orders+'/status',c.cookie),200);assert.equal(own.items.length,1);assert.equal(own.items[0].state,'RECEIVED');assert.deepEqual(own.items[0].options,['Tamanho: Grande']);
+ const own=expectStatus(await call(orders+'/status',c.cookie),200);assert.equal(own.items.length,1);assert.equal(own.items[0].state,'RECEIVED');assert.deepEqual(own.items[0].options,['Tamanho: Grande']);assert.equal(own.items[0].lineValueCents,2998);assert.equal(own.items[0].note,'Sem cebola');
  assert.deepEqual(expectStatus(await call(orders+'/status',d.cookie),200).items,[]);
- await c.sheet.getByRole('button',{name:'Meus pedidos',exact:true}).click();await c.sheet.getByText('Recebido',{exact:true}).waitFor();
+ await c.sheet.getByRole('button',{name:'Acompanhar pedido',exact:true}).click();await c.sheet.getByText('Recebido',{exact:true}).waitFor();
  const currentKds=expectStatus(await call(kitchen+'queue',staff('a')),200).items;assert.equal(currentKds.length,1);assert.equal(currentKds[0].name,'Prato · Tamanho: Grande');assert.equal(currentKds[0].note,'Sem cebola');assert.equal(currentKds[0].stationName,'Cozinha quente');
  const waiter=expectStatus(await call(staffOrders+'/context',staff('a')),200);
  const waiterOrder={...c.sent[0].body,expectedVersion:waiter.expectedVersion,occupancyRef:waiter.occupancyRef,idempotencyKey:key(),items:[{...c.sent[0].body.items[0],quantity:1,seatNumber:2}]};

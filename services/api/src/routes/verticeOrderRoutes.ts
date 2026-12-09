@@ -132,7 +132,7 @@ export async function handleVerticeOrderRoute(req:Request,url:URL,db:Database,h:
   await h.throttle(db,'vertice-order-status',JSON.stringify([actor.restaurantId,actor.clientSessionId]),30,60_000);
   const actorRef=await h.digest('vertice-order-guest:'+actor.clientSessionId);
   const rows=await h.all(db,`SELECT r.id AS roundId,r.created_at AS createdAt,i.id,i.product_name AS name,i.quantity,i.state,
-   i.option_snapshot_json AS optionsJson
+   i.option_snapshot_json AS optionsJson,i.note,i.unit_price_cents*i.quantity AS lineValueCents
    FROM vertice_check_rounds r JOIN vertice_checks c ON c.restaurant_id=r.restaurant_id AND c.id=r.check_id
    JOIN vertice_order_items i ON i.restaurant_id=r.restaurant_id AND i.round_id=r.id AND i.current_check_id=c.id
    JOIN table_sessions ts ON ts.restaurant_id=c.restaurant_id AND ts.id=c.table_session_id

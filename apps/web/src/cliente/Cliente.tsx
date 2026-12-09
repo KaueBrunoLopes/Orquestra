@@ -235,7 +235,7 @@ async function load(){
       // Previews usam apenas GET; o POST ocorre automaticamente na página visível.
       const info=await (initialInfo??api<PublicInfo>(`/public/tags/${encodeURIComponent(publicTagId)}`));
       if(!mounted)return;
-      quickCatalogRef.current=info.quickItems||[];interestRef.current=!!info.campaigns?.some(c=>c.interest);
+      quickCatalogRef.current=info.quickItems||[];interestRef.current=!!info.nativeMenuEnabled||!!info.campaigns?.some(c=>c.interest);
       identityEnabledRef.current=!!info.identificationEnabled;
       applyMetadata(info);metadataReady=true;await openWhenVisible();
     }catch(e){
@@ -256,7 +256,7 @@ async function load(){
    try{
     const info=await api<PublicInfo>(`/public/tags/${encodeURIComponent(publicTagId)}`);
     if(!active)return;
-    quickCatalogRef.current=info.quickItems||[];interestRef.current=!!info.campaigns?.some(c=>c.interest);
+    quickCatalogRef.current=info.quickItems||[];interestRef.current=!!info.nativeMenuEnabled||!!info.campaigns?.some(c=>c.interest);
     identityEnabledRef.current=!!info.identificationEnabled;
     if(!identityEnabledRef.current)setIdentityOpen(false);
     applyMetadata(info);
