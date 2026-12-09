@@ -23,7 +23,7 @@ export async function basicSettlementQueue(db:Database,rid:string,billing:boolea
  // Decisão do proprietário (02/12/2026): sem caixa avançado, caixa ou gerente com MFA
  // ajusta no fechamento básico o item cancelado que continua cobrado (cobrança intacta por padrão).
  const cancelled=await db.prepare(`SELECT i.id,i.current_check_id AS checkId,(i.product_name || COALESCE(' · '||(SELECT group_concat(json_extract(o.value,'$.groupName')||': '||json_extract(o.value,'$.optionName'),', ') FROM json_each(i.option_snapshot_json) o),'')) AS productName,i.quantity,
- COALESCE((SELECT SUM(signed_cents) FROM vertice_financial_effects WHERE restaurant_id=i.restaurant_id AND item_id=i.id),0) AS chargedCents
+ COALESCE((SELECT base_cents FROM vertice_bill_item_base WHERE restaurant_id=i.restaurant_id AND item_id=i.id),0) AS chargedCents
  FROM vertice_order_items i JOIN vertice_checks c ON c.restaurant_id=i.restaurant_id AND c.id=i.current_check_id
  WHERE i.restaurant_id=? AND c.closed_at IS NULL AND i.state='CANCELLED' ORDER BY i.id LIMIT 500`).bind(rid).all();
  const byCheck=new Map<string,any[]>();

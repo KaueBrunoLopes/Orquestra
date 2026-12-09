@@ -61,7 +61,8 @@ export async function dailyCashSummary(db:Database,rid:string,day:string|null,at
  SELECT f.check_id FROM vertice_financial_closures f WHERE f.restaurant_id=? AND f.closed_at>=? AND f.closed_at<?
  ), sales AS (
  SELECT COALESCE(SUM(CASE WHEN e.kind='ITEM_DEBIT' THEN e.amount_cents ELSE 0 END),0) AS grossCents,
- COALESCE(SUM(CASE WHEN e.kind='ITEM_DISCOUNT' THEN e.amount_cents ELSE 0 END),0) AS discountsCents,
+ COALESCE(SUM(CASE WHEN e.kind IN ('ITEM_DISCOUNT','GENERAL_DISCOUNT','GENERAL_DISCOUNT_REVERSAL') THEN -e.signed_cents ELSE 0 END),0) AS discountsCents,
+ COALESCE(SUM(CASE WHEN e.kind IN ('SERVICE_FEE','SERVICE_FEE_REVERSAL') THEN e.signed_cents ELSE 0 END),0) AS serviceFeeCents,
  COALESCE(SUM(CASE WHEN e.kind='CANCEL_ADJUSTMENT' THEN e.amount_cents ELSE 0 END),0) AS cancellationsCents,
  COALESCE(SUM(CASE WHEN e.kind='WRITE_OFF' THEN e.amount_cents ELSE 0 END),0) AS writeOffCents
  FROM closed c JOIN vertice_financial_effects e ON e.restaurant_id=? AND e.check_id=c.check_id
@@ -79,5 +80,5 @@ export async function dailyCashSummary(db:Database,rid:string,day:string|null,at
  if(!row)return null;
  const {methodsJson,...sales}=row;
  const methodsData=JSON.parse(methodsJson) as {method:string;receivedCents:number;reversedCents:number}[];
- return {...range,timezone:restaurant.timezone,...sales,netSalesCents:sales.grossCents-sales.discountsCents-sales.cancellationsCents-sales.writeOffCents,methods:methodsData,netReceivedCents:methodsData.reduce((n,m)=>n+m.receivedCents-m.reversedCents,0)};
+ return {...range,timezone:restaurant.timezone,...sales,netSalesCents:sales.grossCents-sales.discountsCents-sales.cancellationsCents-sales.writeOffCents+sales.serviceFeeCents,methods:methodsData,netReceivedCents:methodsData.reduce((n,m)=>n+m.receivedCents-m.reversedCents,0)};
 }

@@ -4,6 +4,7 @@ import {basicSettlementQueue,settleBasicOccupancy} from '../domain/verticeBasicS
 import {readBillDocument} from '../domain/verticeBillDocument';
 import {cashHistory,dailyCashSummary} from '../domain/verticeCashHistory';
 import {cashShiftState,configureCashShifts,cashShiftCommand} from '../domain/verticeCashShift';
+import {billAdjustmentState,setBillAdjustment} from '../domain/verticeBillAdjustment';
 import {financeQueue,cashIndicators,recentCashChecks,billSnapshot,financialEntry,closeFinancialCheck,FINANCIAL_KINDS,permissionFor} from '../domain/verticeFinance';
 type Helpers=StaffHelpers&{newEvent:(db:Database,rid:string,type:string,payload:unknown,at:string,predicate?:string,params?:unknown[])=>Prepared[];notify:(rid:string)=>void};
 export async function handleVerticeFinanceRoute(req:Request,url:URL,db:Database,h:Helpers):Promise<Response|null>{
@@ -39,6 +40,18 @@ export async function handleVerticeFinanceRoute(req:Request,url:URL,db:Database,
   const result=route==='shifts/configure'?await configureCashShifts(db,p,raw,h.now()):await cashShiftCommand(db,p,route.slice(7) as 'open'|'movement'|'close',raw,h.now());
   if(!result.ok)return h.fail(result.error==='CASH_INVALID'?422:409,result.error);
   return h.json(result);
+ }
+ const adjustment=route.match(/^adjustments\/(vck_[a-f0-9-]{16,64})$/);
+ if(adjustment){
+  if(!flags||flags.orders_enabled!==1)h.fail(404,'FINANCE_UNAVAILABLE');
+  if(!staffMay(p,'VIEW_BILL')||!staffMay(p,'APPLY_DISCOUNT')||flags.billing_enabled!==1&&!staffMay(p,'REGISTER_PAYMENT'))h.fail(403,'FINANCE_FORBIDDEN');
+  if(req.method==='GET'){
+   const result=await billAdjustmentState(db,rid,adjustment[1]);if(!result)return h.fail(404,'NOT_FOUND');if(result.tooLarge)return h.fail(409,'ADJUSTMENT_TOO_LARGE');return h.json(result);
+  }
+  if(req.method!=='POST')return h.fail(405,'METHOD_NOT_ALLOWED');
+  const result=await setBillAdjustment(db,p,adjustment[1],await h.readBody(req),h.now(),h.newEvent);
+  if(!result.ok)return h.fail(result.error==='ADJUSTMENT_INVALID'?422:409,result.error);
+  if(!result.reused)h.notify(rid);return h.json(result);
  }
  if(route==='basic/adjust'){
   if(!flags||flags.orders_enabled!==1||flags.billing_enabled===1)h.fail(404,'FINANCE_UNAVAILABLE');

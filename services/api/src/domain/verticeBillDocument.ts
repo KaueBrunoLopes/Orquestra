@@ -16,12 +16,14 @@ export async function readBillDocument(db:Database,rid:string,checkId:string,kin
  SELECT e.* FROM vertice_financial_effects e JOIN target t ON t.restaurant_id=e.restaurant_id AND t.id=e.check_id
  ), totals AS (
  SELECT COALESCE(SUM(CASE WHEN kind='ITEM_DEBIT' THEN amount_cents ELSE 0 END),0) AS grossCents,
- COALESCE(SUM(CASE WHEN kind IN ('ITEM_DISCOUNT','CANCEL_ADJUSTMENT','WRITE_OFF') THEN amount_cents ELSE 0 END),0) AS adjustmentsCents,
+ COALESCE(SUM(CASE WHEN kind IN ('ITEM_DISCOUNT','CANCEL_ADJUSTMENT','WRITE_OFF','GENERAL_DISCOUNT','GENERAL_DISCOUNT_REVERSAL') THEN -signed_cents ELSE 0 END),0) AS adjustmentsCents,
+ COALESCE(SUM(CASE WHEN kind IN ('SERVICE_FEE','SERVICE_FEE_REVERSAL') THEN signed_cents ELSE 0 END),0) AS serviceFeeCents,
+ COALESCE(SUM(CASE WHEN kind IN ('GENERAL_DISCOUNT','GENERAL_DISCOUNT_REVERSAL') THEN -signed_cents ELSE 0 END),0) AS generalDiscountCents,
  COALESCE(SUM(CASE WHEN kind='PAYMENT' THEN amount_cents WHEN kind='PAYMENT_REVERSAL' THEN -amount_cents ELSE 0 END),0) AS paidCents,
  COALESCE(SUM(signed_cents),0) AS balanceCents FROM effects
  ), line_values AS (
  SELECT i.id,i.product_name AS name,i.quantity,i.unit_price_cents AS unitCents,i.state,i.seat_number AS seatNumber,
- COALESCE((SELECT SUM(e.signed_cents) FROM effects e WHERE e.item_id=i.id),0) AS netCents,
+ COALESCE((SELECT base_cents FROM vertice_bill_item_base b WHERE b.restaurant_id=i.restaurant_id AND b.item_id=i.id),0) AS netCents,
  COALESCE((SELECT group_concat(json_extract(o.value,'$.groupName')||': '||json_extract(o.value,'$.optionName'),', ') FROM json_each(i.option_snapshot_json) o),'') AS options
  FROM vertice_order_items i JOIN target t ON t.restaurant_id=i.restaurant_id AND t.id=i.current_check_id
  ORDER BY i.created_at,i.id LIMIT 1001
@@ -31,6 +33,7 @@ export async function readBillDocument(db:Database,rid:string,checkId:string,kin
  WHERE e.kind IN ('PAYMENT','PAYMENT_REVERSAL') ORDER BY e.occurred_at,e.id LIMIT 1001
  )
  SELECT t.id,t.revision,t.closedAt,t.tableLabel,t.restaurantName,t.timezone,totals.*,
+ EXISTS(SELECT 1 FROM vertice_bill_adjustment_stale a WHERE a.restaurant_id=t.restaurant_id AND a.check_id=t.id) AS adjustmentStale,
  (SELECT count(*) FROM line_values) AS itemCount,(SELECT count(*) FROM payments) AS paymentCount,
  (SELECT json_group_array(json_object('id',id,'name',name,'quantity',quantity,'unitCents',unitCents,'state',state,'seatNumber',seatNumber,'netCents',netCents,'options',options)) FROM line_values) AS itemsJson,
  (SELECT json_group_array(json_object('id',id,'kind',kind,'amountCents',amountCents,'method',method,'occurredAt',occurredAt)) FROM payments) AS paymentsJson

@@ -1696,6 +1696,7 @@ export default {
  async fetch(req:Request,env:Env,ctx:ExecutionContextLike):Promise<Response>{
    try{return await route(req,env,ctx);}catch(err){
      if(err instanceof HttpError)return json({error:{code:err.code,message:err.message}},err.status);
+     if(err instanceof Error&&err.message.includes('VERTICE_BILL_ADJUSTMENT_STALE'))return json({error:{code:'ADJUSTMENT_STALE',message:'O consumo mudou. Atualize a taxa e o desconto geral antes de receber ou encerrar.'}},409);
      if(err instanceof Error&&err.message.includes('VERTICE_CASH_SHIFT_REQUIRED'))return json({error:{code:'CASH_SHIFT_REQUIRED',message:'Abra um caixa na aba Turno antes de registrar o recebimento.'}},409);
      if(err instanceof Error&&err.message.includes('VERTICE_CASH_SHIFT_OPEN'))return json({error:{code:'CASH_SHIFT_OPEN',message:'Encerre os turnos de caixa antes de alterar esta configuração.'}},409);
      if(err instanceof Error&&err.message.includes('VERTICE_CHECK_OPEN'))return json({error:{code:'VERTICE_CHECK_OPEN',message:'Feche a comanda antes de liberar a mesa.'}},409);
