@@ -58,3 +58,7 @@ Nove capturas reais fornecidas pelo proprietário, 08/12/2026, 600×1536 pixels 
 
 ## Revisão do candidato P1B
 Em 08/12 (UTC 09/12), identificado novo head 19b6b6a5c82d398ae680b52d762b37eb95e180bd na branch do PR #186, com implementação P1B e manifesto de nove capturas. Preservar essa revisão; tentativa concorrente de atualização foi recusada, sem force. CI 48193034367 falhou exclusivamente na asserção textual do guard de interesse (370 passaram, 1 falhou). Reexpressar o mesmo predicado positivo, sem relaxar regra; teste browser agora também exige interesse apenas para produto disponível em consulta. Ajustes de tema inicial por tema configurado, fechamento de busca limpa filtro, contraste/superfícies escuro, última categoria no fim da rolagem, bloquear compositor durante refresh/falha. Nenhum novo contrato ou migration. Reexecutar CI/browser no novo SHA, manter gates; P2/P3/P4 e validação física pendentes.
+
+
+### Correção de regressão P1B
+CI 48193310525 success no SHA 126f6b3238551548b103e98003f13bd1eb5b27fc; navegador 48193310546 falhou em vertice_campaigns_ui.e2e.mjs:46 porque o título visual passou de Explore o cardápio a Cardápio, mantendo o nome acessível do diálogo. Atualizar o seletor para o diálogo nomeado, preservar demais verificações de campanha/interesse. Não suprimir teste nem alterar contrato. P1B ainda não homologado; repetir gates no novo SHA antes de P2 operacional.
