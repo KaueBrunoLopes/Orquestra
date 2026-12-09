@@ -15,6 +15,7 @@ Leia este arquivo primeiro. Estado factual no checkpoint UX22 publicado em homol
 | Backup real homolog | UX22: 48140393489, restore local OK, artefato 16204352316, vinculado exclusivamente ao SHA UX22; não autoriza outro SHA nem é backup produção |
 | UX20 | Publicada em produção pelo run 48067741605; splash sincronizado, fallback e retry |
 | UX21 | Publicada; menus internos sem animação e atraso de fechamento, UX20 preservada; teste físico e métricas pendentes |
+| Solicitações rápidas compactas | Pedido do proprietário: no celular/tablet (≤899 px) Ativo, Botão próprio e ↑ ↓ 🗑 ficam numa linha e setor/prazo/urgente lado a lado; só CSS em `restaurantUx.css`, computador inalterado; varredura confere 360/412/600/820 px. Homologação primeiro, produção só com OK |
 | SEC01 | Publicada em ambos ambientes no PR #181. Proprietário informou conclusão da reconfiguração do autenticador após emitir novo código emergencial autorizado. Novo login independente e contagem de códigos não verificados nesta auditoria |
 | PR #176 | UX19 progressiva superada pela UX20; não promover |
 | PR #162 | Testes fullstack antigos, avaliar cobertura incremental antes de incorporar |
