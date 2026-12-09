@@ -91,6 +91,8 @@ Distinguir regressão UI, API/Worker, dado e incidente de segurança. Congelar m
 
 `npm run typecheck`, `npm test`, testes SQL Python, Worker+D1 local, simulações e browser build real, budget público, backups sintéticos e real, paridade, gates Free-first. `.github/workflows/ci.yml`, `vertice-staff-ui.yml`, deploy homolog são fontes do conjunto atual. Testes de navegador cobrem Chromium/Android, WebKit/iPhone, Firefox estreito, desktop em casos NFC; outros cenários conforme script. Não confundir ambiente simulado, real local, remoto anônimo, autenticado e aparelho físico. Budget público gzip JS <180 kB, CSS <65 kB conforme script; sem métricas p95 físicas confirmadas. Não diminuir testes para aprovar limpeza.
 
+Teste ponta a ponta **sem API simulada** (fora do CI por custo): depois do build, `node scripts/vertice_fullstack_local.mjs` sobe o Worker real com D1 local vazio, provisiona um admin fictício com TOTP e roda no Chromium o fluxo Admin → Restaurante → NFC → Fila → Indicadores → Equipe e a varredura visual dos painéis em 360/390/1440, claro e escuro. Validado no código de 06/12/2026; resultado em [VERTICE_TESTES_2026-12-06.md](VERTICE_TESTES_2026-12-06.md). Telas mudadas depois disso podem exigir ajuste dos seletores do roteiro.
+
 ## 11. Backlog de manutenção — pausado até estabilizar #202/PDV
 
 1. [REF-01] SEC01 publicada e configuração informada pelo proprietário; confirmar novo login independente e guarda/contagem dos códigos. Não promover #177 ou #180 separadamente.
@@ -112,6 +114,7 @@ Free-first; atenção a 70% e análise de upgrade a 85% conforme ops/free-first-
 - [Prompt mestre de refinamento](PROMPT_MESTRE_REFINAMENTO.md)
 - [Prompt de retomada](PROMPT_RETOMADA_VERTICE.md)
 - [Runbook de operação e recuperação](RUNBOOK_OPERACAO_RECUPERACAO_VERTICE.md)
+- [Bateria de testes de 06/12/2026](VERTICE_TESTES_2026-12-06.md)
 - [Documento-mestre aprovado](VERTICE_DOCUMENTO_MESTRE_APROVADO_2026-11-24.md), [requisitos](VERTICE_OPERACAO_INTEGRADA_REQUISITOS.md), [especificação técnica](VERTICE_OPERACAO_INTEGRADA_ESPECIFICACAO_TECNICA_PLANO.md), [proposta/custos anteriores](VERTICE_OPERACAO_INTEGRADA_PROPOSTA_COMERCIAL_CUSTOS.md) (não presumir preço vigente)
 - [Clube](VERTICE_CLUBE_BENEFICIOS_2026-12-06.md), [UX1–4](VERTICE_UX_REVISAO_E_PLANO_2026-12-05.md), [UX20](PROMPT_UX20.md)
 - [Segurança](VERTICE_PADRAO_SEGURANCA_REVENDAS.md), [auditoria anterior](ETAPAS_17_18_AUDITORIA_E_PLANO_LIBERACAO_VERTICE.md)
