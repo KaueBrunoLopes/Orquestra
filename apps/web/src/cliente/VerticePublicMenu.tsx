@@ -157,7 +157,7 @@ export function VerticePublicMenu({tagId,onClose,online,branding,initialDark=fal
        </section>;
       })}
      </>}
-    {order.error&&!order.enabled&&!order.pending&&<div className="vm-state"><p role="alert">{order.error}</p></div>}
+    {view==='catalog'&&order.error&&!order.enabled&&!order.pending&&<div className="vm-state"><p role="alert">{order.error}</p></div>}
    </div>
    {view==='categories'&&<div className="vm-subview vm-all-categories"><h3>Todas as categorias</h3>{grouped.map(({category:g})=><button key={g.id} type="button" onClick={()=>selectCategory(g.id)}>{g.name}</button>)}</div>}
    {view==='detail'&&product&&<div className="vm-subview vm-detail" ref={detailBody}>

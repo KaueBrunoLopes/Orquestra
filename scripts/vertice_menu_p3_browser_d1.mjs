@@ -137,7 +137,9 @@ try{
  assert.deepEqual((await all("SELECT state,seat_number FROM vertice_order_items")).map(x=>[x.state,x.seat_number]),[['AWAITING_APPROVAL',null],['AWAITING_APPROVAL',null]]);
  assert.equal(expectStatus(await call(kitchen+'queue',staff('a')),200).items.length,0,'aguardando aprovação não chega ao KDS');
  const stale=await confirm(b);assert.equal(stale.status(),409,await stale.text());
- await b.sheet.getByText('A comanda mudou.',{exact:false}).waitFor();
+ const conflictAlert=b.sheet.getByText('A comanda mudou.',{exact:false});
+ await conflictAlert.waitFor();
+ assert.equal(await conflictAlert.count(),1,'conflito da comanda deve ter um único alerta no DOM');
  assert.equal(await count('vertice_check_rounds'),1,'conflito não cria rodada');
  const pending=expectStatus(await call('/api/v1/vertice/orders/actions/queue',staff('a')),200).pendingRounds;
  assert.equal(pending.length,1);
