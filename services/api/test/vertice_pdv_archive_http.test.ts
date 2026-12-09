@@ -68,8 +68,13 @@ test('PDV arquivo privado: publicação após verificação, isolamento, replay,
  db.prepare("INSERT INTO vertice_check_rounds(id,restaurant_id,check_id,origin,actor_ref,idempotency_key,fingerprint,result_revision,item_count,total_cents,created_at) VALUES(?,'rst_a',?,'WAITER','vst_a',?,?,1,1,2598,?)").run(round,check,'k'.repeat(24),'f'.repeat(64),at);
  db.prepare("INSERT INTO vertice_order_items(id,restaurant_id,round_id,current_check_id,product_id,product_revision,product_name,unit_price_cents,quantity,origin,state,created_at) VALUES(?,'rst_a',?,?,?,1,'Prato histórico',1299,2,'WAITER','READY',?)").run(item,round,check,pid,at);
  const base='/api/v1/vertice/finance/',me=await call('/api/v1/vertice/staff/me',staff('a')),csrf=me.data.csrfToken;
+ const cachedBefore=await dailyCashSummary(DB,'rst_a',null,at,true);
+ db.prepare("INSERT INTO vertice_pdv_daily_summary(restaurant_id,local_day,timezone,start_at,end_at,summary_json,version,verified_at) VALUES('rst_a',?,?,?,?,?,1,?)").run(cachedBefore.from,cachedBefore.timezone,cachedBefore.start,cachedBefore.end,JSON.stringify(cachedBefore),at);
+ db.prepare("INSERT INTO vertice_pdv_daily_summary(restaurant_id,local_day,timezone,start_at,end_at,summary_json,version,verified_at) VALUES('rst_b',?,?,?,?,?,1,?)").run(cachedBefore.from,cachedBefore.timezone,cachedBefore.start,cachedBefore.end,JSON.stringify(cachedBefore),at);
  const pay=await call(base+'checks/'+check+'/entries',staff('a'),{kind:'PAYMENT',paymentMethod:'PIX',amountCents:2598,reason:'Pago',expectedRevision:1,idempotencyKey:'p'.repeat(24),closeParticipants:1},csrf);
  assert.equal(pay.status,201,JSON.stringify(pay.data));
+ assert.equal(db.prepare("SELECT valid FROM vertice_pdv_daily_summary WHERE restaurant_id='rst_a'").get()?.valid,0);
+ assert.equal(db.prepare("SELECT valid FROM vertice_pdv_daily_summary WHERE restaurant_id='rst_b'").get()?.valid,1);
  const original=(await call(base+'documents/receipt/'+check,staff('a'))).data;
  assert.equal(original.paidCents,2598);assert.equal(original.balanceCents,0);assert.ok(original.closedAt);
  const future=new Date(Date.now()+100*86400_000).toISOString(),before=count('vertice_financial_entries');
@@ -80,8 +85,10 @@ test('PDV arquivo privado: publicação após verificação, isolamento, replay,
  const local=(await dailyCashSummary(DB,'rst_a',null,at,true)).from;
  const live=await dailyCashSummary(DB,'rst_a',local,future,true);
  assert.equal(live.netSalesCents,2598);assert.equal(live.netReceivedCents,2598);
+ assert.deepEqual(await dailyCashSummary(DB,'rst_a',local,future),live,'Invalidated cache must not be served');
  for(let i=0;i<3;i++)await materializeDailySummary(DB,future);
  assert.ok(count('vertice_pdv_daily_summary')>0);
+ assert.equal(db.prepare("SELECT valid FROM vertice_pdv_daily_summary WHERE restaurant_id='rst_a' AND local_day=?").get(local)?.valid,1);
  assert.deepEqual(await dailyCashSummary(DB,'rst_a',local,future),live);
  assert.equal((await dailyCashSummary(DB,'rst_b',local,future)).netReceivedCents,0);
  assert.equal((await materializeDailySummary(DB,future)).published,0);

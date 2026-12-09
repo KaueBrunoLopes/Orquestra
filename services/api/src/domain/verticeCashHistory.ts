@@ -55,7 +55,7 @@ export async function dailyCashSummary(db:Database,rid:string,day:string|null,at
  if(!restaurant)return null;
  const range=historyRange(restaurant.timezone,at,day,day);
  if(!range)return null;
- if(!forceLive&&range.from<range.today){const cached=await db.prepare('SELECT summary_json FROM vertice_pdv_daily_summary WHERE restaurant_id=? AND local_day=? AND timezone=? AND start_at=? AND end_at=? AND version=1').bind(rid,range.from,restaurant.timezone,range.start,range.end).first<{summary_json:string}>();if(cached){const {today:_oldToday,...summary}=JSON.parse(cached.summary_json);return {...summary,today:range.today};}}
+ if(!forceLive&&range.from<range.today){const cached=await db.prepare('SELECT summary_json FROM vertice_pdv_daily_summary WHERE restaurant_id=? AND local_day=? AND timezone=? AND start_at=? AND end_at=? AND version=1 AND valid=1').bind(rid,range.from,restaurant.timezone,range.start,range.end).first<{summary_json:string}>();if(cached){const {today:_oldToday,...summary}=JSON.parse(cached.summary_json);return {...summary,today:range.today};}}
  // Sales closed in local day and money received in local day are independent.
  // One SELECT keeps both sets consistent under concurrent closure.
  const row=await db.prepare(`WITH closed AS (
@@ -105,7 +105,7 @@ export async function materializeDailySummary(db:Database,at:string){
  const result=await db.batch([
  ...summaries.map(s=>db.prepare(`INSERT INTO vertice_pdv_daily_summary(restaurant_id,local_day,timezone,start_at,end_at,summary_json,version,verified_at)
  SELECT ?,?,?,?,?,?,1,? WHERE ${guard}
- ON CONFLICT(restaurant_id,local_day) DO UPDATE SET timezone=excluded.timezone,start_at=excluded.start_at,end_at=excluded.end_at,summary_json=excluded.summary_json,version=excluded.version,verified_at=excluded.verified_at`).bind(q.rid,s.from,q.timezone,s.start,s.end,JSON.stringify(s),at,...args)),
+ ON CONFLICT(restaurant_id,local_day) DO UPDATE SET timezone=excluded.timezone,start_at=excluded.start_at,end_at=excluded.end_at,summary_json=excluded.summary_json,version=excluded.version,valid=1,verified_at=excluded.verified_at`).bind(q.rid,s.from,q.timezone,s.start,s.end,JSON.stringify(s),at,...args)),
  db.prepare(`DELETE FROM vertice_pdv_summary_queue WHERE restaurant_id=? AND utc_day=? AND ${guard}`).bind(q.rid,q.utcDay,...args)
  ]);
  return {published:Number(result.at(-1)?.meta?.changes??0)===1?summaries.length:0};

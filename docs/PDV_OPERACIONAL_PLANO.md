@@ -87,3 +87,6 @@ Gate de produção preparado para lote único 0041–0046, prefixo 0040; variáv
 
 
 Checkpoint: browser do SHA b423f006 passou e 389 testes gerais passaram; piloto Worker+D1 local retornou dois HTTP 200 para pagamento concorrente. Causa provável: metadados D1 incluem efeitos dos novos gatilhos; resposta agora distingue autor/reenvio pelo ID persistido com a chave de idempotência, sem flexibilizar a exigência 200/201. Mesmo ajuste no fechamento avançado e nos movimentos/abertura de turno. Piloto ampliado para conferir ID único, quantidade de lançamentos, suprimento concorrente e conciliação de turno. Revalidar todos os checks do novo SHA antes de backup real.
+
+
+Checkpoint: CI 48357628744 passou pela compilação, piloto D1 e gates anteriores, mas rollback_compat42d bloqueou DELETE dos resumos descartáveis na migration 0046. Substituído por marca valid=0, leitura somente de valid=1 e revalidação transacional ao materializar; sem alterar o scanner de segurança. Teste comprova invalidação por pagamento/fechamento, isolamento e fallback ao razão. Lote ainda não aplicado remotamente. Revalidar SHA novo.

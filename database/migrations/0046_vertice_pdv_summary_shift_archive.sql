@@ -10,7 +10,7 @@ CREATE INDEX vertice_pdv_summary_queue_day ON vertice_pdv_summary_queue(utc_day,
 CREATE TABLE vertice_pdv_daily_summary (
  restaurant_id TEXT NOT NULL REFERENCES restaurants(id),local_day TEXT NOT NULL,timezone TEXT NOT NULL,
  start_at TEXT NOT NULL,end_at TEXT NOT NULL,summary_json TEXT NOT NULL CHECK(json_valid(summary_json)),
- version INTEGER NOT NULL CHECK(version=1),verified_at TEXT NOT NULL,
+ version INTEGER NOT NULL CHECK(version=1),valid INTEGER NOT NULL DEFAULT 1 CHECK(valid IN(0,1)),verified_at TEXT NOT NULL,
  PRIMARY KEY(restaurant_id,local_day),CHECK(start_at<end_at)
 );
 CREATE INDEX vertice_pdv_summary_bounds ON vertice_pdv_daily_summary(restaurant_id,start_at,end_at);
@@ -22,12 +22,12 @@ INSERT OR IGNORE INTO vertice_pdv_summary_queue(restaurant_id,utc_day)
 CREATE TRIGGER vertice_pdv_summary_closed AFTER INSERT ON vertice_financial_closures BEGIN
  INSERT INTO vertice_pdv_summary_generation(restaurant_id,generation) VALUES(NEW.restaurant_id,1) ON CONFLICT(restaurant_id) DO UPDATE SET generation=generation+1;
  INSERT OR IGNORE INTO vertice_pdv_summary_queue(restaurant_id,utc_day) VALUES(NEW.restaurant_id,substr(NEW.closed_at,1,10));
- DELETE FROM vertice_pdv_daily_summary WHERE restaurant_id=NEW.restaurant_id AND start_at<=NEW.closed_at AND end_at>NEW.closed_at;
+ UPDATE vertice_pdv_daily_summary SET valid=0 WHERE restaurant_id=NEW.restaurant_id AND start_at<=NEW.closed_at AND end_at>NEW.closed_at;
 END;
 CREATE TRIGGER vertice_pdv_summary_paid AFTER INSERT ON vertice_financial_entries WHEN NEW.kind IN('PAYMENT','PAYMENT_REVERSAL') BEGIN
  INSERT INTO vertice_pdv_summary_generation(restaurant_id,generation) VALUES(NEW.restaurant_id,1) ON CONFLICT(restaurant_id) DO UPDATE SET generation=generation+1;
  INSERT OR IGNORE INTO vertice_pdv_summary_queue(restaurant_id,utc_day) VALUES(NEW.restaurant_id,substr(NEW.occurred_at,1,10));
- DELETE FROM vertice_pdv_daily_summary WHERE restaurant_id=NEW.restaurant_id AND start_at<=NEW.occurred_at AND end_at>NEW.occurred_at;
+ UPDATE vertice_pdv_daily_summary SET valid=0 WHERE restaurant_id=NEW.restaurant_id AND start_at<=NEW.occurred_at AND end_at>NEW.occurred_at;
 END;
 -- Após fechar um turno, seus recebimentos não podem ser anexados retroativamente.
 CREATE TRIGGER vertice_cash_receipt_open_guard BEFORE INSERT ON vertice_cash_receipts
