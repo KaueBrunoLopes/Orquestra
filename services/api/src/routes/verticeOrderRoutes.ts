@@ -172,7 +172,7 @@ export async function handleVerticeOrderRoute(req:Request,url:URL,db:Database,h:
   if(current.order_mode!=='BOTH'&&current.order_mode!==actor.origin)h.fail(403,'ORDER_ORIGIN_DISABLED');
   // NFC receives no other customer's items, price totals or identity.
   return h.json({expectedVersion:current.check_revision,occupancyRef,
-    ...(actor.origin==='WAITER'?{seatCount:current.seat_count}:{}),
+    ...(actor.origin==='WAITER'?{seatCount:current.seat_count}:{nfcNeedsApproval:current.nfc_needs_approval===1,kdsEnabled:current.kds_enabled===1}),
     csrfToken:await sessionCsrfToken(csrfScope,token,h.digest)});
  }
  // Cap by authenticated principal, not client-supplied tenant/IP.
@@ -190,6 +190,7 @@ export async function handleVerticeOrderRoute(req:Request,url:URL,db:Database,h:
   h.fail(status,result.error);
  }
  if(!result.reused)h.notify(actor.restaurantId);
- return h.json({roundId:result.roundId,revision:result.revision,totalCents:result.totalCents,
+ const awaiting=actor.origin==='NFC'?await h.one(db,"SELECT 1 AS pending FROM vertice_order_items WHERE restaurant_id=? AND round_id=? AND state='AWAITING_APPROVAL' LIMIT 1",actor.restaurantId,result.roundId):null;
+ return h.json({roundId:result.roundId,revision:result.revision,totalCents:result.totalCents,...(actor.origin==='NFC'?{awaitingApproval:!!awaiting}:{}),
   reused:result.reused,...(actor.origin==='WAITER'?{checkId:result.checkId}:{})},result.reused?200:201);
 }

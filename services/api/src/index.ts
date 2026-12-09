@@ -526,7 +526,8 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
   }else if(kind==='MENU'){
    const productSql=`FROM vertice_menu_products p JOIN vertice_menu_categories c ON c.id=p.category_id AND c.restaurant_id=p.restaurant_id
      JOIN vertice_restaurant_modules v ON v.restaurant_id=p.restaurant_id
-     WHERE p.id=? AND p.availability='AVAILABLE' AND c.visible=1 AND v.menu_enabled=1`;
+     WHERE p.id=? AND p.availability='AVAILABLE' AND c.visible=1 AND v.menu_enabled=1
+     AND NOT EXISTS(SELECT 1 FROM vertice_order_settings o WHERE o.restaurant_id=p.restaurant_id AND v.orders_enabled=1 AND o.order_mode IN ('NFC','BOTH'))`;
    const product=await one(db,`SELECT p.name ${productSql} AND p.restaurant_id=?`,itemId.slice(3),client.restaurant_id);
    if(!product)fail(409,'QUICK_ITEM_UNAVAILABLE');
    target={itemId,label:interestLabel('Interesse',String(product.name)),option:null};

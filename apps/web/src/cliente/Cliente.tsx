@@ -235,7 +235,7 @@ async function load(){
       // Previews usam apenas GET; o POST ocorre automaticamente na página visível.
       const info=await (initialInfo??api<PublicInfo>(`/public/tags/${encodeURIComponent(publicTagId)}`));
       if(!mounted)return;
-      quickCatalogRef.current=info.quickItems||[];interestRef.current=!!info.nativeMenuEnabled||!!info.campaigns?.some(c=>c.interest);
+      quickCatalogRef.current=info.quickItems||[];interestRef.current=!!info.campaigns?.some(c=>c.interest);
       identityEnabledRef.current=!!info.identificationEnabled;
       applyMetadata(info);metadataReady=true;await openWhenVisible();
     }catch(e){
@@ -256,7 +256,7 @@ async function load(){
    try{
     const info=await api<PublicInfo>(`/public/tags/${encodeURIComponent(publicTagId)}`);
     if(!active)return;
-    quickCatalogRef.current=info.quickItems||[];interestRef.current=!!info.nativeMenuEnabled||!!info.campaigns?.some(c=>c.interest);
+    quickCatalogRef.current=info.quickItems||[];interestRef.current=!!info.campaigns?.some(c=>c.interest);
     identityEnabledRef.current=!!info.identificationEnabled;
     if(!identityEnabledRef.current)setIdentityOpen(false);
     applyMetadata(info);
@@ -523,8 +523,7 @@ async function load(){
      ready={quickStatusKnown} online={online} busy={busy} onClose={closeQuickOptions}
      onRequest={id=>{const i=opts.findIndex((_,n)=>quickOptionId(item.id,n)===id);if(i<0)return;if(subs(i).length)setSubFor(i);else void requestQuick(item.id,opts[i]);}}/>;})()}
     {clubOpen&&restaurant.clubName&&ready&&!closed&&!unavailable&&<ClubSheet tagId={publicTagId} online={online} onClose={closeClub} primaryColor={restaurant.primaryColor}/>}
-    {nativeMenuOpen&&restaurant.nativeMenuEnabled&&ready&&!closed&&!unavailable&&<VerticePublicMenu tagId={publicTagId} onClose={closeNativeMenu} online={online} branding={restaurant} initialDark={themed.attrs['data-theme-ink']==='light'}
-     interest={{pendingItems:quickPending,busy,disabled:!ready||!quickStatusKnown,onRequest:id=>void requestInterest(id)}}/>}
+    {nativeMenuOpen&&restaurant.nativeMenuEnabled&&ready&&!closed&&!unavailable&&<VerticePublicMenu tagId={publicTagId} onClose={closeNativeMenu} online={online} branding={restaurant} initialDark={themed.attrs['data-theme-ink']==='light'}/>}
    <footer className="client-footer client-experience-footer">
     <div className="client-footer-brand"><img src="/tooru-mark.svg" alt="" width={27} height={27}/><span>Orquestra Restaurante, uma experiência criada pela <strong>TOORU</strong></span></div>
     {restaurant.tooruContactUrl&&safeTooruContactUrl(restaurant.tooruContactUrl)&&<a className="client-tooru-contact" href={restaurant.tooruContactUrl}

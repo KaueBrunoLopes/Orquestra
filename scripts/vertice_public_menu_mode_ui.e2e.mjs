@@ -16,6 +16,7 @@ try{
   if(p.endsWith('/vertice/menu')){menuGets++;return json({categories:[{id:'lanches',name:'Lanches',position:0},{id:'bebidas',name:'Bebidas',position:1}],products:[
    {id:'vmp_burger',categoryId:'lanches',name:'Hambúrguer da casa',description:'Pão, queijo e cebola',priceCents:2990,photoUrl:null,availability:'AVAILABLE',position:0,revision:1},
    {id:'vmp_suco',categoryId:'bebidas',name:'Suco de maçã',description:'Bebida natural',priceCents:900,photoUrl:null,availability:'SOLD_OUT',position:0,revision:1}]});}
+  if(p.endsWith('/vertice/orders/context'))return json({error:{code:'ORDERS_UNAVAILABLE'}},404);
   if(p.endsWith('/vertice/orders/rounds'))orderPosts++;
   return json({error:{code:'NOT_AVAILABLE'}},404);
  });
@@ -35,8 +36,8 @@ try{
    const search=sheet.getByRole('searchbox',{name:'Buscar no cardápio'});
    const rows=sheet.locator('.vertice-public-product'),before=menuGets;
    assert.equal(await rows.count(),2);
-   await sheet.getByRole('button',{name:'Tenho interesse em Hambúrguer da casa'}).waitFor();
-   assert.equal(await sheet.getByRole('button',{name:'Tenho interesse em Suco de maçã'}).count(),0);
+   await sheet.getByText('Cardápio para consulta. Pedidos são feitos com a equipe.',{exact:true}).waitFor();
+   assert.equal(await sheet.getByRole('button',{name:/Tenho interesse|Selecionar Hambúrguer/}).count(),0);
    await search.fill('hamburguer cebola');
    await sheet.locator('#vmc-bebidas').waitFor({state:'detached'});assert.equal(await rows.count(),1);await sheet.getByRole('heading',{name:'Hambúrguer da casa'}).waitFor();
    await search.fill('bebidas');

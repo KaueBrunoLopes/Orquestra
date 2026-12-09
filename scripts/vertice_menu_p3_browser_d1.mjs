@@ -122,6 +122,7 @@ try{
  assert.equal(a.sent.length+b.sent.length,0);assert.equal(await count('vertice_order_items'),0,'sacola local não lança itens');
  const confirm=async(client)=>{
   const resp=client.page.waitForResponse(r=>new URL(r.url()).pathname===orders+'/rounds'&&r.request().method()==='POST');
+  const before=client.sent.length;await client.sheet.getByRole('button',{name:'Revisar pedido'}).click();assert.equal(client.sent.length,before,'revisão não envia pedidos');
   await client.sheet.getByRole('button',{name:'Confirmar pedido'}).click();
   return await resp;
  };

@@ -86,7 +86,8 @@ export async function handleVerticeCatalogRoute(req:Request,url:URL,db:Database,
    h.all(db,`SELECT ${categoryFields} FROM vertice_menu_categories WHERE restaurant_id=? ORDER BY position,id LIMIT 150`,rid),
    h.all(db,`SELECT ${productFields} FROM vertice_menu_products WHERE restaurant_id=? ORDER BY position,id LIMIT 750`,rid)
   ]);
-  return h.json({categories,products,canEdit,staffRequired:false,
+  const setup=await h.one(db,'SELECT r.slug,r.public_menu_mode,o.order_mode,o.nfc_needs_approval FROM restaurants r LEFT JOIN vertice_order_settings o ON o.restaurant_id=r.id WHERE r.id=?',rid);
+  return h.json({categories,products,canEdit,staffRequired:false,orderSetup:{nativeVisible:publicNativeMenuAllowed(setup?.public_menu_mode),orders:modules.orders,staff:modules.staff,kds:modules.kds,billing:modules.billing,mode:setup?.order_mode??null,approval:setup?.nfc_needs_approval==null?null:setup.nfc_needs_approval===1,restaurantSlug:setup?.slug??''},
    csrfToken:await sessionCsrfToken('restaurant-catalog',portalToken,h.digest)});
  }
  // Marcador de autorização e auditoria na mesma transação da mudança, inclusive

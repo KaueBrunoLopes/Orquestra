@@ -7,7 +7,7 @@ import './VerticeMenuEditor.css';
 type Category={id:string;name:string;position:number;visible:number;revision:number};
 type Product={id:string;categoryId:string;name:string;description:string;priceCents:number;
  photoUrl:string|null;availability:'AVAILABLE'|'SOLD_OUT'|'ARCHIVED';position:number;revision:number};
-type Catalog={categories:Category[];products:Product[];csrfToken?:string;canEdit?:boolean;staffRequired?:boolean;staffCsrfToken?:string};
+type Catalog={categories:Category[];products:Product[];csrfToken?:string;canEdit?:boolean;staffRequired?:boolean;staffCsrfToken?:string;orderSetup?:{nativeVisible:boolean;orders:boolean;staff:boolean;kds:boolean;billing:boolean;mode:'WAITER'|'NFC'|'BOTH'|null;approval:boolean|null;restaurantSlug:string}};
 const emptyProduct=()=>({name:'',description:'',price:'',photoUrl:'',availability:'AVAILABLE' as Product['availability'],categoryId:''});
 /** Formulário monetário decimal: nunca enviar float à API/SQLite. */
 export function parseMoneyToCents(value:string):number|null{
@@ -113,7 +113,8 @@ export function VerticeMenuEditor(){
     <p>As alterações salvas aparecem imediatamente. Produtos esgotados permanecem visíveis, mas não podem receber novos pedidos.</p></div>
    <button type="button" className="btn secondary small" disabled={busy||savingProduct} onClick={()=>void load()}><RefreshCcw size={16}/> Recarregar</button>
   </header>
-  <p className="vertice-menu-explanation"><ShieldAlert size={17}/> Este cardápio é separado das Solicitações rápidas e do link de cardápio externo. Para pôr foto num prato, cole o link da imagem (começando com https://).</p>
+  <p className="vertice-menu-explanation"><ShieldAlert size={17}/> Pedidos do cardápio e solicitações rápidas são fluxos separados. Para pôr foto num prato, cole o link da imagem (começando com https://).</p>
+  {catalog.orderSetup&&<section className="vm-order-setup" aria-label="Disponibilidade de pedidos pelo celular"><h3>Pedidos pelo celular</h3><p><strong>{!catalog.orderSetup.nativeVisible?'Cardápio nativo oculto':!catalog.orderSetup.orders?'Somente consulta — módulo Pedidos desativado':!catalog.orderSetup.staff||!catalog.orderSetup.kds?'Configuração operacional incompleta':!catalog.orderSetup.mode?'Somente consulta — origem dos pedidos não configurada':catalog.orderSetup.mode==='WAITER'?'Somente garçom':catalog.orderSetup.approval?'Celular — aprovação da equipe':'Celular — envio direto'}</strong></p><p>Cardápio {catalog.orderSetup.nativeVisible?'visível':'oculto'} · Pedidos {catalog.orderSetup.orders?'ativos':'inativos'} · Equipe {catalog.orderSetup.staff?'ativa':'inativa'} · Cozinha {catalog.orderSetup.kds?'ativa':'inativa'} · Caixa completo {catalog.orderSetup.billing?'ativo':'inativo (ver baixa básica)'}</p><p>Para receber pedidos do celular na cozinha, ative os módulos do plano e selecione NFC ou Garçom e NFC na Gerência. Aprovação da equipe é recomendada enquanto não houver autorização presencial; o cliente sempre revisa e confirma a sacola.</p>{catalog.orderSetup.staff&&<a className="btn secondary small" href={'/equipe?restaurante='+encodeURIComponent(catalog.orderSetup.restaurantSlug)+'&area=gerencia'}>Configurar pedidos na Gerência</a>}</section>}
   {error&&<p className="notice error" role="alert">{error}</p>}
   {notice&&<p className="notice success" role="status"><Check size={16}/>{notice}</p>}
   <div className="vertice-menu-layout">

@@ -4,15 +4,16 @@ import {api,post,ApiError,humanError,makeIdempotency} from '../shared/api';
 
 export type OrderProduct={id:string;name:string;priceCents:number;revision:number;availability:string;categoryId?:string;categoryName?:string;optionGroups?:OptionGroup[];offerRef?:string;regularPriceCents?:number};
 export type StaffConsumption={seatCount:number;groups:{seatNumber:number|null;grossCents:number;quantity:number}[];items:{id:string;name:string;quantity:number;seatNumber:number|null;state:string;grossCents:number}[];truncated:boolean};
-type Context={expectedVersion:number;occupancyRef:string;seatCount?:number;csrfToken:string};
+type Context={expectedVersion:number;occupancyRef:string;seatCount?:number;csrfToken:string;nfcNeedsApproval?:boolean;kdsEnabled?:boolean};
 type Line={key:string;productId:string;productRevision:number;quantity:number;seatNumber:number|null;note:string;name:string;priceCents:number;selections?:Selection[];optionLabels?:string[];offerRef?:string};
 type Command={idempotencyKey:string;occupancyRef:string;expectedVersion:number;items:Pick<Line,'productId'|'productRevision'|'quantity'|'seatNumber'|'note'|'selections'|'offerRef'>[]};
-type Receipt={roundId:string;revision:number;totalCents:number;reused:boolean};
+type Receipt={roundId:string;revision:number;totalCents:number;reused:boolean;awaitingApproval?:boolean};
 export type PublicOrderControls={
- enabled:boolean;canEdit:boolean;pending:boolean;busy:boolean;online:boolean;error:string;notice:string;
+ enabled:boolean;canEdit:boolean;pending:boolean;busy:boolean;online:boolean;error:string;notice:string;availability:'CHECKING'|'CONSULTIVE'|'ERROR'|'READY';nfcNeedsApproval?:boolean;kdsEnabled?:boolean;
+ receipt:Receipt|null;
  lines:ReadonlyArray<Readonly<Line>>;totalCents:number;
  add:(productId:string,revision:number,quantity:number,note:string,selections?:Selection[])=>boolean;
- edit:(key:string,quantity:number,note:string)=>void;remove:(key:string)=>void;
+ edit:(key:string,quantity:number,note:string)=>void;replace:(key:string,quantity:number,note:string,selections:Selection[])=>boolean;remove:(key:string)=>void;
  confirm:()=>void;retryContext:()=>void;
 };
 const money=(c:number)=>(c/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
@@ -34,6 +35,7 @@ export function OrderComposer({endpoint,products,online,onRefresh,onPendingChang
  endpoint:string;products:OrderProduct[];online:boolean;onRefresh:()=>void;onPendingChange?:(pending:boolean)=>void;onEnabledChange?:(enabled:boolean)=>void;staffView?:boolean;staffConsumption?:StaffConsumption|null;onDraftChange?:(draft:boolean)=>void;renderPublic?:(order:PublicOrderControls)=>ReactNode;
 }){
  const [context,setContext]=useState<Context|null>(null),[unavailable,setUnavailable]=useState(false);
+ const [availability,setAvailability]=useState<PublicOrderControls['availability']>('CHECKING'),[receipt,setReceipt]=useState<Receipt|null>(null);
  const [lines,setLines]=useState<Line[]>([]),[productId,setProductId]=useState(''),[quantity,setQuantity]=useState(1),[seat,setSeat]=useState(''),[note,setNote]=useState('');
  const [staffSelections,setStaffSelections]=useState<Selection[]>([]);
  useEffect(()=>setStaffSelections([]),[productId]);
@@ -51,19 +53,29 @@ export function OrderComposer({endpoint,products,online,onRefresh,onPendingChang
  function acceptContext(c:Context){
   if(typeof c.occupancyRef!=='string'||!/^([a-f0-9]{64})$/.test(c.occupancyRef))throw new Error('Contexto de ocupação inválido');
   if(lastOccupancy.current&&lastOccupancy.current!==c.occupancyRef&&!commandRef.current){
-   setLines([]);setProductId('');setSeat('');setNote('');setQuantity(1);
+   setLines([]);setReceipt(null);setProductId('');setSeat('');setNote('');setQuantity(1);
    setError('A mesa recebeu outro atendimento. Os itens ainda não enviados foram descartados; confira a nova ocupação.');
   }
-  lastOccupancy.current=c.occupancyRef;setContext(c);setUnavailable(false);callbacks.current.onEnabledChange?.(true);
+  lastOccupancy.current=c.occupancyRef;setContext(c);setUnavailable(false);setAvailability('READY');callbacks.current.onEnabledChange?.(true);
+ }
+ function rejectContext(e:unknown){
+  // Apenas códigos explícitos de configuração representam consulta. Falha de rede,
+  // CSRF, sessão inválida ou 404 inesperado não vira solicitação rápida.
+  const consultive=e instanceof ApiError&&['ORDERS_UNAVAILABLE','ORDER_ORIGIN_DISABLED'].includes(e.code);
+  setUnavailable(true);setContext(null);setAvailability(consultive?'CONSULTIVE':'ERROR');
+  if(!commandRef.current&&e instanceof ApiError&&[401,409,410].includes(e.status)){setLines([]);setReceipt(null);}
+  if(staffView||!consultive)setError(orderError(e));else setError('');
+  callbacks.current.onEnabledChange?.(false);
  }
  async function loadContext(){
+  setAvailability('CHECKING');
   try{const c=await api<Context>(endpoint+'/context');acceptContext(c);}
-  catch(e){if(e instanceof ApiError&&(e.status===403||e.status===404)){setUnavailable(true);setContext(null);if(renderPublic&&!staffView&&!commandRef.current)setLines([]);if(staffView)setError(orderError(e));callbacks.current.onEnabledChange?.(false);}else setError(orderError(e));}
+  catch(e){rejectContext(e);}
  }
- useEffect(()=>{let active=true;void api<Context>(endpoint+'/context').then(c=>{if(active)acceptContext(c);}).catch(e=>{if(!active)return;if(e instanceof ApiError&&(e.status===403||e.status===404)){setUnavailable(true);if(staffView)setError(orderError(e));callbacks.current.onEnabledChange?.(false);}else setError(orderError(e));});return()=>{active=false;callbacks.current.onEnabledChange?.(false);callbacks.current.onPendingChange?.(false);};},[endpoint]);
+ useEffect(()=>{let active=true;setAvailability('CHECKING');void api<Context>(endpoint+'/context').then(c=>{if(active)acceptContext(c);}).catch(e=>{if(active)rejectContext(e);});return()=>{active=false;callbacks.current.onEnabledChange?.(false);callbacks.current.onPendingChange?.(false);};},[endpoint]);
  useEffect(()=>{if(!pending)return;const guard=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue='';};window.addEventListener('beforeunload',guard);return()=>window.removeEventListener('beforeunload',guard);},[pending]);
  // Public NFC uses the same state and send path; never accepts a seat or client price.
- const canPublicEdit=!!context&&!unavailable&&online&&!pending&&!busy;
+ const canPublicEdit=availability==='READY'&&!!context&&!unavailable&&online&&!pending&&!busy;
  function addPublic(id:string,revision:number,qty:number,text:string,selections:Selection[]=[]){
   if(!renderPublic||staffView||!canPublicEdit||lock.current||commandRef.current||!navigator.onLine||lines.length>=50)return false;
   const p=available.find(x=>x.id===id&&x.revision===revision);
@@ -75,6 +87,13 @@ export function OrderComposer({endpoint,products,online,onRefresh,onPendingChang
  function editPublic(key:string,qty:number,text:string){
   if(!renderPublic||staffView||!canPublicEdit||lock.current||commandRef.current||!Number.isSafeInteger(qty)||qty<1||qty>99||text.length>160)return;
   setLines(v=>v.map(l=>l.key===key?{...l,quantity:qty,note:text}:l));
+ }
+ function replacePublic(key:string,qty:number,text:string,selections:Selection[]){
+  if(!renderPublic||staffView||!canPublicEdit||lock.current||commandRef.current||!navigator.onLine||!Number.isSafeInteger(qty)||qty<1||qty>99||text.length>160)return false;
+  const old=lines.find(l=>l.key===key),p=available.find(p=>p.id===old?.productId&&p.revision===old.productRevision&&p.offerRef===old.offerRef);
+  if(!old||!p){setError('O produto mudou. Remova o item e selecione novamente.');return false;}
+  const estimated=estimateOptions(p,selections);if(!estimated)return false;
+  setLines(v=>v.map(l=>l.key===key?{...l,quantity:qty,note:text.trim(),priceCents:estimated.unit,selections:selections.length?selections:undefined,optionLabels:estimated.labels}:l));setError('');return true;
  }
  function removePublic(key:string){
   if(!renderPublic||staffView||pending||busy||lock.current||commandRef.current)return;
@@ -92,7 +111,7 @@ export function OrderComposer({endpoint,products,online,onRefresh,onPendingChang
   setQuantity(1);setNote('');setError('');setNotice('');
  }
  async function send(){
-  if(lock.current||!online||!context||!navigator.onLine)return;
+  if(lock.current||!online||!context||!navigator.onLine||!commandRef.current&&availability!=='READY')return;
   const wasUncertain=!!commandRef.current;
   if(!commandRef.current){
    if(!lines.length)return;
@@ -106,7 +125,7 @@ export function OrderComposer({endpoint,products,online,onRefresh,onPendingChang
    const receipt=await post<Receipt>(endpoint+'/rounds',commandRef.current,{'content-type':'application/json','X-CSRF-Token':context.csrfToken});
    commandRef.current=null;markPending(false);setLines([]);
    setContext(c=>c?{...c,expectedVersion:receipt.revision}:c);
-   setNotice('Pedido registrado: '+money(receipt.totalCents)+'.');if(staffView)onRefresh();
+   setReceipt(receipt);setNotice('Pedido registrado: '+money(receipt.totalCents)+'.'+(receipt.awaitingApproval?' Aguardando aprovação da equipe.':''));if(staffView)onRefresh();
   }catch(e){
    const uncertain=wasUncertain||!(e instanceof ApiError)||e.status===0||e.status>=500||e.status===429;
    if(uncertain){setError('Envio não confirmado. Não faça outro pedido igual. Verifique repetindo apenas este envio ou consulte a equipe.');}
@@ -118,8 +137,8 @@ export function OrderComposer({endpoint,products,online,onRefresh,onPendingChang
    }
   }finally{lock.current=false;setBusy(false);}
  }
- if(renderPublic&&!staffView)return <>{renderPublic({enabled:!!context&&!unavailable,canEdit:canPublicEdit,pending,busy,online,error,notice,lines,
-  totalCents:lines.reduce((n,l)=>n+l.priceCents*l.quantity,0),add:addPublic,edit:editPublic,remove:removePublic,
+ if(renderPublic&&!staffView)return <>{renderPublic({enabled:availability==='READY'&&!!context&&!unavailable,canEdit:canPublicEdit,pending,busy,online,error,notice,lines,availability,receipt,nfcNeedsApproval:context?.nfcNeedsApproval,kdsEnabled:context?.kdsEnabled,
+  totalCents:lines.reduce((n,l)=>n+l.priceCents*l.quantity,0),add:addPublic,edit:editPublic,replace:replacePublic,remove:removePublic,
   confirm:()=>void send(),retryContext:()=>{if(online&&!busy&&!pending&&!lock.current)void loadContext();}})}</>;
  if(unavailable&&!pending&&!staffView)return null;
  if(!context)return error?<section className="panel"><p role="alert">{error}</p><button type="button" className="btn secondary small" disabled={!online} onClick={()=>void loadContext()}>Verificar disponibilidade de pedidos</button></section>:staffView?<p role="status">Verificando disponibilidade do lançamento…</p>:null;
