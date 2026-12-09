@@ -11,7 +11,7 @@ const fail=(error:string)=>({ok:false as const,error});
 const keyValid=(v:unknown):v is string=>typeof v==='string'&&/^[A-Za-z0-9_-]{16,80}$/.test(v);
 const ticket=(round:string,station:string,rid:string)=>`(SELECT json_group_array(json(line)) FROM (
  SELECT json_object('id',i.id,'name',(i.product_name || COALESCE(' · '||(SELECT group_concat(json_extract(o.value,'$.groupName')||': '||json_extract(o.value,'$.optionName'),', ') FROM json_each(i.option_snapshot_json) o),'')),'quantity',i.quantity,'note',i.note,'seatNumber',i.seat_number,
-  'tableId',t.id,'tableLabel',t.label,'cancelled',CASE WHEN i.state='CANCELLED' THEN 1 ELSE 0 END,'stationName',i.station_name) AS line
+  'tableId',t.id,'tableLabel',CASE WHEN t.service_kind='COUNTER' THEN ts.table_label_snapshot ELSE t.label END,'cancelled',CASE WHEN i.state='CANCELLED' THEN 1 ELSE 0 END,'stationName',i.station_name) AS line
  FROM vertice_order_items i JOIN vertice_checks c ON c.restaurant_id=i.restaurant_id AND c.id=i.current_check_id
  JOIN table_sessions ts ON ts.restaurant_id=c.restaurant_id AND ts.id=c.table_session_id
  JOIN tables t ON t.restaurant_id=ts.restaurant_id AND t.id=ts.table_id

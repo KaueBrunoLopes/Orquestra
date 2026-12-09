@@ -17,7 +17,7 @@ export async function basicSettlementQueue(db:Database,rid:string,billing:boolea
  (SELECT COUNT(*) FROM vertice_order_items i WHERE i.restaurant_id=s.restaurant_id AND i.current_check_id=c.id AND i.state NOT IN ('READY','CANCELLED')) AS pendingItems
  FROM table_sessions s JOIN tables t ON t.id=s.table_id AND t.restaurant_id=s.restaurant_id
  LEFT JOIN vertice_checks c ON c.table_session_id=s.id AND c.restaurant_id=s.restaurant_id
- WHERE s.restaurant_id=? AND s.closed_at IS NULL AND t.status='ACTIVE' AND c.closed_at IS NULL
+ WHERE s.restaurant_id=? AND s.closed_at IS NULL AND t.service_kind='TABLE' AND t.status='ACTIVE' AND c.closed_at IS NULL
  AND (?=0 OR (${empty('c.id')})) ORDER BY t.label,t.id LIMIT 500`).bind(rid,billing?1:0).all();
  if(billing)return {billing,occupancies:rows.results.map((r:any)=>({...r,cancelledItems:[]}))};
  // Decisão do proprietário (02/12/2026): sem caixa avançado, caixa ou gerente com MFA
@@ -59,7 +59,7 @@ export async function settleBasicOccupancy(db:Database,p:StaffPrincipal,raw:unkn
   FROM table_sessions s JOIN tables t ON t.restaurant_id=s.restaurant_id AND t.id=s.table_id
   JOIN vertice_restaurant_modules v ON v.restaurant_id=s.restaurant_id
   LEFT JOIN vertice_checks c ON c.restaurant_id=s.restaurant_id AND c.table_session_id=s.id
-  WHERE s.restaurant_id=? AND s.id=? AND t.id=? AND s.closed_at IS NULL AND c.closed_at IS NULL AND t.status='ACTIVE'
+  WHERE s.restaurant_id=? AND s.id=? AND t.id=? AND s.closed_at IS NULL AND c.closed_at IS NULL AND t.service_kind='TABLE' AND t.status='ACTIVE'
   AND v.orders_enabled=1 AND (v.billing_enabled=0 OR (?=0 AND ${empty('c.id')}))
   AND COALESCE(c.revision,0)=? AND ${balance('c.id')}=?
   AND NOT EXISTS(SELECT 1 FROM vertice_order_items WHERE restaurant_id=s.restaurant_id AND current_check_id=c.id AND state NOT IN ('READY','CANCELLED'))

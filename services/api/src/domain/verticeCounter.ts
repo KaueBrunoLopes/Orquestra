@@ -6,7 +6,7 @@ import {publicMenuPricing} from './verticeMenuOffers';
 const fail=(error:string)=>({ok:false as const,error});
 const keyOk=(v:unknown):v is string=>typeof v==='string'&&/^[A-Za-z0-9_-]{16,80}$/.test(v);
 const enabled=`EXISTS(SELECT 1 FROM vertice_counter_config WHERE restaurant_id=? AND enabled=1)
- AND EXISTS(SELECT 1 FROM vertice_restaurant_modules WHERE restaurant_id=? AND menu_enabled=1 AND orders_enabled=1 AND staff_enabled=1 AND billing_enabled=1 AND kds_enabled=1)`;
+ AND EXISTS(SELECT 1 FROM vertice_restaurant_modules v JOIN vertice_order_settings o ON o.restaurant_id=v.restaurant_id WHERE v.restaurant_id=? AND v.menu_enabled=1 AND v.orders_enabled=1 AND v.staff_enabled=1 AND v.billing_enabled=1 AND v.kds_enabled=1)`;
 export async function counterState(db:Database,rid:string,at:string){
  const config=await db.prepare('SELECT enabled,revision FROM vertice_counter_config WHERE restaurant_id=?').bind(rid).first<any>();
  if(config?.enabled!==1)return {enabled:false,revision:config?.revision??0,sales:[],products:[]};
@@ -62,5 +62,5 @@ export async function openCounter(db:Database,p:StaffPrincipal,raw:unknown,at:st
  ...newEvent(db,rid,'sync.required',{reason:'PDV_COUNTER_OPENED'},at,proof,[rid,occ])
  ]);
  if(Number(rs[2]?.meta?.changes??0)!==1)return (await replay())??fail('CASH_CONFLICT');
- return {...await replay(),reused:false};
+ const saved=await replay();if(!saved?.ok)throw Error('COUNTER_PERSISTENCE_INVARIANT');return {...saved,reused:false};
 }

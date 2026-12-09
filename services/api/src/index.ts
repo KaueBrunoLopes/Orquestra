@@ -1485,7 +1485,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    if(m==='GET'&&matched){
      const target=await one(db,'SELECT id FROM restaurants WHERE id=? AND deleted_at IS NULL',matched[1]);if(!target)fail(404,'RESTAURANT_NOT_FOUND');
      const account=await one(db,'SELECT id FROM restaurant_accounts WHERE restaurant_id=?',matched[1]);
-     const tables=await all(db,'SELECT id,label,status,access_epoch,disabled_at FROM tables WHERE restaurant_id=? AND service_kind='TABLE' AND deleted_at IS NULL ORDER BY label',matched[1]);
+     const tables=await all(db,"SELECT id,label,status,access_epoch,disabled_at FROM tables WHERE restaurant_id=? AND service_kind='TABLE' AND deleted_at IS NULL ORDER BY label",matched[1]);
      const tags=await all(db,'SELECT id,table_id,public_tag_id,status,retired_at,replaced_by_tag_id,disabled_at,access_epoch FROM nfc_tags WHERE restaurant_id=? AND table_id IN (SELECT id FROM tables WHERE restaurant_id=? AND deleted_at IS NULL) ORDER BY created_at',matched[1],matched[1]);
      return json({tables,hasOperationalAccount:!!account,tags:tags.map((t:Row)=>({...t,url:env.PUBLIC_TAG_ORIGIN?immutableTagUrl(env.PUBLIC_TAG_ORIGIN,t.public_tag_id):null}))});
    }

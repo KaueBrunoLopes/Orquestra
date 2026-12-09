@@ -31,7 +31,7 @@ export async function cashHistory(db:Database,rid:string,q:URLSearchParams,at:st
  // Filter and paginate closures BEFORE resolving their item/financial details.
  // Operator means closer; method means at least one registered payment of that method.
  const rows=await db.prepare(`WITH page AS (
- SELECT f.check_id AS id,c.revision,f.closed_at AS closedAt,t.label AS tableLabel,m.display_name AS operator,
+ SELECT f.check_id AS id,c.revision,f.closed_at AS closedAt,CASE WHEN t.service_kind='COUNTER' THEN s.table_label_snapshot ELSE t.label END AS tableLabel,t.service_kind AS serviceKind,m.display_name AS operator,
  f.total_cents AS consumptionCents
  FROM vertice_financial_closures f
  JOIN vertice_checks c ON c.restaurant_id=f.restaurant_id AND c.id=f.check_id
@@ -39,7 +39,7 @@ export async function cashHistory(db:Database,rid:string,q:URLSearchParams,at:st
  JOIN tables t ON t.restaurant_id=s.restaurant_id AND t.id=s.table_id
  JOIN vertice_staff_members m ON m.restaurant_id=f.restaurant_id AND m.id=f.actor_staff_id
  WHERE f.restaurant_id=? AND f.closed_at>=? AND f.closed_at<? AND c.closed_at IS NOT NULL AND s.closed_at IS NOT NULL
- AND (?='' OR instr(lower(t.label),lower(?))>0) AND (?='' OR instr(lower(m.display_name),lower(?))>0)
+ AND (?='' OR instr(lower(CASE WHEN t.service_kind='COUNTER' THEN s.table_label_snapshot ELSE t.label END),lower(?))>0) AND (?='' OR instr(lower(m.display_name),lower(?))>0)
  AND (?='' OR EXISTS(SELECT 1 FROM vertice_financial_entries e WHERE e.restaurant_id=f.restaurant_id AND e.check_id=f.check_id AND e.kind='PAYMENT' AND e.payment_method=?))
  AND (?='' OR f.closed_at<? OR (f.closed_at=? AND f.check_id<?))
  ORDER BY f.closed_at DESC,f.check_id DESC LIMIT 51

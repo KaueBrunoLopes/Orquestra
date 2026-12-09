@@ -17,7 +17,7 @@ export function splitCollective(cents:number,n:number):number[]{
  const each=Math.floor(cents/n),extra=cents%n;return Array.from({length:n},(_,i)=>each+(i<extra?1:0));
 }
 export async function billSnapshot(db:Database,rid:string,checkId:string){
- const check=await db.prepare(`SELECT c.id,c.revision,c.opened_at AS openedAt,c.closed_at AS closedAt,t.label AS tableLabel
+ const check=await db.prepare(`SELECT c.id,c.revision,c.opened_at AS openedAt,c.closed_at AS closedAt,CASE WHEN t.service_kind='COUNTER' THEN s.table_label_snapshot ELSE t.label END AS tableLabel,t.service_kind AS serviceKind
  FROM vertice_checks c JOIN table_sessions s ON s.restaurant_id=c.restaurant_id AND s.id=c.table_session_id
  JOIN tables t ON t.restaurant_id=s.restaurant_id AND t.id=s.table_id WHERE c.restaurant_id=? AND c.id=?`).bind(rid,checkId).first<any>();
  if(!check)return null;
@@ -40,7 +40,7 @@ export async function billSnapshot(db:Database,rid:string,checkId:string){
  return {...check,...totals,seats:seats.results,items:items.results,entries:entries.results,closure:closure?{...closure,shares:closure.settlementMode==='SINGLE'?[]:splitCollective(closure.collectiveCents,closure.participants)}:null};
 }
 export async function financeQueue(db:Database,rid:string){
- return (await db.prepare(`SELECT c.id,c.revision,t.label AS tableLabel,s.id AS occupancyId,EXISTS(SELECT 1 FROM service_requests r WHERE r.restaurant_id=c.restaurant_id AND r.table_session_id=s.id AND r.type='BILL' AND r.status='PENDING') AS requestedBill,
+ return (await db.prepare(`SELECT c.id,c.revision,CASE WHEN t.service_kind='COUNTER' THEN s.table_label_snapshot ELSE t.label END AS tableLabel,t.service_kind AS serviceKind,s.id AS occupancyId,EXISTS(SELECT 1 FROM service_requests r WHERE r.restaurant_id=c.restaurant_id AND r.table_session_id=s.id AND r.type='BILL' AND r.status='PENDING') AS requestedBill,
  COALESCE((SELECT SUM(e.signed_cents) FROM vertice_financial_effects e WHERE e.restaurant_id=c.restaurant_id AND e.check_id=c.id),0) AS balanceCents
  FROM vertice_checks c JOIN table_sessions s ON s.restaurant_id=c.restaurant_id AND s.id=c.table_session_id
  JOIN tables t ON t.restaurant_id=s.restaurant_id AND t.id=s.table_id
@@ -165,7 +165,7 @@ export async function cashIndicators(db:Database,rid:string,days:number,at:strin
 /** Últimas 24 horas de comandas encerradas, somente leitura, sem identidade do cliente. */
 export async function recentCashChecks(db:Database,rid:string,at:string){
  const since=new Date(Date.parse(at)-86400000).toISOString();
- const rows=await db.prepare(`SELECT c.id,c.revision,t.label AS tableLabel,c.closed_at AS closedAt,0 AS balanceCents,
+ const rows=await db.prepare(`SELECT c.id,c.revision,CASE WHEN t.service_kind='COUNTER' THEN s.table_label_snapshot ELSE t.label END AS tableLabel,t.service_kind AS serviceKind,c.closed_at AS closedAt,0 AS balanceCents,
  COALESCE((SELECT SUM(CASE WHEN e.kind='PAYMENT' THEN e.amount_cents WHEN e.kind='PAYMENT_REVERSAL' THEN -e.amount_cents ELSE 0 END) FROM vertice_financial_entries e WHERE e.restaurant_id=c.restaurant_id AND e.check_id=c.id AND e.kind IN ('PAYMENT','PAYMENT_REVERSAL')),0) AS paidCents
  FROM vertice_checks c JOIN table_sessions s ON s.restaurant_id=c.restaurant_id AND s.id=c.table_session_id JOIN tables t ON t.restaurant_id=s.restaurant_id AND t.id=s.table_id
  WHERE c.restaurant_id=? AND c.closed_at>=? AND c.closed_at<=? AND s.closed_at IS NOT NULL ORDER BY c.closed_at DESC,c.id DESC LIMIT 101`).bind(rid,since,at).all();
