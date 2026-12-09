@@ -414,6 +414,8 @@ try{
  const p1=entry('PAYMENT',5000,'pay1',{paymentMethod:'CARD'});
  const pp=await Promise.all([cash.post(cp+'/entries',p1,{'x-csrf-token':cashMe.csrfToken}),cash.post(cp+'/entries',p1,{'x-csrf-token':cashMe.csrfToken})]);
  ok(pp.map(x=>x.status).sort().join()==='200,201','Pagamento parcial duplicado simultâneo registrado uma vez',pp.map(x=>[x.status,x.code]));
+ eq(pp[0].data.entryId,pp[1].data.entryId,'Pagamento concorrente retorna o mesmo identificador');
+ eq(await n("SELECT count(*) AS n FROM vertice_financial_entries WHERE restaurant_id='rst_piloto' AND check_id=? AND kind='PAYMENT' AND idempotency_key=?",checkId,p1.idempotencyKey),1,'Somente um lançamento de pagamento persistido');
  s=(await cash.get(cp)).data;eq(s.balanceCents,9450,'Saldo após R$ 50,00 no cartão');
  const rev=await cash.post(cp+'/entries',entry('PAYMENT_REVERSAL',1000,'rev1',{relatedEntryId:pp.find(x=>x.status===201).data.entryId}),{'x-csrf-token':cashMe.csrfToken});
  ok(rev.status===201||rev.status===403,'Estorno parcial: permitido ao caixa ou exige gerência',rev);
@@ -444,6 +446,24 @@ try{
  let immut=false;try{await run('UPDATE vertice_financial_entries SET amount_cents=0');}catch{immut=true;}
  ok(immut,'Lançamentos financeiros imutáveis no banco');
 
+ // PDV: exercita os novos gatilhos no Worker+D1 real local, sem alterar a base remota.
+ const shiftPath=fin+'shifts', cashHeader={'x-csrf-token':cashMe.csrfToken}, managerHeader={'x-csrf-token':mgrCsrf};
+ eq((await cash.get(shiftPath)).data.enabled,false,'Turnos desligados por padrão');
+ eq((await pc.post(shiftPath+'/configure',{enabled:true,expectedRevision:0,idempotencyKey:key('pdv-enable')},managerHeader)).status,200,'Gerência ativa turnos');
+ const openedShift=await cash.post(shiftPath+'/open',{registerLabel:'01',openingCents:5000,idempotencyKey:key('pdv-open')},cashHeader);
+ eq(openedShift.status,200,'Caixa aberto para o operador',openedShift.data);
+ const snapshot=(await cash.get(shiftPath)).data.shift;
+ eq(snapshot.openingCents,5000,'Dinheiro inicial do turno');
+ const supply={shiftId:snapshot.id,expectedRevision:snapshot.revision,kind:'SUPPLY',amountCents:2000,reason:'Troco de teste',idempotencyKey:key('pdv-supply')};
+ const supplies=await Promise.all([cash.post(shiftPath+'/movement',supply,cashHeader),cash.post(shiftPath+'/movement',supply,cashHeader)]);
+ ok(supplies.every(x=>x.status===200)&&supplies.filter(x=>x.data.reused===false).length===1&&supplies[0].data.id===supplies[1].data.id,'Suprimento concorrente tem um único autor e registro',supplies.map(x=>[x.status,x.data]));
+ const updatedShift=(await cash.get(shiftPath)).data.shift;
+ eq(updatedShift.expectedCents,7000,'Suprimento único de R$ 20,00');
+ eq((await cash.post(shiftPath+'/movement',{shiftId:snapshot.id,expectedRevision:updatedShift.revision,kind:'WITHDRAWAL',amountCents:1000,reason:'Sangria de teste',idempotencyKey:key('pdv-withdraw')},cashHeader)).status,200,'Sangria registrada');
+ const closingShift=(await cash.get(shiftPath)).data.shift;
+ eq(closingShift.expectedCents,6000,'Saldo esperado após sangria');
+ eq((await cash.post(shiftPath+'/close',{shiftId:snapshot.id,expectedRevision:closingShift.revision,countedCents:6000,reason:'',idempotencyKey:key('pdv-close')},cashHeader)).status,200,'Turno conciliado');
+ eq((await pc.post(shiftPath+'/configure',{enabled:false,expectedRevision:1,idempotencyKey:key('pdv-disable')},managerHeader)).status,200,'Gerência desativa turnos após fechamento');
  // ---------- Etapa 14 (lógica): impressão manual por setor ----------
  step('E14','Impressão manual por setor (somente lógica; impressão física exige operador)');
  r=await patchModules(flags({menu:true,staff:true,orders:true,kds:true,billing:true,manualPrint:true}),'Piloto de homologação — etapa 14');eq(r.status,200,'Impressão manual ativada',r.data);

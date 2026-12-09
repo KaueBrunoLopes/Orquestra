@@ -111,8 +111,11 @@ export async function financialEntry(db:Database,p:StaffPrincipal,checkId:string
  ...newEvent(db,rid,'sync.required',{reason:'VERTICE_FINANCIAL_CLOSED'},at,closedExists,[rid,closureId])
  ]:[])
  ]);
- if(Number(rs[0]?.meta?.changes??0)!==1)return (await replay())??fail('FINANCE_CONFLICT');
- return {ok:true as const,reused:false,entryId:id,revision:rev+(auto?2:1)};
+ // D1 may include trigger writes in meta.changes. The committed row ID,
+ // not the affected-row counter, determines which concurrent request won.
+ const saved=await replay();
+ if(!saved?.ok)return saved??fail('FINANCE_CONFLICT');
+ return {...saved,reused:saved.entryId!==id};
 }
 export async function closeFinancialCheck(db:Database,p:StaffPrincipal,checkId:string,raw:unknown,at:string,newEvent:EventFactory){
  if(!raw||typeof raw!=='object'||Array.isArray(raw))return fail('FINANCE_INVALID');
@@ -147,8 +150,9 @@ export async function closeFinancialCheck(db:Database,p:StaffPrincipal,checkId:s
  db.prepare(`UPDATE client_sessions SET revoked_at=? WHERE restaurant_id=? AND table_session_id=${occ} AND revoked_at IS NULL AND ${exists}`).bind(at,rid,rid,checkId,rid,id),
  ...newEvent(db,rid,'sync.required',{reason:'VERTICE_FINANCIAL_CLOSED'},at,exists,[rid,id])
  ]);
- if(Number(rs[0]?.meta?.changes??0)!==1)return (await replay())??fail('FINANCE_PENDING');
- const result=await replay();return result?.ok?{...result,reused:false}:fail('FINANCE_CONFLICT');
+ const saved=await replay();
+ if(!saved?.ok)return saved??fail('FINANCE_PENDING');
+ return {...saved,reused:saved.closureId!==id};
 }
 
 /** Indicadores de recebimentos do restaurante, janela móvel, sem dados pessoais. */

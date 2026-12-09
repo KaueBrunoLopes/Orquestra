@@ -58,7 +58,7 @@ export async function cashShiftCommand(db:Database,p:StaffPrincipal,action:'open
   SELECT ?,?,?,?,?,?,?,?,? WHERE ${enabled} AND ${guard.sql}
   AND NOT EXISTS(SELECT 1 FROM vertice_cash_shifts WHERE restaurant_id=? AND closed_at IS NULL AND (operator_staff_id=? OR register_key=?))
   AND NOT EXISTS(SELECT 1 FROM vertice_cash_shifts WHERE restaurant_id=? AND open_key=?)`).bind(id,rid,p.staffId,label,registerKey,at,amount,key,fp,rid,...guard.args,rid,p.staffId,registerKey,rid,key).run();
-  return Number(result.meta?.changes??0)===1?ok({id,reused:false}):(await replay())??fail('CASH_CONFLICT');
+  const saved=await replay();return saved?.ok?{...saved,reused:saved.id!==id}:saved??fail('CASH_CONFLICT');
  }
  if(!shiftIdOk(x.shiftId)||!revOk(x.expectedRevision))return fail('CASH_INVALID');
  const shift=String(x.shiftId),rev=Number(x.expectedRevision);
@@ -74,7 +74,7 @@ export async function cashShiftCommand(db:Database,p:StaffPrincipal,action:'open
   WHERE s.restaurant_id=? AND s.id=? AND s.operator_staff_id=? AND s.closed_at IS NULL AND s.revision=?
   AND (?<>'WITHDRAWAL' OR (${expected})>=?) AND ${enabled} AND ${guard.sql}
   AND NOT EXISTS(SELECT 1 FROM vertice_cash_movements WHERE restaurant_id=? AND idempotency_key=?)`).bind(id,kind,amount,reason,at,key,fp,rid,shift,p.staffId,rev,kind,amount,rid,...guard.args,rid,key).run();
-  return Number(result.meta?.changes??0)===1?ok({id,reused:false}):(await replay())??fail('CASH_CONFLICT');
+  const saved=await replay();return saved?.ok?{...saved,reused:saved.id!==id}:saved??fail('CASH_CONFLICT');
  }
  const reason=clean(x.reason,160),counted=Number(x.countedCents);
  if(Object.keys(x).some(k=>!['shiftId','expectedRevision','countedCents','reason','idempotencyKey'].includes(k))||!validCents(x.countedCents)||reason===null)return fail('CASH_INVALID');

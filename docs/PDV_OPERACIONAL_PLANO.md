@@ -84,3 +84,6 @@ Testes adicionados: recuperação de turno, isolamento por operador/tenant, corr
 
 
 Gate de produção preparado para lote único 0041–0046, prefixo 0040; variável de autorização independente VERTICE_PDV_PRODUCTION_APPROVED_SHA, backup criptografado pré-escrita + restore/ensaio local, checks exatos, homologação e rechecagem do lote. Teste histórico MENU permanece validando seu próprio lote, novo teste cobre workflow PDV. Nenhuma autorização, backup remoto ou publicação foi executada. R2 opcional segue sem binding.
+
+
+Checkpoint: browser do SHA b423f006 passou e 389 testes gerais passaram; piloto Worker+D1 local retornou dois HTTP 200 para pagamento concorrente. Causa provável: metadados D1 incluem efeitos dos novos gatilhos; resposta agora distingue autor/reenvio pelo ID persistido com a chave de idempotência, sem flexibilizar a exigência 200/201. Mesmo ajuste no fechamento avançado e nos movimentos/abertura de turno. Piloto ampliado para conferir ID único, quantidade de lançamentos, suprimento concorrente e conciliação de turno. Revalidar todos os checks do novo SHA antes de backup real.
