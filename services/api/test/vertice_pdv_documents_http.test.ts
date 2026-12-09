@@ -78,6 +78,13 @@ test('PDV documentos: snapshot, preço histórico, sem mutação, isolamento, ba
  assert.equal((await call(path+'prebill/'+check,staff('a'))).status,200);
  assert.equal((await call(path+'receipt/'+check,staff('a'))).status,200);
  assert.equal(count('vertice_financial_entries'),before+1);
+ // Resumo separa recebimento da venda encerrada, inclusive no caixa simplificado.
+ const daily=await call('/api/v1/vertice/finance/daily-summary',staff('a'));
+ assert.equal(daily.status,200,JSON.stringify(daily.data));assert.equal(daily.data.netReceivedCents,1000);assert.equal(daily.data.closedCount,0);
+ assert.equal((await call('/api/v1/vertice/finance/daily-summary?day=2026-02-30',staff('a'))).status,422);
+ const other=await call('/api/v1/vertice/finance/daily-summary',staff('b'));assert.equal(other.data.netReceivedCents,0);
+ const history=await call('/api/v1/vertice/finance/history',staff('a'));assert.equal(history.status,200);assert.deepEqual(history.data.checks,[]);
+ assert.equal((await call('/api/v1/vertice/finance/history?from=2026-01-01&to=2026-03-01',staff('a'))).status,422);
  db.exec("UPDATE vertice_restaurant_modules SET orders_enabled=0 WHERE restaurant_id='rst_a'");
  assert.equal((await call(path+'prebill/'+check,staff('a'))).status,404);
  assert.equal(db.prepare("SELECT closed_at FROM table_sessions WHERE id='occ_a'").get()?.closed_at,null);

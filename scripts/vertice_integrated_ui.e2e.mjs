@@ -27,7 +27,7 @@ try{
    if(p.includes('/finance/documents/')){
     documentReads++;
     const kind=p.includes('/prebill/')?'prebill':'receipt';
-    return json(200,{...bill(),kind,revision:bill().revision+docVersion,generatedAt:new Date().toISOString(),restaurantName:'Restaurante teste',timezone:'America/Campo_Grande',items:[{...bill().items[0],unitCents:1000,options:'Ponto: ao ponto'}],payments:paid?[{id:'vfe_test',kind:'PAYMENT',amountCents:paid,method:'PIX',occurredAt:'2026-12-09T12:00:00Z'}]:[]});
+    return json(200,{...bill(),closedAt:closed?'2026-12-09T12:00:00Z':null,entries:[],kind,revision:bill().revision+docVersion,generatedAt:new Date().toISOString(),restaurantName:'Restaurante teste',timezone:'America/Campo_Grande',items:[{...bill().items[0],unitCents:1000,options:'Ponto: ao ponto'}],payments:paid?[{id:'vfe_test',kind:'PAYMENT',amountCents:paid,method:'PIX',occurredAt:'2026-12-09T12:00:00Z'}]:[]});
    }
   }else{
    assert.equal(req.headers()['x-csrf-token'],csrf);

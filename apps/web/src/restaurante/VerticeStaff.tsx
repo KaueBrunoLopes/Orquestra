@@ -2,6 +2,7 @@ import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {isOperationArea,operationAllowed,OPERATION_LABELS,type OperationArea} from '../../../../services/api/src/verticeOperationAreas';
 import {Copy} from 'lucide-react';
 import {StaffFinance,CashIndicators} from './StaffFinance';
+import {StaffSalesHistory} from './StaffSalesHistory';
 import {StaffBasicSettlement} from './StaffBasicSettlement';
 import {StaffPrint,StaffPrintSettings} from './StaffPrint';
 import {StaffKitchen,StaffKitchenSettings} from './StaffKitchen';
@@ -202,7 +203,7 @@ export function VerticeStaffAccess(){
      on('manualPrint')&&has('CONFIGURE_OPERATION')&&<StaffPrintSettings key="print-settings" csrfToken={csrf}/>
     ].filter(Boolean):[];
     if(!areaAllowed)return <main className="staff-main"><section className="panel staff-empty" role="status"><h2>Acesso não disponível para este funcionário</h2><p>Encerre o turno para selecionar um funcionário autorizado ou solicite à gerência a revisão das permissões.</p></section></main>;
-    const tabs=([['atender',waiterWorkspace?'Mesas e chamados':cashWorkspace?'Recebimentos':'Atender',atender],['indicadores','Indicadores',cashWorkspace?[<CashIndicators key="cash-indicators"/>]:[]],['semconsumo','Sem consumo',separateSettlement&&on('orders')&&has('REGISTER_PAYMENT')?[<StaffBasicSettlement key="settlement" csrfToken={csrf} onPendingChange={setBasicPending} canAdjust={has('APPLY_REFUND')} alwaysShow/>]:[]],['lancamentos','Lançamentos',waiterWorkspace?launchItems:[]],['clube','Clube',clube],['gerencia','Gerência',gerencia]] as const).filter(t=>t[2].length>0);
+    const tabs=([['atender',waiterWorkspace?'Mesas e chamados':cashWorkspace?'Recebimentos':'Atender',atender],['indicadores','Indicadores',cashWorkspace?[<CashIndicators key="cash-indicators"/>]:[]],['historico','Histórico',(!operation||operation==='caixa')&&on('orders')&&has('VIEW_BILL')&&has('REGISTER_PAYMENT')?[<StaffSalesHistory key="history"/>]:[]],['semconsumo','Sem consumo',separateSettlement&&on('orders')&&has('REGISTER_PAYMENT')?[<StaffBasicSettlement key="settlement" csrfToken={csrf} onPendingChange={setBasicPending} canAdjust={has('APPLY_REFUND')} alwaysShow/>]:[]],['lancamentos','Lançamentos',waiterWorkspace?launchItems:[]],['clube','Clube',clube],['gerencia','Gerência',gerencia]] as const).filter(t=>t[2].length>0);
     const active=tabs.some(t=>t[0]===staffTab)?staffTab:(tabs[0]?.[0]??'atender');
     return <main className="staff-main">
      {error&&<p className="notice error" role="alert">{error}</p>}
