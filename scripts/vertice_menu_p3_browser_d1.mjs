@@ -111,7 +111,7 @@ try{
  assert.notEqual(a.cookie,b.cookie,'clientes independentes');
  const add=async(client,name,qty,note='')=>{
   await client.sheet.getByRole('button',{name:'Ver detalhes de '+name,exact:true}).click();
-  await client.sheet.getByLabel('Quantidade do produto').fill(String(qty));
+  await client.sheet.getByRole('spinbutton',{name:'Quantidade do produto',exact:true}).fill(String(qty));
   await client.sheet.getByLabel('Observações do produto').fill(note);
   await client.sheet.getByRole('button',{name:/Adicionar à sacola/}).click();
  };
@@ -200,7 +200,7 @@ try{
  await c.sheet.getByRole('button',{name:'Ver detalhes de Prato',exact:true}).click();
  assert.equal(await c.sheet.getByRole('button',{name:'Selecione os complementos'}).isDisabled(),true);
  await c.sheet.getByRole('checkbox',{name:/Grande/}).check();
- await c.sheet.getByLabel('Quantidade do produto').fill('2');
+ await c.sheet.getByRole('spinbutton',{name:'Quantidade do produto',exact:true}).fill('2');
  await c.sheet.getByLabel('Observações do produto').fill('Sem cebola');
  await c.sheet.getByRole('button',{name:/Adicionar à sacola/}).click();
  await c.sheet.getByRole('button',{name:'Abrir sacola'}).click();

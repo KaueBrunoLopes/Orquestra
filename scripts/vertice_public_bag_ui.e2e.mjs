@@ -30,7 +30,7 @@ try{
  await sheet.getByRole('button',{name:'Abrir sacola'}).waitFor();
  const add=async(name,qty,note='')=>{
   await sheet.getByRole('button',{name:'Ver detalhes de '+name}).click();
-  await sheet.getByLabel('Quantidade do produto').fill(String(qty));
+  await sheet.getByRole('spinbutton',{name:'Quantidade do produto',exact:true}).fill(String(qty));
   await sheet.getByLabel('Observações do produto').fill(note);
   await sheet.getByRole('button',{name:/Adicionar à sacola/}).click();
  };
@@ -38,14 +38,14 @@ try{
  await add('Suco fictício',1);
  await sheet.getByRole('button',{name:'Abrir sacola'}).click();
  await sheet.getByRole('button',{name:'Aumentar quantidade de burger fictício',exact:true}).click();
- assert.equal(await sheet.getByLabel('Quantidade de Burger fictício').inputValue(),'2');
+ assert.equal(await sheet.getByRole('spinbutton',{name:'Quantidade de Burger fictício',exact:true}).inputValue(),'2');
  await sheet.locator('.vm-bag-line').filter({hasText:'Burger fictício'}).getByRole('button',{name:'Editar item'}).click();
  await sheet.getByLabel('Observações do produto').fill('Sem cebola');await sheet.getByRole('button',{name:/Salvar alterações/}).click();
  await sheet.getByRole('button',{name:'Remover Suco fictício'}).click();
  assert.equal(commands.length,0);assert.equal(quickPosts,0);
  await sheet.getByRole('button',{name:'Voltar ao cardápio'}).click();
  await sheet.getByRole('button',{name:'Abrir sacola'}).click();
- assert.equal(await sheet.getByLabel('Quantidade de Burger fictício').inputValue(),'2');
+ assert.equal(await sheet.getByRole('spinbutton',{name:'Quantidade de Burger fictício',exact:true}).inputValue(),'2');
  await context.setOffline(true);
  await sheet.getByText('Sem conexão ou cardápio em atualização. Envio bloqueado.').waitFor();
  assert.equal(await sheet.getByRole('button',{name:'Revisar pedido'}).isDisabled(),true);

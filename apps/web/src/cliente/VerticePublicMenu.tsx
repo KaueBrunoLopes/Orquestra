@@ -1,4 +1,4 @@
-import {useEffect,useMemo,useRef,useState,type CSSProperties} from 'react';
+import {useEffect,useId,useMemo,useRef,useState,type CSSProperties} from 'react';
 import {ArrowLeft,BookOpen,ChevronDown,ChevronRight,ChevronUp,Image,Maximize2,Minus,Moon,MoreVertical,Plus,RefreshCcw,Search,ShoppingBag,Sun,Trash2,X} from 'lucide-react';
 import {OptionFields,estimateOptions,type OptionGroup,type Selection} from '../shared/MenuOptionFields';
 import {OrderComposer} from '../shared/OrderComposer';
@@ -23,7 +23,7 @@ function MenuPhoto({src,alt='',eager=false,kind='product'}:{src:string|null;alt?
  const [failed,setFailed]=useState(false);
  return <span className={'vm-photo vm-photo-'+kind}>{src&&!failed?<img src={src} alt={alt} loading={eager?'eager':'lazy'} decoding="async" referrerPolicy="no-referrer" onError={()=>setFailed(true)}/>:<Image size={28} aria-hidden="true"/>}</span>;
 }
-function QuantityControl({label,value,disabled,onChange}:{label:string;value:number;disabled:boolean;onChange:(n:number)=>void}){return <div className="vm-quantity"><label>{label}<div className="vm-stepper"><button type="button" aria-label={'Diminuir '+label.toLocaleLowerCase('pt-BR')} disabled={disabled||value<=1} onClick={()=>onChange(Math.max(1,value-1))}><Minus size={19}/></button><input type="number" aria-label={label} min={1} max={99} value={value} disabled={disabled} onChange={e=>onChange(Number(e.target.value))}/><button type="button" aria-label={'Aumentar '+label.toLocaleLowerCase('pt-BR')} disabled={disabled||value>=99} onClick={()=>onChange(Math.min(99,value+1))}><Plus size={19}/></button></div></label></div>;}
+function QuantityControl({label,value,disabled,onChange}:{label:string;value:number;disabled:boolean;onChange:(n:number)=>void}){const id=useId();return <div className="vm-quantity"><label htmlFor={id}>{label}</label><div className="vm-stepper"><button type="button" aria-label={'Diminuir '+label.toLocaleLowerCase('pt-BR')} disabled={disabled||value<=1} onClick={()=>onChange(Math.max(1,value-1))}><Minus size={19}/></button><input id={id} type="number" aria-label={label} min={1} max={99} value={value} disabled={disabled} onChange={e=>onChange(Number(e.target.value))}/><button type="button" aria-label={'Aumentar '+label.toLocaleLowerCase('pt-BR')} disabled={disabled||value>=99} onClick={()=>onChange(Math.min(99,value+1))}><Plus size={19}/></button></div></div>;}
 /** MENU-P1B: catálogo visual. O compositor existente continua montado; sem novo motor, endpoint ou autorização. */
 export function VerticePublicMenu({tagId,onClose,online,branding,initialDark=false}:{tagId:string;onClose:()=>void;online:boolean;branding:Branding;initialDark?:boolean}){
  const [menu,setMenu]=useState<MenuResponse|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(true);
