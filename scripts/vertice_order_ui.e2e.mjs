@@ -52,7 +52,12 @@ try{
  await page.getByLabel('Quantidade',{exact:true}).fill('2');
  await page.getByLabel('Observação (opcional)').fill('Sem cebola');
  await page.getByRole('button',{name:/Adicionar ao pedido/}).click();
+ // O diálogo fecha e o efeito de rascunho notifica o componente pai em commits React distintos.
+ // Aguarda a prova da inclusão e do bloqueio efetivo, sem remover a asserção.
+ await page.locator('.waiter-order-sheet[open]').waitFor({state:'hidden'});
+ await page.waitForFunction(()=>{const b=document.querySelector('button[aria-label="Trocar mesa"]');return b instanceof HTMLButtonElement&&b.disabled;});
  assert.equal(await page.getByRole('button',{name:'Trocar mesa'}).isDisabled(),true);
+ await page.getByText('Pedido em edição. Revise ou remova os itens antes de trocar de mesa.',{exact:true}).waitFor();
  await page.getByRole('tab',{name:'Mesas e chamados'}).click();
  await page.getByRole('heading',{name:'Mesas e chamados'}).waitFor();
  await page.getByRole('tab',{name:'Comandas'}).click();
@@ -60,6 +65,7 @@ try{
  assert.equal(await page.getByRole('button',{name:'Remover'}).count(),1);
  await context.setOffline(true);
  await page.getByRole('dialog').getByRole('button',{name:'Confirmar pedido'}).waitFor();
+ await page.waitForFunction(()=>[...document.querySelectorAll('dialog[open] button')].some(b=>b.textContent.trim()==='Confirmar pedido'&&b.disabled));
  assert.equal(await page.getByRole('button',{name:'Confirmar pedido'}).isDisabled(),true);
  assert.equal(commands.length,0);
  await context.setOffline(false);
@@ -85,6 +91,7 @@ try{
  assert.equal(commands.length,3);
  assert.equal(commands[2].items[0].quantity,2);
  assert.equal(await page.getByRole('button',{name:'Revisar pedido'}).isDisabled(),true);
+ await page.waitForFunction(()=>{const b=document.querySelector('button[aria-label="Trocar mesa"]');return b instanceof HTMLButtonElement&&!b.disabled;});
  assert.equal(await page.getByRole('button',{name:'Trocar mesa'}).isDisabled(),false);
  for(const width of [320,360,393,768,1280]){await page.setViewportSize({width,height:852});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'overflow '+width);if(width<850){const bar=await page.locator('.waiter-order-footer').boundingBox();assert.ok(bar&&bar.y+bar.height<=853&&bar.y>=0,'barra fora da tela '+width);}}
  assert.equal(await page.evaluate(()=>localStorage.length+sessionStorage.length),0);
