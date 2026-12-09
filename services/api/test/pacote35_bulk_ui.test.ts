@@ -11,9 +11,13 @@ test('P3.5: duplo OK obrigatório e cancelamento não chegam à API',()=>{
  const handler=ui.slice(start,end);
  const confirmOne=handler.indexOf("if(!await askConfirm(`1/2");
  const confirmTwo=handler.indexOf("if(!await askConfirm('2/2");
- const post=handler.indexOf("await post<{released:number;tableReleased:boolean}>('/restaurant/tables/release-all'");
+ const post=handler.indexOf("await post<{released:number}>('/restaurant/tables/manager-release'");
  assert.ok(confirmOne>=0&&confirmTwo>confirmOne&&post>confirmTwo);
  assert.match(handler,/\)\)return;/);
+ assert.match(handler,/occupancyIds:ids,reason,confirmation:'RELEASE_WITHOUT_SETTLEMENT',idempotencyKey:makeIdempotency\(\)/);
+ assert.match(handler,/const reason=window\.prompt\([^\n]+if\(!reason\)return;/);
+ assert.match(handler,/const ids=\(data\?\.tables\?\?\[\]\)\.flatMap/);
+ assert.match(handler,/const count=ids\.length;/);
  assert.match(handler,/if\(!count\)\{showActionNotice\('Não há mesas ocupadas para liberar\.'\);return;/);
  assert.match(ui,/disabled=\{busy\|\|!data\} onClick=\{\(\)=>void releaseAllTables\(\)\}/);
 });

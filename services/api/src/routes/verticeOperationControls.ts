@@ -25,7 +25,7 @@ export async function handleVerticeOperationControls(req:Request,url:URL,db:Data
  if(seats&&req.method==='GET'){
   const tables=await h.all(db,`SELECT t.id,t.label,COALESCE(s.seat_count,4) AS seatCount,COALESCE(s.revision,0) AS revision
    FROM tables t LEFT JOIN vertice_table_seat_settings s ON s.restaurant_id=t.restaurant_id AND s.table_id=t.id
-   WHERE t.restaurant_id=? AND t.status='ACTIVE' ORDER BY t.label,t.id`,rid);
+   WHERE t.restaurant_id=? AND t.service_kind='TABLE' AND t.status='ACTIVE' ORDER BY t.label,t.id`,rid);
   return h.json({tables:tables.map(t=>({...t,layout:autoSeatLayout(t.seatCount)}))});
  }
  if(req.method!=='PATCH'||seats)h.fail(405,'METHOD_NOT_ALLOWED');
@@ -63,14 +63,14 @@ export async function handleVerticeOperationControls(req:Request,url:URL,db:Data
  const tableId=seat![1],count=raw.seatCount,reason=normalizeLabel(raw.reason,2,160);
  if(Object.keys(raw).some(k=>!['seatCount','revision','reason'].includes(k))||!autoSeatLayout(count)||!reason)h.fail(422,'OPERATION_INVALID');
  const previous=await h.one(db,`SELECT t.id,COALESCE(s.seat_count,4) AS seatCount,COALESCE(s.revision,0) AS revision
- FROM tables t LEFT JOIN vertice_table_seat_settings s ON s.restaurant_id=t.restaurant_id AND s.table_id=t.id WHERE t.restaurant_id=? AND t.id=? AND t.status='ACTIVE'`,rid,tableId);
+ FROM tables t LEFT JOIN vertice_table_seat_settings s ON s.restaurant_id=t.restaurant_id AND s.table_id=t.id WHERE t.restaurant_id=? AND t.id=? AND t.service_kind='TABLE' AND t.status='ACTIVE'`,rid,tableId);
  if(!previous)h.fail(404,'TABLE_NOT_FOUND');
  if(previous.revision!==raw.revision)h.fail(409,'OPERATION_CONFLICT');
  const nonce='vse_'+crypto.randomUUID(),event='EXISTS(SELECT 1 FROM vertice_table_seat_events WHERE restaurant_id=? AND id=?)';
  const rs=await db.batch([
   db.prepare(`INSERT INTO vertice_table_seat_events(id,restaurant_id,table_id,actor_staff_id,previous_count,next_count,occurred_at,reason)
    SELECT ?,?,?,?,?,?,?,? WHERE ${guard.sql}
-   AND EXISTS(SELECT 1 FROM tables WHERE restaurant_id=? AND id=? AND status='ACTIVE')
+   AND EXISTS(SELECT 1 FROM tables WHERE restaurant_id=? AND id=? AND service_kind='TABLE' AND status='ACTIVE')
    AND COALESCE((SELECT revision FROM vertice_table_seat_settings WHERE restaurant_id=? AND table_id=?),0)=?
    AND NOT EXISTS(SELECT 1 FROM vertice_order_items i JOIN vertice_checks c ON c.restaurant_id=i.restaurant_id AND c.id=i.current_check_id
     JOIN table_sessions ts ON ts.restaurant_id=c.restaurant_id AND ts.id=c.table_session_id

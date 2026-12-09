@@ -25,7 +25,7 @@ export const ADMIN_CATALOG_COUNT_SQL='SELECT COUNT(*) AS total FROM restaurants 
 export const ADMIN_CATALOG_ROWS_SQL=String.raw`SELECT r.id,r.name,r.slug,r.status,r.timezone,r.menu_url,r.public_menu_mode,r.logo_url,r.cover_url,
  COALESCE((SELECT vm.menu_enabled FROM vertice_restaurant_modules vm WHERE vm.restaurant_id=r.id),0) AS native_menu_enabled,
  r.primary_color,r.accent_color,r.welcome_message,r.welcome_subtitle,
- (SELECT COUNT(*) FROM tables t WHERE t.restaurant_id=r.id AND t.deleted_at IS NULL) AS table_count,
+ (SELECT COUNT(*) FROM tables t WHERE t.restaurant_id=r.id AND t.service_kind='TABLE' AND t.deleted_at IS NULL) AS table_count,
  /* Somente página (LIMIT 10): consulta o último chamado retido, de qualquer estado.
     Inclui atendimento normal e solicitação rápida, sem gravar status nem Cron.
     NULL quando não há registros disponíveis pela política de retenção. */

@@ -1,12 +1,13 @@
 import {useEffect,useMemo,useState,type FormEvent} from 'react';
 import {BookOpen,Check,Image,Plus,RefreshCcw,Save,ShieldAlert} from 'lucide-react';
 import {api,humanError,ApiError} from '../shared/api';
+import {MenuOptionDraftEditor} from './MenuOptionDraftEditor';
 import './VerticeMenuEditor.css';
 
 type Category={id:string;name:string;position:number;visible:number;revision:number};
 type Product={id:string;categoryId:string;name:string;description:string;priceCents:number;
  photoUrl:string|null;availability:'AVAILABLE'|'SOLD_OUT'|'ARCHIVED';position:number;revision:number};
-type Catalog={categories:Category[];products:Product[];csrfToken?:string;canEdit?:boolean;staffRequired?:boolean;staffCsrfToken?:string};
+type Catalog={categories:Category[];products:Product[];csrfToken?:string;canEdit?:boolean;staffRequired?:boolean;staffCsrfToken?:string;orderSetup?:{nativeVisible:boolean;orders:boolean;staff:boolean;kds:boolean;billing:boolean;mode:'WAITER'|'NFC'|'BOTH'|null;approval:boolean|null;restaurantSlug:string}};
 const emptyProduct=()=>({name:'',description:'',price:'',photoUrl:'',availability:'AVAILABLE' as Product['availability'],categoryId:''});
 /** Formulário monetário decimal: nunca enviar float à API/SQLite. */
 export function parseMoneyToCents(value:string):number|null{
@@ -30,7 +31,8 @@ export function VerticeMenuEditor(){
  const [productForm,setProductForm]=useState(emptyProduct);
  const [editingProduct,setEditingProduct]=useState<Product|null>(null);
  const [savingProduct,setSavingProduct]=useState(false);
- const [view,setView]=useState<'list'|'form'>('list'),[search,setSearch]=useState(''),[page,setPage]=useState(1);
+ const [view,setView]=useState<'list'|'form'|'options'>('list'),[search,setSearch]=useState(''),[page,setPage]=useState(1);
+ const [optionsProduct,setOptionsProduct]=useState<Product|null>(null);
  const pageSize=12;
  const visibleCategories=useMemo(()=>catalog.categories.filter(c=>c.visible===1),[catalog.categories]);
  const byCategory=useMemo(()=>catalog.products.filter(p=>p.availability!=='ARCHIVED'&&(!selectedCategory||p.categoryId===selectedCategory)&&(!search.trim()||(p.name+' '+p.description).toLocaleLowerCase('pt-BR').includes(search.trim().toLocaleLowerCase('pt-BR')))),[catalog.products,selectedCategory,search]);
@@ -111,7 +113,8 @@ export function VerticeMenuEditor(){
     <p>As alterações salvas aparecem imediatamente. Produtos esgotados permanecem visíveis, mas não podem receber novos pedidos.</p></div>
    <button type="button" className="btn secondary small" disabled={busy||savingProduct} onClick={()=>void load()}><RefreshCcw size={16}/> Recarregar</button>
   </header>
-  <p className="vertice-menu-explanation"><ShieldAlert size={17}/> Este cardápio é separado das Solicitações rápidas e do link de cardápio externo. Para pôr foto num prato, cole o link da imagem (começando com https://).</p>
+  <p className="vertice-menu-explanation"><ShieldAlert size={17}/> Pedidos do cardápio e solicitações rápidas são fluxos separados. Para pôr foto num prato, cole o link da imagem (começando com https://).</p>
+  {catalog.orderSetup&&<section className="vm-order-setup" aria-label="Disponibilidade de pedidos pelo celular"><h3>Pedidos pelo celular</h3><p><strong>{!catalog.orderSetup.nativeVisible?'Cardápio nativo oculto':!catalog.orderSetup.orders?'Somente consulta — módulo Pedidos desativado':!catalog.orderSetup.staff||!catalog.orderSetup.kds?'Configuração operacional incompleta':!catalog.orderSetup.mode?'Somente consulta — origem dos pedidos não configurada':catalog.orderSetup.mode==='WAITER'?'Somente garçom':catalog.orderSetup.approval?'Celular — aprovação da equipe':'Celular — envio direto'}</strong></p><p>Cardápio {catalog.orderSetup.nativeVisible?'visível':'oculto'} · Pedidos {catalog.orderSetup.orders?'ativos':'inativos'} · Equipe {catalog.orderSetup.staff?'ativa':'inativa'} · Cozinha {catalog.orderSetup.kds?'ativa':'inativa'} · Caixa completo {catalog.orderSetup.billing?'ativo':'inativo (ver baixa básica)'}</p><p>Para receber pedidos do celular na cozinha, ative os módulos do plano e selecione NFC ou Garçom e NFC na Gerência. Aprovação da equipe é recomendada enquanto não houver autorização presencial; o cliente sempre revisa e confirma a sacola.</p>{catalog.orderSetup.staff&&<a className="btn secondary small" href={'/equipe?restaurante='+encodeURIComponent(catalog.orderSetup.restaurantSlug)+'&area=gerencia'}>Configurar pedidos na Gerência</a>}</section>}
   {error&&<p className="notice error" role="alert">{error}</p>}
   {notice&&<p className="notice success" role="status"><Check size={16}/>{notice}</p>}
   <div className="vertice-menu-layout">
@@ -136,7 +139,7 @@ export function VerticeMenuEditor(){
     {catalog.canEdit&&!editingCategory&&selectedCategory&&<button className="vertice-menu-text-action" type="button" onClick={()=>setEditingCategory(catalog.categories.find(c=>c.id===selectedCategory)??null)}>Editar categoria selecionada</button>}
    </aside>
    <div className="vertice-menu-main">
-    <div className="vertice-menu-section-head"><h3>{view==='form'&&catalog.canEdit?(editingProduct?'Editar produto':'Cadastrar produto'):'Produtos'}</h3><small>{visibleCategories.length} categorias visíveis · {byCategory.length} produtos</small></div>
+    <div className="vertice-menu-section-head"><h3>{view==='options'?'Complementos e ofertas':view==='form'&&catalog.canEdit?(editingProduct?'Editar produto':'Cadastrar produto'):'Produtos'}</h3><small>{visibleCategories.length} categorias visíveis · {byCategory.length} produtos</small></div>
     <div className="vertice-menu-tabs" role="group" aria-label="Área do cardápio"><button type="button" className="btn secondary" aria-pressed={view==='list'} disabled={savingProduct} onClick={()=>setView('list')}>Ver produtos</button>{catalog.canEdit&&<button type="button" className="btn" aria-pressed={view==='form'} disabled={savingProduct} onClick={()=>{if(view!=='form'){if(!editingProduct&&!productForm.name)resetProduct();setView('form');}}}><Plus size={16}/>{editingProduct?'Continuar edição':'Cadastrar produto'}</button>}</div>
     {(view==='list'||!catalog.canEdit)&&<><label className="vertice-menu-search">Buscar produto<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Nome ou descrição"/></label>
     <div className="vertice-menu-product-grid">
@@ -146,11 +149,12 @@ export function VerticeMenuEditor(){
        <div className="vertice-menu-product-meta"><strong>{formatCents(p.priceCents)}</strong><span>{p.availability==='AVAILABLE'?'Disponível':'Esgotado'}</span></div>
        {catalog.canEdit&&<div className="vertice-menu-actions"><button className="btn secondary small" type="button" disabled={busy||savingProduct} onClick={()=>startProduct(p)}>Editar</button>
         <button className="btn secondary small" type="button" disabled={busy||savingProduct}
-         onClick={()=>void toggleSoldOut(p)}>{p.availability==='AVAILABLE'?'Marcar esgotado':'Disponibilizar'}</button></div>}
+         onClick={()=>void toggleSoldOut(p)}>{p.availability==='AVAILABLE'?'Marcar esgotado':'Disponibilizar'}</button><button className="btn secondary small" type="button" disabled={busy||savingProduct} onClick={()=>{setOptionsProduct(p);setView('options');}}>Complementos</button></div>}
       </div>
      </article>)}
      {!byCategory.length&&<div className="vertice-menu-empty"><BookOpen size={26}/><p>Nenhum produto encontrado.</p></div>}
     </div>{pages>1&&<div className="vertice-menu-pagination"><button type="button" className="btn secondary small" disabled={currentPage===1} onClick={()=>setPage(currentPage-1)}>Anterior</button><span>Página {currentPage} de {pages}</span><button type="button" className="btn secondary small" disabled={currentPage===pages} onClick={()=>setPage(currentPage+1)}>Próxima</button></div>}</>}
+    {catalog.canEdit&&view==='options'&&optionsProduct&&catalog.csrfToken&&<MenuOptionDraftEditor key={optionsProduct.id} productId={optionsProduct.id} productName={optionsProduct.name} csrfToken={catalog.csrfToken} parseMoney={parseMoneyToCents} onClose={()=>setView('list')}/>}
     {catalog.canEdit&&view==='form'&&<form className="vertice-menu-form" onSubmit={e=>void saveProduct(e)}>
      <h3>{editingProduct?'Editar produto':'Novo produto'}</h3>
      <div className="vertice-menu-form-grid">

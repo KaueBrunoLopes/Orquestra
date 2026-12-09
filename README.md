@@ -2,7 +2,7 @@
 
 SaaS modular de atendimento NFC/QR e operação de restaurantes. Vértice é o nome interno; nomes técnicos e domínio das placas permanecem estáveis.
 
-**Comece por [contexto vigente](docs/CONTEXTO_ATUAL_VERTICE.md).** Checkpoint 08/12/2026: REF-02 + SEC01 + UX21 + REF-00 publicadas em homologação e produção no SHA `1d9333bdf61e42fd17bb80a8b7c1b14893b62e85` ([deploy produção](https://github.com/KaueBrunoLopes/Orquestra/actions/runs/48085300569)). Revalidar refs e runs; estado de cada restaurante não é inferido do deploy.
+**Comece por [contexto vigente](docs/CONTEXTO_ATUAL_VERTICE.md).** Checkpoint 09/12/2026: MENU-P7 em produção ([deploy](https://github.com/KaueBrunoLopes/Orquestra/actions/runs/48331032894)), PDV + liberação gerencial em homolog ([deploy](https://github.com/KaueBrunoLopes/Orquestra/actions/runs/48396344510)), [PR #202](https://github.com/KaueBrunoLopes/Orquestra/pull/202) em validação. Revalidar refs, CI e backup do HEAD exato; estado de cada restaurante não é inferido do deploy.
 
 ## Documentação
 
@@ -21,7 +21,7 @@ SaaS modular de atendimento NFC/QR e operação de restaurantes. Vértice é o n
 apps/web/src/{cliente,restaurante,admin,club,fila,shared} React + Vite
 services/api/src/{auth,domain,routes}  Worker TypeScript, D1, DO/WebSocket
 services/api/test                    testes TS e SQLite
-database/migrations                 0001–0037; histórico imutável
+database/migrations                 0001–0047; histórico imutável
 scripts                             testes, backup, gates e operação
 ops                                 política Free-first e evidências
 .github/workflows                   CI, navegador, backup e deploy
@@ -47,8 +47,11 @@ Local: http://localhost:8787 (/restaurante, /admin, /equipe). Os IDs do wrangler
 
 Criar PR de trabalho para homolog, preservar contratos/segurança e atualizar docs; aprovação CI/browser no SHA exato, backup real autorizado via etiqueta do proprietário, fast-forward homolog, smoke e autorização separada de produção. Até PRs documentais seguem o fluxo; push em main/homolog dispara deploy. Não executar provisionamento, importação, reset, rollback, migração remota ou exclusão por rotina. Ver seção 7 do contexto. Primeira criação de admin em ambiente novo: procedimento controlado `scripts/provision-admin.mjs` e runbook, nunca repetir em produção.
 
-**Refinamento:** SEC01 publicada, REF-02 publicada com pendências remotas, REF-03 documental sem mudanças operacionais, UX19 superada, validação física e métricas de UX21 pendentes. Não iniciar reescrita ou novos módulos durante estabilização.
+**Refinamento:** prioridade atual #202 e liberação consolidada do PDV; REF-05–11 pausadas. Ver contexto vigente para pendências e riscos.
 
 
-### Cardápio digital — missão 08/12/2026
+### Cardápio digital — MENU-P7 publicado em produção
 [Auditoria MENU-P0 e planejamento](docs/MENU_P0_AUDITORIA_E_PLANO.md) · [benchmark MenuDino](docs/benchmark-cardapio-menudino/README.md) · [pedidos diretos](docs/benchmark-cardapio-menudino/DECISAO-PEDIDOS-DIRETOS.md).
+
+### PDV operacional e garçom mobile
+[Plano e decisões PDV](docs/PDV_OPERACIONAL_PLANO.md) · [PR #202](https://github.com/KaueBrunoLopes/Orquestra/pull/202). Produção exige gate específico 0041–0047; não repetir MENU-P7.

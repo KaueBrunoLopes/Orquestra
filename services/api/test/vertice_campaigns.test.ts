@@ -106,11 +106,24 @@ test('"Quero aproveitar" e "Tenho interesse" viram chamados com rótulo claro; i
  assert.deepEqual(rows.map(x=>[x.item_id,x.item_label]),[['cp_cmp_happyhour01','Campanha: Happy hour: chope em dobro'],['mp_'+PROD,'Interesse: Burger da casa']]);
  assert.equal(Number((db.prepare("SELECT COUNT(*) n FROM quick_requests WHERE restaurant_id='rst_b'").get() as any).n),0);
 });
-test('Telas: aba Campanhas no painel, cartão no NFC e "Tenho interesse" no cardápio informativo',()=>{
+test('Telas: campanhas preservadas e cardápio sem fallback de interesse para chamados',()=>{
  const web=(f:string)=>readFileSync(new URL('apps/web/src/'+f,root),'utf8');
  assert.match(web('restaurante/Restaurante.tsx'),/\['campaigns','Campanhas',Megaphone\]/);
  assert.match(web('restaurante/CampaignsEditor.tsx'),/Mostrar botão “Quero aproveitar”/);
  assert.match(web('cliente/Cliente.tsx'),/<ClientCampaigns campaigns=\{restaurant\.campaigns\}/);
  assert.match(web('cliente/ClientCampaigns.tsx'),/'Quero aproveitar'/);
- assert.match(web('cliente/VerticePublicMenu.tsx'),/interest&&!ordersEnabled&&p\.availability==='AVAILABLE'/);
+ assert.doesNotMatch(web('cliente/VerticePublicMenu.tsx'),/interestButton|onRequest\(id\)|Tenho interesse/);
+ assert.match(web('cliente/VerticePublicMenu.tsx'),/Revisar pedido/);
+ assert.match(web('cliente/VerticePublicMenu.tsx'),/Confirmar pedido/);
+});
+
+test('Cardápio com NFC ativo bloqueia interesse de cliente legado sem criar chamado nem pedido; rápidos e campanhas continuam disponíveis',async()=>{
+ db.exec("UPDATE vertice_restaurant_modules SET orders_enabled=1,staff_enabled=1,kds_enabled=1 WHERE restaurant_id='rst_a'");
+ db.prepare("INSERT INTO vertice_order_settings(restaurant_id,order_mode,nfc_needs_approval,updated_at) VALUES('rst_a','BOTH',1,?)").run(at);
+ const n=Number((db.prepare("SELECT COUNT(*) n FROM quick_requests").get() as any).n);
+ assert.equal((await call(Q('a'),guest('a'),{itemId:'mp_'+PROD})).status,409);
+ assert.equal(Number((db.prepare("SELECT COUNT(*) n FROM quick_requests").get() as any).n),n);
+ assert.equal(Number((db.prepare("SELECT COUNT(*) n FROM vertice_order_items").get() as any).n),0);
+ assert.equal((await call(Q('a'),guest('a'),{itemId:'qi_water'})).status,201);
+ assert.equal((await call(Q('a'),guest('a'),{itemId:'cp_cmp_happyhour01'})).status,200);
 });

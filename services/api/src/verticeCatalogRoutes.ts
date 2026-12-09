@@ -1,6 +1,8 @@
 /** Vértice P0/P1 — API de catálogo isolada por restaurante, inativa sem entitlement.
  * Contrato novo. Não altera rotas NFC, WAITER, BILL ou quick requests já existentes.
  */
+import {normalizeMenuOffer,publicMenuPricing} from './domain/verticeMenuOffers';
+import {normalizeMenuOptionGroups} from './domain/verticeMenuOptions';
 import {publicNativeMenuAllowed} from './publicMenuMode';
 import {type StaffHelpers} from './verticeStaffRoutes';
 import {csrfAllowed,sessionCsrfToken} from './auth/requestSecurity';
@@ -30,7 +32,10 @@ const changed=(r:{meta?:{changes?:number}}|undefined)=>Number(r?.meta?.changes??
 
 export async function handleVerticeCatalogRoute(req:Request,url:URL,db:Database,h:Helpers):Promise<Response|null>{
  const path=url.pathname,m=req.method;
- const backOffice=path==='/api/v1/restaurant/vertice/modules'||
+ const presentation=path.match(/^\/api\/v1\/restaurant\/vertice\/menu\/products\/(vmp_[a-f0-9-]{16,64})\/presentation$/);
+ const optionPublish=path.match(/^\/api\/v1\/restaurant\/vertice\/menu\/products\/(vmp_[a-f0-9-]{16,64})\/option-publish$/);
+ const optionDraft=path.match(/^\/api\/v1\/restaurant\/vertice\/menu\/products\/(vmp_[a-f0-9-]{16,64})\/option-draft$/);
+ const backOffice=!!optionDraft||!!optionPublish||!!presentation||path==='/api/v1/restaurant/vertice/modules'||
    path==='/api/v1/restaurant/vertice/menu'||
    path==='/api/v1/restaurant/vertice/menu/categories'||
    path==='/api/v1/restaurant/vertice/menu/products'||
@@ -52,14 +57,15 @@ export async function handleVerticeCatalogRoute(req:Request,url:URL,db:Database,
   if(tag.menu_enabled!==1||!publicNativeMenuAllowed(tag.public_menu_mode))return h.fail(404,'VERTICE_MENU_NOT_AVAILABLE');
   const categories=await h.all(db,`SELECT ${categoryFields} FROM vertice_menu_categories WHERE restaurant_id=? AND visible=1 ORDER BY position,id LIMIT 150`,tag.restaurant_id);
   const products=await h.all(db,`SELECT p.id,p.category_id AS categoryId,p.name,p.description,p.price_cents AS priceCents,
-    p.photo_url AS photoUrl,p.availability,p.position,p.revision
+    p.photo_url AS photoUrl,p.availability,p.position,p.revision,p.option_groups_json,p.featured,p.product_kind,p.offer_json
    FROM vertice_menu_products p JOIN vertice_menu_categories c
    ON c.id=p.category_id AND c.restaurant_id=p.restaurant_id
    WHERE p.restaurant_id=? AND p.availability<>'ARCHIVED' AND c.visible=1
    ORDER BY c.position,p.position,p.id LIMIT 750`,tag.restaurant_id);
+  const pricedAt=h.now();
   return h.json({categories:categories.map(x=>({id:x.id,name:x.name,position:x.position})),
    products:products.map(x=>({id:x.id,categoryId:x.categoryId,name:x.name,description:x.description,
-    priceCents:x.priceCents,photoUrl:x.photoUrl,availability:x.availability,position:x.position,revision:x.revision}))});
+    ...publicMenuPricing(x.priceCents,x.offer_json,pricedAt),...(x.featured===1?{featured:true}:{}),...(x.product_kind==='COMBO'?{kind:'COMBO'}:{}),photoUrl:x.photoUrl,availability:x.availability,position:x.position,revision:x.revision,...(x.option_groups_json!=='[]'?{optionGroups:JSON.parse(x.option_groups_json)}:{})}))});
  }
  // Portal é a fonte de tenant. 05/12/2026 (decisão do proprietário): o login do restaurante edita o cardápio
  // mesmo com Equipe ligada; não exige mais a gerência conectada no mesmo navegador.
@@ -80,7 +86,8 @@ export async function handleVerticeCatalogRoute(req:Request,url:URL,db:Database,
    h.all(db,`SELECT ${categoryFields} FROM vertice_menu_categories WHERE restaurant_id=? ORDER BY position,id LIMIT 150`,rid),
    h.all(db,`SELECT ${productFields} FROM vertice_menu_products WHERE restaurant_id=? ORDER BY position,id LIMIT 750`,rid)
   ]);
-  return h.json({categories,products,canEdit,staffRequired:false,
+  const setup=await h.one(db,'SELECT r.slug,r.public_menu_mode,o.order_mode,o.nfc_needs_approval FROM restaurants r LEFT JOIN vertice_order_settings o ON o.restaurant_id=r.id WHERE r.id=?',rid);
+  return h.json({categories,products,canEdit,staffRequired:false,orderSetup:{nativeVisible:publicNativeMenuAllowed(setup?.public_menu_mode),orders:modules.orders,staff:modules.staff,kds:modules.kds,billing:modules.billing,mode:setup?.order_mode??null,approval:setup?.nfc_needs_approval==null?null:setup.nfc_needs_approval===1,restaurantSlug:setup?.slug??''},
    csrfToken:await sessionCsrfToken('restaurant-catalog',portalToken,h.digest)});
  }
  // Marcador de autorização e auditoria na mesma transação da mudança, inclusive
@@ -96,6 +103,92 @@ export async function handleVerticeCatalogRoute(req:Request,url:URL,db:Database,
     SELECT ?,?,?,?,?,?,?,? WHERE (${sql}) AND (${condition})`).bind(id,rid,'RESTAURANT',auth.id,action,targetType,targetId,at,...authArgs,...args),
     sql:'EXISTS(SELECT 1 FROM audit_logs WHERE id=? AND restaurant_id=?)',args:[id,rid]};
  };
+
+
+
+ if(presentation){
+  const id=presentation[1];
+  const product=await h.one(db,'SELECT revision,price_cents,featured,product_kind,offer_json,option_groups_json FROM vertice_menu_products WHERE restaurant_id=? AND id=?',rid,id);
+  if(!product)return h.fail(404,'PRODUCT_NOT_FOUND');
+  if(m==='GET')return h.json({productId:id,revision:product.revision,regularPriceCents:product.price_cents,featured:product.featured===1,kind:product.product_kind,offer:JSON.parse(product.offer_json)});
+  if(m!=='PATCH')return h.fail(405,'METHOD_NOT_ALLOWED');
+  const body=await h.readBody(req);
+  if(Object.keys(body).length!==4||!Number.isSafeInteger(body.revision)||body.revision<1||typeof body.featured!=='boolean'||!['PRODUCT','COMBO'].includes(body.kind)||!Object.prototype.hasOwnProperty.call(body,'offer'))return h.fail(422,'INVALID_PRODUCT_PRESENTATION');
+  if(product.revision!==body.revision)return h.fail(409,'PRODUCT_REVISION_CONFLICT');
+  const offer=body.offer===null?null:normalizeMenuOffer(body.offer,product.price_cents);
+  if(body.offer!==null&&!offer)return h.fail(422,'INVALID_PRODUCT_PRESENTATION');
+  // Combo é um produto com escolhas obrigatórias; não cria pedidos-filhos nem estoque fictício.
+  const groups=normalizeMenuOptionGroups(JSON.parse(product.option_groups_json));
+  if(!groups||body.kind==='COMBO'&&!groups.some(g=>g.min>0))return h.fail(422,'INVALID_PRODUCT_PRESENTATION');
+  const saved=offer?{id:crypto.randomUUID(),...offer}:null,at=h.now();
+  const proof=authorize(at,'VERTICE_PRODUCT_PRESENTATION_UPDATED','MENU_PRODUCT',id,
+   "EXISTS(SELECT 1 FROM vertice_menu_products WHERE restaurant_id=? AND id=? AND revision=? AND availability<>'ARCHIVED')",[rid,id,body.revision]);
+  const rs=await db.batch([proof.statement,
+   db.prepare(`UPDATE vertice_menu_products SET featured=?,product_kind=?,offer_json=?,revision=revision+1,updated_at=? WHERE restaurant_id=? AND id=? AND revision=? AND ${proof.sql}`).bind(body.featured?1:0,body.kind,JSON.stringify(saved),at,rid,id,body.revision,...proof.args),
+   ...h.newEvent(db,rid,'vertice.menu.updated',{kind:'product',id},at,proof.sql,proof.args)]);
+  if(!changed(rs[1]))return h.fail(409,'PRODUCT_REVISION_CONFLICT');
+  h.notify(rid);return h.json({productId:id,revision:body.revision+1,regularPriceCents:product.price_cents,featured:body.featured,kind:body.kind,offer:saved});
+ }
+
+ if(optionPublish){
+  const id=optionPublish[1];
+  const product=await h.one(db,'SELECT id,revision,price_cents,option_groups_json,product_kind FROM vertice_menu_products WHERE restaurant_id=? AND id=?',rid,id);
+  if(!product)return h.fail(404,'PRODUCT_NOT_FOUND');
+  if(m==='GET')return h.json({productId:id,productRevision:product.revision,activeGroups:JSON.parse(product.option_groups_json)});
+  if(m!=='PATCH')return h.fail(405,'METHOD_NOT_ALLOWED');
+  const body=await h.readBody(req);
+  if(Object.keys(body).length!==2||!Number.isSafeInteger(body.revision)||body.revision<1||!Number.isSafeInteger(body.productRevision)||body.productRevision<1)return h.fail(422,'INVALID_OPTION_DRAFT');
+  const draft=await h.one(db,'SELECT groups_json FROM vertice_menu_option_drafts WHERE restaurant_id=? AND product_id=? AND revision=?',rid,id,body.revision);
+  if(!draft||product.revision!==body.productRevision)return h.fail(409,'OPTION_DRAFT_CONFLICT');
+  const groups=normalizeMenuOptionGroups(JSON.parse(draft.groups_json));
+  if(!groups||groups.some(g=>g.options.filter(o=>o.available).length<g.min)||product.product_kind==='COMBO'&&!groups.some(g=>g.min>0))return h.fail(422,'INVALID_OPTION_DRAFT');
+  // Maior composição selecionável deve respeitar o teto monetário do produto.
+  const maxExtras=groups.reduce((sum,g)=>sum+g.options.filter(o=>o.available).map(o=>o.extraCents).sort((a,b)=>b-a).slice(0,g.max).reduce((n,v)=>n+v,0),0);
+  if(product.price_cents+maxExtras>100000000)return h.fail(422,'INVALID_OPTION_DRAFT');
+  const at=h.now(),json=JSON.stringify(groups);
+  const proof=authorize(at,'VERTICE_OPTION_GROUPS_PUBLISHED','MENU_PRODUCT',id,
+   "EXISTS(SELECT 1 FROM vertice_menu_products WHERE restaurant_id=? AND id=? AND revision=? AND availability<>'ARCHIVED') AND EXISTS(SELECT 1 FROM vertice_menu_option_drafts WHERE restaurant_id=? AND product_id=? AND revision=? AND groups_json=?)",
+   [rid,id,body.productRevision,rid,id,body.revision,draft.groups_json]);
+  const rs=await db.batch([proof.statement,
+   db.prepare(`UPDATE vertice_menu_products SET option_groups_json=?,revision=revision+1,updated_at=? WHERE restaurant_id=? AND id=? AND revision=? AND ${proof.sql}`).bind(json,at,rid,id,body.productRevision,...proof.args),
+   ...h.newEvent(db,rid,'vertice.menu.updated',{kind:'product',id},at,proof.sql,proof.args)]);
+  if(!changed(rs[1]))return h.fail(409,'OPTION_DRAFT_CONFLICT');
+  h.notify(rid);return h.json({productId:id,productRevision:body.productRevision+1,activeGroups:groups});
+ }
+
+ // Rascunhos são privados e independentes da revisão/preço do catálogo ativo.
+ // Nenhum endpoint de publicação ou consumo no motor de pedidos nesta entrega.
+ if(optionDraft){
+  const id=optionDraft[1];
+  if(m==='GET'){
+   const product=await h.one(db,'SELECT id FROM vertice_menu_products WHERE restaurant_id=? AND id=?',rid,id);
+   if(!product)return h.fail(404,'PRODUCT_NOT_FOUND');
+   const draft=await h.one(db,'SELECT revision,groups_json FROM vertice_menu_option_drafts WHERE restaurant_id=? AND product_id=?',rid,id);
+   const groups=normalizeMenuOptionGroups(draft?JSON.parse(draft.groups_json):[]);
+   if(!groups)return h.fail(409,'OPTION_DRAFT_INVALID');
+   return h.json({productId:id,revision:draft?.revision??0,groups,published:false});
+  }
+  if(m!=='PATCH')return h.fail(405,'METHOD_NOT_ALLOWED');
+  const body=await h.readBody(req);
+  if(Object.keys(body).length!==2||!Object.prototype.hasOwnProperty.call(body,'revision')||!Object.prototype.hasOwnProperty.call(body,'groups')||!Number.isSafeInteger(body.revision)||body.revision<0)return h.fail(422,'INVALID_OPTION_DRAFT');
+  const groups=normalizeMenuOptionGroups(body.groups);
+  if(!groups)return h.fail(422,'INVALID_OPTION_DRAFT');
+  const json=JSON.stringify(groups);
+  if(new TextEncoder().encode(json).byteLength>7800)return h.fail(422,'INVALID_OPTION_DRAFT');
+  const at=h.now(),next=body.revision+1;
+  if(!Number.isSafeInteger(next))return h.fail(422,'INVALID_OPTION_DRAFT');
+  const proof=authorize(at,'VERTICE_OPTION_DRAFT_SAVED','MENU_PRODUCT',id,
+   'EXISTS(SELECT 1 FROM vertice_menu_products WHERE restaurant_id=? AND id=? AND availability<>\'ARCHIVED\') AND COALESCE((SELECT revision FROM vertice_menu_option_drafts WHERE restaurant_id=? AND product_id=?),0)=?',
+   [rid,id,rid,id,body.revision]);
+  const rs=await db.batch([proof.statement,
+   db.prepare(`INSERT INTO vertice_menu_option_drafts(restaurant_id,product_id,revision,groups_json,updated_at)
+    SELECT ?,?,?,?,? WHERE ${proof.sql}
+    ON CONFLICT(restaurant_id,product_id) DO UPDATE SET revision=excluded.revision,groups_json=excluded.groups_json,updated_at=excluded.updated_at
+    WHERE vertice_menu_option_drafts.revision=?`).bind(rid,id,next,json,at,...proof.args,body.revision)]);
+  if(!changed(rs[1]))return h.fail(409,'OPTION_DRAFT_CONFLICT');
+  return h.json({productId:id,revision:next,groups,published:false});
+ }
+
  if(m==='POST'&&path==='/api/v1/restaurant/vertice/menu/categories'){
   const input=normalizeCategory(await h.readBody(req));
   if(!input)return h.fail(422,'INVALID_CATEGORY');
@@ -144,6 +237,12 @@ export async function handleVerticeCatalogRoute(req:Request,url:URL,db:Database,
  if(m==='PATCH'&&productEdit){
   const id=productEdit[1],body=await h.readBody(req),input=normalizeProduct(body);
   if(!isProductId(id)||!input||!Number.isSafeInteger(body.revision)||body.revision<1)return h.fail(422,'INVALID_PRODUCT');
+  const existing=await h.one(db,'SELECT offer_json,option_groups_json,revision FROM vertice_menu_products WHERE restaurant_id=? AND id=?',rid,id);
+  if(!existing||existing.revision!==body.revision)return h.fail(409,'PRODUCT_REVISION_CONFLICT');
+  const currentOffer=JSON.parse(existing.offer_json);
+  if(currentOffer&&currentOffer.priceCents>=input.priceCents)return h.fail(422,'INVALID_PRODUCT');
+  const activeGroups=normalizeMenuOptionGroups(JSON.parse(existing.option_groups_json));
+  if(!activeGroups||input.priceCents+activeGroups.reduce((sum,g)=>sum+g.options.filter(o=>o.available).map(o=>o.extraCents).sort((a,b)=>b-a).slice(0,g.max).reduce((n,v)=>n+v,0),0)>100000000)return h.fail(422,'INVALID_PRODUCT');
   const at=h.now(),proof=authorize(at,'VERTICE_PRODUCT_UPDATED','MENU_PRODUCT',id,
    'EXISTS(SELECT 1 FROM vertice_menu_products WHERE id=? AND restaurant_id=? AND revision=?) AND EXISTS(SELECT 1 FROM vertice_menu_categories WHERE id=? AND restaurant_id=?)',
    [id,rid,body.revision,input.categoryId,rid]);

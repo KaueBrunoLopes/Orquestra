@@ -42,7 +42,7 @@ export async function transferOrder(db:Database,p:StaffPrincipal,raw:unknown,at:
  const target=await db.prepare(`SELECT t.id,t.status,t.deleted_at,s.id AS occupancyId,c.id AS checkId,COALESCE(c.revision,0) AS revision,c.closed_at AS checkClosed
  FROM tables t LEFT JOIN table_sessions s ON s.restaurant_id=t.restaurant_id AND s.table_id=t.id AND s.closed_at IS NULL
  LEFT JOIN vertice_checks c ON c.restaurant_id=s.restaurant_id AND c.table_session_id=s.id
- WHERE t.restaurant_id=? AND t.id=?`).bind(rid,input.destinationTableId).first<any>();
+ WHERE t.restaurant_id=? AND t.id=? AND t.service_kind='TABLE'`).bind(rid,input.destinationTableId).first<any>();
  if(!target||target.status!=='ACTIVE'||target.deleted_at||target.checkClosed||
  (whole?!!target.occupancyId:target.occupancyId!==input.destinationOccupancyId||target.revision!==input.destinationRevision))return fail('TRANSFER_CONFLICT');
  if(sameTable&&input.kind==='SEAT'&&input.sourceSeat===input.destinationSeat)return fail('TRANSFER_INVALID');
@@ -65,7 +65,7 @@ export async function transferOrder(db:Database,p:StaffPrincipal,raw:unknown,at:
    JOIN vertice_restaurant_modules v ON v.restaurant_id=c.restaurant_id
    LEFT JOIN vertice_table_seat_settings ds ON ds.restaurant_id=dst.restaurant_id AND ds.table_id=dst.id
    WHERE c.restaurant_id=? AND c.id=? AND c.revision=? AND c.closed_at IS NULL AND s.closed_at IS NULL AND s.id=? AND s.table_id=?
-   AND t.status='ACTIVE' AND t.deleted_at IS NULL AND dst.status='ACTIVE' AND dst.deleted_at IS NULL
+   AND t.service_kind='TABLE' AND dst.service_kind='TABLE' AND t.status='ACTIVE' AND t.deleted_at IS NULL AND dst.status='ACTIVE' AND dst.deleted_at IS NULL
    AND v.orders_enabled=1 AND v.menu_enabled=1 AND ${guard.sql}
    AND NOT EXISTS(SELECT 1 FROM vertice_transfer_commands WHERE restaurant_id=c.restaurant_id AND idempotency_key=?)
    AND ${whole?`NOT EXISTS(SELECT 1 FROM table_sessions d WHERE d.restaurant_id=c.restaurant_id AND d.table_id=dst.id AND d.closed_at IS NULL)
@@ -104,10 +104,10 @@ export async function transferSnapshot(db:Database,rid:string){
  FROM tables t LEFT JOIN table_sessions s ON s.restaurant_id=t.restaurant_id AND s.table_id=t.id AND s.closed_at IS NULL
  LEFT JOIN vertice_checks c ON c.restaurant_id=s.restaurant_id AND c.table_session_id=s.id AND c.closed_at IS NULL
  LEFT JOIN vertice_table_seat_settings sc ON sc.restaurant_id=t.restaurant_id AND sc.table_id=t.id
- WHERE t.restaurant_id=? AND t.status='ACTIVE' AND t.deleted_at IS NULL ORDER BY t.label,t.id`).bind(rid).all();
- const items=await db.prepare(`SELECT i.id,i.current_check_id AS checkId,i.product_name AS name,i.quantity,i.seat_number AS seatNumber,i.origin,i.state
+ WHERE t.restaurant_id=? AND t.service_kind='TABLE' AND t.status='ACTIVE' AND t.deleted_at IS NULL ORDER BY t.label,t.id`).bind(rid).all();
+ const items=await db.prepare(`SELECT i.id,i.current_check_id AS checkId,(i.product_name || COALESCE(' · '||(SELECT group_concat(json_extract(o.value,'$.groupName')||': '||json_extract(o.value,'$.optionName'),', ') FROM json_each(i.option_snapshot_json) o),'')) AS name,i.quantity,i.seat_number AS seatNumber,i.origin,i.state
  FROM vertice_order_items i JOIN vertice_checks c ON c.restaurant_id=i.restaurant_id AND c.id=i.current_check_id
  JOIN table_sessions s ON s.restaurant_id=c.restaurant_id AND s.id=c.table_session_id
- WHERE i.restaurant_id=? AND c.closed_at IS NULL AND s.closed_at IS NULL ORDER BY i.created_at,i.id LIMIT 750`).bind(rid).all();
+ WHERE i.restaurant_id=? AND c.closed_at IS NULL AND s.closed_at IS NULL AND EXISTS(SELECT 1 FROM tables t WHERE t.restaurant_id=s.restaurant_id AND t.id=s.table_id AND t.service_kind='TABLE') ORDER BY i.created_at,i.id LIMIT 750`).bind(rid).all();
  return {tables:tables.results,items:items.results};
 }

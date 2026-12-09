@@ -52,7 +52,7 @@ export const ADMIN_OVERVIEW_SQL=String.raw`SELECT
  (SELECT COUNT(*) FROM restaurants WHERE deleted_at IS NULL) AS restaurants,
  (SELECT COUNT(*) FROM tables t
   JOIN restaurants r ON r.id=t.restaurant_id
-  WHERE r.deleted_at IS NULL AND t.deleted_at IS NULL AND r.status='ACTIVE' AND t.status='ACTIVE' AND t.disabled_at IS NULL) AS active_tables,
+  WHERE r.deleted_at IS NULL AND t.service_kind='TABLE' AND t.deleted_at IS NULL AND r.status='ACTIVE' AND t.status='ACTIVE' AND t.disabled_at IS NULL) AS active_tables,
  ((SELECT COUNT(*) FROM service_requests WHERE created_at>=? AND created_at<?)
   +(SELECT COUNT(*) FROM quick_requests WHERE created_at>=? AND created_at<?)) AS requests_today,
  ((SELECT COUNT(*) FROM service_requests WHERE created_at>=? AND created_at<? AND status='ATTENDED')

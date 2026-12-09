@@ -193,3 +193,96 @@
 /* UX15: abas do caixa podem encolher e quebrar texto no celular, sem alargar a grade. */
 .staff-shell-cashier .staff-tabs{min-width:0;max-width:100%;box-sizing:border-box;flex-wrap:wrap}.staff-shell-cashier .staff-tabs button{min-width:0;white-space:normal;overflow-wrap:anywhere;flex:1 1 100px}
 @media(max-width:640px){.staff-shell-cashier .staff-tabs{margin-inline:0;gap:3px}.staff-shell-cashier .staff-tabs button{font-size:13px;padding:6px;flex:1 1 90px}}
+
+/* PDV — três áreas, clube sob demanda e rolagem contínua. */
+.cash-workstation{min-width:0}
+.cash-workstation .cash-workspace-grid{align-items:start}
+.cash-workstation .cash-workspace-grid .cash-pane{max-height:none;min-height:0;align-self:stretch}
+.cash-workstation .cash-workspace-grid .cash-pane-scroll{overflow:visible;flex:initial;scrollbar-gutter:auto}
+.cash-workstation .cash-payment .cash-confirm{position:static;box-shadow:none;width:100%;min-height:46px;margin:10px 0}
+.cash-workstation .cash-payment-fields{gap:9px}
+.cash-workstation .cash-payment-fields .inline-controls .btn{flex:1 1 auto}
+.cash-workstation .cash-method-buttons{gap:8px}
+.cash-workstation .cash-method-buttons .btn{min-height:44px}
+.cash-workstation .cash-bill-totals{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.cash-workstation .cash-bill-totals>div{padding:10px}
+.cash-workstation .cash-table-card{align-items:flex-start!important}
+.cash-workstation .cash-payment .staff-cash-balance{padding:16px}
+.cash-workstation .cash-payment .staff-cash-balance strong{font-variant-numeric:tabular-nums}
+.cash-workstation .cash-payment .pdv-document-action{margin-bottom:8px}
+.cash-workstation .cash-payment .pdv-document-action .btn{width:100%}
+.cash-workstation .cash-payment form{min-width:0}
+.cash-workstation:has(.cashier-club-trigger){padding-bottom:84px}
+.cashier-club-trigger.btn{position:fixed;right:max(22px,env(safe-area-inset-right));bottom:max(20px,env(safe-area-inset-bottom));z-index:35;display:flex;align-items:center;justify-content:center;gap:9px;border-radius:999px;min-height:48px;padding:12px 18px;box-shadow:0 5px 22px #0003;white-space:nowrap}
+.cashier-club-drawer:not([open]){display:none!important}
+.cashier-club-drawer[open]{position:fixed;inset:0 0 0 auto;margin:0;width:min(460px,100%);height:100dvh;max-height:100dvh;max-width:100%;padding:0;border:1px solid var(--ds-border);border-radius:16px 0 0 16px;background:var(--ds-surface);color:var(--ds-text);box-shadow:-8px 0 35px #0003;display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box}
+.cashier-club-drawer::backdrop{background:#10182770}
+.cashier-club-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:18px;border-bottom:1px solid var(--ds-border);flex:none}
+.cashier-club-heading h2{font-size:19px;margin:0 0 5px}
+.cashier-club-heading p{margin:0;color:var(--ds-secondary);font-size:13px}
+.cashier-club-heading button{flex:none;min-width:42px;min-height:42px}
+.cashier-club-body{padding:16px;overflow-y:auto;overscroll-behavior:contain;flex:1;min-height:0}
+.cashier-club-body .staff-cash-club{margin:0;padding:0;border:0}
+.cashier-club-body .club-staff{padding:0!important;border:0!important;box-shadow:none!important;background:transparent!important}
+.cashier-club-body :is(.club-box,.club-form,.club-search,.club-actions,.club-member-head){min-width:0;max-width:100%}
+.cashier-club-body .club-search{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.cashier-club-body input,.cashier-club-body select{max-width:100%;box-sizing:border-box}
+@media(min-width:1000px){.cash-workstation .cash-workspace-grid{grid-template-columns:minmax(200px,.7fr) minmax(300px,1.25fr) minmax(290px,1.05fr)}.cash-workstation .cash-queue .cash-pane-scroll{max-height:55vh;overflow-y:auto;scrollbar-gutter:stable}}
+@media(min-width:900px) and (max-width:999px){.cash-workstation .cash-workspace-grid{grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr)}.cash-workstation .cash-payment{grid-column:1/-1}.cash-workstation .cash-empty{grid-column:2/-1}}
+@media(max-width:899px){.cash-workstation .cash-workspace-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.cashier-club-trigger.btn{right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));font-size:13px;padding:10px 14px}.cashier-club-drawer[open]{inset:auto 0 0;width:100%;height:min(88dvh,760px);border-radius:18px 18px 0 0}.cashier-club-body{padding-bottom:max(20px,env(safe-area-inset-bottom))}}
+@media print{.cashier-club-trigger,.cashier-club-drawer{display:none!important}}
+
+/* Caixa: navegação lateral sob demanda, sem ocupar o espaço das comandas. */
+.cash-adjustment-review{border:1px solid var(--warn);border-radius:8px;background:var(--warn-bg);color:var(--ds-text);padding:12px;margin:8px 0}
+.cash-adjustment-review p{margin:6px 0;line-height:1.4}
+.cash-adjustment-review .btn{width:100%;margin-top:6px;white-space:normal}
+.cash-adjustment-comparison{display:grid;gap:6px;margin:8px 0;padding:10px;background:var(--ds-surface);border:1px solid var(--ds-border);border-radius:8px}
+.cash-adjustment-comparison>div{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+
+
+/* Caixa: padrão Blue Gray do painel do restaurante, rail de 72px e expansão lateral.
+   Sem faixa adicional. O conteúdo usa sua largura real, inclusive com menu expandido. */
+.cashier-sidebar{background:var(--ds-surface);border-right:1px solid var(--ds-border);color:var(--ds-text);box-sizing:border-box;display:flex;flex-direction:column;position:fixed;inset:0 auto 0 0;z-index:35;height:100dvh;width:var(--cashier-sidebar-width,72px);padding:12px;overflow:hidden}
+.cashier-sidebar-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:60px;padding:0 0 12px;border-bottom:1px solid var(--ds-border)}
+.cashier-sidebar-brand{font-weight:700;letter-spacing:.06em;color:var(--ds-title)}
+.cashier-sidebar-toggle,.cashier-mobile-trigger{display:inline-flex;align-items:center;justify-content:center;flex:none;width:44px;height:44px;border:1px solid var(--ds-border);border-radius:6px;background:var(--ds-surface);color:var(--ds-text);padding:0}
+.cashier-sidebar-toggle:hover,.cashier-mobile-trigger:hover{background:var(--ds-raised);color:var(--ds-title)}
+.cashier-nav-items{display:flex;flex-direction:column;gap:4px;flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:8px 0}
+.cashier-sidebar-caption{color:var(--ds-secondary);font-size:11px;letter-spacing:.04em;margin:12px 8px 6px}
+.cashier-nav-items button{flex:0 0 auto;display:flex;align-items:center;gap:12px;text-align:left;width:100%;min-height:44px;padding:10px 12px;border:0;border-radius:6px;background:transparent;color:var(--ds-text);font:600 14px/20px Inter,system-ui,sans-serif}
+.cashier-nav-items button svg{flex:none}
+.cashier-nav-items button:hover{background:var(--ds-raised);color:var(--ds-title)}
+.cashier-nav-items button.active{background:var(--brand);color:var(--on-brand)}
+.cashier-sidebar-footer{flex:none;display:grid;gap:2px;padding-top:12px;border-top:1px solid var(--ds-border);color:var(--ds-secondary);font-size:10px;letter-spacing:.04em}
+.cashier-mobile-trigger,.cashier-mobile-backdrop{display:none}
+@media(min-width:900px){
+ .staff-shell-cashier:has(.cashier-sidebar){--cashier-sidebar-width:72px;padding-left:calc(var(--cashier-sidebar-width) + 12px)}
+ .staff-shell-cashier.cashier-expanded:has(.cashier-sidebar){--cashier-sidebar-width:clamp(220px,19vw,300px)}
+ .cashier-collapsed .cashier-sidebar-head{justify-content:center}
+ .cashier-collapsed :is(.cashier-sidebar-brand,.cashier-sidebar-caption,.cashier-nav-label,.cashier-sidebar-footer){display:none}
+ .cashier-collapsed .cashier-nav-items button{justify-content:center;padding:10px 0}
+}
+.staff-shell-cashier .cash-workstation{container-type:inline-size}
+.staff-shell-cashier .cash-workstation .cash-workspace-grid{grid-template-columns:minmax(0,1fr)}
+.staff-shell-cashier .cash-workstation .cash-empty{grid-column:auto}
+@container (min-width:640px){
+ .staff-shell-cashier .cash-workstation .cash-workspace-grid{grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr)}
+ .staff-shell-cashier .cash-workstation .cash-payment{grid-column:1/-1}
+}
+@container (min-width:900px){
+ .staff-shell-cashier .cash-workstation .cash-workspace-grid{grid-template-columns:minmax(180px,.7fr) minmax(280px,1.25fr) minmax(260px,1.05fr)}
+ .staff-shell-cashier .cash-workstation .cash-payment{grid-column:auto}
+ .staff-shell-cashier .cash-workstation .cash-empty{grid-column:2/-1}
+}
+@media(max-width:899px){
+ .cashier-sidebar{width:min(300px,85vw);z-index:50}
+ .cashier-collapsed .cashier-sidebar{display:none}
+ .cashier-mobile-trigger{display:inline-flex}
+ .cashier-mobile-backdrop{display:block;position:fixed;inset:0;z-index:49;background:#10182770;border:0;width:100%;height:100dvh;padding:0}
+ .staff-shell-cashier .staff-topbar{gap:8px}
+}
+@media print{.cashier-sidebar,.cashier-mobile-trigger,.cashier-mobile-backdrop{display:none!important}.staff-shell-cashier:has(.cashier-sidebar){padding-left:12px!important}}
+
+.staff-manager-release-action{margin:0 0 8px}.staff-manager-release-button.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border-color:var(--err);color:var(--err)}.staff-manager-release-dialog{box-sizing:border-box;width:min(440px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:20px;border:1px solid var(--ds-border);border-radius:8px;background:var(--ds-surface);color:var(--ds-text);box-shadow:0 16px 48px #0004}.staff-manager-release-dialog::backdrop{background:#10182790}.staff-manager-release-dialog fieldset{border:0;margin:0;padding:0;min-width:0}.staff-manager-release-dialog label{display:grid;gap:4px;margin:12px 0}.staff-manager-release-dialog :is(input,select){width:100%;box-sizing:border-box}.staff-manager-release-dialog .inline-controls{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}.staff-manager-release-dialog .inline-controls .btn{width:auto}
+@media print{.staff-manager-release-action{display:none!important}}

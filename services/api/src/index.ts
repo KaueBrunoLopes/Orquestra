@@ -27,6 +27,10 @@ import {handleAdminClientTheme} from './routes/clientThemeAdmin';
 import {parseClientTheme} from './clientTheme';
 import {handleVerticeCatalogRoute} from './verticeCatalogRoutes';
 import {handleVerticeFinanceRoute} from './routes/verticeFinanceRoutes';
+import {handleManagerRelease} from './routes/verticeManagerRelease';
+import {archiveOldSales} from './domain/verticePdvArchive';
+import {archiveOldShift} from './domain/verticePdvShiftArchive';
+import {materializeDailySummary} from './domain/verticeCashHistory';
 import {handleVerticePrintRoute} from './routes/verticePrintRoutes';
 import {handleVerticeKitchenRoute} from './routes/verticeKitchenRoutes';
 import {handleVerticeStaffCalls} from './routes/verticeStaffCalls';
@@ -175,6 +179,8 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
  // X-Forwarded-For é informável pelo cliente e não pode contornar os limites de tentativa.
  // Sem IP atribuído pela borda Cloudflare, usar bucket conservador comum.
  const ip=req.headers.get('cf-connecting-ip')||'unknown';
+ const managerRelease=await handleManagerRelease(req,url,db,env,{restaurantAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies,newEvent,notifyRevocation,notify:(rid:string)=>ctx.waitUntil(drainEvents(env,rid))});
+ if(managerRelease)return managerRelease;
  // P0/P1: catálogo modular, OFF por padrão; não interfere no NFC/chamados legados.
  const vertice=await handleVerticeCatalogRoute(req,url,db,{
    auth:restaurantAuth,restaurantAuth,one,all,readBody,fail,json,now,newEvent,cookies,digest,throttle,randomToken,
@@ -189,7 +195,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    restaurantAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies,notifyRevocation
  });
  if(verticeStaff)return verticeStaff;
- const finance=await handleVerticeFinanceRoute(req,url,db,{restaurantAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies,newEvent,notify:(rid:string)=>ctx.waitUntil(drainEvents(env,rid))});
+ const finance=await handleVerticeFinanceRoute(req,url,db,{archive:env.PDV_ARCHIVE_ENABLED==='1'?env.PDV_ARCHIVE:undefined,restaurantAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies,newEvent,notify:(rid:string)=>ctx.waitUntil(drainEvents(env,rid))});
  if(finance)return finance;
  const printing=await handleVerticePrintRoute(req,url,db,{restaurantAuth,one,all,readBody,fail,json,now,throttle,digest,randomToken,cookies,newEvent,notify:(rid:string)=>ctx.waitUntil(drainEvents(env,rid))});
  if(printing)return printing;
@@ -526,7 +532,8 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
   }else if(kind==='MENU'){
    const productSql=`FROM vertice_menu_products p JOIN vertice_menu_categories c ON c.id=p.category_id AND c.restaurant_id=p.restaurant_id
      JOIN vertice_restaurant_modules v ON v.restaurant_id=p.restaurant_id
-     WHERE p.id=? AND p.availability='AVAILABLE' AND c.visible=1 AND v.menu_enabled=1`;
+     WHERE p.id=? AND p.availability='AVAILABLE' AND c.visible=1 AND v.menu_enabled=1
+     AND NOT EXISTS(SELECT 1 FROM vertice_order_settings o WHERE o.restaurant_id=p.restaurant_id AND v.orders_enabled=1 AND o.order_mode IN ('NFC','BOTH'))`;
    const product=await one(db,`SELECT p.name ${productSql} AND p.restaurant_id=?`,itemId.slice(3),client.restaurant_id);
    if(!product)fail(409,'QUICK_ITEM_UNAVAILABLE');
    target={itemId,label:interestLabel('Interesse',String(product.name)),option:null};
@@ -679,7 +686,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
      ((SELECT COUNT(*) FROM service_requests r WHERE r.table_session_id=ts.id AND r.status='PENDING')
       +(SELECT COUNT(*) FROM quick_requests q WHERE q.table_session_id=ts.id AND q.status='PENDING')) AS pending_count
      FROM tables t LEFT JOIN table_sessions ts ON ts.table_id=t.id AND ts.closed_at IS NULL
-     WHERE t.restaurant_id=? ORDER BY t.label`,auth.restaurant_id);
+     WHERE t.restaurant_id=? AND t.service_kind='TABLE' ORDER BY t.label`,auth.restaurant_id);
   // Indicador só permanece até o primeiro chamado/atendimento posterior ao clique.
   // Se o garçom foi atendido, pending_count zera, mas o menu não deve reaparecer.
   // Correlacionar pela mesma ocupação e tenant, sem migrar o banco.
@@ -804,7 +811,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
   const sameBatch="restaurant_id=? AND closed_at=? AND close_reason=?";
   const operations:Prepared[]=[
    db.prepare(`UPDATE table_sessions SET closed_at=?,close_reason=?
-     WHERE restaurant_id=? AND closed_at IS NULL`).bind(at,marker,auth.restaurant_id),
+     WHERE restaurant_id=? AND closed_at IS NULL AND EXISTS(SELECT 1 FROM tables t WHERE t.restaurant_id=table_sessions.restaurant_id AND t.id=table_sessions.table_id AND t.service_kind='TABLE')`).bind(at,marker,auth.restaurant_id),
    db.prepare(`UPDATE service_requests SET status='CLOSED',closed_at=?,close_reason='TABLES_BULK_RELEASED'
      WHERE restaurant_id=? AND status='PENDING' AND table_session_id IN(
        SELECT id FROM table_sessions WHERE ${sameBatch})`)
@@ -981,7 +988,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
     item_label AS label,COUNT(*) AS n FROM quick_requests WHERE restaurant_id=? AND retention_month>=? AND created_at>=?
    GROUP BY source,item_label ORDER BY n DESC LIMIT 300`,auth.restaurant_id,fromMonth,since);
   const occupancy=await one(db,`SELECT COUNT(*) AS total,AVG(CASE WHEN closed_at IS NOT NULL THEN (julianday(closed_at)-julianday(opened_at))*1440 END) AS avg_minutes
-   FROM table_sessions WHERE restaurant_id=? AND opened_at>=?`,auth.restaurant_id,since);
+   FROM table_sessions s WHERE restaurant_id=? AND opened_at>=? AND EXISTS(SELECT 1 FROM tables t WHERE t.restaurant_id=s.restaurant_id AND t.id=s.table_id AND t.service_kind='TABLE')`,auth.restaurant_id,since);
   const bySource=(source:string)=>rankedLabels(labelRows.filter(r=>r.source===source));
   const campaignsOn=parseCampaigns(sources?.campaigns_json).length>0;
   let survey=null,queue=null,club=null;
@@ -1437,7 +1444,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
      }
      if(status==='ACTIVE'&&r.status!=='ACTIVE'){
        const readiness=await one(db,`SELECT
-        (SELECT COUNT(*) FROM tables WHERE restaurant_id=? AND status='ACTIVE') AS tables_count,
+        (SELECT COUNT(*) FROM tables WHERE restaurant_id=? AND service_kind='TABLE' AND status='ACTIVE') AS tables_count,
         (SELECT COUNT(*) FROM restaurant_accounts WHERE restaurant_id=?) AS account_count,
         (SELECT COUNT(*) FROM nfc_tags n JOIN tables t ON t.id=n.table_id AND t.restaurant_id=n.restaurant_id WHERE n.restaurant_id=? AND n.status='ACTIVE' AND n.retired_at IS NULL AND t.status='ACTIVE') AS tags_count`,id,id,id);
        if(!Number(readiness?.tables_count)||!Number(readiness?.account_count)||!Number(readiness?.tags_count))fail(409,'RESTAURANT_SETUP_INCOMPLETE');
@@ -1484,7 +1491,7 @@ async function route(req:Request,env:Env,ctx:ExecutionContextLike){
    if(m==='GET'&&matched){
      const target=await one(db,'SELECT id FROM restaurants WHERE id=? AND deleted_at IS NULL',matched[1]);if(!target)fail(404,'RESTAURANT_NOT_FOUND');
      const account=await one(db,'SELECT id FROM restaurant_accounts WHERE restaurant_id=?',matched[1]);
-     const tables=await all(db,'SELECT id,label,status,access_epoch,disabled_at FROM tables WHERE restaurant_id=? AND deleted_at IS NULL ORDER BY label',matched[1]);
+     const tables=await all(db,"SELECT id,label,status,access_epoch,disabled_at FROM tables WHERE restaurant_id=? AND service_kind='TABLE' AND deleted_at IS NULL ORDER BY label",matched[1]);
      const tags=await all(db,'SELECT id,table_id,public_tag_id,status,retired_at,replaced_by_tag_id,disabled_at,access_epoch FROM nfc_tags WHERE restaurant_id=? AND table_id IN (SELECT id FROM tables WHERE restaurant_id=? AND deleted_at IS NULL) ORDER BY created_at',matched[1],matched[1]);
      return json({tables,hasOperationalAccount:!!account,tags:tags.map((t:Row)=>({...t,url:env.PUBLIC_TAG_ORIGIN?immutableTagUrl(env.PUBLIC_TAG_ORIGIN,t.public_tag_id):null}))});
    }
@@ -1689,12 +1696,20 @@ async function purge(env:Env){
  // Clube: pontos vencidos saem por linha EXPIRE no livro (lotes pequenos, nunca apaga histórico).
  await expireClubPoints(db,now());
  await drainEvents(env);
+ // Projeção histórica limitada, independente da disponibilidade de R2.
+ await materializeDailySummary(db,now());
+ // Arquivo opcional: mantém o heartbeat e a política de manutenção existentes.
+ if(env.PDV_ARCHIVE_ENABLED==='1'&&env.PDV_ARCHIVE){await archiveOldSales(env.DB,env.PDV_ARCHIVE,now());await archiveOldShift(env.DB,env.PDV_ARCHIVE,now());}
 }
 
 export default {
  async fetch(req:Request,env:Env,ctx:ExecutionContextLike):Promise<Response>{
    try{return await route(req,env,ctx);}catch(err){
      if(err instanceof HttpError)return json({error:{code:err.code,message:err.message}},err.status);
+     if(err instanceof Error&&err.message.includes('VERTICE_BILL_ADJUSTMENT_STALE'))return json({error:{code:'ADJUSTMENT_STALE',message:'O consumo mudou. Atualize a taxa e o desconto geral antes de receber ou encerrar.'}},409);
+     if(err instanceof Error&&err.message.includes('VERTICE_COUNTER_OPEN'))return json({error:{code:'COUNTER_OPEN',message:'Encerre as vendas de balcão antes de alterar o módulo.'}},409);
+     if(err instanceof Error&&err.message.includes('VERTICE_CASH_SHIFT_REQUIRED'))return json({error:{code:'CASH_SHIFT_REQUIRED',message:'Abra um caixa na aba Turno antes de registrar o recebimento.'}},409);
+     if(err instanceof Error&&err.message.includes('VERTICE_CASH_SHIFT_OPEN'))return json({error:{code:'CASH_SHIFT_OPEN',message:'Encerre os turnos de caixa antes de alterar esta configuração.'}},409);
      if(err instanceof Error&&err.message.includes('VERTICE_CHECK_OPEN'))return json({error:{code:'VERTICE_CHECK_OPEN',message:'Feche a comanda antes de liberar a mesa.'}},409);
      if(err instanceof Error&&/VERTICE_FINANCIAL_(PENDING|RECONCILIATION)/.test(err.message))return json({error:{code:'VERTICE_FINANCIAL_CONFLICT',message:'Reconcilie os valores antes de concluir a operação.'}},409);
      console.error('API failure',err instanceof Error?err.name:'Unknown');

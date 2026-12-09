@@ -266,7 +266,7 @@ export async function handleVerticeStaffRoute(req:Request,url:URL,db:Database,en
     (SELECT COUNT(*) FROM service_requests r WHERE r.restaurant_id=t.restaurant_id AND r.table_session_id=ts.id AND r.status='PENDING' AND r.type='BILL') AS billPending,
     (SELECT COUNT(*) FROM quick_requests q WHERE q.restaurant_id=t.restaurant_id AND q.table_session_id=ts.id AND q.status='PENDING') AS quickPending
     FROM tables t LEFT JOIN table_sessions ts ON ts.table_id=t.id AND ts.restaurant_id=t.restaurant_id AND ts.closed_at IS NULL
-    WHERE t.restaurant_id=? AND t.deleted_at IS NULL ORDER BY t.label,t.id LIMIT 500`,rid);
+    WHERE t.restaurant_id=? AND t.service_kind='TABLE' AND t.deleted_at IS NULL ORDER BY t.label,t.id LIMIT 500`,rid);
   const service=await h.all(db,`SELECT r.id,r.type,NULL AS itemLabel,r.created_at,t.id AS tableId,t.label AS tableLabel FROM service_requests r
     JOIN table_sessions ts ON ts.id=r.table_session_id AND ts.restaurant_id=r.restaurant_id AND ts.closed_at IS NULL
     JOIN tables t ON t.id=ts.table_id AND t.restaurant_id=r.restaurant_id

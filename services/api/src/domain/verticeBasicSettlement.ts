@@ -14,16 +14,17 @@ const empty=(check:string)=>`NOT EXISTS(SELECT 1 FROM vertice_order_items WHERE 
 export async function basicSettlementQueue(db:Database,rid:string,billing:boolean){
  const rows=await db.prepare(`SELECT s.id AS occupancyId,t.id AS tableId,t.label AS tableLabel,COALESCE(c.revision,0) AS revision,c.id AS checkId,
  ${balance('c.id')} AS balanceCents,
+ EXISTS(SELECT 1 FROM vertice_bill_adjustment_stale a WHERE a.restaurant_id=c.restaurant_id AND a.check_id=c.id) AS adjustmentStale,
  (SELECT COUNT(*) FROM vertice_order_items i WHERE i.restaurant_id=s.restaurant_id AND i.current_check_id=c.id AND i.state NOT IN ('READY','CANCELLED')) AS pendingItems
  FROM table_sessions s JOIN tables t ON t.id=s.table_id AND t.restaurant_id=s.restaurant_id
  LEFT JOIN vertice_checks c ON c.table_session_id=s.id AND c.restaurant_id=s.restaurant_id
- WHERE s.restaurant_id=? AND s.closed_at IS NULL AND t.status='ACTIVE' AND c.closed_at IS NULL
+ WHERE s.restaurant_id=? AND s.closed_at IS NULL AND t.service_kind='TABLE' AND t.status='ACTIVE' AND c.closed_at IS NULL
  AND (?=0 OR (${empty('c.id')})) ORDER BY t.label,t.id LIMIT 500`).bind(rid,billing?1:0).all();
  if(billing)return {billing,occupancies:rows.results.map((r:any)=>({...r,cancelledItems:[]}))};
  // Decisão do proprietário (02/12/2026): sem caixa avançado, caixa ou gerente com MFA
  // ajusta no fechamento básico o item cancelado que continua cobrado (cobrança intacta por padrão).
- const cancelled=await db.prepare(`SELECT i.id,i.current_check_id AS checkId,i.product_name AS productName,i.quantity,
- COALESCE((SELECT SUM(signed_cents) FROM vertice_financial_effects WHERE restaurant_id=i.restaurant_id AND item_id=i.id),0) AS chargedCents
+ const cancelled=await db.prepare(`SELECT i.id,i.current_check_id AS checkId,(i.product_name || COALESCE(' · '||(SELECT group_concat(json_extract(o.value,'$.groupName')||': '||json_extract(o.value,'$.optionName'),', ') FROM json_each(i.option_snapshot_json) o),'')) AS productName,i.quantity,
+ COALESCE((SELECT base_cents FROM vertice_bill_item_base WHERE restaurant_id=i.restaurant_id AND item_id=i.id),0) AS chargedCents
  FROM vertice_order_items i JOIN vertice_checks c ON c.restaurant_id=i.restaurant_id AND c.id=i.current_check_id
  WHERE i.restaurant_id=? AND c.closed_at IS NULL AND i.state='CANCELLED' ORDER BY i.id LIMIT 500`).bind(rid).all();
  const byCheck=new Map<string,any[]>();
@@ -59,7 +60,7 @@ export async function settleBasicOccupancy(db:Database,p:StaffPrincipal,raw:unkn
   FROM table_sessions s JOIN tables t ON t.restaurant_id=s.restaurant_id AND t.id=s.table_id
   JOIN vertice_restaurant_modules v ON v.restaurant_id=s.restaurant_id
   LEFT JOIN vertice_checks c ON c.restaurant_id=s.restaurant_id AND c.table_session_id=s.id
-  WHERE s.restaurant_id=? AND s.id=? AND t.id=? AND s.closed_at IS NULL AND c.closed_at IS NULL AND t.status='ACTIVE'
+  WHERE s.restaurant_id=? AND s.id=? AND t.id=? AND s.closed_at IS NULL AND c.closed_at IS NULL AND t.service_kind='TABLE' AND t.status='ACTIVE'
   AND v.orders_enabled=1 AND (v.billing_enabled=0 OR (?=0 AND ${empty('c.id')}))
   AND COALESCE(c.revision,0)=? AND ${balance('c.id')}=?
   AND NOT EXISTS(SELECT 1 FROM vertice_order_items WHERE restaurant_id=s.restaurant_id AND current_check_id=c.id AND state NOT IN ('READY','CANCELLED'))
