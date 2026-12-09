@@ -57,7 +57,7 @@ const count=(table:string)=>Number((db.prepare('SELECT count(*) AS n FROM '+tabl
 
 
 
-const archiveBuild=await build({entryPoints:[decodeURIComponent(new URL('../src/domain/verticePdvArchive.ts',import.meta.url).pathname).replace(/^\\/([A-Za-z]:)/,'$1')],bundle:true,platform:'node',format:'esm',target:'node22',write:false,logLevel:'silent'});
+const archiveBuild=await build({entryPoints:[decodeURIComponent(new URL('../src/domain/verticePdvArchive.ts',import.meta.url).pathname).replace(/^\/([A-Za-z]:)/,'$1')],bundle:true,platform:'node',format:'esm',target:'node22',write:false,logLevel:'silent'});
 const {archiveOldSales,archivedReceipt}=await import('data:text/javascript;base64,'+Buffer.from(archiveBuild.outputFiles[0].text).toString('base64'));
 test('PDV arquivo privado: publicação após verificação, isolamento, replay, segunda via e origem intacta',async()=>{
  db.exec("UPDATE vertice_restaurant_modules SET orders_enabled=1,billing_enabled=1");

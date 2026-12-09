@@ -1691,6 +1691,8 @@ async function purge(env:Env){
  // Clube: pontos vencidos saem por linha EXPIRE no livro (lotes pequenos, nunca apaga histórico).
  await expireClubPoints(db,now());
  await drainEvents(env);
+ // Arquivo opcional: mantém o heartbeat e a política de manutenção existentes.
+ if(env.PDV_ARCHIVE_ENABLED==='1'&&env.PDV_ARCHIVE)await archiveOldSales(env.DB,env.PDV_ARCHIVE,now());
 }
 
 export default {
@@ -1708,6 +1710,6 @@ export default {
    }
  },
  async scheduled(_event:unknown,env:Env,ctx:ExecutionContextLike){
-   ctx.waitUntil(runWithMaintenanceHeartbeat(env.DB,async()=>{await purge(env);if(env.PDV_ARCHIVE_ENABLED==='1'&&env.PDV_ARCHIVE){await archiveOldSales(env.DB,env.PDV_ARCHIVE,now());}},randomId('job_')));
+   ctx.waitUntil(runWithMaintenanceHeartbeat(env.DB,()=>purge(env),randomId('job_')));
  }
 };
