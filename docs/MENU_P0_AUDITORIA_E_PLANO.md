@@ -62,3 +62,7 @@ Em 08/12 (UTC 09/12), identificado novo head 19b6b6a5c82d398ae680b52d762b37eb95e
 
 ### Correção de regressão P1B
 CI 48193310525 success no SHA 126f6b3238551548b103e98003f13bd1eb5b27fc; navegador 48193310546 falhou em vertice_campaigns_ui.e2e.mjs:46 porque o título visual passou de Explore o cardápio a Cardápio, mantendo o nome acessível do diálogo. Atualizar o seletor para o diálogo nomeado, preservar demais verificações de campanha/interesse. Não suprimir teste nem alterar contrato. P1B ainda não homologado; repetir gates no novo SHA antes de P2 operacional.
+
+
+## MENU-P2 — candidato inicial, 08/12/2026 (UTC 09/12)
+P1B homologado no SHA 494e42f9ab58ab07c7be387edae6a394d8c4e72d: CI 48194496170, browser 48194496306, backup real 48198264098 (artefato 16235155915), deploy homolog 48198377183 success, smoke remoto anônimo OK; produção permanece UX22 3c27af3e171833b2b510b35b9068d0642400f4d3. P2 reaproveita o estado e envio de OrderComposer via renderPublic, sem outro motor ou alteração de API/DB, preservando staffView. Detalhe seleciona quantidade/observação, sacola local na instância com edição/remoção, total estimado e confirmação explícita; contexto servidor, NFC coletivo, revisão e chave de retry existentes. Sem armazenamento em disco, não promete recuperação após recarga, sem complementos fictícios nem status de cozinha inferido. Teste browser simulado novo, CI completo pendente; P3 persistência real, P4 opções e P5 presença física pendentes. Ciclo automatizado autorizado para etapas seguras; gates owner/backup e produção permanecem obrigatórios.
