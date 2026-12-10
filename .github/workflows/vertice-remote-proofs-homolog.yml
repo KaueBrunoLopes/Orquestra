@@ -1,0 +1,84 @@
+# Provas remotas AUTENTICADAS da homologação (REF-02): login, CSRF/Origin, WebSocket
+# autenticado, fechamento do WebSocket revogado, carga controlada e logout.
+# Usa só a credencial do painel de UM restaurante fictício de teste (secrets abaixo).
+# Não usa Admin/MFA, D1, Wrangler nem produção; não altera dados de negócio.
+# Disparo: etiqueta `vertice-provas-remotas` num PR para a homologação.
+name: Vertice - provas remotas autenticadas homolog
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+    branches: [chore/homolog-cloudflare]
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    if: github.event.action != 'labeled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Guardas, orcamento e leitura de frames sem rede
+        run: node --test scripts/vertice_remote_auth_proofs.test.mjs
+  remote:
+    if: >-
+      github.event.action == 'labeled' &&
+      github.event.label.name == 'vertice-provas-remotas' &&
+      github.event.sender.login == 'KaueBrunoLopes' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    concurrency:
+      group: vertice-remote-proofs-homolog
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Guardas sem rede
+        run: node --test scripts/vertice_remote_auth_proofs.test.mjs
+      - name: Provas autenticadas contra a homologacao
+        env:
+          VERTICE_PROOF_SLUG: ${{ secrets.VERTICE_HOMOLOG_PROOF_SLUG }}
+          VERTICE_PROOF_PASSWORD: ${{ secrets.VERTICE_HOMOLOG_PROOF_PASSWORD }}
+          VERTICE_PROOF_REPORT: ${{ runner.temp }}/remote-proofs.json
+        run: |
+          set -euo pipefail
+          if [ -z "$VERTICE_PROOF_SLUG" ] || [ -z "$VERTICE_PROOF_PASSWORD" ]; then
+            echo "Faltam os secrets VERTICE_HOMOLOG_PROOF_SLUG e VERTICE_HOMOLOG_PROOF_PASSWORD (restaurante ficticio de teste)."; exit 1
+          fi
+          node scripts/vertice_remote_auth_proofs.mjs
+      - name: Resumo
+        if: always()
+        run: |
+          set -euo pipefail
+          test -f "$RUNNER_TEMP/remote-proofs.json" || exit 0
+          python3 - "$RUNNER_TEMP/remote-proofs.json" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json,sys
+          r=json.load(open(sys.argv[1]))
+          print("## Provas remotas autenticadas — homologação\n")
+          print(f"Resultado: **{'APROVADO' if r['ok'] else 'REPROVADO'}** ({r['at']})\n")
+          print("| Verificação | Resultado | Detalhe |\n|---|---|---|")
+          for c in r["results"]:
+              d={k:v for k,v in c.items() if k not in ("name","ok")}
+              print(f"| {c['name']} | {'OK' if c['ok'] else 'FALHA'} | `{json.dumps(d,ensure_ascii=False)}` |")
+          if r.get("load"):
+              print(f"\nCarga: `{json.dumps(r['load'])}`")
+          if r.get("error"):
+              print(f"\nErro: {r['error']}")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vertice-remote-proofs-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/remote-proofs.json
+          retention-days: 90
+          if-no-files-found: ignore
