@@ -48,6 +48,7 @@ jobs:
           node scripts/vertice_nfc_cover_ui.e2e.mjs
           node scripts/vertice_staff_ui.e2e.mjs
           node scripts/vertice_staff_floor_ui.e2e.mjs
+          node scripts/vertice_staff_alerts_ui.e2e.mjs
           node scripts/vertice_order_ui.e2e.mjs
           node scripts/vertice_public_bag_ui.e2e.mjs
           # MENU-P3: a sacola real no Chromium usa Worker e binding D1 descartável (sem mock de API).

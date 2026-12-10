@@ -75,7 +75,7 @@ try{
  assert.equal(await close.isDisabled(),true);
  pendingItems=0;await basic.getByRole('button',{name:'Atualizar atendimentos'}).click();
  await basic.getByRole('button',{name:'Confirmar quitação e liberar mesa'}).waitFor();
- await close.click();await basic.getByText('Envio não confirmado.',{exact:false}).waitFor();
+ await close.click();await basic.getByText('A conexão falhou antes da confirmação.',{exact:false}).waitFor();
  assert.equal(commands.length,1);
  await basic.getByRole('button',{name:'Conferir se foi registrado'}).click();
  await basic.getByText('Quitação confirmada e mesa liberada.',{exact:true}).waitFor();
