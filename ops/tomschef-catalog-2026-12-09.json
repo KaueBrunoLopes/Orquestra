@@ -1,0 +1,528 @@
+{
+  "source": "Toms_Chef_Cardapio_Publico_Revisao.xlsx",
+  "pricePolicy": "Preços exibidos aprovados pelo proprietário; TOM'S FIT usa 43 reais (a partir de)",
+  "products": [
+    {
+      "category": "ENTRADAS",
+      "name": "BATATA FRITA GRANDE",
+      "priceCents": 3900,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/b87eb3c3-8f53-46f6-934b-271597f18cea_20261208214850.webp"
+    },
+    {
+      "category": "ENTRADAS",
+      "name": "BATATA FRITA INDIVIDUAL",
+      "priceCents": 1600,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/ec115eaf-7e9d-4873-8c22-13f0e4e49bc0_20261208214850.webp"
+    },
+    {
+      "category": "ENTRADAS",
+      "name": "CHICKEN SUPREME - 10 UNIDADES",
+      "priceCents": 3200,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/15d3e3f3-9946-4c75-8217-82102588f612_20261208214850.webp"
+    },
+    {
+      "category": "ENTRADAS",
+      "name": "FILÉ COM FRITAS",
+      "priceCents": 7400,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/21cca67f-5d3b-4f7c-9746-d5afb64cd280_20261208214851.webp"
+    },
+    {
+      "category": "ENTRADAS",
+      "name": "FRITAS COM CHEDDAR & BACON",
+      "priceCents": 5400,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/b193daa1-edf0-49c4-989d-bfe5a1eec67b_20261208214851.webp"
+    },
+    {
+      "category": "ENTRADAS",
+      "name": "MIX TRIO",
+      "priceCents": 6200,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/0a04d009-6257-417c-bb01-c0cc8f1d04c6_20261208214851.webp"
+    },
+    {
+      "category": "ENTRADAS",
+      "name": "STICKS DE MUÇARELA",
+      "priceCents": 4900,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/15a995fc-5aef-4234-b9fd-4d848b67fe3c_20261208214851.webp"
+    },
+    {
+      "category": "LANÇAMENTOS",
+      "name": "AGRODOCE",
+      "priceCents": 4700,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/9cd6ad29-1da8-49c9-9663-353e0234f4bb_20261208214901.webp"
+    },
+    {
+      "category": "LANÇAMENTOS",
+      "name": "CATUPIRA",
+      "priceCents": 5200,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/faf8802a-4a89-4020-be07-879d2ccc3d7f_20261208221524.webp"
+    },
+    {
+      "category": "LANÇAMENTOS",
+      "name": "FRANGO PRIME",
+      "priceCents": 4500,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/b0443ba0-7fde-44c1-a1d4-aa32be4d3eee_20261208214901.webp"
+    },
+    {
+      "category": "LANÇAMENTOS",
+      "name": "LANCHE DO PATRÃO",
+      "priceCents": 5700,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/2e1f870e-50af-416d-a7c9-1b74291914f6_20261208214901.webp"
+    },
+    {
+      "category": "\"X- MOUNJARO\" - TOM´S FIT",
+      "name": "TOM'S FIT",
+      "priceCents": 4300,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/54b591d1-bb7d-452d-823d-33510a3c2147_20261208214856.webp"
+    },
+    {
+      "category": "PARA CRIANÇADA",
+      "name": "KIDS BURGER + FRITAS",
+      "priceCents": 2900,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/8aa32e75-b345-49e0-b41d-6d57cc7cc9ba_20261208214901.webp"
+    },
+    {
+      "category": "BURGERS CLÁSSICOS",
+      "name": "BACON SUPREMO",
+      "priceCents": 4400,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/97aea6e4-408e-4c9c-be1c-aaefff19edf9_20261208214856.webp"
+    },
+    {
+      "category": "BURGERS CLÁSSICOS",
+      "name": "BASIC CHEDDAR",
+      "priceCents": 3900,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/6b1f2e79-4b11-4b6f-825d-0435254c68b8_20261208214856.webp"
+    },
+    {
+      "category": "BURGERS CLÁSSICOS",
+      "name": "BRUTUS *NOSSO X-TUDO*",
+      "priceCents": 5400,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/e2ebdc7b-f17c-4a28-a19b-843395dc8b5f_20261208214857.webp"
+    },
+    {
+      "category": "BURGERS CLÁSSICOS",
+      "name": "BURGER CRISPY",
+      "priceCents": 4600,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/17b94ef2-424c-4744-9105-d933223df15c_20261208214857.webp"
+    },
+    {
+      "category": "BURGERS CLÁSSICOS",
+      "name": "CALÁBRIA",
+      "priceCents": 4400,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/9253ab30-265f-4dce-8813-e266e8d635d8_20261208214857.webp"
+    },
+    {
+      "category": "BURGERS CLÁSSICOS",
+      "name": "CHEESE BACON",
+      "priceCents": 3900,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/03ca7c98-b7ee-437a-a32d-df4d965520e4_20261208214857.webp"
+    },
+    {
+      "category": "BURGERS CLÁSSICOS",
+      "name": "EGG, BACON & DIJON",
+      "priceCents": 4600,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/e68e4040-974e-4384-a3d0-f98f7f8a4128_20261208214857.webp"
+    },
+    {
+      "category": "BURGERS CLÁSSICOS",
+      "name": "ITALIAN BURGER *PROVOLONE EMPANADO*",
+      "priceCents": 4900,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/1423fbcc-e260-471d-ad4e-cde2ff2bd6b9_20261208214858.webp"
+    },
+    {
+      "category": "BURGERS CLÁSSICOS",
+      "name": "MAX SALADA",
+      "priceCents": 3900,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/67519513-7e5d-4787-9ec0-c347a8802f00_20261208214858.webp"
+    },
+    {
+      "category": "BURGERS CLÁSSICOS",
+      "name": "ORIGINAL BURGER *Pão, Carne e Queijo*",
+      "priceCents": 3500,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/a762c466-4187-4c16-a306-f8bb37a62833_20261208214858.webp"
+    },
+    {
+      "category": "BURGES PREMIUM",
+      "name": "BIG CHEDDAR FONDUE - PANELINHA DE CHEDDAR",
+      "priceCents": 5300,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/8d38754d-d17d-4e4c-8cd4-055006c11683_20261208214858.webp"
+    },
+    {
+      "category": "BURGES PREMIUM",
+      "name": "BURGER DO BERÇA",
+      "priceCents": 4900,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/b23e1950-d901-49f8-bc28-5583c9ec7c01_20261208214858.webp"
+    },
+    {
+      "category": "BURGES PREMIUM",
+      "name": "CREMOSÃO BURGER",
+      "priceCents": 5200,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/4c28e44d-a93a-4099-a0d4-c432335ad1b6_20261208214858.webp"
+    },
+    {
+      "category": "BURGES PREMIUM",
+      "name": "DOUBLE CHEDDAR BACON",
+      "priceCents": 5400,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/194b9bdc-58ad-4ae8-a406-04041e88e719_20261208214859.webp"
+    },
+    {
+      "category": "BURGES PREMIUM",
+      "name": "MAX TURBO BACON",
+      "priceCents": 5600,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/6f9c6195-2739-4568-a57c-457555d80b64_20261208214859.webp"
+    },
+    {
+      "category": "BURGES PREMIUM",
+      "name": "ONION & BACON",
+      "priceCents": 4600,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/2859c0a4-ab40-4a1b-b241-12d310cc3d5c_20261208214859.webp"
+    },
+    {
+      "category": "DOGS * SANDUBAS * AFINS",
+      "name": "CHICKEN CROC",
+      "priceCents": 4200,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/75e20894-a398-48b5-96e6-0c0cbbb8c0b4_20261208214900.webp"
+    },
+    {
+      "category": "DOGS * SANDUBAS * AFINS",
+      "name": "CHIMI DOG BACON",
+      "priceCents": 3900,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/d977112d-b597-4ada-b18b-ffca907e3882_20261208214900.webp"
+    },
+    {
+      "category": "DOGS * SANDUBAS * AFINS",
+      "name": "DOG CHEDDAR JALAPENÕ",
+      "priceCents": 3900,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/9447a721-1b7b-4e34-bd5f-324df2d7d33e_20261208214900.webp"
+    },
+    {
+      "category": "DOGS * SANDUBAS * AFINS",
+      "name": "LANCHE DA PATROA",
+      "priceCents": 5800,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/5a8cf3ec-ccc6-416c-abbb-dc8b88cd9ace_20261208214900.webp"
+    },
+    {
+      "category": "VEGETARIANO! SIM, É DE VERDADE!",
+      "name": "MAX VEGGIE",
+      "priceCents": 3900,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/14af1ba9-b76d-4c80-ab4f-b8f9619f060e_20261208214902.webp"
+    },
+    {
+      "category": "KORN DOG - HOT DOG COREANO",
+      "name": "DEGUSTAÇÃO KORN DOGS",
+      "priceCents": 5900,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/9f25aa0d-dd5e-4427-8a10-f85578c5763c_20261208214901.webp"
+    },
+    {
+      "category": "KORN DOG - HOT DOG COREANO",
+      "name": "KORN DOG - BARBECUE COM GOIABADA",
+      "priceCents": 3200,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/242cade2-b045-43e1-8268-bec6197774a0_20261208214852.webp"
+    },
+    {
+      "category": "KORN DOG - HOT DOG COREANO",
+      "name": "KORN DOG -TRADICIONAL",
+      "priceCents": 3200,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/abf548cb-0a0e-41ea-8c7e-1d3ffde15aeb_20261208214852.webp"
+    },
+    {
+      "category": "KORN DOG - HOT DOG COREANO",
+      "name": "KORN DOG CHEDDAR",
+      "priceCents": 3200,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/e7f5c135-0b08-4eac-8391-8e1c3b019c7e_20261208214852.webp"
+    },
+    {
+      "category": "KORN DOG - HOT DOG COREANO",
+      "name": "KORN DOG JALAPEÑO",
+      "priceCents": 3200,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/dd01e72a-6c46-474b-be9e-ae9d8682a31f_20261208214852.webp"
+    },
+    {
+      "category": "COMBO PARA DUAS PESSOAS",
+      "name": "COMBO CLASSIC",
+      "priceCents": 9400,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/e6ba37da-c8c6-457d-8bc6-d3808f241f5e_20261208214859.webp"
+    },
+    {
+      "category": "COMBO PARA DUAS PESSOAS",
+      "name": "COMBO DOG",
+      "priceCents": 9400,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/3ecea493-3bbe-41c8-a7ce-e39a7782729d_20261208221524.webp"
+    },
+    {
+      "category": "COMBO PARA DUAS PESSOAS",
+      "name": "COMBO PLUS",
+      "priceCents": 10200,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/b5d798f8-54e0-409b-b1b4-e248be0dcbf1_20261208214859.webp"
+    },
+    {
+      "category": "COMBO PARA DUAS PESSOAS",
+      "name": "COMBO ULTRA",
+      "priceCents": 11900,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/0fdfbd7e-b703-450f-b9bf-eaca0a7349a2_20261208214900.webp"
+    },
+    {
+      "category": "RISOTOS",
+      "name": "RISOTO DE BRÓCOLIS COM BACON",
+      "priceCents": 5900,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/7962aeb6-5487-4b65-b58e-35472913ad89_20261208214855.webp"
+    },
+    {
+      "category": "RISOTOS",
+      "name": "RISOTO DE CAMARÃO SICILIANO",
+      "priceCents": 7900,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/247c6ee8-ac53-4252-8a42-6bde2c9de8fb_20261208214855.webp"
+    },
+    {
+      "category": "RISOTOS",
+      "name": "RISOTO DE FRALDINHA COM CEBOLA CRISPY",
+      "priceCents": 7200,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/28d15454-e974-4147-9203-40261479cf1e_20261208214855.webp"
+    },
+    {
+      "category": "RISOTOS",
+      "name": "RISOTO DE MIGNON AOS 4 QUEIJOS",
+      "priceCents": 7900,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/2bb49316-f6d1-45f9-bb71-55f667e2d3de_20261208214855.webp"
+    },
+    {
+      "category": "RISOTOS",
+      "name": "RIZO & BURGER",
+      "priceCents": 5900,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/a7114dd3-a524-459d-a2c1-c1afece7baa4_20261208214901.webp"
+    },
+    {
+      "category": "SOBREMESAS",
+      "name": "BROWNIE",
+      "priceCents": 1200,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/aa89db67-c1be-4be6-bc17-2fb701c552f2_20261208214902.webp"
+    },
+    {
+      "category": "REFRIGERANTE LATA (350ml)",
+      "name": "COCA - COLA TRADICIONAL - 350ML",
+      "priceCents": 900,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/8ce96698-e507-418f-93db-bfcbeb08a7f8_20261208214853.webp"
+    },
+    {
+      "category": "REFRIGERANTE LATA (350ml)",
+      "name": "COCA - COLA ZERO - 350ML",
+      "priceCents": 900,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/88db1246-0605-4bcc-8459-891063d3de3f_20261208214853.webp"
+    },
+    {
+      "category": "REFRIGERANTE LATA (350ml)",
+      "name": "FANTA LARANJA - 350 ML",
+      "priceCents": 900,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/69a3e720-9bc6-4c7e-935b-aa6d8cdb231c_20261208214853.webp"
+    },
+    {
+      "category": "REFRIGERANTE LATA (350ml)",
+      "name": "FANTA LARANJA ZERO - 350 ML",
+      "priceCents": 900,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/a7d3c8cd-858e-4f33-b206-89ead3242040_20261208214854.webp"
+    },
+    {
+      "category": "REFRIGERANTE LATA (350ml)",
+      "name": "FANTA UVA - 350 ML",
+      "priceCents": 900,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/fcd49ac4-5687-4f0c-880c-0f6ca70ffeea_20261208214854.webp"
+    },
+    {
+      "category": "REFRIGERANTE LATA (350ml)",
+      "name": "GUARANÁ ANTÁRTICA - 350 ML",
+      "priceCents": 900,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/e280bdc3-04eb-42ea-8f93-2e10d05c50cc_20261208214854.webp"
+    },
+    {
+      "category": "REFRIGERANTE LATA (350ml)",
+      "name": "GUARANÁ ANTÁRTICA ZERO - 350ML",
+      "priceCents": 900,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/a87f1af5-8498-49f1-972e-e5dc4a551c7e_20261208214854.webp"
+    },
+    {
+      "category": "REFRIGERANTE LATA (350ml)",
+      "name": "PEPSI BLACK - 350 ML",
+      "priceCents": 800,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/765b8f2d-24fe-4908-b2a0-07716fb7c0e4_20261208214854.webp"
+    },
+    {
+      "category": "REFRIGERANTE LATA (350ml)",
+      "name": "PEPSI TRADICIONAL - 350 ML",
+      "priceCents": 900,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/1f6c3b3c-7587-4654-9249-37e7a332a6a5_20261208214854.webp"
+    },
+    {
+      "category": "REFRIGERANTE LATA (350ml)",
+      "name": "SCHWEPPES CITRUS - 350ML",
+      "priceCents": 900,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/c308c383-666b-46b0-bd94-77fb9d525bb4_20261208214854.webp"
+    },
+    {
+      "category": "REFRIGERANTE LATA (350ml)",
+      "name": "SPRITE - 350 ML",
+      "priceCents": 900,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/340ef633-ea3e-41ea-878a-1a665531361e_20261208214854.webp"
+    },
+    {
+      "category": "REFRIGERANTE LATA (350ml)",
+      "name": "SPRITE ZERO - 350 ML",
+      "priceCents": 900,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/4026dd45-8baa-4356-aade-fb4bfb261eb5_20261208214854.webp"
+    },
+    {
+      "category": "REFRIGERANTE (600ml)",
+      "name": "COCA - COLA - 600ML",
+      "priceCents": 1100,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/0c674176-bb4b-4e10-9235-a3ed9ca6d3f0_20261208214852.webp"
+    },
+    {
+      "category": "REFRIGERANTE (600ml)",
+      "name": "COCA - COLA ZERO - 600ML",
+      "priceCents": 1100,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/d92e4d4b-2079-478b-83de-d5421c82e40b_20261208214852.webp"
+    },
+    {
+      "category": "REFRIGERANTE 1 LITRO",
+      "name": "COCA COLA 1L",
+      "priceCents": 1200,
+      "photoUrl": null
+    },
+    {
+      "category": "REFRIGERANTE 1 LITRO",
+      "name": "GUARANÁ ANTÁRTICA - 1L",
+      "priceCents": 1200,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/eabff9fc-3d8b-4015-922c-09285a3eacfd_20261208214852.webp"
+    },
+    {
+      "category": "REFRIGERANTE 1 LITRO",
+      "name": "GUARANÁ ANTÁRTICA ZERO - 1L",
+      "priceCents": 1200,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/6ad0b431-621c-4cf8-b18a-b672b476c3ff_20261208214853.webp"
+    },
+    {
+      "category": "REFRIGERANTE 1 LITRO",
+      "name": "PEPSI BLACK - 1L",
+      "priceCents": 1200,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/126d2f65-8223-4744-9530-f372f3b2e37f_20261208214853.webp"
+    },
+    {
+      "category": "REFRIGERANTE 1 LITRO",
+      "name": "PEPSI TRADICIONAL - 1L",
+      "priceCents": 1200,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/19e8b139-1190-440f-b9b3-844cff94fe00_20261208214853.webp"
+    },
+    {
+      "category": "REFRIGERANTE 1 LITRO",
+      "name": "SUKITA LARANJA - 1L",
+      "priceCents": 1200,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/4a348187-6ea9-43c1-8585-96022a8033a7_20261208214853.webp"
+    },
+    {
+      "category": "REFRIGERANTES 2 LITROS",
+      "name": "COCA - COLA - 2 LITROS",
+      "priceCents": 1800,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/e0a1bce6-f82b-40e4-a180-c1170e91a68a_20261208214855.webp"
+    },
+    {
+      "category": "REFRIGERANTES 2 LITROS",
+      "name": "COCA - COLA ZERO - 2 LITROS",
+      "priceCents": 1800,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/1f215d4f-7e6b-4052-b275-fcb138cb8270_20261208214855.webp"
+    },
+    {
+      "category": "ÁGUAS E OUTROS",
+      "name": "ÁGUA COM GÁS AQUARELA - 500ML",
+      "priceCents": 500,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/64ffec6a-73e0-4b8b-b468-a2a735d736e6_20261208214850.webp"
+    },
+    {
+      "category": "ÁGUAS E OUTROS",
+      "name": "ÁGUA SEM GÁS AQUARELA - 500ML",
+      "priceCents": 500,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/f0121de7-399b-4949-8432-2ce75d634c60_20261208214850.webp"
+    },
+    {
+      "category": "ÁGUAS E OUTROS",
+      "name": "H2O LIMÃO - 500 ML",
+      "priceCents": 1000,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/595fa7b6-5645-4a94-ab71-c8ccd045d202_20261208214850.webp"
+    },
+    {
+      "category": "ÁGUAS E OUTROS",
+      "name": "H2O LIMONETO - 500ML",
+      "priceCents": 1000,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/2ee4167d-2664-4d82-9ad8-2179c977b401_20261208214850.webp"
+    },
+    {
+      "category": "ÁGUAS E OUTROS",
+      "name": "MICHELOBY",
+      "priceCents": 1390,
+      "photoUrl": null
+    },
+    {
+      "category": "SUCOS DA CASA",
+      "name": "PINK LEMONADE - 400ML",
+      "priceCents": 1700,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/a732dbf8-fc02-4ce4-ae73-528df519c5cc_20261208222838.webp"
+    },
+    {
+      "category": "SUCOS DA CASA",
+      "name": "SODA ITALIANA - 300ML",
+      "priceCents": 1200,
+      "photoUrl": null
+    },
+    {
+      "category": "SUCOS DA CASA",
+      "name": "SUCOS DA CASA - POLPA DA FRUTA -400ML",
+      "priceCents": 1500,
+      "photoUrl": null
+    },
+    {
+      "category": "BEBIDAS PARA CONSUMO NO LOCAL",
+      "name": "LIMÃO E GELO",
+      "priceCents": 200,
+      "photoUrl": null
+    },
+    {
+      "category": "BEBIDAS PARA CONSUMO NO LOCAL",
+      "name": "REFRIGERANTE KS",
+      "priceCents": 700,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/a372630e-d0f0-4602-82b7-a59dd63968ae_20261208214856.webp"
+    },
+    {
+      "category": "CERVEJAS",
+      "name": "CERVEJA ORIGINAL - 600ML",
+      "priceCents": 1900,
+      "photoUrl": null
+    },
+    {
+      "category": "CERVEJAS",
+      "name": "HEINEKEN - 600 ML",
+      "priceCents": 2000,
+      "photoUrl": null
+    },
+    {
+      "category": "CERVEJAS",
+      "name": "HEINEKEN LONG NECK - 330ML",
+      "priceCents": 1600,
+      "photoUrl": null
+    },
+    {
+      "category": "CERVEJAS",
+      "name": "HEINEKEN LONG NECK O% ÁLCOOL - 330ML -",
+      "priceCents": 1600,
+      "photoUrl": null
+    },
+    {
+      "category": "CERVEJAS",
+      "name": "MICHELOB ULTRA - LONG NECK 330ML",
+      "priceCents": 1600,
+      "photoUrl": null
+    },
+    {
+      "category": "CHOPP ARTESANAL",
+      "name": "CHOPE SUINGA - PILSEN (400 ML)- BEER PROAZ",
+      "priceCents": 1500,
+      "photoUrl": "https://files.menudino.com/merchants/c5f11778-2faf-11ee-9964-0022483864db/items/images/small/16d7eddd-757e-4287-a6cd-9e0563846608_20261208214850.webp"
+    }
+  ]
+}
