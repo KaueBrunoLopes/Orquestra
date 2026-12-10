@@ -169,7 +169,7 @@ export function OrderComposer({endpoint,products,online,onRefresh,onPendingChang
   {error&&<p className="notice error" role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
   {!pending&&<form onSubmit={add}><fieldset disabled={!online||busy||lines.length>=50}>
    <label>Produto<select aria-label="Produto" value={visibleProducts.some(p=>p.id===productId)?productId:''} required onChange={e=>setProductId(e.target.value)}><option value="">Selecione</option>{visibleProducts.map(p=><option key={p.id} value={p.id}>{p.name} — {money(p.priceCents)}</option>)}</select></label>
-   {context.seatCount!==undefined&&<label>Cadeira<select aria-label="Cadeira" value={seat} onChange={e=>setSeat(e.target.value)}><option value="">Consumo coletivo da mesa</option>{Array.from({length:context.seatCount},(_,i)=><option key={i+1} value={i+1}>Cadeira {i+1}</option>)}</select></label>}
+   {context.seatCount!==undefined&&<label>Cadeira<select aria-label="Cadeira" value={seat} onChange={e=>setSeat(e.target.value)}><option value="">Mesa toda (sem cadeira)</option>{Array.from({length:context.seatCount},(_,i)=><option key={i+1} value={i+1}>Cadeira {i+1}</option>)}</select></label>}
    <label>Quantidade<input aria-label="Quantidade" type="number" min={1} max={99} required value={quantity} onChange={e=>setQuantity(Number(e.target.value))}/></label>
    <label>Observação (opcional)<input aria-label="Observação (opcional)" maxLength={160} value={note} onChange={e=>setNote(e.target.value)}/></label>
    {!!visibleProducts.find(p=>p.id===productId)?.optionGroups?.length&&<OptionFields groups={visibleProducts.find(p=>p.id===productId)!.optionGroups!} selected={staffSelections} onChange={setStaffSelections}/>}
@@ -177,6 +177,6 @@ export function OrderComposer({endpoint,products,online,onRefresh,onPendingChang
   </fieldset></form>}
   {lines.map(l=><div className="inline-controls" key={l.key}><span>{l.quantity} × {l.name}{l.optionLabels?.length?' · '+l.optionLabels.join(', '):''}{l.seatNumber?' · Cadeira '+l.seatNumber:''}{l.note?' · '+l.note:''}</span><strong>{money(l.priceCents*l.quantity)}</strong>{!pending&&<button className="btn secondary small" type="button" disabled={busy} onClick={()=>setLines(v=>v.filter(x=>x.key!==l.key))}>Remover</button>}</div>)}
   {!!lines.length&&<p><strong>Total estimado: {money(lines.reduce((n,l)=>n+l.priceCents*l.quantity,0))}</strong></p>}
-  <button type="button" className="btn" disabled={!online||busy||!lines.length} onClick={()=>void send()}>{busy?'Verificando…':pending?'Verificar o mesmo envio':'Confirmar pedido'}</button>
+  <button type="button" className="btn" disabled={!online||busy||!lines.length} onClick={()=>void send()}>{busy?'Verificando…':pending?'Conferir se o pedido chegou':'Confirmar pedido'}</button>
  </section>;
 }

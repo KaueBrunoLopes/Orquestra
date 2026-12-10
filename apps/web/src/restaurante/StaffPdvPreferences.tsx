@@ -17,10 +17,10 @@ export function StaffPdvPreferences({csrfToken,active,disabled,onPendingChange}:
   if(!pending.current){if(!data||bp===null||bp>10000)return;pending.current={serviceFeeBp:bp,expectedRevision:data.revision,idempotencyKey:makeIdempotency()};}
   lock.current=true;setBusy(true);setError('');setNotice('');
   try{accept(await post<Pref>(path,pending.current,{'X-CSRF-Token':csrfToken}));pending.current=null;setUncertain(false);setNotice('Sugestão atualizada. Nenhuma conta foi alterada.');}
-  catch(e){if(uncertain||!(e instanceof ApiError)||e.status===0||e.status>=500||e.status===429){setUncertain(true);setError('Envio não confirmado. Consulte a mesma configuração.');}else{pending.current=null;setUncertain(false);setError(humanError(e));}}
+  catch(e){if(uncertain||!(e instanceof ApiError)||e.status===0||e.status>=500||e.status===429){setUncertain(true);setError('A conexão falhou antes da confirmação. Toque em “Conferir se foi registrado”.');}else{pending.current=null;setUncertain(false);setError(humanError(e));}}
   finally{lock.current=false;setBusy(false);}
  }
  return <section aria-label="Preferências do caixa"><h3>Taxa de serviço sugerida</h3><p>Percentual oferecido ao operador. A cobrança continua opcional e depende de confirmação por conta.</p>{error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
  {data&&<form onSubmit={e=>{e.preventDefault();void save();}}><fieldset disabled={disabled||busy||uncertain}><label>Percentual padrão (%)<input inputMode="decimal" value={fee} onChange={e=>setFee(e.target.value)}/></label><button className="btn secondary" disabled={bp===null||bp>10000}>Salvar sugestão</button></fieldset></form>}
- {uncertain?<button type="button" className="btn secondary" disabled={disabled||busy} onClick={()=>void save()}>Consultar mesma configuração</button>:<button type="button" className="btn secondary small" disabled={disabled||busy} onClick={()=>void load()}>Atualizar preferência</button>}</section>;
+ {uncertain?<button type="button" className="btn secondary" disabled={disabled||busy} onClick={()=>void save()}>Conferir se foi registrado</button>:<button type="button" className="btn secondary small" disabled={disabled||busy} onClick={()=>void load()}>Atualizar preferência</button>}</section>;
 }

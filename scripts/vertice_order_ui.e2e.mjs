@@ -72,8 +72,8 @@ try{
  await page.getByRole('button',{name:'Confirmar pedido'}).click();
  await page.getByRole('dialog').getByText('Envio não confirmado.',{exact:false}).waitFor();
  assert.equal(commands.length,1);
- assert.equal(await page.getByRole('button',{name:'Verificar o mesmo envio'}).isEnabled(),true);
- await page.getByRole('button',{name:'Verificar o mesmo envio'}).click();
+ assert.equal(await page.getByRole('button',{name:'Conferir se o pedido chegou'}).isEnabled(),true);
+ await page.getByRole('button',{name:'Conferir se o pedido chegou'}).click();
  await page.getByText('Pedido registrado:',{exact:false}).waitFor();
  assert.equal(commands.length,2);
  assert.equal(commands[0].occupancyRef,'b'.repeat(64));

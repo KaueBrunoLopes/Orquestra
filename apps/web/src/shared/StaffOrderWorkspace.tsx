@@ -54,7 +54,7 @@ export function StaffOrderWorkspace({products,seatCount,consumption,lines,online
   <div className="waiter-order-context">
    <button className="waiter-consumption-link" type="button" onClick={()=>open('consumption')}><span>Consumo lançado</span><strong>{gross===undefined?'Consultar':money(gross)}</strong><ChevronRight size={17}/></button>
    <div className="waiter-seat-heading"><strong>Para quem?</strong><span>{seatLabel(selectedSeat)}</span></div>
-   <div className="waiter-seat-strip" role="group" aria-label="Cadeiras e consumo coletivo">{groupedSeats.map(n=><button key={n??'all'} className="waiter-seat-button" type="button" aria-pressed={selectedSeat===n} disabled={!editable} onClick={()=>setSeat(n)}><strong>{seatLabel(n)}</strong>{draftCount(n)>0&&<span>{draftCount(n)} novo(s)</span>}</button>)}</div>
+   <div className="waiter-seat-strip" role="group" aria-label="Cadeiras e mesa toda">{groupedSeats.map(n=><button key={n??'all'} className="waiter-seat-button" type="button" aria-pressed={selectedSeat===n} disabled={!editable} onClick={()=>setSeat(n)}><strong>{seatLabel(n)}</strong>{draftCount(n)>0&&<span>{draftCount(n)} novo(s)</span>}</button>)}</div>
   </div>
   <div className="waiter-order-body">
    <div className="waiter-catalog">
@@ -82,14 +82,14 @@ export function StaffOrderWorkspace({products,seatCount,consumption,lines,online
     {localError&&<p role="alert">{localError}</p>}
    </>}
    {mode==='review'&&<>{error&&<p role="alert">{error}</p>}{localError&&<p role="alert">{localError}</p>}
-    {pending&&<p role="status">Não refaça o pedido. Consulte o mesmo envio.</p>}
+    {pending&&<p role="status">Não refaça o pedido. Toque em “Conferir se o pedido chegou”.</p>}
     {reviewSeats.filter(n=>lines.some(l=>l.seatNumber===n)).map(n=><section className="waiter-review-group" key={n??'all'}><h3>{seatLabel(n)}</h3>{lines.filter(l=>l.seatNumber===n).map(l=><article className="waiter-review-line" key={l.key}><div><strong>{l.name}</strong><small>{l.optionLabels?.join(' · ')}{l.note?' · '+l.note:''}</small><strong>{money(l.priceCents*l.quantity)}</strong></div><div className="waiter-review-quantity"><button type="button" aria-label={'Diminuir '+l.name} disabled={!editable||l.quantity<=1} onClick={()=>onQuantity(l.key,l.quantity-1)}><Minus size={18}/></button><span>{l.quantity}</span><button type="button" aria-label={'Aumentar '+l.name} disabled={!editable||l.quantity>=99} onClick={()=>onQuantity(l.key,l.quantity+1)}><Plus size={18}/></button></div>{!pending&&<div className="waiter-review-actions"><button type="button" className="btn secondary small" disabled={!editable} onClick={()=>editLine(l)}>Editar</button><button type="button" className="btn secondary small" disabled={busy} onClick={()=>onRemove(l.key)}>Remover</button></div>}</article>)}</section>)}
     {lines.some(l=>l.seatNumber!==null&&l.seatNumber>seatCount)&&<p role="alert">A configuração de cadeiras mudou. Remova os itens das cadeiras indisponíveis antes de enviar.</p>}
    </>}
    {mode==='consumption'&&<>{!consumption?<p>Consumo ainda não consultado. Atualize a comanda.</p>:<><p><strong>Total bruto da mesa: {money(gross??0)}</strong></p><p className="hint">Sem pagamentos ou descontos. Saldo final no Caixa.</p>{consumptionSeats.map(n=>{const items=consumption.items.filter(i=>i.seatNumber===n),group=consumption.groups.find(g=>g.seatNumber===n);return <section key={n??'all'} className="waiter-review-group"><h3>{seatLabel(n)} · {money(group?.grossCents??0)}</h3>{items.length?items.map(i=><div className="waiter-preview-line" key={i.id}><span>{i.quantity}× {i.name}<small>{stateLabels[i.state]??i.state}</small></span><strong>{money(i.grossCents)}</strong></div>):<small>Sem lançamentos</small>}</section>;})}{consumption.truncated&&<p className="hint">Listagem limitada a 500 lançamentos; os totais incluem todos os itens ativos.</p>}</>}</>}
    </div>
    {mode==='product'&&edit&&<footer><button type="button" className="btn secondary" onClick={close} disabled={busy}><ArrowLeft size={17}/> Voltar</button><button type="button" className="btn" disabled={!editable||!priced||!Number.isInteger(edit.quantity)||edit.quantity<1||edit.quantity>99} onClick={save}>{edit.key?'Salvar':'Adicionar ao pedido'} · {priced?money(priced.unit*edit.quantity):'Confira opções'}</button></footer>}
-   {mode==='review'&&<footer><div className="waiter-sheet-total"><span>Total estimado</span><strong>{money(total)}</strong></div><button type="button" className="btn" disabled={!online||busy||!lines.length||!pending&&(!editable||lines.some(l=>l.seatNumber!==null&&l.seatNumber>seatCount))} onClick={onSend}>{busy?'Verificando…':pending?'Verificar o mesmo envio':'Confirmar pedido'}</button></footer>}
+   {mode==='review'&&<footer><div className="waiter-sheet-total"><span>Total estimado</span><strong>{money(total)}</strong></div><button type="button" className="btn" disabled={!online||busy||!lines.length||!pending&&(!editable||lines.some(l=>l.seatNumber!==null&&l.seatNumber>seatCount))} onClick={onSend}>{busy?'Verificando…':pending?'Conferir se o pedido chegou':'Confirmar pedido'}</button></footer>}
    </>}
   </dialog>
  </section>;

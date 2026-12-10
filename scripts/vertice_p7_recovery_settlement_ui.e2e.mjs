@@ -70,14 +70,14 @@ try{
  await p2.addInitScript(()=>{new MutationObserver(()=>{const ok=document.querySelector('dialog.ui-confirm[open] .ui-confirm-ok');if(ok)ok.click();}).observe(document,{subtree:true,childList:true});});await p2.goto(url);
  const basic=p2.getByRole('region',{name:'Encerramento simplificado'});
  await basic.getByLabel('Mesa para encerramento').selectOption('occ_test');
- await basic.getByLabel('Meio externo').selectOption('PIX');
+ await basic.getByLabel('Forma de pagamento').selectOption('PIX');
  const close=basic.getByRole('button',{name:'Confirmar quitação e liberar mesa'});
  assert.equal(await close.isDisabled(),true);
  pendingItems=0;await basic.getByRole('button',{name:'Atualizar atendimentos'}).click();
  await basic.getByRole('button',{name:'Confirmar quitação e liberar mesa'}).waitFor();
  await close.click();await basic.getByText('Envio não confirmado.',{exact:false}).waitFor();
  assert.equal(commands.length,1);
- await basic.getByRole('button',{name:'Consultar mesmo fechamento'}).click();
+ await basic.getByRole('button',{name:'Conferir se foi registrado'}).click();
  await basic.getByText('Quitação confirmada e mesa liberada.',{exact:true}).waitFor();
  assert.equal(commands.length,2);assert.equal(settled,true);
  assert.equal(await p2.evaluate(()=>localStorage.length+sessionStorage.length),0);

@@ -1,6 +1,7 @@
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import {api,post,ApiError,humanError,makeIdempotency} from '../shared/api';
 import {useStaffStream} from '../shared/useStaffStream';
+import {useArrivalAlert,useScreenWakeLock} from '../shared/staffAlerts';
 type Stage={label:string;state:'RECEIVED'|'IN_PREPARATION'|'READY'};
 type Station={id:string;name:string;flow:Stage[]};
 type Config={mode:'CENTRAL'|'SECTORS';flow:Stage[];stations:Station[];assignments:Record<string,string>};
@@ -45,13 +46,17 @@ export function StaffKitchen({csrfToken,viewKds,viewSalon,updateKds}:{csrfToken:
  }
  useEffect(()=>{void load();const update=()=>setOnline(navigator.onLine);window.addEventListener('online',update);window.addEventListener('offline',update);return()=>{loadVersion.current++;window.removeEventListener('online',update);window.removeEventListener('offline',update);};},[viewKds,viewSalon]);
  const status=useStaffStream(!!queue||!!salon,()=>void load());
+ // Item novo na fila do setor escolhido toca e vibra; a tela da cozinha fica acesa.
+ const arrivals=useMemo(()=>queue?queue.items.map(i=>({id:i.id,relevant:i.state==='RECEIVED'&&(station==='all'||(i.stationId??'central')===station)})):null,[queue,station]);
+ useArrivalAlert(arrivals,'kitchen');
+ useScreenWakeLock(!!queue);
  useEffect(()=>{if(!uncertain)return;const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue='';};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[uncertain]);
  async function advance(item?:Item){
   if(lock.current||!online||!navigator.onLine)return;
   if(!command.current&&item)command.current={id:item.id,body:{expectedRevision:item.revision,idempotencyKey:makeIdempotency()}};
   if(!command.current)return;lock.current=true;setBusy(true);setError('');
   try{await post(base+'items/'+command.current.id+'/advance',command.current.body,{'content-type':'application/json','X-CSRF-Token':csrfToken});command.current=null;setUncertain(false);await load();}
-  catch(e){if(uncertain||!(e instanceof ApiError)||e.status===0||e.status>=500||e.status===429){setUncertain(true);setError('Atualização não confirmada. Verifique o mesmo envio.');}else{command.current=null;setUncertain(false);setError(e.code==='KDS_CONFLICT'?'O item mudou. Confira a fila atualizada.':humanError(e));await load();}}
+  catch(e){if(uncertain||!(e instanceof ApiError)||e.status===0||e.status>=500||e.status===429){setUncertain(true);setError('A conexão falhou antes da confirmação. Toque em “Conferir se foi registrado”.');}else{command.current=null;setUncertain(false);setError(e.code==='KDS_CONFLICT'?'O item mudou. Confira a fila atualizada.':humanError(e));await load();}}
   finally{lock.current=false;setBusy(false);}
  }
  if(!queue&&!salon&&!error)return null;
@@ -63,7 +68,7 @@ export function StaffKitchen({csrfToken,viewKds,viewSalon,updateKds}:{csrfToken:
  const activeItems=(queue?.items??[]).filter(i=>['RECEIVED','IN_PREPARATION'].includes(i.state));
  async function fullscreen(){if(cardsOnly){setCardsOnly(false);if(document.fullscreenElement===board.current)await document.exitFullscreen().catch(()=>{});return;}setCardsOnly(true);try{await board.current?.requestFullscreen?.();}catch{/* fallback: modo imersivo CSS, sem cabeçalho */}}
  return <section ref={board} className={'staff-kds-board'+(cardsOnly?' cards-only':'')}>{cardsOnly&&<button className="btn secondary small staff-kds-exit" type="button" onClick={()=>void fullscreen()} aria-label="Sair da tela cheia">Sair da tela cheia</button>}<h2>Produção e salão</h2><p className={!online?'staff-kds-offline':undefined} role="status">{status==='live'?'Atualização em tempo real':!online?'Sem conexão — alterações bloqueadas':'Reconectando / conferência periódica'}</p>{error&&<p role="alert">{error}</p>}
- <button className="btn secondary small staff-kds-refresh" type="button" disabled={!online||busy} onClick={()=>void load()}>Atualizar produção</button>{uncertain&&<button className="btn" type="button" disabled={!online||busy} onClick={()=>void advance()}>Verificar mesma atualização</button>}
+ <button className="btn secondary small staff-kds-refresh" type="button" disabled={!online||busy} onClick={()=>void load()}>Atualizar produção</button>{uncertain&&<button className="btn" type="button" disabled={!online||busy} onClick={()=>void advance()}>Conferir se foi registrado</button>}
  {queue&&<><div className="staff-kds-controls"><h3>Cozinha digital</h3><label>Setor<select value={station} onChange={e=>setStation(e.target.value)}><option value="all">Todos</option>{groups.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label><label>Exibir<select value={filter} onChange={e=>setFilter(e.target.value)}><option value="active">Em aberto</option><option value="RECEIVED">Recebidos</option><option value="IN_PREPARATION">Em preparo</option><option value="READY">Prontos</option><option value="CANCELLED">Cancelados</option><option value="all">Todos</option></select></label><button className="btn secondary small" type="button" aria-pressed={compact} onClick={()=>setCompact(v=>!v)}>{compact?'Modo operacional':'Modo compacto'}</button><button className="btn secondary small" type="button" onClick={()=>void fullscreen()}>Tela cheia — somente cards</button></div>
  <div className="staff-kds-kpis"><div><strong>{activeItems.length}</strong><span>Itens em aberto</span></div><div><strong>{activeItems.filter(i=>(wait(i)??-1)>=16).length}</strong><span>Itens há 16+ min</span></div><div><strong>{queue.items.filter(i=>i.state==='READY').length}</strong><span>Itens prontos</span></div></div>
  {queue.truncated&&<p role="alert">Fila acima do limite de visualização. Confira os pedidos pendentes antes de continuar.</p>}

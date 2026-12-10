@@ -27,13 +27,13 @@ export function StaffCounter({csrfToken,canConfigure,active,onReceive,onPendingC
   try{const action=pending.current.action,result=await post<Sale&{closedAt?:string|null}>(base+'/'+action,pending.current.body,{'X-CSRF-Token':csrfToken});pending.current=null;setUncertain(false);
    if(action==='open'){if(result.closedAt)setNotice('Esta venda já foi encerrada. Consulte o histórico.');else{setSelected(result);setNotice('Venda aberta. Adicione os produtos e confirme o pedido.');}}
    else setNotice('Configuração de balcão atualizada.');
-  }catch(e){if(uncertain||!(e instanceof ApiError)||e.status===0||e.status>=500||e.status===429){setUncertain(true);setError('Envio não confirmado. Consulte a mesma operação.');}else{pending.current=null;setUncertain(false);setError(humanError(e));}}
+  }catch(e){if(uncertain||!(e instanceof ApiError)||e.status===0||e.status>=500||e.status===429){setUncertain(true);setError('A conexão falhou antes da confirmação. Toque em “Conferir se foi registrado”.');}else{pending.current=null;setUncertain(false);setError(humanError(e));}}
   finally{lock.current=false;setBusy(false);if(!pending.current)await load(true);}
  }
  const blocked=busy||uncertain||draft||orderPending||!online;
  return <section className="staff-cashier" aria-label="Venda de balcão"><h2>Venda de balcão</h2><p>Venda sem mesa física. Os pedidos usam a cozinha e a mesma comanda financeira do restaurante.</p>
  {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}{!online&&<p role="status">Sem conexão. Nenhum lançamento será enviado.</p>}
- {uncertain?<button type="button" className="btn" disabled={busy||!online} onClick={()=>void execute()}>Consultar mesma operação</button>:<button type="button" className="btn secondary small" disabled={blocked} onClick={()=>void load()}>Atualizar vendas e cardápio</button>}
+ {uncertain?<button type="button" className="btn" disabled={busy||!online} onClick={()=>void execute()}>Conferir se foi registrado</button>:<button type="button" className="btn secondary small" disabled={blocked} onClick={()=>void load()}>Atualizar vendas e cardápio</button>}
  {data&&canConfigure&&<button type="button" className="btn secondary small" disabled={blocked||data.enabled&&data.sales.length>0} onClick={async()=>{if(await askConfirm(data.enabled?'Desativar vendas de balcão?':'Ativar vendas de balcão neste restaurante?'))void execute('configure',{enabled:!data.enabled,expectedRevision:data.revision});}}>{data.enabled?'Desativar balcão':'Ativar balcão'}</button>}
  {data&&!data.enabled&&<p>Balcão desativado. A gerência pode ativá-lo sem alterar as mesas ou o NFC.</p>}
  {data?.enabled&&<><button type="button" className="btn" disabled={blocked||data.sales.length>=100} onClick={()=>void execute('open',{})}>{busy?'Carregando…':'Nova venda'}</button>

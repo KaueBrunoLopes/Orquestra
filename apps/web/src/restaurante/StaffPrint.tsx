@@ -33,14 +33,14 @@ export function StaffPrint({csrfToken,canPrint,canReprint}:{csrfToken:string;can
    if(type==='attempt'){setPreview(result);setOpened(false);setReason('');}
    if(type==='event'){if((body as any).eventType==='PRINT_UI_OPENED')setOpened(true);else{setPreview(null);setOpened(false);setReason('');}}
    await load();
-  }catch(e){if(uncertain||!(e instanceof ApiError)||e.status===0||e.status>=500||e.status===429){setUncertain(true);setError('Registro não confirmado. Verifique o mesmo envio, sem criar nova tentativa.');}else{pending.current=null;setUncertain(false);setError(e.code==='PRINT_CONFLICT'?'O ticket, configuração ou tentativa mudou. Atualize a fila.':humanError(e));await load();}}
+  }catch(e){if(uncertain||!(e instanceof ApiError)||e.status===0||e.status>=500||e.status===429){setUncertain(true);setError('A conexão falhou antes da confirmação. Toque em “Conferir se foi registrado”; não imprima de novo.');}else{pending.current=null;setUncertain(false);setError(e.code==='PRINT_CONFLICT'?'O ticket, configuração ou tentativa mudou. Atualize a fila.':humanError(e));await load();}}
   finally{lock.current=false;setBusy(false);}
  }
  if(!queue&&!error&&!preview)return null;
  const report=(eventType:string)=>{if(preview)void execute({path:base+'attempts/'+preview.attemptId+'/events',body:{eventType,reason:eventType==='PRINT_FAILED'?reason:''},type:'event'});};
  return <section className="staff-print"><h2>Impressão manual</h2><p>O sistema registra tentativas, não confirma impressão física automaticamente.</p>{error&&<p role="alert">{error}</p>}
  <div className="inline-controls"><button className="btn secondary small" type="button" disabled={busy||uncertain} onClick={()=>void load()}>Atualizar fila</button>{canPrint&&<button className="btn secondary small" type="button" disabled={busy||uncertain||!!preview} onClick={()=>void execute({path:base+'jobs/sync',body:{},type:'sync'})}>Preparar tickets pendentes</button>}</div>
- {uncertain&&<button className="btn" type="button" disabled={busy} onClick={()=>void execute()}>Verificar mesmo registro</button>}
+ {uncertain&&<button className="btn" type="button" disabled={busy} onClick={()=>void execute()}>Conferir se foi registrado</button>}
  {preview&&<div className="vertice-print-preview"><div className="vertice-print-ticket"><h3>{preview.action==='REPRINT'?'2ª VIA — REIMPRESSÃO':'PEDIDO'}</h3><p>Tentativa {preview.attemptId} · versão {preview.ticketVersion}</p>{preview.ticket.map(l=><article key={l.id}><strong>{l.cancelled?'CANCELADO — NÃO PRODUZIR: ':''}{l.quantity} × {l.name}</strong><p>{l.tableLabel.startsWith('Balcão ')?l.tableLabel:'Mesa '+l.tableLabel}{l.seatNumber?' · Cadeira '+l.seatNumber:''} · {l.stationName}</p>{l.note&&<p>{l.note}</p>}</article>)}</div>
  <p>Escolha manualmente {preview.printerLabel??'a impressora do navegador'}. Se o diálogo falhar, registre a falha.</p>
  {!opened?<button className="btn" type="button" disabled={busy||uncertain} onClick={()=>report('PRINT_UI_OPENED')}>Registrar abertura da prévia</button>:<button className="btn" type="button" disabled={busy||uncertain} onClick={()=>window.print()}>Abrir diálogo de impressão</button>}

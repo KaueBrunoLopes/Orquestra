@@ -26,14 +26,14 @@ export function StaffCashShift({csrfToken,canConfigure,active,onPendingChange}:{
   if(action&&body&&!pending.current)pending.current={action,body:{...body,idempotencyKey:makeIdempotency()}};
   if(!pending.current)return;lock.current=true;setBusy(true);setError('');setNotice('');
   try{await post(base+'/'+pending.current.action,pending.current.body,{'X-CSRF-Token':csrfToken});pending.current=null;setUncertain(false);setNotice('Operação de caixa registrada.');setAmount('');setReason('');setCounted('');setClosingReason('');}
-  catch(e){if(uncertain||!(e instanceof ApiError)||e.status===0||e.status>=500||e.status===429){setUncertain(true);setError('Registro não confirmado. Consulte o mesmo envio, sem repetir a operação.');}else{pending.current=null;setUncertain(false);setError(humanError(e));}}
+  catch(e){if(uncertain||!(e instanceof ApiError)||e.status===0||e.status>=500||e.status===429){setUncertain(true);setError('A conexão falhou antes da confirmação. Toque em “Conferir se foi registrado”; não registre de novo.');}else{pending.current=null;setUncertain(false);setError(humanError(e));}}
   finally{lock.current=false;setBusy(false);if(!pending.current)await load(true);}
  }
  const shift=data?.shift,value=cents(amount),real=cents(counted),start=cents(opening);
  const blocked=busy||uncertain||prefPending;
  return <section aria-label="Turno de caixa" className="staff-cashier"><h2>Turno de caixa</h2><p>Abertura, movimentações em dinheiro e conferência do operador. Não encerra mesas.</p>{error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
  <button type="button" className="btn secondary small" disabled={blocked} onClick={()=>void load()}>Atualizar turno</button>
- {uncertain&&<button type="button" className="btn" disabled={busy} onClick={()=>void execute()}>Consultar mesma operação</button>}
+ {uncertain&&<button type="button" className="btn" disabled={busy} onClick={()=>void execute()}>Conferir se foi registrado</button>}
  {data&&canConfigure&&!shift&&<button type="button" className="btn secondary" disabled={blocked} onClick={async()=>{if(await askConfirm(data.enabled?'Desativar controle de turnos? Todos os caixas precisam estar fechados.':'Ativar controle de turnos? Recebimentos passarão a exigir caixa aberto para o operador.'))void execute('configure',{enabled:!data.enabled,expectedRevision:data.settingsRevision});}}>{data.enabled?'Desativar controle de turnos':'Ativar controle de turnos'}</button>}
  {data&&!data.enabled&&<p>Controle de turnos desativado neste restaurante. Os recebimentos atuais continuam funcionando.</p>}
  {data?.enabled&&!shift&&<form onSubmit={e=>{e.preventDefault();if(start!==null)void execute('open',{registerLabel:label,openingCents:start});}}><fieldset disabled={blocked}><h3>Abrir caixa</h3><label>Identificação do caixa<input required maxLength={24} value={label} onChange={e=>setLabel(e.target.value)}/></label><label>Dinheiro inicial<input inputMode="decimal" required value={opening} onChange={e=>setOpening(e.target.value)}/></label><button className="btn" disabled={start===null||!label.trim()}>Abrir caixa</button></fieldset></form>}

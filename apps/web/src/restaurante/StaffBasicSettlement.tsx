@@ -45,7 +45,7 @@ export function StaffBasicSettlement({csrfToken,onPendingChange,canAdjust=false,
   try{
    const paidCheck=selected?.checkId;const amount=Number(pending.current.amountCents);await post(base+'settle',pending.current,{'X-CSRF-Token':csrfToken});if(paidCheck&&amount>0)setLastPaidCheck(paidCheck);pending.current=null;setUncertain(false);setNotice('Quitação confirmada e mesa liberada.');setSelection('');setMethod('');await load();
   }catch(e){
-   if(uncertain||!(e instanceof ApiError)||e.status===0||e.status>=500||e.status===429){setUncertain(true);setError('Envio não confirmado. Consulte o mesmo fechamento antes de repetir.');}
+   if(uncertain||!(e instanceof ApiError)||e.status===0||e.status>=500||e.status===429){setUncertain(true);setError('A conexão falhou antes da confirmação. Toque em “Conferir se foi registrado” antes de repetir.');}
    else{pending.current=null;setUncertain(false);setError(e.code==='FINANCE_PENDING'?'Saldo, mesa ou produção mudou. Confira novamente.':humanError(e));await load();}
   }finally{lock.current=false;setBusy(false);}
  }
@@ -62,8 +62,8 @@ export function StaffBasicSettlement({csrfToken,onPendingChange,canAdjust=false,
  {canAdjust&&!!selected.cancelledItems?.length&&<div aria-label="Itens cancelados ainda cobrados"><p>Itens cancelados que continuam no saldo. Desconte somente se o cliente não deve pagar por eles.</p>
  <label>Motivo do desconto<input value={reason} maxLength={160} disabled={busy||uncertain||adjustmentPending} onChange={e=>setReason(e.target.value)}/></label>
  <ul>{selected.cancelledItems.map(item=><li key={item.id}>{item.quantity}× {item.productName} — {money(item.chargedCents)} <button type="button" className="btn secondary small" disabled={busy||uncertain||adjustmentPending||reason.trim().length<2} onClick={()=>void adjust(item)}>Descontar</button></li>)}</ul></div>}
- {selected.balanceCents>0&&<label>Meio externo<select value={method} disabled={busy||uncertain||adjustmentPending} onChange={e=>setMethod(e.target.value)}><option value="">Selecione</option><option value="PIX">PIX</option><option value="CASH">Dinheiro</option><option value="CARD">Cartão</option><option value="OTHER">Outro</option></select></label>}
+ {selected.balanceCents>0&&<label>Forma de pagamento<select value={method} disabled={busy||uncertain||adjustmentPending} onChange={e=>setMethod(e.target.value)}><option value="">Selecione</option><option value="PIX">PIX</option><option value="CASH">Dinheiro</option><option value="CARD">Cartão</option><option value="OTHER">Outro</option></select></label>}
  <button className="btn" disabled={busy||uncertain||adjustmentPending||!!selected.adjustmentStale||selected.pendingItems>0||selected.balanceCents<0||selected.balanceCents>0&&!method} onClick={()=>void settle()}>Confirmar quitação e liberar mesa</button></>}
- {uncertain&&<button className="btn secondary" disabled={busy} onClick={()=>void settle()}>Consultar mesmo fechamento</button>}
+ {uncertain&&<button className="btn secondary" disabled={busy} onClick={()=>void settle()}>Conferir se foi registrado</button>}
  </section>;
 }

@@ -22,7 +22,7 @@ export function StaffManagerRelease({occupancyId,label,csrfToken,disabled=false,
    if(r.released!==1)throw Error('Resposta de liberação não confirmada');
    attempt.current=null;setUncertain(false);setPin('');dialog.current?.close();onReleased();
   }catch(e){
-   if(!(e instanceof ApiError)||e.status===0||e.status>=500){setUncertain(true);setError('Envio não confirmado. Digite o PIN novamente para consultar a mesma liberação, ou atualize as mesas.');}
+   if(!(e instanceof ApiError)||e.status===0||e.status>=500){setUncertain(true);setError('Envio não confirmado. Digite o PIN novamente e toque em “Conferir se foi registrado”, ou atualize as mesas.');}
    else{if(!uncertain){attempt.current=null;setError(humanError(e));}else setError('A liberação anterior não foi confirmada. '+humanError(e)+' Atualize as mesas antes de iniciar outra ação.');}
   }finally{setPin('');lock.current=false;setBusy(false);onPendingChange?.(false);}
  }
@@ -34,6 +34,6 @@ export function StaffManagerRelease({occupancyId,label,csrfToken,disabled=false,
  <label>PIN do gerente<input type="password" inputMode="numeric" autoComplete="off" required minLength={6} maxLength={8} value={pin} onChange={e=>setPin(e.target.value.replace(/\D/g,'').slice(0,8))}/></label>
  <label>Motivo da liberação<input value={reason} disabled={uncertain} maxLength={200} minLength={5} required onChange={e=>setReason(e.target.value)}/></label>
  {error&&<p role="alert">{error}</p>}{!managers.length&&!busy&&<p>Nenhum gerente disponível. A gerência também pode liberar diretamente no painel do restaurante.</p>}
- <div className="inline-controls"><button type="button" className="btn secondary" onClick={close}>Voltar</button><button type="submit" className="btn" disabled={!managerId||pin.length<6||reason.trim().length<5}>{uncertain?'Consultar mesma liberação':'Confirmar liberação'}</button></div>
+ <div className="inline-controls"><button type="button" className="btn secondary" onClick={close}>Voltar</button><button type="submit" className="btn" disabled={!managerId||pin.length<6||reason.trim().length<5}>{uncertain?'Conferir se foi registrado':'Confirmar liberação'}</button></div>
  </fieldset></form>{busy&&<p role="status">Verificando…</p>}</dialog></div>;
 }

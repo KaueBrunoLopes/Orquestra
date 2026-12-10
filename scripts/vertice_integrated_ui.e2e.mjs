@@ -119,11 +119,11 @@ try{
  await page.getByLabel('Valor em reais').fill('10,00');
  await page.getByLabel('Justificativa').fill('Pagamento de teste');
  assert.equal(await page.getByRole('button',{name:'Fechar conta e liberar mesa'}).isDisabled(),true);
- await page.getByLabel('Participantes no consumo coletivo').fill('3');
+ await page.getByLabel('Pessoas para dividir a mesa toda').fill('3');
  await page.getByRole('button',{name:'Registrar lançamento'}).click();
- await page.getByText('Envio não confirmado. Consulte o mesmo lançamento, sem registrar outro pagamento.').waitFor();
+ await page.getByText('A conexão falhou antes da confirmação. Toque em “Conferir se foi registrado”; não lance outro pagamento.').waitFor();
  assert.equal(commands.length,1);
- await page.getByRole('button',{name:'Consultar mesmo lançamento'}).click();
+ await page.getByRole('button',{name:'Conferir se foi registrado'}).click();
  await page.getByText('Operação registrada.',{exact:true}).waitFor();
  assert.equal(commands.length,2);
  await page.getByText('Mesa liberada',{exact:true}).waitFor();

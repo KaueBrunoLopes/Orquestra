@@ -18,7 +18,22 @@ if(path.startsWith('/t/')){
  void initialInfo.catch(()=>{});
  void import('./cliente/ClientEntry').then(({mountClient})=>mountClient(publicTagId,initialInfo)).catch(showBootError);
 }else{
+ addHomeScreenManifest(path);
  void import('./main').catch(showBootError);
+}
+/** Ícone na tela inicial para /equipe e /restaurante (parecer de UX 10/12/2026, P1).
+ * Só manifest: sem service worker nem cache offline (offline bloqueia operações).
+ * O manifest não tem start_url de propósito: o atalho abre o endereço em que foi criado,
+ * mantendo ?restaurante=…&area=… do aparelho autorizado. A página do cliente não recebe. */
+function addHomeScreenManifest(current:string){
+ const area=/^\/equipe(\/|$)/.test(current)?'equipe':/^\/restaurante(\/|$)/.test(current)?'restaurante':'';
+ if(!area)return;
+ const manifest=document.createElement('link');manifest.rel='manifest';manifest.href='/'+area+'.webmanifest';
+ const touch=document.createElement('link');touch.rel='apple-touch-icon';touch.href='/apple-touch-icon.png';
+ const capable=document.createElement('meta');capable.name='mobile-web-app-capable';capable.content='yes';
+ const appleCapable=document.createElement('meta');appleCapable.name='apple-mobile-web-app-capable';appleCapable.content='yes';
+ const title=document.createElement('meta');title.name='apple-mobile-web-app-title';title.content=area==='equipe'?'Equipe':'Restaurante';
+ document.head.append(manifest,touch,capable,appleCapable,title);
 }
 function showInitialSplash(){
  const root=document.getElementById('root');if(!root)return;

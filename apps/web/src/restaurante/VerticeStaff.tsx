@@ -19,6 +19,7 @@ import './staffBlueGray.css';
 import './restaurantSetup.css';
 import {api,post,ApiError,humanError} from '../shared/api';
 import {askConfirm} from '../shared/confirmDialog';
+import {useStaffAlertsEnabled} from '../shared/staffAlerts';
 
 type Role='WAITER'|'KITCHEN'|'CASHIER'|'MANAGER';
 const roles:Record<Role,string>={WAITER:'Garçom',KITCHEN:'Cozinha',CASHIER:'Caixa',MANAGER:'Gerência'};
@@ -143,6 +144,7 @@ export function VerticeStaffAccess(){
  const [screen,setScreen]=useState<Screen>('loading'),[roster,setRoster]=useState<Roster>([]),[principal,setPrincipal]=useState<Principal|null>(null);
  const [slug,setSlug]=useState(slugFromLink),[code,setCode]=useState(''),[staffId,setStaffId]=useState(''),[pin,setPin]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const [theme,setTheme]=useState<'light'|'dark'>(preferredTheme);
+ const [alertsOn,setAlertsOn]=useStaffAlertsEnabled();
  const [staffTab,setStaffTab]=useState<'atender'|'lancamentos'|'indicadores'|'semconsumo'|'clube'|'gerencia'|'historico'|'turno'|'balcao'>('atender');
  const [requestedTable,setRequestedTable]=useState<{id:string}|null>(null);
  const [cashierCollapsed,setCashierCollapsed]=useState(true);
@@ -173,13 +175,15 @@ export function VerticeStaffAccess(){
  const nothingToShow=!operation&&!!principal&&principal.role!=='MANAGER'&&!has('VIEW_TABLES')&&!(on('kds')&&has('VIEW_KDS'))&&!(on('orders')&&(has('CREATE_ORDER')||has('VIEW_BILL')))&&!(on('manualPrint')&&(has('PRINT_ORDER')||has('REPRINT_ORDER')))&&!clubOn;
  const brand=<div className="staff-brand"><img src="/tooru-mark.svg" alt=""/> <span>TOORU</span></div>;
  const themeToggle=<button type="button" className="btn secondary small staff-theme-toggle" aria-pressed={theme==='dark'} onClick={()=>setTheme(t=>t==='dark'?'light':'dark')}>{theme==='dark'?'Modo claro':'Modo escuro'}</button>;
+ // Som e vibração de chamados/pedidos novos: ligado por padrão, desligável neste aparelho.
+ const alertsToggle=<button type="button" className="btn secondary small staff-alerts-toggle" aria-pressed={alertsOn} title="Som e vibração quando chega chamado ou pedido novo" onClick={()=>setAlertsOn(!alertsOn)}>{alertsOn?'Som ligado':'Som desligado'}</button>;
  return <div className="staff-app" data-staff-design="blue-gray" data-staff-theme={theme}>
   {screen==='session'&&principal?<div className={'staff-shell'+(operation==='caixa'?' staff-shell-cashier '+(cashierCollapsed?'cashier-collapsed':'cashier-expanded'):'')}>
    <header className="staff-topbar">
     {operation==='caixa'&&areaAllowed&&<button ref={mobileMenuTrigger} type="button" className="cashier-mobile-trigger" aria-label={cashierCollapsed?'Abrir menu':'Recolher menu'} aria-expanded={!cashierCollapsed} aria-controls="cashier-navigation" onClick={()=>setCashierCollapsed(v=>!v)}>{cashierCollapsed?<PanelLeftOpen size={21}/>:<PanelLeftClose size={21}/>}</button>}
     {brand}
     <div className="staff-identity"><p className="eyebrow">ORQUESTRA RESTAURANTE · {operation?OPERATION_LABELS[operation]:'EQUIPE'}</p><h1>Olá, {principal.displayName}</h1><p>{roles[principal.role]} · Sessão individual ativa</p></div>
-    <div className="staff-actions">{themeToggle}<button className="btn" disabled={busy} onClick={()=>void run(async()=>{if((orderPending||financePending||basicPending||shiftPending||counterPending)&&!await askConfirm('Há uma operação não confirmada. Consulte a equipe antes de repetir. Encerrar mesmo assim?'))return;await post(staffBase+'/logout',{},{'content-type':'application/json','X-CSRF-Token':principal.csrfToken});await resolve();})}>Encerrar turno</button></div>
+    <div className="staff-actions">{alertsToggle}{themeToggle}<button className="btn" disabled={busy} onClick={()=>void run(async()=>{if((orderPending||financePending||basicPending||shiftPending||counterPending)&&!await askConfirm('Há uma operação não confirmada. Consulte a equipe antes de repetir. Encerrar mesmo assim?'))return;await post(staffBase+'/logout',{},{'content-type':'application/json','X-CSRF-Token':principal.csrfToken});await resolve();})}>Encerrar turno</button></div>
    </header>
    {/* Análise de UX de 07/12/2026: em vez de um rolo único, três abas. "Atender" abre primeiro; as abas
        escondidas continuam montadas (hidden) para não perder operação pendente nem estado do formulário. */}

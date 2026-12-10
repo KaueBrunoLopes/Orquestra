@@ -1,7 +1,8 @@
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import {api,post,ApiError,humanError} from '../shared/api';
 import {useStaffStream} from '../shared/useStaffStream';
 import {CALL_SECTORS,SECTOR_LABEL,isLate,lateMinutes,routingOf,sortCalls,type CallRouting,type CallSector} from '../shared/calls';
+import {useArrivalAlert} from '../shared/staffAlerts';
 import './callRouting.css';
 
 /** Mesas e chamados do painel individual (matriz §5: garçom/caixa veem mesas e chamados).
@@ -48,6 +49,9 @@ export function StaffFloor({csrfToken,canOpenOrders=false,restaurantSlug='',onOp
   return()=>{version.current++;window.clearInterval(tick);window.removeEventListener('online',update);window.removeEventListener('offline',update);};
  },[]);
  const status=useStaffStream(!!floor,()=>void load());
+ // Som/vibração só para chamado novo do setor escolhido neste aparelho.
+ const arrivals=useMemo(()=>floor?floor.requests.map(r=>({id:r.id,relevant:sector==='ALL'||routingOf(r).sector===sector})):null,[floor,sector]);
+ useArrivalAlert(arrivals,'call');
  async function attend(r:FloorRequest){
   if(attendLock.current||!navigator.onLine)return;attendLock.current=true;setAttending(r.id);setError('');setNotice('');
   try{await post('/vertice/calls/'+encodeURIComponent(r.id)+'/attend',{},{'content-type':'application/json','X-CSRF-Token':csrfToken});setNotice(`Mesa ${r.tableLabel}: chamado marcado como atendido.`);}

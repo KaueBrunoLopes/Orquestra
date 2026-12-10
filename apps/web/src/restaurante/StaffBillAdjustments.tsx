@@ -50,7 +50,7 @@ export function StaffBillAdjustments({checkId,csrfToken,disabled,onUpdated,onPen
     try{await refresh(true);}catch(e){setData(null);setError('Reversão registrada, mas não foi possível atualizar a conta. Clique em Atualizar valores. '+humanError(e));}
    }
   }catch(e){
-   if(uncertain||!(e instanceof ApiError)||e.status===0||e.status>=500||e.status===429){setUncertain(true);setError('Registro não confirmado. Consulte a mesma operação antes de repetir.');}
+   if(uncertain||!(e instanceof ApiError)||e.status===0||e.status>=500||e.status===429){setUncertain(true);setError('A conexão falhou antes da confirmação. Toque em “Conferir se foi registrado” antes de repetir.');}
    else{pending.current=null;setUncertain(false);setError(humanError(e));onUpdated();}
   }finally{lock.current=false;if(alive.current)setBusy(false);}
  }
@@ -89,6 +89,6 @@ export function StaffBillAdjustments({checkId,csrfToken,disabled,onUpdated,onPen
  </>}{data.paymentsTruncated&&<p>Histórico extenso: consulte os demais recebimentos na operação financeira do caixa.</p>}</div>}
  <div className="inline-controls"><button type="button" className="btn" disabled={!valid||required>0||reason.trim().length<2} onClick={()=>void save()}>{needsReview?'Confirmar novos valores':'Aplicar ajustes'}</button><button type="button" className="btn secondary small" onClick={()=>void load(true)}>Atualizar valores</button><button type="button" className="btn secondary small" onClick={()=>{setOpened(false);setData(null);setNotice('');}}>Voltar</button></div></fieldset></>}
  {!data&&!uncertain&&<button type="button" className="btn secondary small" disabled={busy||disabled} onClick={()=>void load(true)}>Atualizar valores</button>}
- {uncertain&&<button type="button" className="btn" disabled={busy||disabled} onClick={()=>void execute()}>Consultar mesma operação</button>}</>}
+ {uncertain&&<button type="button" className="btn" disabled={busy||disabled} onClick={()=>void execute()}>Conferir se foi registrado</button>}</>}
  {notice&&<p role="status">{notice}</p>}{error&&<p role="alert">{error}</p>}</div>;
 }

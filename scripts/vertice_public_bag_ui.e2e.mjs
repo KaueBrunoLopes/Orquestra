@@ -54,7 +54,7 @@ try{
  await sheet.getByText('Envio não confirmado.',{exact:false}).waitFor();
  assert.equal(commands.length,1);assert.equal(await sheet.getByRole('button',{name:'Voltar ao cardápio'}).isDisabled(),true);
  assert.equal(await sheet.getByRole('button',{name:'Remover Burger fictício'}).count(),0);
- await sheet.getByRole('button',{name:'Verificar o mesmo envio'}).click();
+ await sheet.getByRole('button',{name:'Conferir se o pedido chegou'}).click();
  await sheet.getByText('Pedido registrado:',{exact:false}).waitFor();
  assert.equal(commands.length,2);assert.deepEqual(commands[0].items,[{productId:'vmp_burger',productRevision:1,quantity:2,seatNumber:null,note:'Sem cebola'}]);
  await sheet.getByRole('button',{name:'Continuar escolhendo'}).click();
